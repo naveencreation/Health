@@ -21,17 +21,17 @@ import { MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { BouncingDotsLoader } from '@/components/common/BouncingDotsLoader';
 import { OnboardingHeader } from '../components/OnboardingHeader';
-import { useAuth } from '@/context/HealthContext';
-import { CalculatedHealthPlan } from '../services/onboardingCalculator';
-import { OnboardingDraft } from '../services/onboardingDraft';
-import { migrateOnboardingData } from '../services/onboardingMigration';
-import { planGoalLine } from './PlanRevealScreen';
+import { useAuth } from '@/context';
+import { CalculatedHealthPlan, toGender } from '@/services/domain/plan';
+import { clearOnboardingDraft, type OnboardingDraftFields } from '../services/onboardingDraft';
+import { planGoalLine } from '../services/onboardingCopy';
+import { checkNewPassword, isExistingPasswordLongEnough } from '@/services/domain/passwordPolicy';
 import { auth } from '@/services/firebase';
 
 export interface SavePlanScreenProps {
   name?: string;
   plan: CalculatedHealthPlan;
-  draft: OnboardingDraft;
+  draft: OnboardingDraftFields;
   targetWeightKg?: number;
   weightUnit?: 'kg' | 'lbs';
   onBack: () => void;
@@ -40,19 +40,6 @@ export interface SavePlanScreenProps {
   totalSections?: number;
   sectionProgress?: number;
 }
-
-const isCollisionError = (err?: string) => {
-  const e = err?.toLowerCase() || '';
-  return (
-    e.includes('already registered') ||
-    e.includes('email-already-in-use') ||
-    e.includes('already in use') ||
-    e.includes('already exists')
-  );
-};
-
-// A context id that is a local placeholder is not proof of a signed-in account.
-const isRealId = (id?: string) => !!id && !id.startsWith('guest_') && !id.startsWith('demo_');
 
 export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
   name = '',
@@ -84,15 +71,20 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
 
   const [showFounderNote, setShowFounderNote] = useState(false);
   const founderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The founder note's timer outlives the render that started it; it must call the latest onSuccess,
+  // which sees the user that was just signed in.
+  const onSuccessRef = useRef(onSuccess);
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+  }, [onSuccess]);
 
   const displayName = wizardName || typedName.trim();
   const isSignup = formMode === 'signup';
 
-  const hasMinLength = password.length >= 8;
-  const hasNumber = /\d/.test(password);
+  const { hasMinLength, hasNumber, isValid: isNewPasswordValid } = checkNewPassword(password);
   const isFormValid = isSignup
-    ? displayName.length > 0 && email.trim().length > 3 && hasMinLength && hasNumber
-    : email.trim().length > 3 && password.length >= 6;
+    ? displayName.length > 0 && email.trim().length > 3 && isNewPasswordValid
+    : email.trim().length > 3 && isExistingPasswordLongEnough(password);
 
   const goalLine = planGoalLine(plan, {
     weightUnit,
@@ -113,15 +105,12 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
       founderTimerRef.current = null;
     }
     setShowFounderNote(false);
-    onSuccess();
+    onSuccessRef.current();
   };
 
-  const handleAuthSuccess = async (uid: string, authEmail: string, isGuest = false) => {
-    try {
-      await migrateOnboardingData(uid, authEmail, draft, plan, isGuest);
-    } catch (err) {
-      console.warn('[SavePlanScreen] Migration warning:', err);
-    }
+  const handleAuthSuccess = async () => {
+    // The account exists now; the draft would only resume a finished setup
+    await clearOnboardingDraft();
     haptics.success();
     setShowFounderNote(true);
     founderTimerRef.current = setTimeout(handleProceedToNext, 4000);
@@ -151,30 +140,20 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
             weight: draft.weightKg,
             weightUnit: draft.units?.weight || 'kg',
             goal: draft.goal,
-            gender: draft.sex || 'male',
+            gender: toGender(draft.sex),
             heightCm: draft.heightCm,
           })
         : await login(cleanEmail, password);
 
       if (res.success) {
-        const uid = auth.currentUser?.uid || (isRealId(currentUser?.id) ? currentUser?.id : '');
-        if (!uid) {
-          setErrorMessage('Couldn’t finish signing in. Please try again.');
-        } else {
-          await handleAuthSuccess(uid, cleanEmail, false);
-        }
-      } else if (isSignup && isCollisionError(res.error)) {
+        await handleAuthSuccess();
+      } else if (isSignup && res.code === 'auth/email-already-in-use') {
         setFormMode('signin');
         setErrorMessage(
           'There’s already an account with this email. Enter its password to sign in.'
         );
       } else {
-        setErrorMessage(
-          res.error ||
-            (isSignup
-              ? 'Registration failed. Please check your details.'
-              : 'Incorrect email or password.')
-        );
+        setErrorMessage(res.error);
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Authentication error.');
@@ -195,7 +174,7 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
         if (!uid) {
           setErrorMessage('Couldn’t finish signing in. Please try again.');
         } else {
-          await handleAuthSuccess(uid, '', true);
+          await handleAuthSuccess();
         }
       } else {
         setErrorMessage(res.error || 'Could not continue as guest.');
@@ -463,8 +442,8 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
             <Text style={styles.noteBadge}>A QUICK NOTE FROM THE MAKER</Text>
             <Text style={styles.noteTitle}>{displayName ? `Hi ${displayName},` : 'Hi,'}</Text>
             <Text style={styles.noteBody}>
-              Thanks for trusting Nomzo with your food. I built it because tracking nutrition
-              should take seconds, not minutes.
+              Thanks for trusting Nomzo with your food. I built it because tracking nutrition should
+              take seconds, not minutes.
             </Text>
             <Text style={styles.noteBody}>
               Your plan is saved. Tell me what’s missing as you go.

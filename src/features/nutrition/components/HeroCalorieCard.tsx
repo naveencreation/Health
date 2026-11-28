@@ -1,8 +1,9 @@
 import React, { useState, useRef, useMemo } from 'react';
+import { allowanceKcal, sumMeals } from '@/services/domain/nutritionMath';
 import { View, Text, StyleSheet, Pressable, ScrollView, Dimensions } from 'react-native';
 import Svg, { Circle, Path, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
+import { useDailyLog, useGoals } from '@/context';
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
@@ -53,19 +54,16 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
   const isToday = selectedDate === todayStr;
   const dayTabLabel = isToday ? 'Today' : 'Day View';
 
-  // Dial specs (Slide 0): as large as fits between the Eaten and Burned columns
   const dialSize = Math.max(120, Math.min(150, cardWidth - 40 - 140));
   const strokeWidth = 12;
   // Allowance matches the "kcal left" number: budget + burned
-  const progressRatio = Math.min(1, Math.max(0, eaten / (budget + burned)));
+  const progressRatio = Math.min(1, Math.max(0, eaten / allowanceKcal(budget, burned)));
 
-  // Brand-aligned dial stroke color
   const dialStrokeColor = useMemo(() => {
-    if (calLeft < 0) return Colors.primaryDark; // Warm supportive deep coral when exceeding budget
-    return Colors.primary; // Signature Calorify Coral
+    if (calLeft < 0) return Colors.primaryDark;
+    return Colors.primary;
   }, [calLeft]);
 
-  // Macro progress ratios (Slide 0)
   const targetCarbs = userGoals.targetCarbs || BIOMETRIC_DEFAULTS.targetCarbs;
   const targetProtein = userGoals.targetProtein || BIOMETRIC_DEFAULTS.targetProtein;
   const targetFat = userGoals.targetFat || BIOMETRIC_DEFAULTS.targetFat;
@@ -87,10 +85,7 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
 
       const meals = dailyLogs?.[dateStr]?.meals;
       const list = Array.isArray(meals) ? meals : [];
-      const cals = list.reduce((sum, m) => sum + (m.calories || 0), 0);
-      const carbs = Math.round(list.reduce((sum, m) => sum + (m.carbs || 0), 0));
-      const protein = Math.round(list.reduce((sum, m) => sum + (m.protein || 0), 0));
-      const fat = Math.round(list.reduce((sum, m) => sum + (m.fat || 0), 0));
+      const { calories: cals, carbs, protein, fat } = sumMeals(list);
 
       days.push({
         idx: i,
@@ -110,7 +105,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
     return days;
   }, [selectedDate, dailyLogs, todayStr]);
 
-  // Derived selected day index (Single Source of Truth: selectedDate, adheres to react-state-minimize)
   const selectedDayIdx = useMemo(() => {
     const matchIdx = trendDays.findIndex(d => d.dateStr === selectedDate);
     return matchIdx !== -1 ? matchIdx : trendDays.length - 1;
@@ -118,7 +112,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
 
   const currentDay = trendDays[selectedDayIdx] || trendDays[0] || trendDays[trendDays.length - 1];
 
-  // Average weekly calories & status
   const avgCals = useMemo(() => {
     const activeDays = trendDays.filter(d => d.cals > 0);
     if (activeDays.length === 0) return eaten;
@@ -126,19 +119,15 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
     return Math.round(sum / activeDays.length);
   }, [trendDays, eaten]);
 
-  // Chart Canvas Dimensions (20px horizontal padding on card)
   const chartWidth = Math.max(240, cardWidth - 40);
   const chartHeight = 100;
 
-  // Inset horizontal padding so outer SVG nodes (r=8) never clip and align over timeline buttons
   const horizontalPadding = 18;
   const usableWidth = chartWidth - horizontalPadding * 2;
 
-  // Dynamic Y-axis scale based on target budget and maximum logged calories
   const maxLoggedCals = Math.max(...trendDays.map(d => d.cals), 0);
   const yMax = Math.max(budget * 1.2, maxLoggedCals * 1.15, 1800);
 
-  // Calculate coordinates for the 7 points
   const dayPoints = useMemo(() => {
     return trendDays.map((day, i) => {
       const x = Math.round(horizontalPadding + (i / 6) * usableWidth);
@@ -149,10 +138,8 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
     });
   }, [trendDays, horizontalPadding, usableWidth, chartHeight, yMax]);
 
-  // Goal benchmark line Y coordinate
   const goalY = Math.round(chartHeight - 12 - Math.min(1, budget / yMax) * (chartHeight - 24));
 
-  // Build smooth cubic bezier curve
   const curvePath = useMemo(() => {
     if (!dayPoints || dayPoints.length < 2) return '';
     let path = `M ${dayPoints[0].x} ${dayPoints[0].y}`;
@@ -172,7 +159,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
     return `${curvePath} L ${lastX} ${chartHeight} L ${firstX} ${chartHeight} Z`;
   }, [curvePath, dayPoints, chartHeight]);
 
-  // Active Selected Day Coordinates
   const activePt = dayPoints[selectedDayIdx] || dayPoints[dayPoints.length - 1];
 
   const tooltipWidth = 84;
@@ -182,7 +168,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
   );
   const caretOffset = (activePt?.x ?? 0) - tooltipLeft;
 
-  // Carousel Switching Handlers
   const handleSlideChange = (index: number) => {
     setActiveSlide(index);
     scrollRef.current?.scrollTo({ x: index * cardWidth, animated: true });
@@ -198,7 +183,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
         }
       }}
     >
-      {/* 1. Header: title + tappable goal, then the Today | Week switch */}
       <View style={styles.cardTopHeader}>
         <View style={styles.titleRow}>
           <Text style={styles.goalTitle}>
@@ -222,7 +206,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
           ) : null}
         </View>
 
-        {/* Segmented Switcher Pill */}
         <View style={styles.segmentPill}>
           <Pressable
             style={({ pressed }) => [
@@ -275,9 +258,7 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
         scrollEnabled={false}
         showsHorizontalScrollIndicator={false}
       >
-        {/* SLIDE 0: Today's Calorie & Macro Budget */}
         <View style={[styles.slide, { width: cardWidth }]}>
-          {/* Middle Body: Eaten | dial | Burned */}
           <View style={styles.metricsBody}>
             <View style={styles.sideMetric}>
               <Text style={styles.metricLabel}>Eaten</Text>
@@ -318,9 +299,7 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
             </View>
           </View>
 
-          {/* Bottom Row: 3 Macro Progress Strips (Carbs, Protein, Fat) */}
           <View style={styles.macrosRow}>
-            {/* Carbs */}
             <View style={styles.macroItem}>
               <Text style={styles.macroName}>Carbs</Text>
               <AnimatedProgressBar
@@ -334,7 +313,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
               </Text>
             </View>
 
-            {/* Protein */}
             <View style={styles.macroItem}>
               <Text style={styles.macroName}>Protein</Text>
               <AnimatedProgressBar
@@ -348,7 +326,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
               </Text>
             </View>
 
-            {/* Fat */}
             <View style={styles.macroItem}>
               <Text style={styles.macroName}>Fat</Text>
               <AnimatedProgressBar
@@ -364,14 +341,11 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
           </View>
         </View>
 
-        {/* SLIDE 1: Weekly Diet Journey (Option A: Frost White Apple Health Style) */}
         <View style={[styles.slide, { width: cardWidth }]}>
-          {/* A. Subheader: Average Intake */}
           <View style={styles.journeySubheaderRow}>
             <Text style={styles.avgIntakeLabel}>
               Avg: <Text style={styles.avgIntakeBold}>{avgCals.toLocaleString()} kcal/day</Text>
             </Text>
-            {/* The macro pills below are for this day, not the average */}
             <Text style={styles.daySelectedLabel}>
               {currentDay.isToday
                 ? 'Today'
@@ -379,7 +353,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
             </Text>
           </View>
 
-          {/* B. Macro Pill Badges (Carbs, Protein, Fat) */}
           <View style={styles.macroBadgesRow}>
             <View style={styles.macroPillCyan}>
               <Text style={styles.macroTitleCyan}>Carbs</Text>
@@ -397,7 +370,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
             </View>
           </View>
 
-          {/* C. Sunset Coral Wave Curve with Goal Benchmark */}
           <View style={[styles.chartWrapper, { width: chartWidth, height: chartHeight }]}>
             <Svg width={chartWidth} height={chartHeight} style={styles.svgAbsolute}>
               <Defs>
@@ -408,7 +380,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
                 </LinearGradient>
               </Defs>
 
-              {/* Goal Horizon Dashed Benchmark Line */}
               <Line
                 x1={0}
                 y1={goalY}
@@ -419,10 +390,8 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
                 strokeWidth={1.2}
               />
 
-              {/* Sunset Coral Gradient Fill */}
               <Path d={areaPath} fill="url(#frostWaveGradient)" />
 
-              {/* Glowing Wave Curve Line */}
               <Path
                 d={curvePath}
                 stroke={Colors.primary}
@@ -431,7 +400,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
                 strokeLinecap="round"
               />
 
-              {/* Active Day Vertical Telemetry Guide Line */}
               <Line
                 x1={activePt.x}
                 y1={activePt.y}
@@ -443,7 +411,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
                 opacity={0.25}
               />
 
-              {/* Non-selected day data dots */}
               {dayPoints.map((pt, i) => {
                 if (i === selectedDayIdx) return null;
                 return (
@@ -457,7 +424,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
                 );
               })}
 
-              {/* Active Day Glowing Node */}
               <Circle cx={activePt.x} cy={activePt.y} r={8} fill="rgba(244, 117, 81, 0.25)" />
               <Circle
                 cx={activePt.x}
@@ -469,12 +435,10 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
               />
             </Svg>
 
-            {/* Goal Horizon Label on right */}
             <View style={[styles.goalHorizonLabel, { top: Math.max(1, goalY - 14) }]}>
               <Text style={styles.goalHorizonText}>Goal: {budget.toLocaleString()} kcal</Text>
             </View>
 
-            {/* Active Point Calorie Tooltip */}
             {activePt && (
               <View
                 style={[
@@ -535,7 +499,6 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
             </View>
           </View>
 
-          {/* D. Seamless 7-Day Timeline (SUN to SAT with Obsidian Pill) */}
           <View style={[styles.timelineRow, { width: chartWidth }]}>
             {trendDays.map((day, idx) => {
               const isSelected = selectedDayIdx === idx;
@@ -621,7 +584,6 @@ const styles = StyleSheet.create({
     opacity: 0.88,
     transform: [{ scale: 0.97 }],
   },
-  // Segment Switcher Pill
   segmentPill: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -658,7 +620,6 @@ const styles = StyleSheet.create({
   slide: {
     paddingHorizontal: 20,
   },
-  // Slide 0: Metrics Body
   metricsBody: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -712,7 +673,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  // Slide 0: Macros Row
   macrosRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -737,7 +697,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.bold,
     color: Colors.textPrimary,
   },
-  // Slide 1: Option A Subheader
   journeySubheaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -786,7 +745,6 @@ const styles = StyleSheet.create({
   statusTextOrange: {
     color: Colors.primaryDark,
   },
-  // Slide 1: Refined Soft Pastel Macro Badges
   macroBadgesRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -847,7 +805,6 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     marginTop: 1,
   },
-  // Slide 1: Wave Canvas & Horizon
   chartWrapper: {
     position: 'relative',
     marginVertical: 4,
@@ -884,11 +841,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
-    shadowColor: Colors.textPrimary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.22,
-    shadowRadius: 3.5,
-    elevation: 4,
+    borderWidth: 1,
+    borderColor: Colors.borderWhisper,
+    elevation: 0,
   },
   chartTooltipText: {
     fontFamily: Fonts.urbanist.bold,
@@ -912,7 +867,6 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
   },
-  // Slide 1: Timeline Row (SUN to SAT)
   timelineRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -945,7 +899,6 @@ const styles = StyleSheet.create({
   timelineDayTextSelected: {
     color: Colors.textInverse,
   },
-  // Bottom Micro Pagination Dots
   paginationRow: {
     flexDirection: 'row',
     justifyContent: 'center',

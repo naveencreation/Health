@@ -1,23 +1,15 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
-import { FoodStyle } from '../services/onboardingDraft';
-
-const RIA_AVATAR = require('../../../../assets/ria_avatar.webp');
+import { RiaReplyBubble } from '../components/RiaReplyBubble';
+import { FoodStyle } from '../services/onboarding.types';
+import { foodStyleReply } from '../services/onboardingCopy';
 
 export interface FoodStyleData {
   foodStyle: FoodStyle;
@@ -88,17 +80,6 @@ const BREAKFAST_OPTIONS = [
   { skips: true, label: 'Usually skip', testID: 'breakfast-option-skip' },
 ];
 
-const REPLY_LEAD: Record<FoodStyle, string> = {
-  vegetarian: 'Dal, paneer, curd and chana will carry most of your protein.',
-  eggetarian: 'Eggs make protein easy: two give you about 12\u00A0g.',
-  non_veg: 'Chicken, fish and eggs give you plenty of easy protein.',
-  vegan: 'Dal, tofu, soy and peanuts will carry your protein.',
-  no_preference: 'Got it, you’ll see a mix of everything.',
-};
-
-export const foodStyleReply = (style: FoodStyle, skipsBreakfast: boolean | null): string =>
-  skipsBreakfast === true ? `${REPLY_LEAD[style]} No breakfast reminder, then.` : REPLY_LEAD[style];
-
 export const FoodStyleScreen: React.FC<FoodStyleScreenProps> = ({
   onBack,
   onContinue,
@@ -115,31 +96,11 @@ export const FoodStyleScreen: React.FC<FoodStyleScreenProps> = ({
   const [skipsBreakfast, setSkipsBreakfast] = useState<boolean | null>(
     initialSkipsBreakfast ?? null
   );
-  const reduceMotion = useReducedMotion();
-  const reply = useSharedValue(initialFoodStyle ? 1 : 0);
-
-  const replyStyle = useAnimatedStyle(() => ({
-    opacity: reply.value,
-    transform: [{ translateY: (1 - reply.value) * 8 }],
-  }));
-
   const ready = selectedStyle !== null && skipsBreakfast !== null;
 
   const handleSelectDiet = (id: FoodStyle) => {
     haptics.selection();
-    if (id === selectedStyle) return;
     setSelectedStyle(id);
-    if (reduceMotion) {
-      reply.set(1);
-      return;
-    }
-    reply.set(0);
-    reply.set(
-      withTiming(1, {
-        duration: MotionDurations.sheet,
-        easing: MotionCurves.decelerate,
-      })
-    );
   };
 
   const handleSelectBreakfast = (skips: boolean) => {
@@ -253,18 +214,13 @@ export const FoodStyleScreen: React.FC<FoodStyleScreenProps> = ({
           </View>
 
           {selectedStyle ? (
-            <Animated.View style={[styles.replyRow, replyStyle]}>
-              <Image source={RIA_AVATAR} style={styles.avatarSmall} contentFit="contain" />
-              <View
-                style={styles.bubble}
-                accessibilityLiveRegion="polite"
-                testID="food-style-ria-reply"
-              >
-                <Text style={styles.bubbleText}>
-                  {foodStyleReply(selectedStyle, skipsBreakfast)}
-                </Text>
-              </View>
-            </Animated.View>
+            <RiaReplyBubble
+              replayKey={selectedStyle}
+              startVisible={Boolean(initialFoodStyle)}
+              testID="food-style-ria-reply"
+            >
+              {foodStyleReply(selectedStyle, skipsBreakfast)}
+            </RiaReplyBubble>
           ) : null}
         </ScrollView>
 
@@ -456,32 +412,6 @@ const styles = StyleSheet.create({
   },
   segmentTextSelected: {
     color: Colors.primaryDeep,
-  },
-  replyRow: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  avatarSmall: {
-    width: 30,
-    height: 30,
-  },
-  bubble: {
-    flexShrink: 1,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 15,
-    lineHeight: 21,
-    color: Colors.textPrimary,
   },
   footer: {
     paddingTop: 12,

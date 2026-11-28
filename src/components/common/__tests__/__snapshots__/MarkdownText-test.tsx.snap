@@ -18,15 +18,17 @@ exports[`<MarkdownText /> matches snapshot 1`] = `
           "color": "#1E293B",
           "fontFamily": "Urbanist-Regular",
           "fontSize": 14,
+          "includeFontPadding": false,
           "lineHeight": 20,
         },
         undefined,
         {
           "fontFamily": "Urbanist-Bold",
           "fontSize": 18,
+          "letterSpacing": -0.2,
           "lineHeight": 24,
-          "marginBottom": 4,
-          "marginTop": 8,
+          "marginBottom": 5,
+          "marginTop": 10,
         },
         {
           "color": "#0F172A",
@@ -41,7 +43,7 @@ exports[`<MarkdownText /> matches snapshot 1`] = `
   <View
     style={
       {
-        "height": 8,
+        "height": 10,
       }
     }
   />
@@ -52,6 +54,7 @@ exports[`<MarkdownText /> matches snapshot 1`] = `
           "color": "#1E293B",
           "fontFamily": "Urbanist-Regular",
           "fontSize": 14,
+          "includeFontPadding": false,
           "lineHeight": 20,
         },
         undefined,

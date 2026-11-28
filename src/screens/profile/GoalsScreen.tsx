@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useBackHandler } from '@/navigation/OverlayContext';
 import {
   StyleSheet,
   View,
@@ -8,27 +9,23 @@ import {
   Pressable,
   Platform,
   KeyboardAvoidingView,
-  BackHandler,
   AccessibilityInfo,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useGoals, useDailyLog } from '@/context/HealthContext';
+import { useGoals, useDailyLog } from '@/context';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { SubScreenHeader } from '@/components/profile/ProfileUI';
 import {
   toGoalsForm,
   validateGoalsForm,
-  planFor,
-  toGoalType,
-  balancedCarbs,
   parseDecimal,
-  isTeenAge,
   type GoalsField,
   type GoalsFormValues,
-} from '@/features/onboarding/services/goalsForm';
-import type { GoalType } from '@/features/onboarding/services/onboardingCalculator';
+} from '@/services/domain/goalsForm';
+import { planFor, toGoalType, isTeen as isTeenAge, type GoalType } from '@/services/domain/plan';
+import { ATWATER, balancedCarbsG, macroKcal } from '@/services/domain/nutritionMath';
 
 interface GoalsScreenProps {
   onBack: () => void;
@@ -81,13 +78,16 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
     age: userGoals.age,
   });
 
-  // Live macro math
   const pGrams = parseDecimal(form.protein) || 0;
   const cGrams = parseDecimal(form.carbs) || 0;
   const fGrams = parseDecimal(form.fat) || 0;
-  const computedMacroCals = Math.round(pGrams * 4 + cGrams * 4 + fGrams * 9);
-  const proteinPct = computedMacroCals ? Math.round(((pGrams * 4) / computedMacroCals) * 100) : 0;
-  const carbsPct = computedMacroCals ? Math.round(((cGrams * 4) / computedMacroCals) * 100) : 0;
+  const computedMacroCals = Math.round(macroKcal({ protein: pGrams, carbs: cGrams, fat: fGrams }));
+  const proteinPct = computedMacroCals
+    ? Math.round(((pGrams * ATWATER.protein) / computedMacroCals) * 100)
+    : 0;
+  const carbsPct = computedMacroCals
+    ? Math.round(((cGrams * ATWATER.carbs) / computedMacroCals) * 100)
+    : 0;
   const fatPct = computedMacroCals ? Math.max(0, 100 - proteinPct - carbsPct) : 0;
 
   const applyPreset = (preset: GoalType) => {
@@ -113,7 +113,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
     setForm(f => ({
       ...f,
       carbs: String(
-        balancedCarbs(
+        balancedCarbsG(
           parseDecimal(f.budget) || 0,
           parseDecimal(f.protein) || 0,
           parseDecimal(f.fat) || 0
@@ -148,15 +148,11 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
 
   const handleBack = () => (dirty ? setConfirmDiscard(true) : onBack());
 
-  // Android back asks before discarding edits; registered after the parent's handler, so it runs first
-  useEffect(() => {
-    if (!dirty) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setConfirmDiscard(true);
-      return true;
-    });
-    return () => sub.remove();
-  }, [dirty]);
+  // Android back asks before discarding edits; it sits above the sub-screen's own entry, so runs first
+  useBackHandler(dirty, () => {
+    setConfirmDiscard(true);
+    return true;
+  });
 
   const fieldError = (key: GoalsField) =>
     showErrors && errors[key] ? <Text style={styles.fieldError}>{errors[key]}</Text> : null;
@@ -196,13 +192,14 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             accessibilityRole="button"
             accessibilityLabel="Save nutrition and activity goals"
           >
-            {savedSuccess ? <Ionicons name="checkmark" size={16} color={Colors.textInverse} /> : null}
+            {savedSuccess ? (
+              <Ionicons name="checkmark" size={16} color={Colors.textInverse} />
+            ) : null}
             <Text style={styles.headerSaveBtnText}>{savedSuccess ? 'Saved' : 'Save'}</Text>
           </Pressable>
         }
       />
 
-      {/* 2. Scrollable Body Content */}
       <ScrollView
         style={styles.scrollContainer}
         contentContainerStyle={styles.scrollContent}
@@ -210,7 +207,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         showsVerticalScrollIndicator={false}
       >
-        {/* Goal Presets Row */}
         <Text style={styles.sectionHeader}>Goal</Text>
         {teenNotice && (
           <View style={styles.teenNoticeContainer}>
@@ -246,7 +242,9 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
               Lose weight
             </Text>
             <Text style={styles.presetMeta}>
-              {isTeen ? 'Locked' : `${presets.lose_weight.dailyCalorieBudget.toLocaleString()} kcal`}
+              {isTeen
+                ? 'Locked'
+                : `${presets.lose_weight.dailyCalorieBudget.toLocaleString()} kcal`}
             </Text>
           </Pressable>
 
@@ -291,7 +289,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
           </Pressable>
         </View>
 
-        {/* Macro Energy Distribution Split Strip */}
         <View style={styles.macroSplitCard}>
           <View style={styles.macroSplitTop}>
             <Text style={styles.macroSplitTitle}>Macro Energy Distribution</Text>
@@ -343,7 +340,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
           ) : null}
         </View>
 
-        {/* Nutritional Targets Section */}
         <Text style={styles.sectionHeader}>Daily nutrition</Text>
         <View style={styles.inputCard}>
           <View style={styles.fieldRow}>
@@ -475,7 +471,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
           {fieldError('fiber')}
         </View>
 
-        {/* Activity & Habits Section */}
         <Text style={styles.sectionHeader}>Activity</Text>
         <View style={styles.inputCard}>
           <View style={styles.fieldRow}>
@@ -529,7 +524,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
           {fieldError('steps')}
         </View>
 
-        {/* Body Metrics Section */}
         <Text style={styles.sectionHeader}>Body</Text>
         <View style={styles.inputCard}>
           <View style={styles.fieldRow}>
@@ -609,7 +603,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
           {fieldError('height')}
         </View>
 
-        {/* Primary Save Button at Bottom */}
         <Pressable
           style={({ pressed }) => [
             styles.saveBtn,
@@ -625,9 +618,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             size={18}
             color={Colors.onPrimary}
           />
-          <Text style={styles.saveBtnText}>
-            {savedSuccess ? 'Goals saved' : 'Save goals'}
-          </Text>
+          <Text style={styles.saveBtnText}>{savedSuccess ? 'Goals saved' : 'Save goals'}</Text>
         </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>

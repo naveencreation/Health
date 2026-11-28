@@ -4,7 +4,6 @@ import { useNutrition } from '../useNutrition';
 const mockAddMealItem = jest.fn();
 const mockRemoveMealItem = jest.fn();
 const mockUpdateMealQuantity = jest.fn();
-const mockUpdateGoals = jest.fn();
 
 let mockDailyLogData: any = {
   meals: [
@@ -33,7 +32,7 @@ let mockGoalsData: any = {
   targetFiber: 30,
 };
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: () => ({
     selectedDate: '2026-10-04',
     currentLog: mockDailyLogData,
@@ -65,7 +64,6 @@ jest.mock('@/context/HealthContext', () => ({
   }),
   useGoals: () => ({
     userGoals: mockGoalsData,
-    updateGoals: mockUpdateGoals,
   }),
 }));
 
@@ -138,15 +136,5 @@ describe('useNutrition Hook', () => {
       result.current.removeMealItem('m_1');
     });
     expect(mockRemoveMealItem).toHaveBeenCalledWith('m_1');
-
-    await act(async () => {
-      result.current.setCalorieBudget(2200);
-    });
-    expect(mockUpdateGoals).toHaveBeenCalledWith({ dailyCalorieBudget: 2200 });
-
-    await act(async () => {
-      result.current.setMacroTargets({ targetProtein: 120 });
-    });
-    expect(mockUpdateGoals).toHaveBeenCalledWith({ targetProtein: 120 });
   });
 });

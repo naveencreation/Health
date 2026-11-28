@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
-import { StrugglesScreen, toggleStruggleSelection } from '../StrugglesScreen';
+import { StrugglesScreen } from '../StrugglesScreen';
+import { toggleStruggleSelection } from '../../services/onboardingCopy';
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',

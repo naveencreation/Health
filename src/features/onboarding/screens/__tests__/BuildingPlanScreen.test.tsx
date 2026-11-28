@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, render } from '@testing-library/react-native';
 import { BuildingPlanScreen } from '../BuildingPlanScreen';
-import type { CalculatedHealthPlan } from '../../services/onboardingCalculator';
+import type { CalculatedHealthPlan } from '@/services/domain/plan';
 
 jest.mock('@/utils/haptics', () => ({
   haptics: { selection: jest.fn() },

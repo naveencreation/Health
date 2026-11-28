@@ -1,4 +1,10 @@
 import { AIError, AIErrorType } from '../types/ai.types';
+import { AI_CONFIG } from '../config/AIConfig';
+import { fmtInt } from '@/utils/format';
+
+/** Shown when a message is stopped for eating-disorder safety; also the validator's warning text. */
+export const CLINICAL_SAFETY_MESSAGE =
+  'Nomzo strongly prioritizes healthy, sustainable nourishment. We cannot provide instructions for severe caloric deprivation or purging. If you or someone you know is struggling with eating or body image, support is available via the National Eating Disorders Association (NEDA) at nationaleatingdisorders.org.';
 
 export class AIErrorMapper {
   /**
@@ -9,7 +15,6 @@ export class AIErrorMapper {
       return this.createError('UNKNOWN', 'An unknown AI error occurred.');
     }
 
-    // Already a structured AIError
     if (error.type && error.message && typeof error.retryable === 'boolean') {
       return this.enrichUserFacingMetadata(error);
     }
@@ -36,9 +41,7 @@ export class AIErrorMapper {
             }
           }
         }
-      } catch {
-        // Keep rawMessage
-      }
+      } catch {}
     }
 
     const searchStr = (rawMessage + ' ' + extractedDetail).toUpperCase();
@@ -64,7 +67,6 @@ export class AIErrorMapper {
       );
     }
 
-    // 2. Rate Limits & Quotas
     if (status === 429 || searchStr.includes('RESOURCE_EXHAUSTED') || searchStr.includes('QUOTA')) {
       // Per-minute 429s also say RESOURCE_EXHAUSTED and "quota"; only a daily cap needs a new key
       if (
@@ -89,7 +91,6 @@ export class AIErrorMapper {
       );
     }
 
-    // 3. Server Overload / Unavailable
     if (
       status === 500 ||
       status === 502 ||
@@ -116,7 +117,6 @@ export class AIErrorMapper {
       );
     }
 
-    // 4. Abort & Network conditions
     if (
       error.name === 'AbortError' ||
       searchStr.includes('ABORTED') ||
@@ -155,7 +155,6 @@ export class AIErrorMapper {
       );
     }
 
-    // 5. Malformed Request
     if (status === 400) {
       return this.createError(
         'INVALID_REQUEST',
@@ -219,9 +218,14 @@ export class AIErrorMapper {
 
       case 'QUOTA_EXCEEDED':
         error.userTitle = 'Daily Quota Limit';
-        error.userMessage =
-          'Your free Google AI Studio key has hit its daily limit (1,500 requests). Free quotas refresh every 24 hours.';
+        error.userMessage = `Your free Google AI Studio key has hit its daily limit (${fmtInt(AI_CONFIG.RATE_LIMIT.GOOGLE_FREE_DAILY_REQUESTS)} requests). Free quotas refresh every 24 hours.`;
         error.actionLabel = 'Update Key';
+        break;
+
+      case 'DAILY_LIMIT_REACHED':
+        error.userTitle = 'Daily Limit Reached';
+        error.userMessage = `Nomzo pauses AI requests after ${fmtInt(AI_CONFIG.RATE_LIMIT.DAILY_QUOTA_SAFETY_LIMIT)} a day to keep your Google key within its quota. The count restarts at midnight on this device.`;
+        error.actionLabel = 'Dismiss';
         break;
 
       case 'RATE_LIMIT':
@@ -254,8 +258,7 @@ export class AIErrorMapper {
 
       case 'CLINICAL_SAFETY_INTERCEPT':
         error.userTitle = 'Nourishment Safety Guidance';
-        error.userMessage =
-          'Nomzo encourages safe, sustainable nourishment. We cannot provide extreme starvation or deficit guidance. Please consult a healthcare professional.';
+        error.userMessage = CLINICAL_SAFETY_MESSAGE;
         error.actionLabel = 'Learn More';
         break;
 

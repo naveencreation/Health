@@ -1,34 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ActivityLevel, GoalType as Goal, Pace, Sex } from './onboardingCalculator';
+import { ActivityLevel, GoalType as Goal, Pace, Sex } from '@/services/domain/plan';
+import { GlobalKeys } from '@/services/storage/keys';
+import type { MealTimes, OnboardingAnswers } from './onboardingAnswers';
+import { toOnboardingStep } from './onboardingSteps';
+import type { FoodStyle, GoalIntent, OnboardingStep, Struggle } from './onboarding.types';
 
-export const ONBOARDING_DRAFT_KEY = 'onboarding_draft_v1';
-
-export type GoalIntent = 'lose' | 'maintain' | 'build' | 'understand';
-export type FoodStyle = 'vegetarian' | 'eggetarian' | 'non_veg' | 'vegan' | 'no_preference';
-export type Struggle =
-  | 'home_cooked'
-  | 'portions'
-  | 'eating_out'
-  | 'consistency'
-  | 'protein'
-  | 'late_snacking'
-  | 'not_sure';
-
-export interface PendingMeal {
-  foodName: string;
-  calories: number;
-  proteinG: number;
-  carbsG: number;
-  fatG: number;
-  portionMultiplier: number;
-  mealSlot: 'breakfast' | 'lunch' | 'dinner' | 'snack';
-  photoUri?: string;
-  loggedAt: number;
-}
+export const ONBOARDING_DRAFT_KEY = GlobalKeys.onboardingDraft;
 
 export interface OnboardingDraft {
   version: 1;
-  step: string; // last completed step ID (e.g., 's2', 's3')
+  /** The step to resume at; read it with toOnboardingStep. */
+  step: string;
   startedAt: number;
   name?: string;
   goal?: Goal;
@@ -43,10 +25,64 @@ export interface OnboardingDraft {
   activityLevel?: ActivityLevel;
   pace?: Pace;
   foodStyle?: FoodStyle;
-  mealTimes?: { breakfast: string; lunch: string; dinner: string }; // 'HH:mm'
+  mealTimes?: MealTimes; // 'HH:mm'
   skipsBreakfast?: boolean;
   snacks?: boolean;
-  firstMeal?: PendingMeal; // logged before signup, migrated after
+}
+
+/** A draft as the wizard builds it; the store adds version and startedAt. */
+export type OnboardingDraftFields = Omit<OnboardingDraft, 'version' | 'startedAt'>;
+
+/** The draft to store while the user sits at `step`. */
+export function buildDraft(step: OnboardingStep, a: OnboardingAnswers): OnboardingDraftFields {
+  return {
+    step,
+    name: a.name,
+    goal: a.goal,
+    goalIntent: a.goalIntent,
+    struggles: a.struggles,
+    sex: a.sex,
+    age: a.age,
+    heightCm: a.heightCm,
+    weightKg: a.weightKg,
+    units: { height: a.heightUnit, weight: a.weightUnit },
+    targetWeightKg: a.targetWeightKg,
+    activityLevel: a.activityLevel,
+    pace: a.pace,
+    foodStyle: a.foodStyle,
+    mealTimes: a.mealTimes,
+    skipsBreakfast: a.skipsBreakfast,
+    snacks: a.snacks,
+  };
+}
+
+/** The answers a stored draft holds over `base`, and the step it resumes at. */
+export function restoreDraft(
+  draft: OnboardingDraft,
+  base: OnboardingAnswers
+): { answers: OnboardingAnswers; step: OnboardingStep | null } {
+  const answers: OnboardingAnswers = {
+    ...base,
+    name: draft.name || base.name,
+    goal: draft.goal || base.goal,
+    goalIntent: draft.goalIntent || base.goalIntent,
+    struggles: draft.struggles || base.struggles,
+    sex: draft.sex || base.sex,
+    age: draft.age || base.age,
+    heightCm: draft.heightCm || base.heightCm,
+    heightUnit: draft.units?.height || base.heightUnit,
+    weightKg: draft.weightKg || base.weightKg,
+    weightUnit: draft.units?.weight || base.weightUnit,
+    targetWeightKg: draft.targetWeightKg || base.targetWeightKg,
+    activityLevel: draft.activityLevel || base.activityLevel,
+    pace: draft.pace || base.pace,
+    foodStyle: draft.foodStyle || base.foodStyle,
+    mealTimes: draft.mealTimes || base.mealTimes,
+    skipsBreakfast:
+      typeof draft.skipsBreakfast === 'boolean' ? draft.skipsBreakfast : base.skipsBreakfast,
+    snacks: typeof draft.snacks === 'boolean' ? draft.snacks : base.snacks,
+  };
+  return { answers, step: toOnboardingStep(draft.step) };
 }
 
 /**
@@ -80,7 +116,7 @@ export async function saveOnboardingDraft(
     const updatedDraft: OnboardingDraft = {
       version: 1,
       startedAt: existing?.startedAt || Date.now(),
-      step: update.step || existing?.step || 's1',
+      step: update.step || existing?.step || 'name',
       ...existing,
       ...update,
     };
@@ -92,15 +128,14 @@ export async function saveOnboardingDraft(
     return {
       version: 1,
       startedAt: Date.now(),
-      step: update.step || 's1',
+      step: update.step || 'name',
       ...update,
     };
   }
 }
 
 /**
- * Clears the stored onboarding draft from AsyncStorage.
- * Called immediately after the profile is saved to Firestore.
+ * Clears the stored onboarding draft once the account exists (a draft would only resume a finished setup).
  */
 export async function clearOnboardingDraft(): Promise<void> {
   try {

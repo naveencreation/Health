@@ -1,11 +1,12 @@
 import {
-  getMealTarget,
   extractLogNutrition,
   computeCalorieDays,
   computeMacroRatioDays,
-  DayBucketItem,
 } from '../nutritionAnalytics';
 import { DailyLog, UserGoals } from '@/types';
+import { PeriodDay } from '@/services/insights/periodRange';
+
+type DayBucketItem = Partial<PeriodDay>;
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
 
 describe('nutritionAnalytics', () => {
@@ -78,13 +79,21 @@ describe('nutritionAnalytics', () => {
           log: {
             date: '2026-03-30',
             meals: [
-              { id: '1', name: 'Meal', calories: 1800, protein: 100, carbs: 200, fat: 60, timestamp: '12:00' },
+              {
+                id: '1',
+                name: 'Meal',
+                calories: 1800,
+                protein: 100,
+                carbs: 200,
+                fat: 60,
+                timestamp: '12:00',
+              },
             ],
           } as unknown as DailyLog,
         },
       ];
 
-      const res = computeCalorieDays(days, 2000, {});
+      const res = computeCalorieDays(days as PeriodDay[], 2000, {});
       expect(res).toHaveLength(1);
       expect(res[0].calories).toBe(1800);
       expect(res[0].goalCalories).toBe(2000);
@@ -94,11 +103,31 @@ describe('nutritionAnalytics', () => {
       const dailyLogs: Record<string, DailyLog> = {
         '2026-03-01': {
           date: '2026-03-01',
-          meals: [{ id: '1', name: 'M1', calories: 2000, protein: 100, carbs: 200, fat: 50, timestamp: '12:00' }],
+          meals: [
+            {
+              id: '1',
+              name: 'M1',
+              calories: 2000,
+              protein: 100,
+              carbs: 200,
+              fat: 50,
+              timestamp: '12:00',
+            },
+          ],
         } as unknown as DailyLog,
         '2026-03-02': {
           date: '2026-03-02',
-          meals: [{ id: '2', name: 'M2', calories: 2400, protein: 120, carbs: 250, fat: 70, timestamp: '12:00' }],
+          meals: [
+            {
+              id: '2',
+              name: 'M2',
+              calories: 2400,
+              protein: 120,
+              carbs: 250,
+              fat: 70,
+              timestamp: '12:00',
+            },
+          ],
         } as unknown as DailyLog,
       };
 
@@ -107,11 +136,11 @@ describe('nutritionAnalytics', () => {
           dateStr: '2026-03-01',
           dayNum: 1,
           dayName: 'W1',
-          bucketDates: ['2026-03-01', '2026-03-02'],
+          monthDates: ['2026-03-01', '2026-03-02'],
         },
       ];
 
-      const res = computeCalorieDays(days, 2200, dailyLogs);
+      const res = computeCalorieDays(days as PeriodDay[], 2200, dailyLogs);
       expect(res[0].calories).toBe(2200); // (2000 + 2400) / 2
       expect(res[0].goalCalories).toBe(2200);
     });
@@ -138,13 +167,22 @@ describe('nutritionAnalytics', () => {
             date: '2026-03-30',
             meals: [
               // 50g protein = 200 kcal, 100g carbs = 400 kcal, 20g fat = 180 kcal -> total 780 kcal
-              { id: '1', name: 'M', calories: 780, protein: 50, carbs: 100, fat: 20, fiber: 5, timestamp: '12:00' },
+              {
+                id: '1',
+                name: 'M',
+                calories: 780,
+                protein: 50,
+                carbs: 100,
+                fat: 20,
+                fiber: 5,
+                timestamp: '12:00',
+              },
             ],
           } as unknown as DailyLog,
         },
       ];
 
-      const res = computeMacroRatioDays(days, defaultGoals, {});
+      const res = computeMacroRatioDays(days as PeriodDay[], defaultGoals, {});
       expect(res).toHaveLength(1);
       expect(res[0].carbs).toBe(100);
       expect(res[0].protein).toBe(50);
@@ -162,24 +200,11 @@ describe('nutritionAnalytics', () => {
         },
       ];
 
-      const res = computeMacroRatioDays(days, defaultGoals, {});
+      const res = computeMacroRatioDays(days as PeriodDay[], defaultGoals, {});
       expect(res).toHaveLength(1);
       expect(res[0].carbsPct).toBe(0);
       expect(res[0].proteinPct).toBe(0);
       expect(res[0].fatPct).toBe(0);
     });
-  });
-});
-
-describe('getMealTarget', () => {
-  it('splits the allowance 25/35/12/28 across meals', () => {
-    expect(getMealTarget(2000, 'breakfast')).toBe(500);
-    expect(getMealTarget(2000, 'lunch')).toBe(700);
-    expect(getMealTarget(2000, 'snacks')).toBe(240);
-    expect(getMealTarget(2000, 'dinner')).toBe(560);
-  });
-
-  it('never returns a negative target', () => {
-    expect(getMealTarget(-50, 'lunch')).toBe(0);
   });
 });

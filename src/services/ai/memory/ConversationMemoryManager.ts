@@ -1,34 +1,23 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db, auth } from '@/services/firebase';
+import { db } from '@/services/firebase';
+import { cloudUidFor } from '../storage/cloudUid';
 import { ChatMessage, ConversationRecord, ConversationSummary } from '../types/ai.types';
 import { AI_CONFIG } from '../config/AIConfig';
-import { HealthSyncService } from '@/services/sync/healthSyncService';
+import { chatRecentToFirestore, chatSummaryToFirestore } from '@/services/sync/schemas';
+import { riaChatKey, riaConversationsKey, riaSummaryKey } from '@/services/storage/keys';
 
 class ConversationMemoryManagerService {
   private getChatKey(userId?: string): string {
-    return `@calori_ria_chat_${userId || 'guest'}`;
+    return riaChatKey(userId);
   }
 
   private getSummaryKey(userId?: string): string {
-    return `@calori_ria_summary_${userId || 'guest'}`;
+    return riaSummaryKey(userId);
   }
 
   private getConversationsKey(userId?: string): string {
-    return `@calori_ria_conversations_${userId || 'guest'}`;
-  }
-
-  /**
-   * Returns authenticated Firebase UID if active and matches requested userId.
-   * Prevents premature Firestore calls before auth token restoration or in demo/guest modes.
-   */
-  private getAuthenticatedUid(userId?: string): string | null {
-    const authUser = auth.currentUser;
-    if (!authUser || !authUser.uid) return null;
-    const uid = userId || authUser.uid;
-    if (!uid || uid === 'guest' || uid.startsWith('demo_')) return null;
-    if (authUser.uid !== uid) return null;
-    return uid;
+    return riaConversationsKey(userId);
   }
 
   /**
@@ -45,7 +34,7 @@ class ConversationMemoryManagerService {
       }
 
       // Fallback: If device cache is empty and user is actively logged in to Firebase Auth, try restoring from Firestore
-      const syncUid = this.getAuthenticatedUid(userId);
+      const syncUid = cloudUidFor(userId);
       if (syncUid) {
         try {
           const snap = await getDoc(doc(db, 'users', syncUid, 'chatHistory', 'recent'));
@@ -82,18 +71,11 @@ class ConversationMemoryManagerService {
       const trimmed = messages.slice(-AI_CONFIG.MEMORY.MAX_PERSISTED_MESSAGES);
       await AsyncStorage.setItem(this.getChatKey(userId), JSON.stringify(trimmed));
 
-      // Backup to Firestore
-      const syncUid = this.getAuthenticatedUid(userId);
+      const syncUid = cloudUidFor(userId);
       if (syncUid) {
-        setDoc(
-          doc(db, 'users', syncUid, 'chatHistory', 'recent'),
-          {
-            // Card states carry optional fields; Firestore rejects undefined values
-            messages: HealthSyncService.sanitizeForFirestore(trimmed),
-            updatedAt: new Date().toISOString(),
-          },
-          { merge: true }
-        ).catch(fsErr => {
+        setDoc(doc(db, 'users', syncUid, 'chatHistory', 'recent'), chatRecentToFirestore(trimmed), {
+          merge: true,
+        }).catch(fsErr => {
           console.warn('ConversationMemoryManager: Firestore backup failed (non-fatal)', fsErr);
         });
       }
@@ -111,7 +93,7 @@ class ConversationMemoryManagerService {
       if (raw) return JSON.parse(raw);
 
       // Fallback: Check Firestore
-      const syncUid = this.getAuthenticatedUid(userId);
+      const syncUid = cloudUidFor(userId);
       if (syncUid) {
         const snap = await getDoc(doc(db, 'users', syncUid, 'chatHistory', 'summary'));
         if (snap.exists()) {
@@ -137,23 +119,17 @@ class ConversationMemoryManagerService {
     try {
       await AsyncStorage.setItem(this.getSummaryKey(userId), JSON.stringify(summary));
 
-      // Backup to Firestore
-      const syncUid = this.getAuthenticatedUid(userId);
+      const syncUid = cloudUidFor(userId);
       if (syncUid) {
-        setDoc(doc(db, 'users', syncUid, 'chatHistory', 'summary'), summary, { merge: true }).catch(
-          () => {}
-        );
+        setDoc(
+          doc(db, 'users', syncUid, 'chatHistory', 'summary'),
+          chatSummaryToFirestore(summary),
+          { merge: true }
+        ).catch(() => {});
       }
     } catch (err) {
       console.warn('ConversationMemoryManager: Failed to save summary', err);
     }
-  }
-
-  /**
-   * Returns recent sliding-window turns for active prompt assembly.
-   */
-  getActiveSlidingWindow(history: ChatMessage[]): ChatMessage[] {
-    return history.filter(m => !m.isError).slice(-AI_CONFIG.MEMORY.MAX_ACTIVE_HISTORY_TURNS);
   }
 
   /**
@@ -163,7 +139,7 @@ class ConversationMemoryManagerService {
     try {
       await AsyncStorage.multiRemove([this.getChatKey(userId), this.getSummaryKey(userId)]);
 
-      const syncUid = this.getAuthenticatedUid(userId);
+      const syncUid = cloudUidFor(userId);
       if (syncUid) {
         deleteDoc(doc(db, 'users', syncUid, 'chatHistory', 'recent')).catch(() => {});
         deleteDoc(doc(db, 'users', syncUid, 'chatHistory', 'summary')).catch(() => {});

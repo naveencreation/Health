@@ -1,9 +1,6 @@
 /**
- * RiaActionCard.tsx
- *
- * Master delegation component for all Ria Action Cards.
- * Routes to specialized card views based on card.type
- * per LangChain spec-driven UI architecture.
+ * Routes a Ria action card to its view by card.type. The switch is exhaustive over `RiaCard['type']`; the card registry (services/ai/cards)
+ * lists the same types and a test keeps the two in step.
  */
 
 import React from 'react';
@@ -29,11 +26,9 @@ export interface RiaActionCardProps {
   messageId: string;
   onConfirmMeal?: (messageId: string, data: MealCardData) => void;
   onUndoMeal?: (messageId: string, data: MealCardData) => void;
-  onEditMeal?: (messageId: string, data: MealCardData) => void;
   onDismissMeal?: (messageId: string, data: MealCardData) => void;
   onConfirmWater?: (messageId: string, amountMl: number, data: WaterCardData) => void;
   onUndoWater?: (messageId: string, data: WaterCardData) => void;
-  onDismissWater?: (messageId: string, data: WaterCardData) => void;
   onConfirmWeight?: (messageId: string, data: WeightCardData) => void;
   onDismissWeight?: (messageId: string, data: WeightCardData) => void;
   onLogSuggestionOption?: (messageId: string, option: SuggestionOption) => void;
@@ -47,11 +42,9 @@ export const RiaActionCard: React.FC<RiaActionCardProps> = ({
   messageId,
   onConfirmMeal,
   onUndoMeal,
-  onEditMeal,
   onDismissMeal,
   onConfirmWater,
   onUndoWater,
-  onDismissWater,
   onConfirmWeight,
   onDismissWeight,
   onLogSuggestionOption,
@@ -66,7 +59,6 @@ export const RiaActionCard: React.FC<RiaActionCardProps> = ({
           data={card.data}
           onConfirm={() => onConfirmMeal?.(messageId, card.data)}
           onUndo={() => onUndoMeal?.(messageId, card.data)}
-          onEdit={onEditMeal ? () => onEditMeal(messageId, card.data) : undefined}
           onDismiss={onDismissMeal ? () => onDismissMeal(messageId, card.data) : undefined}
           testID={`${testID}-meal`}
         />
@@ -78,7 +70,6 @@ export const RiaActionCard: React.FC<RiaActionCardProps> = ({
           data={card.data}
           onConfirm={ml => onConfirmWater?.(messageId, ml, card.data)}
           onUndo={() => onUndoWater?.(messageId, card.data)}
-          onDismiss={onDismissWater ? () => onDismissWater(messageId, card.data) : undefined}
           testID={`${testID}-water`}
         />
       );
@@ -126,8 +117,5 @@ export const RiaActionCard: React.FC<RiaActionCardProps> = ({
       return (
         <RiaPlateDistributionCardView data={card.data} testID={`${testID}-plate-distribution`} />
       );
-
-    default:
-      return null;
   }
 };

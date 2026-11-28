@@ -115,20 +115,6 @@ export interface UserGoals {
   stepReminder?: boolean;
 }
 
-export interface WeeklyTrendItem {
-  date: string;
-  dayName: string;
-  calories: number;
-  target: number;
-  carbs: number;
-  protein: number;
-  fat: number;
-  fiber: number;
-  waterMl: number;
-  steps: number;
-  burned: number;
-}
-
 export interface AuthUser {
   id: string;
   email: string;
@@ -161,17 +147,6 @@ export interface OnboardingPlanPayload {
     pace?: 'gentle' | 'steady' | 'faster';
     weightUnit?: 'kg' | 'lbs';
     heightUnit?: 'cm' | 'ft';
-    firstMeal?: {
-      foodName: string;
-      calories: number;
-      proteinG: number;
-      carbsG: number;
-      fatG: number;
-      portionMultiplier: number;
-      mealSlot?: string;
-      loggedAt?: number;
-      photoUri?: string;
-    };
   };
   plan: {
     dailyCalorieBudget: number;

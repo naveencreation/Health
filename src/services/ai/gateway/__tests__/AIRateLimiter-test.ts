@@ -71,7 +71,32 @@ describe('AIRateLimiter', () => {
   test('loads daily usage from storage on date rollover', async () => {
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue('500');
     const status = await AIRateLimiter.checkRateLimit();
-    expect(AsyncStorage.getItem).toHaveBeenCalledWith('@calori_ai_daily_usage_2026-09-23');
+    expect(AsyncStorage.getItem).toHaveBeenCalledWith(
+      '@calori_test_user_123_ai_daily_usage_2026-09-23'
+    );
     expect(status.dailyUsageCount).toBe(500);
+  });
+
+  test('migrates the old device-global count into the per-user key', async () => {
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async (key: string) =>
+      key === '@calori_ai_daily_usage_2026-09-23' ? '42' : null
+    );
+    const status = await AIRateLimiter.checkRateLimit();
+    expect(status.dailyUsageCount).toBe(42);
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(
+      '@calori_test_user_123_ai_daily_usage_2026-09-23',
+      '42'
+    );
+  });
+
+  test('a count cached before midnight is not written into the next day key', async () => {
+    await AIRateLimiter.checkRateLimit();
+    await AIRateLimiter.recordRequest();
+    await AIRateLimiter.recordRequest();
+    jest.setSystemTime(new Date(BASE + 24 * 60 * 60 * 1000));
+    await AIRateLimiter.recordRequest();
+    const [key, value] = (AsyncStorage.setItem as jest.Mock).mock.calls.pop();
+    expect(key).toContain('2026-09-24');
+    expect(value).toBe('1');
   });
 });

@@ -30,7 +30,7 @@ jest.mock('@/navigation/OverlayContext', () => ({
 
 let mockLogs: Record<string, { meals: unknown[] }> = {};
 let mockName = 'Priya';
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useAuth: () => ({ currentUser: { id: 'uid1' } }),
   useGoals: () => ({ userGoals: { name: mockName } }),
   useDailyLog: () => ({ dailyLogs: mockLogs }),

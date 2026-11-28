@@ -1,5 +1,7 @@
 import { weekendPattern } from './metricInsights';
-import { InsightMetric } from './metricSeries';
+import { InsightMetric } from './metricSeries.types';
+import { fmtCompact, fmtLitres } from '@/utils/format';
+import { meetsGoal } from './seriesSummary';
 
 export interface MetricTipInput {
   metric: InsightMetric;
@@ -13,14 +15,6 @@ export interface MetricTipInput {
   weightToGoal?: number | null;
 }
 
-const compact = (n: number) =>
-  n >= 10000
-    ? `${Math.round(n / 1000)}k`
-    : n >= 1000
-      ? `${+(n / 1000).toFixed(1)}k`
-      : String(Math.round(n));
-const litres = (ml: number) => `${+(ml / 1000).toFixed(1)}`;
-
 /** One warm, honest sentence for the Nomzo tip card, or null when there is nothing to say. */
 export function buildMetricTip(input: MetricTipInput): string | null {
   const { metric, avg, goal } = input;
@@ -29,7 +23,7 @@ export function buildMetricTip(input: MetricTipInput): string | null {
   if (metric === 'steps') {
     const pattern = input.dayValues ? weekendPattern(input.dayValues) : null;
     if (pattern) {
-      return `Your weekends drop to ~${compact(pattern.weekendAvg)}. A 20-minute walk on Sunday would lift your average.`;
+      return `Your weekends drop to ~${fmtCompact(pattern.weekendAvg)}. A 20-minute walk on Sunday would lift your average.`;
     }
   }
 
@@ -43,15 +37,15 @@ export function buildMetricTip(input: MetricTipInput): string | null {
   if (!goal) return null;
   const diff = avg - goal;
   if (metric === 'calories') {
-    if (Math.abs(diff) <= goal * 0.1) {
+    if (meetsGoal(avg, goal, 'band')) {
       return `You are averaging ${Math.round(avg).toLocaleString()} kcal a day, right in your zone.`;
     }
     return `You are averaging ${Math.round(avg).toLocaleString()} kcal a day, about ${Math.round(Math.abs(diff)).toLocaleString()} ${diff > 0 ? 'above' : 'below'} your goal.`;
   }
   if (metric === 'water') {
     return diff >= 0
-      ? `You are averaging ${litres(avg)} L a day, at or above your ${litres(goal)} L goal.`
-      : `You are averaging ${litres(avg)} L a day. A glass more each day would reach your ${litres(goal)} L goal.`;
+      ? `You are averaging ${fmtLitres(avg)} L a day, at or above your ${fmtLitres(goal)} L goal.`
+      : `You are averaging ${fmtLitres(avg)} L a day. A glass more each day would reach your ${fmtLitres(goal)} L goal.`;
   }
   return diff >= 0
     ? `You are averaging ${Math.round(avg).toLocaleString()} steps a day, past your ${Math.round(goal).toLocaleString()} goal.`

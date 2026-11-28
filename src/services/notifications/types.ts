@@ -1,26 +1,19 @@
-import { MealType } from '@/types';
+import type { MealType } from '@/types';
+import type { ReminderKind, ReminderRoute } from './registry';
 
-export type ReminderType =
-  | 'meal_breakfast'
-  | 'meal_lunch'
-  | 'meal_dinner'
-  | 'water'
-  | 'steps'
-  | 'streak'
-  | 'weight';
-
+/** The current (v2) shape. Older shapes are read only by `normalizeSettings`. */
 export interface NotificationSettings {
   version: 2;
   enabled: boolean;
   quietHours: {
     start: string; // "22:00"
-    end: string;   // "07:00"
+    end: string; // "07:00"
   };
   meals: {
     enabled: boolean;
     breakfast: string; // "08:30"
-    lunch: string;     // "13:00"
-    dinner: string;    // "19:30"
+    lunch: string; // "13:00"
+    dinner: string; // "19:30"
     skipsBreakfast: boolean;
   };
   water: {
@@ -28,51 +21,49 @@ export interface NotificationSettings {
     intervalMinutes: 60 | 120 | 180;
   };
   steps: {
-    enabled: boolean; // fixed 17:30
+    enabled: boolean; // fixed time (registry)
   };
   streak: {
-    enabled: boolean; // fixed 21:00
+    enabled: boolean; // fixed time (registry)
   };
   weight: {
     enabled: boolean;
     time: string; // e.g. "07:30"
   };
-  lastWaterLoggedAt?: number; // ms epoch
+}
 
-  // Backward compatibility fields
+/** A partial change to the current shape; each block merges into the stored one. */
+export interface NotificationSettingsUpdate {
+  enabled?: boolean;
+  quietHours?: Partial<NotificationSettings['quietHours']>;
+  meals?: Partial<NotificationSettings['meals']>;
+  water?: Partial<NotificationSettings['water']>;
+  steps?: Partial<NotificationSettings['steps']>;
+  streak?: Partial<NotificationSettings['streak']>;
+  weight?: Partial<NotificationSettings['weight']>;
+}
+
+/** On/off flags carried by the user's goals, used to seed first-run settings. */
+export interface SeedGoalsInput {
   waterReminder?: boolean;
   mealReminder?: boolean;
   stepReminder?: boolean;
   streakReminder?: boolean;
-  weightReminder?: boolean;
-  waterIntervalMinutes?: number;
+}
+
+/** What the OS hands back in `content.data` when the user taps a reminder. */
+export interface PlannedNotificationData {
+  route: ReminderRoute;
+  reminderType: ReminderKind;
+  mealSlot?: MealType;
 }
 
 export interface PlannedNotification {
-  id: string; // `calori_${type}_${YYYY-MM-DD}` (water: `calori_water_${date}_${k}`)
-  type: ReminderType;
+  id: string; // `calori_<kind>_<YYYY-MM-DD>` (water: `calori_water_<date>_<slot>`)
+  type: ReminderKind;
   fireAt: number; // ms epoch
   channelId: string;
   title: string;
   body: string;
-  data: {
-    route: 'food_vision' | 'water' | 'today' | 'weight';
-    reminderType: ReminderType;
-    mealSlot?: MealType;
-    [key: string]: any;
-  };
-}
-
-export interface SyncNotificationsOptions {
-  streakDays?: number;
-  hasLoggedMealsToday?: boolean;
-  loggedMealSlots?: MealType[];
-  currentWaterMl?: number;
-  targetWaterMl?: number;
-  lastWaterLoggedAt?: number;
-  hasLoggedWeightToday?: boolean;
-  currentSteps?: number;
-  stepGoal?: number;
-  uid?: string;
-  now?: number | Date;
+  data: PlannedNotificationData;
 }

@@ -1,8 +1,7 @@
-import { AccessibilityInfo } from 'react-native';
 import { Easing } from 'react-native-reanimated';
 
 /**
- * Global Motion Design Tokens for Calorify (Pass 8)
+ * Motion tokens: durations (ms) and easing curves.
  *
  * Principles:
  * - Calm: No animation for the sake of animation
@@ -66,34 +65,3 @@ export const MotionCurves = {
     ? (rawEasing.bezier(0.16, 1, 0.3, 1) as (t: number) => number)
     : linearFallback,
 } as const;
-
-export const SpringPresets = {
-  /** Gentle physical settle for UI indicators */
-  gentle: {
-    damping: 18,
-    stiffness: 120,
-  },
-
-  /** Precision instrument needle / gauge tracking */
-  gauge: {
-    damping: 18,
-    stiffness: 85,
-  },
-
-  /** Liquid droplet slosh and settle physics */
-  slosh: {
-    damping: 12,
-    stiffness: 220,
-  },
-} as const;
-
-/**
- * Check if the user has requested reduced motion at the OS level.
- */
-export async function checkReducedMotion(): Promise<boolean> {
-  try {
-    return await AccessibilityInfo.isReduceMotionEnabled();
-  } catch {
-    return false;
-  }
-}

@@ -8,6 +8,15 @@ import {
   NOTIFICATION_SETTINGS_V2_PREFIX,
 } from '../notificationStorage';
 import { DEFAULT_NOTIFICATION_SETTINGS } from '../../defaults';
+import { NotificationScheduler } from '../../notificationScheduler';
+
+jest.mock('../../expoNotifications', () => ({
+  AndroidImportance: { DEFAULT: 3, HIGH: 4 },
+  SchedulableTriggerInputTypes: { DATE: 'date' },
+  scheduleNotificationAsync: jest.fn().mockResolvedValue('id'),
+  cancelScheduledNotificationAsync: jest.fn().mockResolvedValue(undefined),
+  getAllScheduledNotificationsAsync: jest.fn().mockResolvedValue([]),
+}));
 
 describe('NotificationStorage', () => {
   beforeEach(async () => {
@@ -44,7 +53,7 @@ describe('NotificationStorage', () => {
   });
 
   it('deep merges partial updates without wiping other nested values', async () => {
-    await NotificationStorage.updateSettings(
+    await NotificationScheduler.updateSettings(
       {
         meals: {
           ...DEFAULT_NOTIFICATION_SETTINGS.meals,
@@ -85,10 +94,23 @@ describe('NotificationStorage', () => {
     expect(migrated.quietHours.end).toBe('06:00');
 
     // Verify it was persisted to V2 key
-    const rawV2 = await AsyncStorage.getItem(
-      `${NOTIFICATION_SETTINGS_V2_PREFIX}migrated_user`
-    );
+    const rawV2 = await AsyncStorage.getItem(`${NOTIFICATION_SETTINGS_V2_PREFIX}migrated_user`);
     expect(rawV2).not.toBeNull();
+  });
+
+  it('hands the legacy v1 settings to the first user only', async () => {
+    await AsyncStorage.setItem(
+      NOTIFICATION_SETTINGS_V1_KEY,
+      JSON.stringify({ waterReminder: false, waterIntervalMinutes: 60 })
+    );
+
+    const first = await NotificationStorage.loadSettings('first_user');
+    expect(first.water.enabled).toBe(false);
+    expect(await AsyncStorage.getItem(NOTIFICATION_SETTINGS_V1_KEY)).toBeNull();
+
+    const second = await NotificationStorage.loadSettings('second_user');
+    expect(second.water.enabled).toBe(true);
+    expect(second.water.intervalMinutes).toBe(120);
   });
 
   it('seeds initial settings from userGoals flags when no v1 or v2 exists', async () => {
@@ -107,7 +129,7 @@ describe('NotificationStorage', () => {
   });
 
   it('resets settings to default on resetSettings', async () => {
-    await NotificationStorage.updateSettings(
+    await NotificationScheduler.updateSettings(
       {
         meals: {
           ...DEFAULT_NOTIFICATION_SETTINGS.meals,
@@ -124,7 +146,7 @@ describe('NotificationStorage', () => {
   });
 
   it('updates and persists weight reminder settings', async () => {
-    await NotificationStorage.updateSettings(
+    await NotificationScheduler.updateSettings(
       {
         weight: {
           enabled: true,
@@ -137,5 +159,26 @@ describe('NotificationStorage', () => {
     const loaded = await NotificationStorage.loadSettings('weight_user');
     expect(loaded.weight.enabled).toBe(true);
     expect(loaded.weight.time).toBe('07:15');
+  });
+
+  it('updateSettings rejects on a failed read instead of saving over stored settings', async () => {
+    await NotificationStorage.saveSettings(
+      {
+        ...DEFAULT_NOTIFICATION_SETTINGS,
+        meals: { ...DEFAULT_NOTIFICATION_SETTINGS.meals, breakfast: '07:00' },
+      },
+      'u_read'
+    );
+    jest.spyOn(AsyncStorage, 'getItem').mockRejectedValueOnce(new Error('read failed'));
+    await expect(
+      NotificationScheduler.updateSettings({ weight: { enabled: true } }, 'u_read')
+    ).rejects.toThrow('read failed');
+    expect((await NotificationStorage.loadSettings('u_read')).meals.breakfast).toBe('07:00');
+  });
+
+  it('loadSettings still returns defaults when the read fails', async () => {
+    jest.spyOn(AsyncStorage, 'getItem').mockRejectedValueOnce(new Error('read failed'));
+    const settings = await NotificationStorage.loadSettings('u_read');
+    expect(settings.version).toBe(2);
   });
 });

@@ -8,68 +8,28 @@ import {
   ViewStyle,
   GestureResponderEvent,
 } from 'react-native';
-import Svg, { Rect, Path, Circle, G } from 'react-native-svg';
+import Svg, { Rect, Path, Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { IconSizes, ActionIcons } from '@/theme/icons';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
+import { useDailyLog, useGoals } from '@/context';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { WeightEntryActionPopover } from './WeightEntryActionPopover';
-
-export interface WeightHistoryItem {
-  id: string;
-  date: string; // YYYY-MM-DD
-  weightKg: number;
-  deltaKg: number; // vs previous weigh-in entry
-  loggedAt?: string; // ISO string
-  note?: string;
-}
+import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
+import { weightHistoryRows, type WeightHistoryRow } from '../services/weightHistory';
+import { kgToDisplay } from '@/utils/units';
+import { formatDayHeader, formatTime12h } from '@/utils/format';
 
 export interface WeightHistoryCardProps {
-  onEditEntry?: (item: WeightHistoryItem) => void;
-  onDeleteEntry?: (item: WeightHistoryItem) => void;
+  onEditEntry?: (item: WeightHistoryRow) => void;
+  onDeleteEntry?: (item: WeightHistoryRow) => void;
   onViewAll?: () => void;
   style?: StyleProp<ViewStyle>;
 }
 
-const MONTH_NAMES = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-const formatLogTime = (isoString?: string): string => {
-  if (!isoString) return '';
-  try {
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return '';
-    let hours = d.getHours();
-    const minutes = d.getMinutes();
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    hours = hours % 12 || 12;
-    const minStr = minutes < 10 ? '0' + minutes : minutes;
-    return `${hours}:${minStr} ${ampm}`;
-  } catch {
-    return '';
-  }
-};
-
-// Vector SVG Empty Scale Illustration
 const EmptyWeightIllustration: React.FC = () => (
   <View style={styles.emptyContainer}>
     <Svg width={96} height={80} viewBox="0 0 100 85" fill="none">
-      {/* Background shadow glow */}
       <Rect x="16" y="16" width="68" height="58" rx="16" fill={Colors.weightLight} />
-      {/* Bathroom Scale Platform */}
       <Rect
         x="18"
         y="14"
@@ -80,17 +40,19 @@ const EmptyWeightIllustration: React.FC = () => (
         stroke={Colors.weightBorder}
         strokeWidth="1.8"
       />
-      {/* Scale LCD Display Screen */}
       <Rect x="36" y="22" width="28" height="12" rx="3" fill={Colors.textPrimary} />
-      {/* Glowing 0.0 display reading */}
       <Rect x="42" y="27" width="4" height="2" rx="0.5" fill={Colors.waterSecondary} />
       <Circle cx="49" cy="28" r="0.8" fill={Colors.waterSecondary} />
       <Rect x="52" y="27" width="4" height="2" rx="0.5" fill={Colors.waterSecondary} />
 
-      {/* Decorative Footprint/Tread lines */}
-      <Path d="M 27 46 C 27 42 33 42 33 46 L 33 56 C 33 58 27 58 27 56 Z" fill={Colors.weightLight} />
-      <Path d="M 67 46 C 67 42 73 42 73 46 L 73 56 C 73 58 67 58 67 56 Z" fill={Colors.weightLight} />
-      {/* Accent dot on top center */}
+      <Path
+        d="M 27 46 C 27 42 33 42 33 46 L 33 56 C 33 58 27 58 27 56 Z"
+        fill={Colors.weightLight}
+      />
+      <Path
+        d="M 67 46 C 67 42 73 42 73 46 L 73 56 C 73 58 67 58 67 56 Z"
+        fill={Colors.weightLight}
+      />
       <Circle cx="50" cy="18" r="1.5" fill={Colors.weight} />
     </Svg>
     <Text style={styles.emptyTitle}>Weekly weigh-ins build habits</Text>
@@ -110,112 +72,18 @@ export const WeightHistoryCard: React.FC<WeightHistoryCardProps> = ({
 
   const [isExpanded, setIsExpanded] = useState(false);
 
-  // Popover state
   const [popoverVisible, setPopoverVisible] = useState(false);
   const [popoverPos, setPopoverPos] = useState({ y: 0, x: 0 });
-  const [activeItem, setActiveItem] = useState<WeightHistoryItem | null>(null);
+  const [activeItem, setActiveItem] = useState<WeightHistoryRow | null>(null);
 
-  // Convert for display if lbs
-  const toDisplay = useCallback(
-    (kg: number) => (unit === 'kg' ? kg : Math.round(kg * 2.20462 * 10) / 10),
-    [unit]
+  const toDisplay = useCallback((kg: number) => kgToDisplay(kg, unit), [unit]);
+
+  const historyItems = useMemo(
+    () => weightHistoryRows(dailyLogs, userGoals.startWeightKg),
+    [dailyLogs, userGoals.startWeightKg]
   );
 
-  // Compile sorted list of all weigh-in records across all dates
-  const historyItems = useMemo<WeightHistoryItem[]>(() => {
-    const rawItems: Array<{
-      id: string;
-      date: string;
-      weightKg: number;
-      loggedAt?: string;
-      note?: string;
-    }> = [];
-
-    // 1. Gather all logged dates from dailyLogs
-    const dates = Object.keys(dailyLogs).sort((a, b) => b.localeCompare(a));
-
-    for (const dStr of dates) {
-      const log = dailyLogs[dStr];
-      if (!log) continue;
-
-      if (log.weightEntries && log.weightEntries.length > 0) {
-        for (const entry of log.weightEntries) {
-          rawItems.push({
-            id: entry.id,
-            date: dStr,
-            weightKg: entry.weightKg,
-            loggedAt: entry.loggedAt,
-            note: entry.note,
-          });
-        }
-      } else if (typeof log.weightKg === 'number' && log.weightKg > 0) {
-        rawItems.push({
-          id: `weight_${dStr}`,
-          date: dStr,
-          weightKg: log.weightKg,
-          loggedAt: `${dStr}T08:00:00.000Z`,
-        });
-      }
-    }
-
-    // Sort all entries chronologically descending (newest first)
-    rawItems.sort((a, b) => {
-      if (a.date !== b.date) {
-        return b.date.localeCompare(a.date);
-      }
-      const timeA = a.loggedAt ? new Date(a.loggedAt).getTime() : 0;
-      const timeB = b.loggedAt ? new Date(b.loggedAt).getTime() : 0;
-      return timeB - timeA;
-    });
-
-    if (rawItems.length === 0) {
-      return [];
-    }
-
-    // Calculate delta against adjacent older record
-    return rawItems.map((item, idx) => {
-      let delta = 0;
-      if (idx < rawItems.length - 1) {
-        const olderW = rawItems[idx + 1].weightKg;
-        delta = Math.round((item.weightKg - olderW) * 10) / 10;
-      } else if (userGoals.startWeightKg) {
-        delta = Math.round((item.weightKg - userGoals.startWeightKg) * 10) / 10;
-      }
-
-      return {
-        ...item,
-        deltaKg: delta,
-      };
-    });
-  }, [dailyLogs, userGoals.startWeightKg]);
-
-  // Format date display (e.g. "Today, Oct 1, 2026" or "Dec 20, 2024")
-  const formatDateLabel = useCallback((dateStr: string) => {
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const itemDate = new Date(y, m - 1, d);
-
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
-
-    const isToday = itemDate.getTime() === today.getTime();
-    const isYesterday = itemDate.getTime() === yesterday.getTime();
-
-    const monthStr = MONTH_NAMES[itemDate.getMonth()];
-    const dayStr = itemDate.getDate();
-    const yearStr = itemDate.getFullYear();
-
-    if (isToday) {
-      return `Today, ${monthStr} ${dayStr}, ${yearStr}`;
-    }
-    if (isYesterday) {
-      return `Yesterday, ${monthStr} ${dayStr}, ${yearStr}`;
-    }
-    return `${monthStr} ${dayStr}, ${yearStr}`;
-  }, []);
-
-  const handleOpenOptions = (item: WeightHistoryItem, event: GestureResponderEvent) => {
+  const handleOpenOptions = (item: WeightHistoryRow, event: GestureResponderEvent) => {
     const { pageY, pageX } = event.nativeEvent;
     setPopoverPos({ y: pageY, x: pageX });
     setActiveItem(item);
@@ -244,14 +112,12 @@ export const WeightHistoryCard: React.FC<WeightHistoryCardProps> = ({
     }
   };
 
-  // Preview shows up to 4 items in compact mode
   const displayedList = isExpanded ? historyItems : historyItems.slice(0, 4);
   const hasEntries = historyItems.length > 0;
 
   return (
     <>
       <View style={[styles.card, style]}>
-        {/* Header Row: "History" with count badge & "View All →" */}
         <View style={styles.headerRow}>
           <View style={styles.headerLeftRow}>
             <Text style={styles.headerTitle}>History</Text>
@@ -273,14 +139,19 @@ export const WeightHistoryCard: React.FC<WeightHistoryCardProps> = ({
               {onViewAll ? 'View All' : isExpanded ? 'Collapse' : 'View All'}
             </Text>
             <Ionicons
-              name={onViewAll ? ActionIcons.arrowForward : isExpanded ? ActionIcons.chevronUp : ActionIcons.arrowForward}
+              name={
+                onViewAll
+                  ? ActionIcons.arrowForward
+                  : isExpanded
+                    ? ActionIcons.chevronUp
+                    : ActionIcons.arrowForward
+              }
               size={IconSizes.compact}
               color={Colors.weight}
             />
           </Pressable>
         </View>
 
-        {/* Content: Empty State vs. Chronological List */}
         {!hasEntries ? (
           <EmptyWeightIllustration />
         ) : (
@@ -292,12 +163,11 @@ export const WeightHistoryCard: React.FC<WeightHistoryCardProps> = ({
               const isLoss = !isZero && item.deltaKg < 0;
               const isGain = !isZero && item.deltaKg > 0;
               const isLast = index === displayedList.length - 1;
-              const timeString = formatLogTime(item.loggedAt);
+              const timeString = formatTime12h(item.loggedAt);
 
               return (
                 <View key={item.id + '_' + item.date + '_' + index}>
                   <View style={styles.itemRow}>
-                    {/* Left Column: Weight, Date, Time & Optional Tag */}
                     <View style={styles.leftInfoCol}>
                       <View style={styles.weightReadoutRow}>
                         <Text style={styles.itemWeightText}>
@@ -309,7 +179,7 @@ export const WeightHistoryCard: React.FC<WeightHistoryCardProps> = ({
                       </View>
 
                       <View style={styles.metaRow}>
-                        <Text style={styles.itemDateText}>{formatDateLabel(item.date)}</Text>
+                        <Text style={styles.itemDateText}>{formatDayHeader(item.date)}</Text>
                         {item.note ? (
                           <View style={styles.tagPill}>
                             <Text style={styles.tagPillText} numberOfLines={1}>
@@ -320,7 +190,6 @@ export const WeightHistoryCard: React.FC<WeightHistoryCardProps> = ({
                       </View>
                     </View>
 
-                    {/* Right Column: Directional Delta Badge & Options Menu */}
                     <View style={styles.rightActionCol}>
                       <View style={styles.deltaBadge}>
                         <View
@@ -351,7 +220,6 @@ export const WeightHistoryCard: React.FC<WeightHistoryCardProps> = ({
                         </Text>
                       </View>
 
-                      {/* Three-dots menu button */}
                       <Pressable
                         style={({ pressed }) => [styles.optionsBtn, pressed && styles.btnPressed]}
                         onPress={e => handleOpenOptions(item, e)}
@@ -359,18 +227,20 @@ export const WeightHistoryCard: React.FC<WeightHistoryCardProps> = ({
                         accessibilityRole="button"
                         accessibilityLabel={`Options for ${item.date}`}
                       >
-                        <Ionicons name={ActionIcons.moreVertical} size={IconSizes.secondary} color={Colors.textSecondary} />
+                        <Ionicons
+                          name={ActionIcons.moreVertical}
+                          size={IconSizes.secondary}
+                          color={Colors.textSecondary}
+                        />
                       </Pressable>
                     </View>
                   </View>
 
-                  {/* Hairline Divider between items */}
                   {!isLast && <View style={styles.divider} />}
                 </View>
               );
             })}
 
-            {/* Bottom Overflow Button if items > 4 and collapsed */}
             {historyItems.length > 4 && !isExpanded && (
               <Pressable
                 style={({ pressed }) => [styles.moreFooterBtn, pressed && styles.btnPressed]}
@@ -380,15 +250,19 @@ export const WeightHistoryCard: React.FC<WeightHistoryCardProps> = ({
                 accessibilityLabel={`View all ${historyItems.length} records`}
               >
                 <Text style={styles.moreFooterText}>+{historyItems.length - 4} more records</Text>
-                <Ionicons name={ActionIcons.arrowForward} size={IconSizes.compact} color={Colors.weight} />
+                <Ionicons
+                  name={ActionIcons.arrowForward}
+                  size={IconSizes.compact}
+                  color={Colors.weight}
+                />
               </Pressable>
             )}
           </View>
         )}
       </View>
 
-      {/* Action Popover for Edit/Delete */}
-      <WeightEntryActionPopover
+      <EntryActionPopover
+        look={ENTRY_POPOVER_LOOKS.weight}
         visible={popoverVisible}
         positionY={popoverPos.y}
         positionX={popoverPos.x}
@@ -434,12 +308,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 10,
-    backgroundColor: Colors.weightLight
+    backgroundColor: Colors.weightLight,
   },
   countBadgeText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 11,
-    color: Colors.weight
+    color: Colors.weight,
   },
   viewAllBtn: {
     flexDirection: 'row',
@@ -451,7 +325,7 @@ const styles = StyleSheet.create({
   viewAllText: {
     fontSize: 14,
     fontFamily: Fonts.urbanist.semiBold,
-    color: Colors.weight
+    color: Colors.weight,
   },
   btnPressed: {
     opacity: 0.88,

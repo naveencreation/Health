@@ -17,7 +17,6 @@ const firebaseConfig = {
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID || '1:209376196693:web:2d5982bc5e7e673bddbcdc',
 };
 
-// Initialize Firebase App
 export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
 // Firebase auth persistence keys contain characters SecureStore rejects
@@ -36,7 +35,6 @@ const secureStorePersistence = {
   removeItem: (key: string) => SecureStore.deleteItemAsync(encodeSecureKey(key)),
 };
 
-// Initialize Auth with cross-platform persistence
 let authInstance: Auth;
 try {
   if (Platform.OS === 'web') {

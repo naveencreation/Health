@@ -1,7 +1,25 @@
 import { DailyLog, UserGoals } from '@/types';
-import { DayWeightTrendData, WeightSummaryData } from '@/components/report';
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
-import { DayBucketItem } from '@/features/nutrition/services/nutritionAnalytics';
+import { PeriodDay, bucketDatesOf, reportAxisOf } from '@/services/insights/periodRange';
+import { kgFactor } from '@/utils/units';
+
+/** One chart bucket: the mean weigh-in of the bucket, null when there was none. */
+export interface DayWeightTrendData {
+  dateStr: string;
+  dayNum: number | string;
+  dayName: string;
+  weightKg: number | null;
+  displayWeight: number | null; // already converted to user unit
+}
+
+export interface WeightSummaryData {
+  netChangeKg: number | null;
+  currentWeightKg: number | null;
+  avgWeightKg: number | null;
+  targetWeightKg?: number;
+  startWeightKg?: number;
+  unit: 'kg' | 'lbs';
+}
 
 export interface WeightAnalyticsResult {
   weightTrendDays: DayWeightTrendData[];
@@ -15,20 +33,19 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * Days/buckets without a weigh-in are null (the chart shows "No entry").
  */
 export function computeWeightAnalytics(
-  days: DayBucketItem[],
+  days: PeriodDay[],
   dailyLogs: Record<string, DailyLog>,
   userWeightKg: number = BIOMETRIC_DEFAULTS.currentWeightKg,
   userGoals?: UserGoals | null,
-  weightUnit: 'kg' | 'lbs' = 'kg',
-  unitFactor: number = 1
+  weightUnit: 'kg' | 'lbs' = 'kg'
 ): WeightAnalyticsResult {
+  const unitFactor = kgFactor(weightUnit);
   const weighIns: number[] = []; // every weigh-in in the period, oldest first
   let periodEnd = '';
 
   const tDays: DayWeightTrendData[] = days.map(item => {
-    const dates = 'log' in item ? [item.dateStr] : item.bucketDates || item.monthDates || [];
     const ws: number[] = [];
-    dates.forEach(d => {
+    bucketDatesOf(item).forEach(d => {
       const w = (item.log && d === item.dateStr ? item.log : dailyLogs[d])?.weightKg;
       if (typeof w === 'number' && w > 0) ws.push(w);
       if (d > periodEnd) periodEnd = d;
@@ -37,7 +54,7 @@ export function computeWeightAnalytics(
     const w = ws.length > 0 ? ws.reduce((a, b) => a + b, 0) / ws.length : null;
     return {
       dateStr: item.dateStr,
-      dayNum: item.dayNum,
+      dayNum: reportAxisOf(item),
       dayName: item.dayName,
       weightKg: w,
       displayWeight: w === null ? null : Number((w * unitFactor).toFixed(1)),

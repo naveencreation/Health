@@ -1,5 +1,5 @@
 import { buildPlanLedger, formatSignedKcal } from '../planLedger';
-import type { CalculatedHealthPlan } from '../onboardingCalculator';
+import type { CalculatedHealthPlan } from '@/services/domain/plan';
 
 const base: CalculatedHealthPlan = {
   bmr: 1500,

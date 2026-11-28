@@ -2,7 +2,7 @@ import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/async-storage-mock';
 import { SavePlanScreen } from '../SavePlanScreen';
-import { CalculatedHealthPlan } from '../../services/onboardingCalculator';
+import { CalculatedHealthPlan } from '@/services/domain/plan';
 import { OnboardingDraft } from '../../services/onboardingDraft';
 
 jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
@@ -10,7 +10,8 @@ jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
 // Mock react-native Modal
 jest.mock('react-native', () => {
   const RN = jest.requireActual('react-native');
-  RN.Modal = ({ visible, children }: any) => (visible ? children : null);
+  const MockModal = ({ visible, children }: any) => (visible ? children : null);
+  RN.Modal = MockModal;
   return RN;
 });
 
@@ -59,10 +60,10 @@ jest.mock('@/utils/haptics', () => ({
   },
 }));
 
-// Mock onboardingMigration
-const mockMigrateOnboardingData = jest.fn().mockResolvedValue({ success: true });
-jest.mock('../../services/onboardingMigration', () => ({
-  migrateOnboardingData: (...args: any[]) => mockMigrateOnboardingData(...args),
+// Mock the draft store
+const mockClearOnboardingDraft = jest.fn().mockResolvedValue(undefined);
+jest.mock('../../services/onboardingDraft', () => ({
+  clearOnboardingDraft: () => mockClearOnboardingDraft(),
 }));
 
 // Mock firebase auth
@@ -84,7 +85,7 @@ const mockLogin = jest.fn();
 const mockLoginAnonymous = jest.fn();
 let mockContextUser: { id: string } | null = { id: 'mock_uid_123' };
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useAuth: () => ({
     register: mockRegister,
     login: mockLogin,
@@ -140,8 +141,8 @@ describe('SavePlanScreen (S14)', () => {
     jest.clearAllMocks();
     mockAuth.currentUser = { uid: 'mock_uid_123', email: 'test@example.com' };
     mockContextUser = { id: 'mock_uid_123' };
-    mockRegister.mockResolvedValue({ success: true });
-    mockLogin.mockResolvedValue({ success: true });
+    mockRegister.mockResolvedValue({ success: true, uid: 'test_user_123' });
+    mockLogin.mockResolvedValue({ success: true, uid: 'test_user_123' });
     mockLoginAnonymous.mockResolvedValue({ success: true });
   });
 
@@ -194,7 +195,7 @@ describe('SavePlanScreen (S14)', () => {
     expect(getByTestId('btn-submit-auth').props.accessibilityState.disabled).toBe(false);
   });
 
-  it('submits registration, migrates under the real uid, and shows the maker note', async () => {
+  it('submits registration, clears the draft, and shows the maker note', async () => {
     const { getByTestId, getByText } = await render(<SavePlanScreen {...defaultProps} />);
 
     await fillValidCredentials(getByTestId);
@@ -209,22 +210,17 @@ describe('SavePlanScreen (S14)', () => {
         password: 'calorify2026',
       })
     );
-    expect(mockMigrateOnboardingData).toHaveBeenCalledWith(
-      'mock_uid_123',
-      'aarav@example.com',
-      expect.anything(),
-      expect.anything(),
-      false
-    );
+    expect(mockClearOnboardingDraft).toHaveBeenCalledTimes(1);
     expect(getByText('A QUICK NOTE FROM THE MAKER')).toBeTruthy();
     expect(getByText('Hi Aarav,')).toBeTruthy();
     expect(getByText(/— Naveen/)).toBeTruthy();
   });
 
-  it('on email collision switches to sign-in mode, then signs in and migrates', async () => {
+  it('on email collision switches to sign-in mode, then signs in and clears the draft', async () => {
     mockRegister.mockResolvedValueOnce({
       success: false,
       error: 'This email is already registered. Please sign in.',
+      code: 'auth/email-already-in-use',
     });
 
     const { getByTestId, getByText, queryByText } = await render(
@@ -250,25 +246,7 @@ describe('SavePlanScreen (S14)', () => {
     });
 
     expect(mockLogin).toHaveBeenCalledWith('existing@example.com', 'calorify2026');
-    expect(mockMigrateOnboardingData).toHaveBeenCalledTimes(1);
-  });
-
-  it('never invents an id: with no uid it shows an error and skips migration', async () => {
-    mockAuth.currentUser = null;
-    mockContextUser = null;
-
-    const { getByTestId, getByText, queryByText } = await render(
-      <SavePlanScreen {...defaultProps} />
-    );
-
-    await fillValidCredentials(getByTestId);
-    await act(async () => {
-      fireEvent.press(getByTestId('btn-submit-auth'));
-    });
-
-    expect(getByText('Couldn’t finish signing in. Please try again.')).toBeTruthy();
-    expect(mockMigrateOnboardingData).not.toHaveBeenCalled();
-    expect(queryByText('A QUICK NOTE FROM THE MAKER')).toBeNull();
+    expect(mockClearOnboardingDraft).toHaveBeenCalledTimes(1);
   });
 
   it('handles guest login cleanly when user taps "Continue without an account"', async () => {
@@ -279,13 +257,7 @@ describe('SavePlanScreen (S14)', () => {
     });
 
     expect(mockLoginAnonymous).toHaveBeenCalledWith('Aarav');
-    expect(mockMigrateOnboardingData).toHaveBeenCalledWith(
-      'mock_uid_123',
-      '',
-      expect.anything(),
-      expect.anything(),
-      true
-    );
+    expect(mockClearOnboardingDraft).toHaveBeenCalledTimes(1);
     expect(getByText('A QUICK NOTE FROM THE MAKER')).toBeTruthy();
   });
 

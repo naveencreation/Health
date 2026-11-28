@@ -9,15 +9,8 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ProfileButton } from '@/components/profile/ProfileUI';
 import { PlanChangeCardData } from '@/services/ai/types/ai.types';
-import {
-  CardHeader,
-  CardShell,
-  CollapsedCard,
-  DoneChip,
-  fmt,
-  ui,
-  CardText as Text,
-} from './RiaCardUI';
+import { CardHeader, CardShell, CollapsedCard, DoneChip, ui, CardText as Text } from './RiaCardUI';
+import { fmtInt } from '@/utils/format';
 
 export interface RiaPlanChangeCardViewProps {
   data: PlanChangeCardData;
@@ -26,7 +19,7 @@ export interface RiaPlanChangeCardViewProps {
   testID?: string;
 }
 
-const signed = (n: number) => `${n > 0 ? '+' : '−'}${fmt(Math.abs(n))}`;
+const signed = (n: number) => `${n > 0 ? '+' : '−'}${fmtInt(Math.abs(n))}`;
 
 export const RiaPlanChangeCardView: React.FC<RiaPlanChangeCardViewProps> = ({
   data,
@@ -53,7 +46,7 @@ export const RiaPlanChangeCardView: React.FC<RiaPlanChangeCardViewProps> = ({
           icon="options-outline"
           tone="cal"
           title="New daily plan"
-          subtitle={`${fmt(data.calories)} kcal · ${fmt(data.protein)} g protein`}
+          subtitle={`${fmtInt(data.calories)} kcal · ${fmtInt(data.protein)} g protein`}
           right={<DoneChip label="Applied" />}
         />
       </CardShell>
@@ -85,19 +78,19 @@ export const RiaPlanChangeCardView: React.FC<RiaPlanChangeCardViewProps> = ({
               accessible
               accessibilityLabel={
                 diff === 0
-                  ? `${r.label} stays ${fmt(r.to)}${r.unit}`
-                  : `${r.label} from ${fmt(r.from)} to ${fmt(r.to)}${r.unit}`
+                  ? `${r.label} stays ${fmtInt(r.to)}${r.unit}`
+                  : `${r.label} from ${fmtInt(r.from)} to ${fmtInt(r.to)}${r.unit}`
               }
             >
               <Text style={styles.label}>{r.label}</Text>
               {diff === 0 ? (
-                <Text style={styles.same}>{`${fmt(r.to)}${r.unit} · same`}</Text>
+                <Text style={styles.same}>{`${fmtInt(r.to)}${r.unit} · same`}</Text>
               ) : (
                 <>
-                  <Text style={styles.from}>{`${fmt(r.from)}${r.unit}`}</Text>
+                  <Text style={styles.from}>{`${fmtInt(r.from)}${r.unit}`}</Text>
                   <Ionicons name="arrow-forward" size={12} color={Colors.textMuted} />
                   <Text style={styles.to}>
-                    {`${fmt(r.to)}${r.unit}`}
+                    {`${fmtInt(r.to)}${r.unit}`}
                     <Text style={styles.diff}>{`  ${signed(diff)}`}</Text>
                   </Text>
                 </>

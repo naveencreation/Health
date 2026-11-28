@@ -6,9 +6,6 @@ import { AI_CONFIG } from '@/services/ai/config/AIConfig';
 
 const MEALS_DIR = `${FileSystem.documentDirectory || ''}meals/`;
 
-/**
- * Ensures the persistent sandboxed meals directory exists.
- */
 async function ensureMealsDirectoryAsync(): Promise<void> {
   if (!FileSystem.documentDirectory) return;
   const dirInfo = await FileSystem.getInfoAsync(MEALS_DIR);
@@ -73,20 +70,15 @@ export async function prepareMealPhoto(asset: {
 
 export const mealPhotoService = {
   /**
-   * Returns the canonical sandboxed file path for a meal on the local device.
+   * Sandboxed file path of a meal's photo.
    */
   getLocalMealPhotoPath(mealId: string): string {
     return `${MEALS_DIR}${mealId}.jpg`;
   },
 
   /**
-   * Saves a meal photo into the app's sandboxed document directory.
-   * Completely immune to the user deleting the photo from their gallery
-   * or the OS clearing temporary cache files.
-   *
-   * @param mealId - Unique meal identifier
-   * @param base64OrUri - Base64 encoded string OR a local file:/// URI
-   * @returns The permanent local sandboxed file URI
+   * Saves a meal photo (base64 or a local file URI) into the app's document directory, so it
+   * survives the gallery photo being deleted and the OS clearing the cache. Returns the file URI.
    */
   async saveMealPhotoLocally(mealId: string, base64OrUri: string): Promise<string> {
     if (!FileSystem.documentDirectory) {
@@ -115,23 +107,15 @@ export const mealPhotoService = {
   },
 
   /**
-   * Uploads a meal photo to Firebase Storage with strict account isolation.
-   * Only uploads if the user is authenticated and matches the requested userId.
-   * Guest or unauthenticated users are bypassed safely.
-   *
-   * Path: users/{userId}/meals/{mealId}.jpg
-   *
-   * @param userId - Target user UID
-   * @param mealId - Unique meal identifier
-   * @param base64Data - Base64 encoded JPEG data
-   * @returns Permanent HTTPS download URL or null if skipped/failed
+   * Uploads to users/{userId}/meals/{mealId}.jpg. Only a signed-in, non-anonymous user whose uid
+   * matches `userId` uploads (storage.rules enforce the same). Returns the download URL, or null
+   * when skipped or failed.
    */
   async uploadMealPhoto(
     userId: string,
     mealId: string,
     base64Data: string
   ): Promise<string | null> {
-    // 1. Strict Security Guard: Prevent cross-account uploads
     const currentUser = auth.currentUser;
     if (!currentUser || currentUser.uid !== userId || currentUser.isAnonymous) {
       return null;
@@ -159,7 +143,6 @@ export const mealPhotoService = {
   async deleteMealPhoto(userId?: string | null, mealId?: string | null): Promise<void> {
     if (!mealId) return;
 
-    // 1. Delete local sandboxed file
     if (FileSystem.documentDirectory) {
       try {
         const localPath = this.getLocalMealPhotoPath(mealId);
@@ -168,11 +151,10 @@ export const mealPhotoService = {
           await FileSystem.deleteAsync(localPath, { idempotent: true });
         }
       } catch {
-        // Silently ignore local deletion errors
+        // Best effort: a stale local file is pruned later
       }
     }
 
-    // 2. Delete remote file from Firebase Storage if account matches
     const currentUser = auth.currentUser;
     if (userId && currentUser && currentUser.uid === userId && !currentUser.isAnonymous) {
       try {
@@ -195,8 +177,7 @@ export const mealPhotoService = {
   },
 
   /**
-   * Deletes all photos for a user from Firebase Storage (e.g. during account deletion).
-   * Fully cleans up cloud assets without needing paid Cloud Functions.
+   * Deletes every photo under the user's Storage folder (account deletion), from the client.
    */
   async deleteAllUserPhotos(userId?: string | null): Promise<void> {
     if (!userId) return;
@@ -217,11 +198,8 @@ export const mealPhotoService = {
   },
 
   /**
-   * Prunes local sandboxed meal photos older than maxAgeDays (default: 30 days)
-   * to guarantee local device storage never exceeds a safe ~15-20 MB ceiling.
-   *
-   * @param maxAgeDays - Age threshold in days (default: 30)
-   * @returns Number of files pruned
+   * Deletes local meal photos older than `maxAgeDays` (default 30) to cap device storage.
+   * Returns the number of files removed.
    */
   async pruneOldLocalPhotos(maxAgeDays: number = 30): Promise<number> {
     if (!FileSystem.documentDirectory) return 0;

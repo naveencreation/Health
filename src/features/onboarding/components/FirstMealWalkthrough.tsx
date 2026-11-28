@@ -7,7 +7,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAuth, useDailyLog, useGoals } from '@/context/HealthContext';
+import { useAuth, useDailyLog, useGoals } from '@/context';
 import { useOverlay } from '@/navigation/OverlayContext';
 import { BASE_BAR_HEIGHT } from '@/components/navigation/BottomNavBar';
 import { ProfileButton, sheetStyles, sheetSurface } from '@/components/profile/ProfileUI';

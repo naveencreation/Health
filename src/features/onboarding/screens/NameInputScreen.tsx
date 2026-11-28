@@ -11,19 +11,14 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
+import { RiaReplyBubble, RiaReplyName } from '../components/RiaReplyBubble';
 
 const RIA_AVATAR = require('../../../../assets/ria_avatar.webp');
 const GREETING_DELAY_MS = 800;
@@ -54,7 +49,6 @@ export const NameInputScreen: React.FC<NameInputScreenProps> = ({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const firedRef = useRef(false);
   const reduceMotion = useReducedMotion();
-  const bubble = useSharedValue(0);
 
   useEffect(() => {
     const focusTimer = setTimeout(() => inputRef.current?.focus(), 250);
@@ -63,11 +57,6 @@ export const NameInputScreen: React.FC<NameInputScreenProps> = ({
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
-
-  const bubbleStyle = useAnimatedStyle(() => ({
-    opacity: bubble.value,
-    transform: [{ translateY: (1 - bubble.value) * 8 }],
-  }));
 
   const trimmed = name.trim();
   const isNameEmpty = trimmed.length === 0;
@@ -92,10 +81,6 @@ export const NameInputScreen: React.FC<NameInputScreenProps> = ({
       return;
     }
     setSubmitted(true);
-    bubble.value = withTiming(1, {
-      duration: MotionDurations.sheet,
-      easing: MotionCurves.decelerate,
-    });
     timerRef.current = setTimeout(() => finish(trimmed), GREETING_DELAY_MS);
   };
 
@@ -163,19 +148,10 @@ export const NameInputScreen: React.FC<NameInputScreenProps> = ({
               <Text style={styles.helper}>A first name or nickname is perfect.</Text>
 
               {submitted ? (
-                <Animated.View style={[styles.replyRow, bubbleStyle]}>
-                  <Image source={RIA_AVATAR} style={styles.avatarSmall} contentFit="contain" />
-                  <View
-                    style={styles.bubble}
-                    accessibilityLiveRegion="polite"
-                    testID="name-greeting-bubble"
-                  >
-                    <Text style={styles.bubbleText}>
-                      Lovely to meet you, <Text style={styles.bubbleName}>{trimmed}</Text>!
-                      Let&apos;s build your plan.
-                    </Text>
-                  </View>
-                </Animated.View>
+                <RiaReplyBubble topGap={28} testID="name-greeting-bubble">
+                  Lovely to meet you, <RiaReplyName>{trimmed}</RiaReplyName>! Let&apos;s build your
+                  plan.
+                </RiaReplyBubble>
               ) : null}
             </View>
 
@@ -273,36 +249,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.medium,
     fontSize: 14,
     color: Colors.textSecondary,
-  },
-  replyRow: {
-    marginTop: 28,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  avatarSmall: {
-    width: 30,
-    height: 30,
-  },
-  bubble: {
-    flexShrink: 1,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 15,
-    lineHeight: 21,
-    color: Colors.textPrimary,
-  },
-  bubbleName: {
-    fontFamily: Fonts.urbanist.bold,
-    color: Colors.primaryDeep,
   },
   footer: {
     paddingTop: 12,

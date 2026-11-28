@@ -1,11 +1,9 @@
 import React from 'react';
 import { act, render, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAuth, useGoals, useDailyLog, useFoodData } from '..';
 import {
   HealthProvider,
-  useHealth,
-  cleanDailyLog,
-  sanitizeForFirestore,
   computeStreak,
   getUserLogsKey,
   getUserGoalsKey,
@@ -74,105 +72,10 @@ jest.mock('@/data/avatars', () => ({
   LOCAL_AVATAR_ASSETS: {},
   isLocalAssetAvatar: jest.fn(),
   getLocalAssetSource: jest.fn(),
-  SVG_AVATARS: {},
-  isSvgAvatar: jest.fn(),
-  getSvgAvatar: jest.fn(),
   AVATAR_PRESETS: [],
 }));
 
 // --- Pure reducers / helpers ---
-
-describe('cleanDailyLog', () => {
-  test('returns an empty log for null/undefined input', () => {
-    expect(cleanDailyLog(undefined)).toEqual({
-      date: '',
-      meals: [],
-      waterMl: 0,
-      steps: 0,
-      activities: [],
-    });
-  });
-
-  test('strips sample meals and the demo activity', () => {
-    const log: DailyLog = {
-      date: '2026-09-23',
-      waterMl: 1250,
-      steps: 4620,
-      meals: [
-        {
-          id: 'sample_1',
-          name: 'Idli',
-          mealType: 'breakfast',
-          foodId: 'f',
-          servingUnit: 's',
-          quantity: 1,
-          calories: 1,
-          carbs: 1,
-          protein: 1,
-          fat: 1,
-          fiber: 1,
-          loggedAt: '',
-        },
-        {
-          id: 'meal_keep',
-          name: 'Real',
-          mealType: 'lunch',
-          foodId: 'f',
-          servingUnit: 's',
-          quantity: 1,
-          calories: 1,
-          carbs: 1,
-          protein: 1,
-          fat: 1,
-          fiber: 1,
-          loggedAt: '',
-        },
-      ],
-      activities: [
-        { id: 'act_1', name: 'Walk', durationMinutes: 25, caloriesBurned: 120, loggedAt: '' },
-        { id: 'act_keep', name: 'Run', durationMinutes: 10, caloriesBurned: 50, loggedAt: '' },
-      ],
-    };
-    const cleaned = cleanDailyLog(log);
-    expect(cleaned.meals.map(m => m.id)).toEqual(['meal_keep']);
-    expect(cleaned.activities.map(a => a.id)).toEqual(['act_keep']);
-    expect(cleaned.waterMl).toBe(0);
-    expect(cleaned.steps).toBe(0);
-  });
-
-  test('preserves legitimate water and step values', () => {
-    const cleaned = cleanDailyLog({
-      date: 'x',
-      meals: [],
-      waterMl: 750,
-      steps: 8000,
-      activities: [],
-    });
-    expect(cleaned.waterMl).toBe(750);
-    expect(cleaned.steps).toBe(8000);
-  });
-});
-
-describe('sanitizeForFirestore', () => {
-  test('passes through null and undefined', () => {
-    expect(sanitizeForFirestore(null)).toBeNull();
-    expect(sanitizeForFirestore(undefined)).toBeUndefined();
-  });
-
-  test('strips undefined keys from objects recursively', () => {
-    const input = { a: 1, b: undefined, c: { d: undefined, e: 2 } };
-    expect(sanitizeForFirestore(input)).toEqual({ a: 1, c: { e: 2 } });
-  });
-
-  test('maps arrays and keeps null values', () => {
-    expect(sanitizeForFirestore([{ a: undefined, b: null, c: 1 }])).toEqual([{ b: null, c: 1 }]);
-  });
-
-  test('leaves Date instances untouched', () => {
-    const d = new Date();
-    expect(sanitizeForFirestore(d)).toBe(d);
-  });
-});
 
 describe('computeStreak', () => {
   const activeLog = (date: string): DailyLog => ({
@@ -288,10 +191,13 @@ const FOOD: FoodItem = {
   fiber: 2,
 };
 
-let result: ReturnType<typeof useHealth>;
+// Merge the slice hooks so the tests can read every field from one object.
+const useAllSlices = () => ({ ...useAuth(), ...useGoals(), ...useDailyLog(), ...useFoodData() });
+
+let result: ReturnType<typeof useAllSlices>;
 
 function Consumer() {
-  result = useHealth();
+  result = useAllSlices();
   return null;
 }
 
@@ -406,6 +312,24 @@ describe('HealthProvider state reducers', () => {
       result.removeWorkout(workoutId);
     });
     expect(result.totalBurned).toBe(0);
+  });
+
+  test('updateWorkout edits fields in place and keeps the id', async () => {
+    await act(async () => {
+      result.addWorkout('Morning Run', 30, 200);
+    });
+    const original = result.currentLog.activities[0];
+    await act(async () => {
+      result.updateWorkout(original.id, { name: 'Evening Run', caloriesBurned: 260 });
+    });
+    expect(result.currentLog.activities).toHaveLength(1);
+    expect(result.currentLog.activities[0]).toMatchObject({
+      id: original.id,
+      name: 'Evening Run',
+      durationMinutes: 30,
+      caloriesBurned: 260,
+    });
+    expect(result.totalBurned).toBe(260);
   });
 
   test('addSteps contributes to totalBurned at ~0.04 kcal/step', async () => {
@@ -534,7 +458,7 @@ describe('HealthProvider auth restore', () => {
     expect(result.currentLog.waterMl).toBe(0);
   });
 
-  test('applyOnboardingPlan updates user goals and injects first meal immediately into day log', async () => {
+  test('applyOnboardingPlan stores the plan as the user goals', async () => {
     await renderHarness();
 
     const onboardingData = {
@@ -547,15 +471,6 @@ describe('HealthProvider auth restore', () => {
         targetWeightKg: 58,
         goal: 'lose_weight',
         weightUnit: 'kg' as const,
-        firstMeal: {
-          foodName: 'Oatmeal with Berries',
-          calories: 280,
-          proteinG: 10,
-          carbsG: 45,
-          fatG: 5,
-          portionMultiplier: 1,
-          mealSlot: 'breakfast',
-        },
       },
       plan: {
         dailyCalorieBudget: 1650,
@@ -576,11 +491,11 @@ describe('HealthProvider auth restore', () => {
     expect(result.userGoals.dailyCalorieBudget).toBe(1650);
     expect(result.userGoals.targetProtein).toBe(110);
     expect(result.userGoals.waterGoalMl).toBe(2400);
-    expect(result.currentLog.meals).toHaveLength(1);
-    expect(result.currentLog.meals[0].name).toBe('Oatmeal with Berries');
-    expect(result.currentLog.meals[0].calories).toBe(280);
-    expect(result.totalConsumed).toBe(280);
-    expect(result.remainingCalories).toBe(1650 - 280);
+    expect(result.userGoals.stepGoal).toBe(8500);
+    expect(result.userGoals.currentWeightKg).toBe(64);
+    expect(result.userGoals.targetWeightKg).toBe(58);
+    expect(result.userGoals.gender).toBe('female');
+    expect(result.currentLog.meals).toHaveLength(0);
   });
 
   test('shiftDate clamps to today and cannot advance into future', async () => {

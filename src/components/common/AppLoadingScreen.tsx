@@ -14,7 +14,6 @@ import Animated, {
 import { Fonts } from '@/theme/typography';
 
 interface AppLoadingScreenProps {
-  isReady?: boolean;
   fadeAnim?: SharedValue<number>;
   pointerEvents?: 'box-none' | 'none' | 'box-only' | 'auto';
 }
@@ -71,7 +70,6 @@ const AnimatedLetter: React.FC<AnimatedLetterProps> = ({
 };
 
 export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
-  isReady = true,
   fadeAnim,
   pointerEvents = 'auto',
 }) => {
@@ -100,9 +98,6 @@ export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
   const wordmarkProgress = useSharedValue(0);
 
   useEffect(() => {
-    if (!isReady) return;
-
-    // 1. After 160ms freeze-frame, flame smoothly glides leftward
     flameTranslateX.value = withDelay(
       160,
       withTiming(targetFlameTranslateX, {
@@ -111,7 +106,7 @@ export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
       })
     );
 
-    // 2. Synchronized reveal of "Calorify" right behind the gliding flame
+    // 2. Synchronized reveal of the wordmark right behind the gliding flame
     wordmarkProgress.value = withDelay(
       220,
       withTiming(1, {
@@ -119,7 +114,7 @@ export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
         easing: Easing.out(Easing.cubic),
       })
     );
-  }, [isReady, targetFlameTranslateX]);
+  }, [targetFlameTranslateX]);
 
   const containerAnimatedStyle = useAnimatedStyle(() => ({
     opacity: fadeAnim ? fadeAnim.value : 1,
@@ -143,7 +138,6 @@ export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
           />
         </Animated.View>
 
-        {/* Staggered Letter-by-Letter Reveal: Sits directly right of flame */}
         <View
           style={[
             styles.wordmarkContainer,
@@ -216,7 +210,7 @@ const styles = StyleSheet.create({
   },
   letterText: {
     fontFamily: Fonts.kurale || 'System',
-    color: '#000000', // Solid black typography
+    color: '#000000',
     letterSpacing: 0, // Clean spacing without negative kerning that cuts off character tails
     includeFontPadding: Platform.OS === 'android', // Preserve font padding so Android doesn't slice descenders
   },

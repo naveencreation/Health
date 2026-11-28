@@ -2,11 +2,9 @@ import { renderHook, act } from '@testing-library/react-native';
 import { useMovement } from '../useMovement';
 
 const mockAddSteps = jest.fn();
-const mockRemoveStepEntry = jest.fn();
-const mockBatchUpdateDailySteps = jest.fn();
 const mockAddWorkout = jest.fn();
+const mockUpdateWorkout = jest.fn();
 const mockRemoveWorkout = jest.fn();
-const mockUpdateGoals = jest.fn();
 
 let mockDailyLogData: any = {
   steps: 5000,
@@ -42,7 +40,7 @@ let mockGoalsData: any = {
   stepGoal: 10000,
 };
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: () => ({
     selectedDate: '2026-10-04',
     currentLog: mockDailyLogData,
@@ -50,14 +48,12 @@ jest.mock('@/context/HealthContext', () => ({
       '2026-10-04': mockDailyLogData,
     },
     addSteps: mockAddSteps,
-    removeStepEntry: mockRemoveStepEntry,
-    batchUpdateDailySteps: mockBatchUpdateDailySteps,
     addWorkout: mockAddWorkout,
+    updateWorkout: mockUpdateWorkout,
     removeWorkout: mockRemoveWorkout,
   }),
   useGoals: () => ({
     userGoals: mockGoalsData,
-    updateGoals: mockUpdateGoals,
   }),
 }));
 
@@ -101,7 +97,6 @@ describe('useMovement Hook', () => {
   test('computes step metrics, burns, active minutes, and distance correctly', async () => {
     const { result } = await renderHook(() => useMovement());
 
-    expect(result.current.date).toBe('2026-10-04');
     expect(result.current.steps).toBe(5000);
     expect(result.current.stepGoal).toBe(10000);
     expect(result.current.actualStepPercent).toBe(50);
@@ -111,9 +106,7 @@ describe('useMovement Hook', () => {
     expect(result.current.stepBurnKcal).toBe(200); // 5000 * 0.04
     expect(result.current.activeMinutes).toBe(50); // 5000 / 100
     expect(result.current.workoutBurnKcal).toBe(330); // 130 + 200
-    expect(result.current.totalBurnKcal).toBe(530); // 200 + 330
     expect(result.current.activities).toHaveLength(2);
-    expect(result.current.stepEntries).toHaveLength(1);
   });
 
   test('clamps bar percentage to 100 when goal exceeded but preserves actualStepPercent', async () => {
@@ -131,27 +124,16 @@ describe('useMovement Hook', () => {
     expect(result.current.isGoalReached).toBe(true);
   });
 
-  test('triggers addSteps, removeStepEntry, batchUpdateDailySteps', async () => {
+  test('triggers addSteps', async () => {
     const { result } = await renderHook(() => useMovement());
 
     await act(async () => {
       result.current.addSteps(1000);
     });
     expect(mockAddSteps).toHaveBeenCalledWith(1000);
-
-    await act(async () => {
-      result.current.removeStepEntry('se_1');
-    });
-    expect(mockRemoveStepEntry).toHaveBeenCalledWith('se_1', '2026-10-04');
-
-    const batch = [{ dateStr: '2026-10-04', steps: 6000 }];
-    await act(async () => {
-      result.current.batchUpdateDailySteps(batch);
-    });
-    expect(mockBatchUpdateDailySteps).toHaveBeenCalledWith(batch);
   });
 
-  test('triggers workout actions and goal update', async () => {
+  test('triggers workout actions', async () => {
     const { result } = await renderHook(() => useMovement());
 
     await act(async () => {
@@ -160,13 +142,13 @@ describe('useMovement Hook', () => {
     expect(mockAddWorkout).toHaveBeenCalledWith('Yoga', 45, 120);
 
     await act(async () => {
+      result.current.updateWorkout('act_1', { name: 'Yoga', caloriesBurned: 90 });
+    });
+    expect(mockUpdateWorkout).toHaveBeenCalledWith('act_1', { name: 'Yoga', caloriesBurned: 90 });
+
+    await act(async () => {
       result.current.removeWorkout('act_1');
     });
     expect(mockRemoveWorkout).toHaveBeenCalledWith('act_1');
-
-    await act(async () => {
-      result.current.setStepGoal(12000);
-    });
-    expect(mockUpdateGoals).toHaveBeenCalledWith({ stepGoal: 12000 });
   });
 });

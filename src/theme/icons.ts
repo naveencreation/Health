@@ -14,9 +14,6 @@ export const IconSizes = {
   prominent: 24,
 } as const;
 
-export type IconSizeKey = keyof typeof IconSizes;
-export type IconSize = (typeof IconSizes)[IconSizeKey];
-
 /**
  * Standardized semantic Ionicons glyphs for common actions.
  * Guarantees a consistent outline icon language (~1.8–2.0px optical stroke weight).

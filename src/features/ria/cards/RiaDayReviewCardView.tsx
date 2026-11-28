@@ -13,10 +13,10 @@ import {
   CardShell,
   Divider,
   MacroBars,
-  fmt,
   ui,
   CardText as Text,
 } from './RiaCardUI';
+import { fmtInt } from '@/utils/format';
 
 export interface RiaDayReviewCardViewProps {
   data: DayReviewCardData;
@@ -39,7 +39,10 @@ export const RiaDayReviewCardView: React.FC<RiaDayReviewCardViewProps> = ({
         tone="ria"
         title="Your day"
         right={
-          <BigValue value={fmt(data.caloriesConsumed)} unit={`/ ${fmt(data.calorieTarget)} kcal`} />
+          <BigValue
+            value={fmtInt(data.caloriesConsumed)}
+            unit={`/ ${fmtInt(data.calorieTarget)} kcal`}
+          />
         }
       />
       <View>
@@ -50,8 +53,8 @@ export const RiaDayReviewCardView: React.FC<RiaDayReviewCardViewProps> = ({
         </View>
         <Text style={[ui.subtitle, styles.caption]}>
           {over
-            ? `${fmt(-left)} kcal over · ${pct}% of your budget`
-            : `${fmt(left)} kcal left · ${pct}% of your budget`}
+            ? `${fmtInt(-left)} kcal over · ${pct}% of your budget`
+            : `${fmtInt(left)} kcal left · ${pct}% of your budget`}
         </Text>
       </View>
       <MacroBars

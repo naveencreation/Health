@@ -1,20 +1,17 @@
 import React from 'react';
+import { ATWATER } from '@/services/domain/nutritionMath';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { haptics } from '@/utils/haptics';
-import { getMealTarget } from '@/features/nutrition/services/nutritionAnalytics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
-import { CalculatedHealthPlan } from '../services/onboardingCalculator';
-import { Struggle } from '../services/onboardingDraft';
-import { LBS_PER_KG } from '../services/goalsForm';
-
-const RIA_AVATAR = require('../../../../assets/ria_avatar.webp');
-const NBSP = ' ';
+import { RiaReplyBubble } from '../components/RiaReplyBubble';
+import { CalculatedHealthPlan } from '@/services/domain/plan';
+import { Struggle } from '../services/onboarding.types';
+import { NBSP, planRiaLine, planGoalLine } from '../services/onboardingCopy';
 
 interface PlanRevealScreenProps {
   plan: CalculatedHealthPlan;
@@ -25,42 +22,6 @@ interface PlanRevealScreenProps {
   weightKg?: number;
   onContinue: () => void;
   onBack?: () => void;
-}
-
-export function planGoalLine(
-  plan: CalculatedHealthPlan,
-  opts: { weightUnit: 'kg' | 'lbs'; targetWeightKg?: number; weightKg?: number }
-): string | null {
-  const factor = opts.weightUnit === 'lbs' ? LBS_PER_KG : 1;
-  const unit = opts.weightUnit === 'lbs' ? 'lb' : 'kg';
-  const weekly = plan.weeklyChangeKg;
-  if (weekly === undefined) {
-    return opts.weightKg ? `Staying at ${Math.round(opts.weightKg * factor)} ${unit}` : null;
-  }
-  if (weekly < 0 && opts.targetWeightKg && plan.goalDate) {
-    return `${Math.round(opts.targetWeightKg * factor)} ${unit} by ${plan.goalDate}`;
-  }
-  const x = (Math.round(Math.abs(weekly) * factor * 10) / 10).toFixed(1);
-  return `${weekly < 0 ? 'Losing' : 'Gaining'} ${x} ${unit} a week`;
-}
-
-export function planRiaLine(struggle: Struggle | undefined, plan: CalculatedHealthPlan): string {
-  switch (struggle) {
-    case 'portions':
-      return 'Log in everyday servings, like 2 rotis or 1 katori dal, and I’ll do the maths. No scale needed.';
-    case 'protein':
-      return `Your protein target is ${plan.targetProteinG}${NBSP}g. Today shows how close you are after every meal.`;
-    case 'consistency':
-      return 'Small and steady wins. Turn on reminders next and I’ll nudge you around your meal times.';
-    case 'home_cooked':
-      return 'Dal, poha, roti and khichdi are already in the food list. Add your own recipe once and reuse it.';
-    case 'eating_out':
-      return 'Search restaurant dishes by name. With a Gemini key, I can estimate a plate from a photo too.';
-    case 'late_snacking':
-      return `About ${getMealTarget(plan.dailyCalorieBudget, 'snacks')}${NBSP}kcal of your day is set aside for snacks. Plan it, and late nights won’t surprise you.`;
-    default:
-      return 'No pressure. Log one meal today and we’ll learn from there.';
-  }
 }
 
 export const PlanRevealScreen: React.FC<PlanRevealScreenProps> = ({
@@ -84,10 +45,15 @@ export const PlanRevealScreen: React.FC<PlanRevealScreenProps> = ({
       label: 'Protein',
       g: plan.targetProteinG,
       color: Colors.protein,
-      share: plan.targetProteinG * 4,
+      share: plan.targetProteinG * ATWATER.protein,
     },
-    { label: 'Carbs', g: plan.targetCarbsG, color: Colors.carbs, share: plan.targetCarbsG * 4 },
-    { label: 'Fat', g: plan.targetFatG, color: Colors.fat, share: plan.targetFatG * 9 },
+    {
+      label: 'Carbs',
+      g: plan.targetCarbsG,
+      color: Colors.carbs,
+      share: plan.targetCarbsG * ATWATER.carbs,
+    },
+    { label: 'Fat', g: plan.targetFatG, color: Colors.fat, share: plan.targetFatG * ATWATER.fat },
   ];
   const totalShare = macros.reduce((s, m) => s + m.share, 0);
 
@@ -210,12 +176,9 @@ export const PlanRevealScreen: React.FC<PlanRevealScreenProps> = ({
             </View>
           </View>
 
-          <View style={styles.replyRow}>
-            <Image source={RIA_AVATAR} style={styles.avatarSmall} contentFit="contain" />
-            <View style={styles.bubble} testID="plan-ria-line">
-              <Text style={styles.bubbleText}>{planRiaLine(firstStruggle, plan)}</Text>
-            </View>
-          </View>
+          <RiaReplyBubble animated={false} topGap={14} testID="plan-ria-line">
+            {planRiaLine(firstStruggle, plan)}
+          </RiaReplyBubble>
 
           <Text style={styles.finePrint} maxFontSizeMultiplier={1.3}>
             Mifflin-St Jeor estimate. Not medical advice.
@@ -395,32 +358,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 12.5,
     color: Colors.textMuted,
-  },
-  replyRow: {
-    marginTop: 14,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  avatarSmall: {
-    width: 30,
-    height: 30,
-  },
-  bubble: {
-    flexShrink: 1,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 15,
-    lineHeight: 21,
-    color: Colors.textPrimary,
   },
   finePrint: {
     marginTop: 12,

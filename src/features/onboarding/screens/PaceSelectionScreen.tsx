@@ -1,29 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
-import { LBS_PER_KG } from '../services/goalsForm';
-import {
-  GoalType,
-  Pace,
-  previewPlans,
-  UserBiometricsInput,
-} from '../services/onboardingCalculator';
-
-const RIA_AVATAR = require('../../../../assets/ria_avatar.webp');
+import { RiaReplyBubble } from '../components/RiaReplyBubble';
+import { Pace, previewPlans, UserBiometricsInput } from '@/services/domain/plan';
+import { kgFactor } from '@/utils/units';
+import { paceReply } from '../services/onboardingCopy';
 
 interface PaceSelectionScreenProps {
   onBack?: () => void;
@@ -43,21 +30,6 @@ const PACES: { id: Pace; label: string }[] = [
   { id: 'faster', label: 'Faster' },
 ];
 
-const LOSE_REPLY: Record<Pace, string> = {
-  gentle: 'Small changes, less hunger. Great if strict diets haven’t stuck before.',
-  steady: 'The sweet spot for most people: real progress without feeling deprived.',
-  faster: 'Doable, but expect more hunger. You can slow down anytime in Goals.',
-};
-
-const GAIN_REPLY: Record<Pace, string> = {
-  gentle: 'Leaner gains, more slowly. Good if you want to stay sharp.',
-  steady: 'A good balance: steady muscle with little extra fat.',
-  faster: 'Quicker gains, with a bit more fat along the way. Pair it with training.',
-};
-
-export const paceReply = (goal: GoalType, pace: Pace): string =>
-  (goal === 'gain_muscle' ? GAIN_REPLY : LOSE_REPLY)[pace];
-
 const formatKcal = (n: number) => n.toLocaleString('en-US');
 
 export const PaceSelectionScreen: React.FC<PaceSelectionScreenProps> = ({
@@ -72,14 +44,6 @@ export const PaceSelectionScreen: React.FC<PaceSelectionScreenProps> = ({
   sectionProgress = 0.5,
 }) => {
   const [selectedPace, setSelectedPace] = useState<Pace | null>(initialPace ?? null);
-  const reduceMotion = useReducedMotion();
-  const reply = useSharedValue(initialPace ? 1 : 0);
-
-  const replyStyle = useAnimatedStyle(() => ({
-    opacity: reply.value,
-    transform: [{ translateY: (1 - reply.value) * 8 }],
-  }));
-
   const plans = useMemo(() => previewPlans(biometrics), [biometrics]);
   const flooredPaces = PACES.filter(p => plans[p.id].isAtSafeFloor);
 
@@ -88,19 +52,7 @@ export const PaceSelectionScreen: React.FC<PaceSelectionScreenProps> = ({
 
   const handleSelect = (pace: Pace) => {
     haptics.selection();
-    if (pace === selectedPace) return;
     setSelectedPace(pace);
-    if (reduceMotion) {
-      reply.set(1);
-      return;
-    }
-    reply.set(0);
-    reply.set(
-      withTiming(1, {
-        duration: MotionDurations.sheet,
-        easing: MotionCurves.decelerate,
-      })
-    );
   };
 
   const handleContinue = () => {
@@ -139,7 +91,7 @@ export const PaceSelectionScreen: React.FC<PaceSelectionScreenProps> = ({
               let weekly: string | null = null;
               let weeklySpoken = '';
               if (plan.weeklyChangeKg !== undefined) {
-                const unitFactor = weightUnit === 'lbs' ? LBS_PER_KG : 1;
+                const unitFactor = kgFactor(weightUnit);
                 const amount = (
                   Math.round(Math.abs(plan.weeklyChangeKg) * unitFactor * 10) / 10
                 ).toFixed(1);
@@ -214,12 +166,13 @@ export const PaceSelectionScreen: React.FC<PaceSelectionScreenProps> = ({
           ) : null}
 
           {selectedPace ? (
-            <Animated.View style={[styles.replyRow, replyStyle]}>
-              <Image source={RIA_AVATAR} style={styles.avatarSmall} contentFit="contain" />
-              <View style={styles.bubble} accessibilityLiveRegion="polite" testID="pace-ria-reply">
-                <Text style={styles.bubbleText}>{paceReply(biometrics.goal, selectedPace)}</Text>
-              </View>
-            </Animated.View>
+            <RiaReplyBubble
+              replayKey={selectedPace}
+              startVisible={Boolean(initialPace)}
+              testID="pace-ria-reply"
+            >
+              {paceReply(biometrics.goal, selectedPace)}
+            </RiaReplyBubble>
           ) : null}
         </ScrollView>
 
@@ -369,32 +322,6 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
     color: Colors.textMuted,
-  },
-  replyRow: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  avatarSmall: {
-    width: 30,
-    height: 30,
-  },
-  bubble: {
-    flexShrink: 1,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 15,
-    lineHeight: 21,
-    color: Colors.textPrimary,
   },
   footer: {
     paddingTop: 12,

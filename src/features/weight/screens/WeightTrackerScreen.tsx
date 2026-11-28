@@ -1,149 +1,81 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  BackHandler,
-  useWindowDimensions,
-} from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { StyleSheet, View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { HeroWeightCard } from '../components/HeroWeightCard';
-import { WeightHistoryCard, type WeightHistoryItem } from '../components/WeightHistoryCard';
+import { WeightHistoryCard } from '../components/WeightHistoryCard';
+import type { WeightHistoryRow } from '../services/weightHistory';
+import { useUndoToast } from '@/hooks/useUndoToast';
 import { LogWeightModal } from '../modals/LogWeightModal';
 import { WeightGoalSettingsModal } from '../modals/WeightGoalSettingsModal';
 import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
+import { useSubScreenStack } from '@/navigation/useSubScreenStack';
+import { useBackHandler } from '@/navigation/OverlayContext';
 import { WeightHistoryScreen } from './WeightHistoryScreen';
 import { WeightReportScreen } from './WeightReportScreen';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
+import { useDailyLog, useGoals } from '@/context';
+import { kgToDisplay } from '@/utils/units';
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 
 export interface WeightTrackerScreenProps {
   onBack: () => void;
-  onOpenSettings?: () => void;
 }
 
-export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({
-  onBack,
-  onOpenSettings,
-}) => {
+export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack }) => {
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
-  const { selectedDate, dailyLogs, logWeight, deleteWeightEntry } = useDailyLog();
+  const { logWeight, deleteWeightEntry } = useDailyLog();
   const { userGoals } = useGoals();
   const isLbs = userGoals.weightUnit === 'lbs';
 
   const [isLogModalVisible, setIsLogModalVisible] = useState(false);
   const [isSettingsModalVisible, setIsSettingsModalVisible] = useState(false);
-  const [editingItem, setEditingItem] = useState<WeightHistoryItem | null>(null);
+  const [editingItem, setEditingItem] = useState<WeightHistoryRow | null>(null);
 
-  // Dedicated Full-Screen Weight History sub-screen
-  const [isHistoryScreenVisible, setIsHistoryScreenVisible] = useState(false);
-  const [isClosingHistory, setIsClosingHistory] = useState(false);
+  // History and report slide over the tracker; back (hardware too) closes the top one first
+  const subScreens = useSubScreenStack<'history' | 'report'>();
 
-  // Dedicated Full-Screen Weight Report sub-screen
-  const [isReportScreenVisible, setIsReportScreenVisible] = useState(false);
-  const [isClosingReport, setIsClosingReport] = useState(false);
+  const undo = useUndoToast<{ entry: WeightHistoryRow }>();
+  const undoToast = undo.toast;
 
-  // Reversible Undo Toast state
-  const [undoToast, setUndoToast] = useState<{
-    entry: WeightHistoryItem;
-  } | null>(null);
-  const undoTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // Android back closes the log and settings sheets; with none open it falls through to the
+  // sub-screen stack, then to the overlay's own animated close
+  useBackHandler(isLogModalVisible || isSettingsModalVisible, () => {
+    if (isLogModalVisible) setIsLogModalVisible(false);
+    else setIsSettingsModalVisible(false);
+    return true;
+  });
 
-  // Handle Android hardware back button
-  useEffect(() => {
-    const handleHardwareBack = () => {
-      if (isReportScreenVisible) {
-        setIsClosingReport(true);
-        return true;
-      }
-      if (isHistoryScreenVisible) {
-        setIsClosingHistory(true);
-        return true;
-      }
-      if (isLogModalVisible) {
-        setIsLogModalVisible(false);
-        return true;
-      }
-      if (isSettingsModalVisible) {
-        setIsSettingsModalVisible(false);
-        return true;
-      }
-      onBack();
-      return true;
-    };
-
-    const subscription = BackHandler.addEventListener('hardwareBackPress', handleHardwareBack);
-    return () => subscription.remove();
-  }, [
-    onBack,
-    isReportScreenVisible,
-    isHistoryScreenVisible,
-    isLogModalVisible,
-    isSettingsModalVisible,
-  ]);
-
-  // Clean up undo timer on unmount
-  useEffect(() => {
-    return () => {
-      if (undoTimeoutRef.current) {
-        clearTimeout(undoTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  const handleEditEntry = useCallback((item: WeightHistoryItem) => {
+  const handleEditEntry = useCallback((item: WeightHistoryRow) => {
     setEditingItem(item);
     setIsLogModalVisible(true);
   }, []);
 
   const handleDeleteEntry = useCallback(
-    (item: WeightHistoryItem) => {
-      // 1. Delete from state/context
+    (item: WeightHistoryRow) => {
       deleteWeightEntry(item.id, item.date);
-
-      // 2. Clear prior undo timer
-      if (undoTimeoutRef.current) {
-        clearTimeout(undoTimeoutRef.current);
-      }
-
-      // 3. Show undo toast for 4.5 seconds
-      setUndoToast({ entry: item });
-      undoTimeoutRef.current = setTimeout(() => {
-        setUndoToast(null);
-      }, 4500);
+      undo.show({ entry: item });
     },
-    [deleteWeightEntry]
+    [deleteWeightEntry, undo]
   );
 
   const handleUndoDelete = useCallback(() => {
     if (!undoToast) return;
     const { entry } = undoToast;
     logWeight(entry.weightKg, entry.date, entry.note, entry.loggedAt, entry.id);
-    if (undoTimeoutRef.current) {
-      clearTimeout(undoTimeoutRef.current);
-    }
-    setUndoToast(null);
-  }, [undoToast, logWeight]);
+    undo.dismiss();
+  }, [undoToast, logWeight, undo]);
 
   const handlePressSettings = () => {
-    if (onOpenSettings) {
-      onOpenSettings();
-    } else {
-      setIsSettingsModalVisible(true);
-    }
+    setIsSettingsModalVisible(true);
   };
 
   return (
     <View style={[styles.screenContainer, { paddingTop: 6 }]}>
-      {/* 1. Header Toolbar (Back Arrow, Title, Settings Gear) */}
       <View style={styles.navBar}>
         <View style={styles.navSideWrapper}>
           <Pressable
@@ -164,7 +96,7 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({
         <View style={styles.navSideWrapperRight}>
           <Pressable
             style={({ pressed }) => [styles.circleNavBtn, pressed && styles.circleNavBtnPressed]}
-            onPress={() => setIsReportScreenVisible(true)}
+            onPress={() => subScreens.open('report', { nested: true })}
             hitSlop={HIT_SLOP_10}
             accessibilityRole="button"
             accessibilityLabel="Weight Report and Analytics"
@@ -184,14 +116,12 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({
         </View>
       </View>
 
-      {/* 2. Main Scrollable Dashboard Content */}
       <ScrollView
         style={styles.scrollArea}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 32 }]}
         showsVerticalScrollIndicator={false}
         bounces={true}
       >
-        {/* Mockup Card 1: "Current" Hero Weight Card */}
         <HeroWeightCard
           onOpenUpdateModal={() => {
             setEditingItem(null);
@@ -199,48 +129,38 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({
           }}
         />
 
-        {/* Mockup Card 2: "History" Component */}
         <WeightHistoryCard
           onEditEntry={handleEditEntry}
           onDeleteEntry={handleDeleteEntry}
-          onViewAll={() => setIsHistoryScreenVisible(true)}
+          onViewAll={() => subScreens.open('history')}
         />
       </ScrollView>
 
-      {/* 3. Dedicated Full-Screen Weight History Sub-Screen */}
-      {isHistoryScreenVisible && (
+      {subScreens.isOpen('history') && (
         <SlideInSubScreen
-          isClosing={isClosingHistory}
-          onClosed={() => {
-            setIsHistoryScreenVisible(false);
-            setIsClosingHistory(false);
-          }}
+          isClosing={subScreens.closing === 'history'}
+          onClosed={() => subScreens.handleClosed('history')}
           screenWidth={Math.min(screenWidth, 480)}
           zIndex={200}
         >
           <WeightHistoryScreen
-            onBack={() => setIsClosingHistory(true)}
-            onOpenReport={() => setIsReportScreenVisible(true)}
+            onBack={subScreens.close}
+            onOpenReport={() => subScreens.open('report', { nested: true })}
           />
         </SlideInSubScreen>
       )}
 
-      {/* 4. Dedicated Full-Screen Weight Report Sub-Screen */}
-      {isReportScreenVisible && (
+      {subScreens.isOpen('report') && (
         <SlideInSubScreen
-          isClosing={isClosingReport}
-          onClosed={() => {
-            setIsReportScreenVisible(false);
-            setIsClosingReport(false);
-          }}
+          isClosing={subScreens.closing === 'report'}
+          onClosed={() => subScreens.handleClosed('report')}
           screenWidth={Math.min(screenWidth, 480)}
           zIndex={300}
         >
-          <WeightReportScreen onBack={() => setIsClosingReport(true)} />
+          <WeightReportScreen onBack={subScreens.close} />
         </SlideInSubScreen>
       )}
 
-      {/* 4. Reversible Undo Floating Toast */}
       {undoToast && (
         <Animated.View
           entering={FadeInDown.duration(200)}
@@ -251,7 +171,7 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({
             <View style={styles.toastLeft}>
               <Ionicons name="trash-outline" size={18} color="#94A3B8" />
               <Text style={styles.toastText}>
-                Deleted {(undoToast.entry.weightKg * (isLbs ? 2.20462 : 1)).toFixed(1)}{' '}
+                Deleted {kgToDisplay(undoToast.entry.weightKg, isLbs ? 'lbs' : 'kg').toFixed(1)}{' '}
                 {isLbs ? 'lbs' : 'kg'} entry
               </Text>
             </View>
@@ -268,7 +188,6 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({
         </Animated.View>
       )}
 
-      {/* 5. Quick Weigh-In / Update / Edit Modal */}
       <LogWeightModal
         visible={isLogModalVisible}
         initialWeight={editingItem ? editingItem.weightKg : undefined}
@@ -281,7 +200,6 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({
         }}
       />
 
-      {/* 6. Weight Settings Modal */}
       <WeightGoalSettingsModal
         visible={isSettingsModalVisible}
         onClose={() => setIsSettingsModalVisible(false)}

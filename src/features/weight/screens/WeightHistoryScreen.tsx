@@ -1,85 +1,32 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  useWindowDimensions,
-  BackHandler,
-} from 'react-native';
+import React, { useState, useMemo, useCallback } from 'react';
+import { useBackHandler } from '@/navigation/OverlayContext';
+import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { IconSizes, ActionIcons } from '@/theme/icons';
 import Svg, { Rect, Circle, Path } from 'react-native-svg';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
+import { useDailyLog, useGoals } from '@/context';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { WeightEntryActionPopover } from '../components/WeightEntryActionPopover';
+import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
+import { useUndoToast } from '@/hooks/useUndoToast';
+import {
+  groupWeightRowsByDate,
+  weightHistoryRows,
+  type WeightHistoryRow,
+} from '../services/weightHistory';
 import { LogWeightModal } from '../modals/LogWeightModal';
-import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
-import { WeightReportScreen } from './WeightReportScreen';
+import { kgToDisplay } from '@/utils/units';
+import { formatDayHeader, formatTime12h } from '@/utils/format';
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 
-export interface WeightHistoryEntry {
-  id: string;
-  date: string; // YYYY-MM-DD
-  weightKg: number;
-  deltaKg: number;
-  loggedAt?: string;
-  note?: string;
-}
-
 export interface WeightHistoryScreenProps {
   onBack: () => void;
-  onOpenReport?: () => void;
+  onOpenReport: () => void;
 }
 
-const formatTime = (isoString?: string): string => {
-  if (!isoString) return '08:00 AM';
-  try {
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return '08:00 AM';
-    let hours = d.getHours();
-    const minutes = d.getMinutes();
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    hours = hours % 12 || 12;
-    const minStr = minutes < 10 ? '0' + minutes : minutes;
-    return `${hours}:${minStr} ${ampm}`;
-  } catch {
-    return '08:00 AM';
-  }
-};
-
-const formatDateGroupHeader = (dateStr: string): string => {
-  try {
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
-
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const targetDate = new Date(y, m - 1, d);
-    const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
-    const formatted = targetDate.toLocaleDateString('en-US', options);
-
-    if (dateStr === todayStr) {
-      return `Today, ${formatted}`;
-    }
-    if (dateStr === yesterdayStr) {
-      return `Yesterday, ${formatted}`;
-    }
-    return formatted;
-  } catch {
-    return dateStr;
-  }
-};
-
-// Vector SVG Empty Scale Illustration
 const EmptyWeightHistoryIllustration: React.FC<{ onAdd?: () => void }> = ({ onAdd }) => (
   <View style={styles.emptyContainer}>
     <Svg width={96} height={80} viewBox="0 0 100 85" fill="none">
@@ -98,8 +45,14 @@ const EmptyWeightHistoryIllustration: React.FC<{ onAdd?: () => void }> = ({ onAd
       <Rect x="42" y="27" width="4" height="2" rx="0.5" fill={Colors.waterSecondary} />
       <Circle cx="49" cy="28" r="0.8" fill={Colors.waterSecondary} />
       <Rect x="52" y="27" width="4" height="2" rx="0.5" fill={Colors.waterSecondary} />
-      <Path d="M 27 46 C 27 42 33 42 33 46 L 33 56 C 33 58 27 58 27 56 Z" fill={Colors.weightLight} />
-      <Path d="M 67 46 C 67 42 73 42 73 46 L 73 56 C 73 58 67 58 67 56 Z" fill={Colors.weightLight} />
+      <Path
+        d="M 27 46 C 27 42 33 42 33 46 L 33 56 C 33 58 27 58 27 56 Z"
+        fill={Colors.weightLight}
+      />
+      <Path
+        d="M 67 46 C 67 42 73 42 73 46 L 73 56 C 73 58 67 58 67 56 Z"
+        fill={Colors.weightLight}
+      />
       <Circle cx="50" cy="18" r="1.5" fill={Colors.weight} />
     </Svg>
     <Text style={styles.emptyTitle}>No weight logs found</Text>
@@ -123,158 +76,43 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
   onOpenReport,
 }) => {
   const insets = useSafeAreaInsets();
-  const { width: screenWidth } = useWindowDimensions();
-  const { dailyLogs, selectedDate, logWeight, deleteWeightEntry, updateWeightEntry } =
-    useDailyLog();
+  const { dailyLogs, logWeight, deleteWeightEntry } = useDailyLog();
   const { userGoals } = useGoals();
   const unit = userGoals.weightUnit || 'kg';
 
-  // Convert for display if lbs
-  const toDisplay = useCallback(
-    (kg: number) => (unit === 'kg' ? kg : Math.round(kg * 2.20462 * 10) / 10),
-    [unit]
-  );
+  const toDisplay = useCallback((kg: number) => kgToDisplay(kg, unit), [unit]);
 
-  // Floating Popover state
   const [activeMenu, setActiveMenu] = useState<{
-    entry: WeightHistoryEntry;
+    entry: WeightHistoryRow;
     positionY: number;
     positionX?: number;
   } | null>(null);
 
-  // Reversible Undo Toast state
-  const [undoToast, setUndoToast] = useState<{
-    entry: WeightHistoryEntry;
-  } | null>(null);
-  const undoTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const undo = useUndoToast<{ entry: WeightHistoryRow }>();
+  const undoToast = undo.toast;
 
-  useEffect(() => {
-    return () => {
-      if (undoTimeoutRef.current) {
-        clearTimeout(undoTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  // Add Modal State
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
-  // Edit Modal State
-  const [editingEntry, setEditingEntry] = useState<WeightHistoryEntry | null>(null);
+  const [editingEntry, setEditingEntry] = useState<WeightHistoryRow | null>(null);
 
-  // Fallback Internal Report Screen state
-  const [isInternalReportVisible, setIsInternalReportVisible] = useState(false);
-  const [isClosingInternalReport, setIsClosingInternalReport] = useState(false);
+  // Android back closes the add sheet, edit sheet or row menu; with none open it falls through to
+  // the tracker's sub-screen stack, which slides this screen out
+  useBackHandler(isAddModalVisible || !!editingEntry || !!activeMenu, () => {
+    if (isAddModalVisible) setIsAddModalVisible(false);
+    else if (editingEntry) setEditingEntry(null);
+    else setActiveMenu(null);
+    return true;
+  });
 
-  // Hardware back button support for Android
-  useEffect(() => {
-    const handleHardwareBack = () => {
-      if (isInternalReportVisible) {
-        setIsClosingInternalReport(true);
-        return true;
-      }
-      if (isAddModalVisible) {
-        setIsAddModalVisible(false);
-        return true;
-      }
-      if (editingEntry) {
-        setEditingEntry(null);
-        return true;
-      }
-      if (activeMenu) {
-        setActiveMenu(null);
-        return true;
-      }
-      onBack();
-      return true;
-    };
+  const dateGroups = useMemo(
+    () =>
+      groupWeightRowsByDate(weightHistoryRows(dailyLogs, userGoals.startWeightKg)).map(group => ({
+        ...group,
+        headerTitle: formatDayHeader(group.dateStr),
+      })),
+    [dailyLogs, userGoals.startWeightKg]
+  );
 
-    const sub = BackHandler.addEventListener('hardwareBackPress', handleHardwareBack);
-    return () => sub.remove();
-  }, [isInternalReportVisible, isAddModalVisible, editingEntry, activeMenu, onBack]);
-
-  // Compile full sorted timeline of weigh-ins, grouped by date
-  const dateGroups = useMemo(() => {
-    // 1. Gather all entries into a flat array first to accurately calculate deltas
-    const flatEntries: Array<{
-      id: string;
-      date: string;
-      weightKg: number;
-      loggedAt?: string;
-      note?: string;
-    }> = [];
-
-    const dates = Object.keys(dailyLogs).sort((a, b) => b.localeCompare(a));
-    for (const dStr of dates) {
-      const log = dailyLogs[dStr];
-      if (!log) continue;
-
-      if (log.weightEntries && log.weightEntries.length > 0) {
-        for (const entry of log.weightEntries) {
-          flatEntries.push({
-            id: entry.id,
-            date: dStr,
-            weightKg: entry.weightKg,
-            loggedAt: entry.loggedAt,
-            note: entry.note,
-          });
-        }
-      } else if (typeof log.weightKg === 'number' && log.weightKg > 0) {
-        flatEntries.push({
-          id: `weight_${dStr}`,
-          date: dStr,
-          weightKg: log.weightKg,
-          loggedAt: `${dStr}T08:00:00.000Z`,
-        });
-      }
-    }
-
-    // Sort descending by date first, then by intra-day timestamp
-    flatEntries.sort((a, b) => {
-      if (a.date !== b.date) {
-        return b.date.localeCompare(a.date);
-      }
-      const timeA = a.loggedAt ? new Date(a.loggedAt).getTime() : 0;
-      const timeB = b.loggedAt ? new Date(b.loggedAt).getTime() : 0;
-      return timeB - timeA;
-    });
-
-    // If completely empty, return empty list
-    if (flatEntries.length === 0) {
-      return [];
-    }
-
-    // Attach deltas compared to older adjacent record
-    const entriesWithDelta: WeightHistoryEntry[] = flatEntries.map((item, idx) => {
-      let delta = 0;
-      if (idx < flatEntries.length - 1) {
-        const olderW = flatEntries[idx + 1].weightKg;
-        delta = Math.round((item.weightKg - olderW) * 10) / 10;
-      } else if (userGoals.startWeightKg) {
-        delta = Math.round((item.weightKg - userGoals.startWeightKg) * 10) / 10;
-      }
-      return {
-        ...item,
-        deltaKg: delta,
-      };
-    });
-
-    // Group into dates
-    const groupMap = new Map<string, WeightHistoryEntry[]>();
-    for (const entry of entriesWithDelta) {
-      if (!groupMap.has(entry.date)) {
-        groupMap.set(entry.date, []);
-      }
-      groupMap.get(entry.date)!.push(entry);
-    }
-
-    return Array.from(groupMap.entries()).map(([dateStr, entries]) => ({
-      dateStr,
-      headerTitle: formatDateGroupHeader(dateStr),
-      entries,
-    }));
-  }, [dailyLogs, userGoals.startWeightKg]);
-
-  const handleOpenMenu = (entry: WeightHistoryEntry, event: any) => {
+  const handleOpenMenu = (entry: WeightHistoryRow, event: any) => {
     const y = event?.nativeEvent?.pageY || 300;
     const x = event?.nativeEvent?.pageX;
     setActiveMenu({ entry, positionY: y, positionX: x });
@@ -285,22 +123,11 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
     const { entry } = activeMenu;
     deleteWeightEntry(entry.id, entry.date);
     setActiveMenu(null);
-
-    // Show floating Undo snackbar for 4.5 seconds
-    if (undoTimeoutRef.current) {
-      clearTimeout(undoTimeoutRef.current);
-    }
-    setUndoToast({ entry });
-    undoTimeoutRef.current = setTimeout(() => {
-      setUndoToast(null);
-    }, 4500);
+    undo.show({ entry });
   };
 
   const handleUndoDelete = () => {
     if (!undoToast) return;
-    if (undoTimeoutRef.current) {
-      clearTimeout(undoTimeoutRef.current);
-    }
     logWeight(
       undoToast.entry.weightKg,
       undoToast.entry.date,
@@ -308,7 +135,7 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
       undoToast.entry.loggedAt,
       undoToast.entry.id
     );
-    setUndoToast(null);
+    undo.dismiss();
   };
 
   const handleStartEdit = () => {
@@ -319,7 +146,6 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
 
   return (
     <View style={[styles.rootContainer, { paddingTop: 6 }]}>
-      {/* 1. Header Bar */}
       <View style={styles.headerContainer}>
         <View style={styles.headerMainRow}>
           <View style={styles.headerLeftWrapper}>
@@ -343,18 +169,16 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
           <View style={styles.headerRightActions}>
             <Pressable
               style={({ pressed }) => [styles.navCircleBtn, pressed && styles.btnPressed]}
-              onPress={() => {
-                if (onOpenReport) {
-                  onOpenReport();
-                } else {
-                  setIsInternalReportVisible(true);
-                }
-              }}
+              onPress={onOpenReport}
               hitSlop={HIT_SLOP_10}
               accessibilityRole="button"
               accessibilityLabel="View Weight Report"
             >
-              <Ionicons name={ActionIcons.chart} size={IconSizes.standard} color={Colors.iconNavy} />
+              <Ionicons
+                name={ActionIcons.chart}
+                size={IconSizes.standard}
+                color={Colors.iconNavy}
+              />
             </Pressable>
 
             <Pressable
@@ -370,7 +194,6 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
         </View>
       </View>
 
-      {/* 2. Scrollable Grouped History Feed */}
       <ScrollView
         style={styles.scrollArea}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 24 }]}
@@ -381,10 +204,8 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
         ) : (
           dateGroups.map(group => (
             <View key={`group_${group.dateStr}`} style={styles.groupSection}>
-              {/* Date Group Header */}
               <Text style={styles.groupHeaderTitle}>{group.headerTitle}</Text>
 
-              {/* Date Group Card */}
               <View style={styles.groupCard}>
                 {group.entries.map((entry, idx) => {
                   const isFirst = idx === 0;
@@ -393,19 +214,21 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
                   const isZero = Math.abs(entry.deltaKg) < 0.05;
                   const isLoss = !isZero && entry.deltaKg < 0;
                   const isGain = !isZero && entry.deltaKg > 0;
-                  const timeString = formatTime(entry.loggedAt);
+                  const timeString = formatTime12h(entry.loggedAt, '08:00 AM');
 
                   return (
                     <View
                       key={entry.id || `entry_${group.dateStr}_${idx}`}
                       style={[styles.entryRow, !isFirst && styles.rowBorderTop]}
                     >
-                      {/* Left Scale Icon */}
                       <View style={styles.scaleIconBox}>
-                        <Ionicons name="scale-outline" size={IconSizes.standard} color={Colors.weight} />
+                        <Ionicons
+                          name="scale-outline"
+                          size={IconSizes.standard}
+                          color={Colors.weight}
+                        />
                       </View>
 
-                      {/* Weight, Time & Note */}
                       <View style={styles.infoCol}>
                         <View style={styles.weightRow}>
                           <Text style={styles.weightText}>
@@ -422,7 +245,6 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
                         ) : null}
                       </View>
 
-                      {/* Delta Indicator */}
                       <View style={styles.deltaBadge}>
                         <View
                           style={[
@@ -452,7 +274,6 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
                         </Text>
                       </View>
 
-                      {/* 3-Dots Action Menu Trigger */}
                       <Pressable
                         style={({ pressed }) => [
                           styles.menuTriggerBtn,
@@ -463,7 +284,11 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
                         accessibilityRole="button"
                         accessibilityLabel={`Options for ${displayWeight} ${unit} entry`}
                       >
-                        <Ionicons name={ActionIcons.moreVertical} size={IconSizes.secondary} color={Colors.textSecondary} />
+                        <Ionicons
+                          name={ActionIcons.moreVertical}
+                          size={IconSizes.secondary}
+                          color={Colors.textSecondary}
+                        />
                       </Pressable>
                     </View>
                   );
@@ -474,8 +299,8 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
         )}
       </ScrollView>
 
-      {/* 3. Floating Action Popover Menu */}
-      <WeightEntryActionPopover
+      <EntryActionPopover
+        look={ENTRY_POPOVER_LOOKS.weight}
         visible={!!activeMenu}
         positionY={activeMenu?.positionY || 300}
         positionX={activeMenu?.positionX}
@@ -484,7 +309,6 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
         onClose={() => setActiveMenu(null)}
       />
 
-      {/* 4. Edit Weigh-In Modal */}
       {editingEntry && (
         <LogWeightModal
           visible={!!editingEntry}
@@ -496,12 +320,10 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
         />
       )}
 
-      {/* 5. Add New Weigh-In Modal */}
       {isAddModalVisible && (
         <LogWeightModal visible={true} onClose={() => setIsAddModalVisible(false)} />
       )}
 
-      {/* 5. Floating Undo Toast */}
       {undoToast && (
         <View
           style={[
@@ -532,20 +354,6 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
             </Pressable>
           </Animated.View>
         </View>
-      )}
-      {/* 6. Dedicated Full-Screen Weight Report Sub-Screen (Fallback) */}
-      {isInternalReportVisible && (
-        <SlideInSubScreen
-          isClosing={isClosingInternalReport}
-          onClosed={() => {
-            setIsInternalReportVisible(false);
-            setIsClosingInternalReport(false);
-          }}
-          screenWidth={Math.min(screenWidth, 480)}
-          zIndex={300}
-        >
-          <WeightReportScreen onBack={() => setIsClosingInternalReport(true)} />
-        </SlideInSubScreen>
       )}
     </View>
   );

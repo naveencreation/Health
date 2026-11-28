@@ -1,6 +1,4 @@
 /**
- * RiaDuplicateChecker.ts
- *
  * Prevents double-logging by detecting if a meal with similar name
  * was logged in the same slot within the duplicate window (10 minutes).
  */
@@ -14,7 +12,7 @@ export interface DuplicateCheckResult {
 }
 
 export class RiaDuplicateChecker {
-  private static readonly DUPLICATE_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
+  private static readonly DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
 
   static check(
     proposedName: string,
@@ -31,7 +29,6 @@ export class RiaDuplicateChecker {
     for (const meal of existingMeals) {
       if (!meal.name || !meal.loggedAt) continue;
 
-      // Slot check if specified
       if (slot && meal.mealType && meal.mealType.toLowerCase() !== slot.toLowerCase()) {
         continue;
       }

@@ -14,8 +14,6 @@ export const LogWeightModal: React.FC<LogWeightModalProps> = ({
   targetDate,
   targetEntryId,
   onClose,
-  onSave,
-  onDelete,
 }) => {
   return (
     <Modal
@@ -30,8 +28,6 @@ export const LogWeightModal: React.FC<LogWeightModalProps> = ({
         targetDate={targetDate}
         targetEntryId={targetEntryId}
         onClose={onClose}
-        onSave={onSave}
-        onDelete={onDelete}
       />
     </Modal>
   );

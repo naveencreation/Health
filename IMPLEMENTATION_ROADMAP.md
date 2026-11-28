@@ -11,6 +11,16 @@ This document has five parts:
 
 The issue IDs (TD-…, P-…) are defined in [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md). Line numbers are from this pass and drift as code changes.
 
+> **Status note, 2026-11-28 (branch `refactor/untangle`).** The untangle refactor changed the code this roadmap describes. Path and line references in Parts A to C predate it; the new owners are `services/domain/*`, `services/logs/logMutations.ts`, `services/sync/*`, `services/storage/keys.ts` and the notification registry. Task status:
+> - **RM-00a (restore Jest): done.** 174 suites, 1245 tests pass; `tsc` is clean and lint has 0 errors.
+> - **RM-25 (unify formulas and defaults): done.** One plan engine (`services/domain/plan.ts`), one BMI module, one step-metrics module, `resolveGoals`, `utils/units.ts`. The 4 BMR, 5 BMI and 7 step-factor copies named in the task no longer exist.
+> - **RM-33 (test coverage): mostly done.** `GeminiProvider`, `AIService`, `ConversationMemoryManager`, `SecureKeyStorage`, the auth and sync paths (`HealthContext.authSync.test.tsx`) and `schemas.test.ts` exist. `NutritionContextBuilder` and a rules emulator suite (RM-00b) do not.
+> - **RM-34 (decompose `HealthContext`): partly done.** It fell from about 2.9k to about 1.5k lines by moving reducers, sync and auth mapping into pure modules. No new context split was made.
+> - **RM-35 (dead code): done for the items in the untangle log** (F1), including `SignUpScreen`, `scanLimitService`, `EntitlementManager`, `RiaCoachCard` and the insight chain. `package.json` was not touched.
+> - **RM-28, RM-29, RM-30:** partly. UTC stamps became local; the notification registry replaced the scattered tables; lint errors are 0. Reconciler `fireAt`-only diffing, water-slot spacing and the hooks rules were not re-checked.
+> - **RM-01 (lossless merge), RM-03 (deletion order):** RM-03's reauthenticate-first order is in place; RM-01 is only partly done (unsent local dates survive hydration; the 90-document read and tombstones remain).
+> - Open and deferred items are listed in TECHNICAL_DEBT under "Deferred from the untangle refactor".
+
 **Status legend**
 
 | Status | Meaning |

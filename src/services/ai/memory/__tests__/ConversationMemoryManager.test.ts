@@ -29,7 +29,13 @@ describe('ConversationMemoryManager', () => {
         timestamp: '2026-11-10T10:00:00.000Z',
         card: {
           type: 'meal',
-          data: { slot: 'lunch', items: [], state: 'proposed', loggedAt: undefined, entryIds: undefined },
+          data: {
+            slot: 'lunch',
+            items: [],
+            state: 'proposed',
+            loggedAt: undefined,
+            entryIds: undefined,
+          },
         },
       },
     ];
@@ -46,7 +52,10 @@ describe('ConversationMemoryManager', () => {
     await ConversationMemoryManager.saveConversation(conversation('c1'), UID);
     await ConversationMemoryManager.archiveConversation('c1', UID);
 
-    await ConversationMemoryManager.saveConversation({ ...conversation('c1'), title: 'updated' }, UID);
+    await ConversationMemoryManager.saveConversation(
+      { ...conversation('c1'), title: 'updated' },
+      UID
+    );
 
     const all = await ConversationMemoryManager.loadAllConversations(UID);
     expect(all.filter(c => c.id === 'c1')).toHaveLength(1);

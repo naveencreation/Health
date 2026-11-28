@@ -2,10 +2,9 @@ import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/asy
 jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
 
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { StepTrackerScreen } from '../StepTrackerScreen';
 import * as health from '@/features/health';
-import { Platform } from 'react-native';
 
 jest.mock('react-native-reanimated', () => {
   const ReactNative = require('react-native');
@@ -39,7 +38,12 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 const mockAddSteps = jest.fn();
-const mockBatchUpdateDailySteps = jest.fn();
+let mockLogSteps = 5200;
+const mockBatchUpdateDailySteps = jest.fn((updates: { dateStr: string; steps: number }[]) => {
+  // Like the real reducer: the synced total lands in the day's log
+  const today = updates.find(u => u.dateStr === mockTodayStr);
+  if (today) mockLogSteps = today.steps;
+});
 const mockTodayStr = (() => {
   const d = new Date();
   const y = d.getFullYear();
@@ -48,13 +52,13 @@ const mockTodayStr = (() => {
   return `${y}-${m}-${dd}`;
 })();
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: () => ({
     selectedDate: mockTodayStr,
     todayStr: mockTodayStr,
-    currentLog: { steps: 5200 },
+    currentLog: { steps: mockLogSteps },
     dailyLogs: {
-      [mockTodayStr]: { steps: 5200 },
+      [mockTodayStr]: { steps: mockLogSteps },
     },
     addSteps: mockAddSteps,
     batchUpdateDailySteps: mockBatchUpdateDailySteps,
@@ -76,33 +80,28 @@ jest.mock('@/components/dashboard/TopDateStrip', () => ({
 jest.mock('../../components/MovementTrackerCard', () => ({ MovementTrackerCard: () => null }));
 
 jest.mock('@/features/health', () => ({
-  connectHealth: jest.fn(),
-  getTodaySteps: jest.fn(),
-  getTodayStepsRecords: jest.fn().mockResolvedValue([]),
-  hasStepsPermission: jest.fn(),
   openHealthSettings: jest.fn(),
-  syncRolling48Hours: jest.fn(),
-  backfillPastSevenDays: jest.fn().mockResolvedValue([]),
-  isBackfillCompleted: jest.fn().mockResolvedValue(true),
-  fetchSingleDaySteps: jest.fn().mockResolvedValue({ steps: 0, records: [] }),
+  syncSteps: jest.fn(),
+  syncStepsForDay: jest
+    .fn()
+    .mockResolvedValue({ status: 'synced', todaySteps: 0, backfilledDays: 0 }),
 }));
 
 describe('StepTrackerScreen', () => {
-  const originalPlatform = Platform.OS;
+  const syncSteps = health.syncSteps as jest.Mock;
+
+  // What the real sync does on success: hands the totals to applyUpdates, then reports
+  const syncedWith = (today: number, backfilledDays = 0) =>
+    jest.fn(async (_mode: string, target: { applyUpdates: (u: unknown[]) => void }) => {
+      target.applyUpdates([{ dateStr: mockTodayStr, steps: today }]);
+      return { status: 'synced', todaySteps: today, backfilledDays };
+    });
 
   beforeEach(() => {
     jest.clearAllMocks();
-    Platform.OS = 'android';
-    (health.hasStepsPermission as jest.Mock).mockResolvedValue(false);
-    (health.syncRolling48Hours as jest.Mock).mockResolvedValue({
-      today: { dateStr: '2026-10-02', steps: 0, records: [] },
-      yesterday: { dateStr: '2026-10-01', steps: 0, records: [] },
-    });
-    (health.isBackfillCompleted as jest.Mock).mockResolvedValue(true);
-  });
-
-  afterEach(() => {
-    Platform.OS = originalPlatform;
+    mockLogSteps = 5200;
+    // Opening the screen resumes quietly: no permission, nothing happens
+    syncSteps.mockResolvedValue({ status: 'no_permission' });
   });
 
   test('renders header title, top date strip, and redesigned hero card with 4 micro-metrics', async () => {
@@ -134,51 +133,62 @@ describe('StepTrackerScreen', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
-  test('calls connectHealth when Connect button is pressed and runs rolling 48h sync', async () => {
-    (health.connectHealth as jest.Mock).mockResolvedValue({
-      success: true,
-      reason: null,
-    });
-    (health.getTodaySteps as jest.Mock).mockResolvedValue(7842);
-    (health.syncRolling48Hours as jest.Mock).mockResolvedValue({
-      today: { dateStr: mockTodayStr, steps: 7842, records: [] },
-      yesterday: { dateStr: '2026-10-01', steps: 5000, records: [] },
-    });
+  test('Connect runs the connect sync and shows the synced steps', async () => {
+    syncSteps.mockImplementation(
+      async (mode: string, target: { applyUpdates: (u: unknown[]) => void }) => {
+        if (mode === 'resume') return { status: 'no_permission' };
+        return syncedWith(7842)(mode, target);
+      }
+    );
 
-    const mockBack = jest.fn();
     const { getByLabelText, findAllByText, findByText } = await render(
-      <StepTrackerScreen onBack={mockBack} />
+      <StepTrackerScreen onBack={jest.fn()} />
     );
 
     fireEvent.press(getByLabelText('Connect Health Connect'));
 
-    const stepElements = await findAllByText('7,842');
-    expect(stepElements.length).toBeGreaterThanOrEqual(1);
+    expect((await findAllByText('7,842')).length).toBeGreaterThanOrEqual(1);
     expect(await findByText('✓ 7,842 steps')).toBeTruthy();
+    expect(syncSteps).toHaveBeenCalledWith('connect', expect.any(Object));
+    expect(mockBatchUpdateDailySteps).toHaveBeenCalled();
   });
 
-  test('executes Tier 1 7-day backfill on first connect if not already completed', async () => {
-    (health.connectHealth as jest.Mock).mockResolvedValue({
-      success: true,
-      reason: null,
-    });
-    (health.isBackfillCompleted as jest.Mock).mockResolvedValue(false);
-    (health.backfillPastSevenDays as jest.Mock).mockResolvedValue([
-      { dateStr: '2026-10-01', steps: 6000, records: [] },
-      { dateStr: '2026-09-30', steps: 4500, records: [] },
-    ]);
-    (health.syncRolling48Hours as jest.Mock).mockResolvedValue({
-      today: { dateStr: mockTodayStr, steps: 8000, records: [] },
-      yesterday: { dateStr: '2026-10-01', steps: 6000, records: [] },
-    });
+  test('reports the backfilled days after connecting', async () => {
+    syncSteps.mockImplementation(
+      async (mode: string, target: { applyUpdates: (u: unknown[]) => void }) => {
+        if (mode === 'resume') return { status: 'no_permission' };
+        return syncedWith(8000, 2)(mode, target);
+      }
+    );
 
-    const mockBack = jest.fn();
-    const { getByLabelText, findByText } = await render(<StepTrackerScreen onBack={mockBack} />);
-
+    const { getByLabelText, findByText } = await render(<StepTrackerScreen onBack={jest.fn()} />);
     fireEvent.press(getByLabelText('Connect Health Connect'));
 
     expect(await findByText('✓ 8,000 steps')).toBeTruthy();
-    expect(health.backfillPastSevenDays).toHaveBeenCalled();
-    expect(mockBatchUpdateDailySteps).toHaveBeenCalled();
+    expect(syncSteps).toHaveBeenCalledTimes(2);
+  });
+
+  test('shows why a connect failed', async () => {
+    syncSteps.mockImplementation(async (mode: string) =>
+      mode === 'resume' ? { status: 'no_permission' } : { status: 'unavailable' }
+    );
+
+    const { getByLabelText, findByText } = await render(<StepTrackerScreen onBack={jest.fn()} />);
+    fireEvent.press(getByLabelText('Connect Health Connect'));
+
+    expect(await findByText('Health Connect is not available on this device.')).toBeTruthy();
+  });
+
+  test('stays silent on open when Health Connect is unsupported, but says so on connect', async () => {
+    syncSteps.mockResolvedValue({ status: 'unsupported' });
+
+    const { getByLabelText, findByText, queryByText } = await render(
+      <StepTrackerScreen onBack={jest.fn()} />
+    );
+    await waitFor(() => expect(syncSteps).toHaveBeenCalledWith('resume', expect.any(Object)));
+    expect(queryByText('Health Connect is only supported on Android devices.')).toBeNull();
+
+    fireEvent.press(getByLabelText('Connect Health Connect'));
+    expect(await findByText('Health Connect is only supported on Android devices.')).toBeTruthy();
   });
 });

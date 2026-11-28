@@ -1,8 +1,9 @@
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
-import { PlanRevealScreen, planGoalLine, planRiaLine } from '../PlanRevealScreen';
-import { CalculatedHealthPlan } from '../../services/onboardingCalculator';
-import { Struggle } from '../../services/onboardingDraft';
+import { PlanRevealScreen } from '../PlanRevealScreen';
+import { planGoalLine, planRiaLine } from '../../services/onboardingCopy';
+import { CalculatedHealthPlan } from '@/services/domain/plan';
+import { Struggle } from '../../services/onboarding.types';
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',

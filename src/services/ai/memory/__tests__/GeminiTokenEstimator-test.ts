@@ -42,9 +42,3 @@ describe('GeminiTokenEstimator.estimateMessagesTokens', () => {
     expect(tokens).toBe(12);
   });
 });
-
-describe('GeminiTokenEstimator.getImagePartTokens', () => {
-  test('returns the configured image part token cost', () => {
-    expect(GeminiTokenEstimator.getImagePartTokens()).toBe(258);
-  });
-});

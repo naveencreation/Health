@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
-import { HeightSelectionScreen, cmToFtIn, ftInToCm } from '../HeightSelectionScreen';
+import { HeightSelectionScreen } from '../HeightSelectionScreen';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 
@@ -18,7 +18,9 @@ const press = async (el: unknown) => {
 
 describe('HeightSelectionScreen', () => {
   it('renders the cm wheel at 170 with the ft/in conversion', async () => {
-    const { getByText, getByTestId, queryByTestId } = await render(<HeightSelectionScreen />);
+    const { getByText, getByTestId, queryByTestId } = await render(
+      <HeightSelectionScreen initialHeightCm={170} />
+    );
 
     expect(getByText('How tall are you?')).toBeTruthy();
     expect(getByTestId('height-wheel-cm')).toBeTruthy();
@@ -27,7 +29,9 @@ describe('HeightSelectionScreen', () => {
   });
 
   it('switches to ft/in wheels and shows cm', async () => {
-    const { getByText, getByTestId, queryByTestId } = await render(<HeightSelectionScreen />);
+    const { getByText, getByTestId, queryByTestId } = await render(
+      <HeightSelectionScreen initialHeightCm={170} />
+    );
 
     await press(getByTestId('height-unit-ft'));
     expect(getByTestId('height-wheel-ft')).toBeTruthy();
@@ -43,17 +47,11 @@ describe('HeightSelectionScreen', () => {
 
   it('continues with the current value and unit', async () => {
     const onContinue = jest.fn();
-    const { getByTestId } = await render(<HeightSelectionScreen onContinue={onContinue} />);
+    const { getByTestId } = await render(
+      <HeightSelectionScreen initialHeightCm={170} onContinue={onContinue} />
+    );
 
     await press(getByTestId('height-continue-button'));
     expect(onContinue).toHaveBeenCalledWith(170, 'cm');
-  });
-
-  it('converts and clamps with the pure helpers', () => {
-    expect(ftInToCm(5, 7)).toBe(170);
-    expect(cmToFtIn(170)).toEqual({ ft: 5, inch: 7 });
-    expect(cmToFtIn(250)).toEqual({ ft: 8, inch: 2 });
-    expect(ftInToCm(8, 11)).toBe(249);
-    expect(ftInToCm(3, 0)).toBe(100);
   });
 });

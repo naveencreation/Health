@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -17,15 +17,15 @@ import Animated, {
   withTiming,
   Easing,
 } from 'react-native-reanimated';
-import * as Haptics from 'expo-haptics';
+import { haptics } from '@/utils/haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { IconSizes, ActionIcons } from '@/theme/icons';
 import { useMovement } from '../hooks/useMovement';
 import { WorkoutActivity } from '@/types';
+import { formatTime12h } from '@/utils/format';
 
-// Curated quick workout presets with calorie-burn-per-minute (cpm)
 const QUICK_WORKOUTS = [
   { name: 'Brisk Walk', mins: 30, cals: 130, cpm: 4.33, icon: 'walk-outline' as const },
   { name: 'Gym / Weights', mins: 45, cals: 220, cpm: 4.88, icon: 'barbell-outline' as const },
@@ -39,7 +39,6 @@ const QUICK_WORKOUTS = [
 
 const HIT_SLOP_8 = { top: 8, bottom: 8, left: 8, right: 8 };
 
-// Contextual workout emoji generator
 const getWorkoutIcon = (name: string): string => {
   const lower = name.toLowerCase();
   if (lower.includes('walk')) return '🚶';
@@ -57,32 +56,6 @@ const getWorkoutIcon = (name: string): string => {
   if (lower.includes('hiit') || lower.includes('crossfit') || lower.includes('cardio')) return '⚡';
   if (lower.includes('badminton') || lower.includes('tennis')) return '🏸';
   return '🔥';
-};
-
-// Friendly format for activity timestamp
-const formatActivityTime = (loggedAt?: string): string => {
-  if (!loggedAt) return '';
-  try {
-    const d = new Date(loggedAt);
-    if (isNaN(d.getTime())) return '';
-    let hours = d.getHours();
-    const minutes = d.getMinutes();
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    hours = hours % 12;
-    hours = hours ? hours : 12;
-    const minutesStr = minutes < 10 ? '0' + minutes : String(minutes);
-    return `${hours}:${minutesStr} ${ampm}`;
-  } catch {
-    return '';
-  }
-};
-
-const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
-  try {
-    Haptics.impactAsync(style).catch(() => {});
-  } catch {
-    // Non-fatal fallback for environments where haptics are unavailable
-  }
 };
 
 export interface MovementTrackerCardProps {
@@ -108,6 +81,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
     activities,
     addSteps,
     addWorkout,
+    updateWorkout,
     removeWorkout,
   } = useMovement();
 
@@ -118,7 +92,6 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
   const [customCalories, setCustomCalories] = useState('150');
   const [activePresetCpm, setActivePresetCpm] = useState<number>(5.0);
 
-  // Smooth Reanimated fill for progress bar
   const progressSV = useSharedValue(0);
 
   useEffect(() => {
@@ -132,23 +105,21 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
     width: `${progressSV.value}%`,
   }));
 
-  // Step steppers with haptic feedback
   const handleMinusSteps = useCallback(() => {
     if (steps > 0) {
-      triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+      haptics.impactLight();
       const deduct = Math.min(1000, steps);
       addSteps(-deduct);
     }
   }, [addSteps, steps]);
 
   const handlePlusSteps = useCallback(() => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+    haptics.impactLight();
     addSteps(1000);
   }, [addSteps]);
 
-  // Workout logging handlers
   const handleOpenAddWorkoutModal = useCallback(() => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+    haptics.impactLight();
     setEditingActivityId(null);
     setCustomName('');
     setCustomDuration('30');
@@ -158,7 +129,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
   }, []);
 
   const handleEditWorkout = useCallback((act: WorkoutActivity) => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+    haptics.impactLight();
     setEditingActivityId(act.id);
     setCustomName(act.name);
     setCustomDuration(String(act.durationMinutes));
@@ -172,7 +143,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
 
   const handleSelectQuickWorkout = useCallback(
     (item: (typeof QUICK_WORKOUTS)[number]) => {
-      triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+      haptics.impactMedium();
       addWorkout(item.name, item.mins, item.cals);
       setWorkoutModalVisible(false);
     },
@@ -194,24 +165,29 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
 
   const handleSaveWorkout = useCallback(() => {
     if (!customName.trim()) return;
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    haptics.impactMedium();
     const name = customName.trim();
     const duration = parseInt(customDuration, 10) || 30;
     const calories = parseInt(customCalories, 10) || 150;
 
     if (editingActivityId) {
-      removeWorkout(editingActivityId);
+      updateWorkout(editingActivityId, {
+        name,
+        durationMinutes: duration,
+        caloriesBurned: calories,
+      });
+    } else {
+      addWorkout(name, duration, calories);
     }
-    addWorkout(name, duration, calories);
 
     setEditingActivityId(null);
     setCustomName('');
     setWorkoutModalVisible(false);
-  }, [customName, customDuration, customCalories, editingActivityId, removeWorkout, addWorkout]);
+  }, [customName, customDuration, customCalories, editingActivityId, updateWorkout, addWorkout]);
 
   const handleRemoveWorkout = useCallback(
     (id: string) => {
-      triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+      haptics.impactLight();
       removeWorkout(id);
     },
     [removeWorkout]
@@ -221,7 +197,6 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
 
   return (
     <View style={[styles.card, style]} testID={testID}>
-      {/* 1. Top Row: Title, Main Stat & + Workout Button */}
       <View style={styles.topRow}>
         <Pressable
           style={({ pressed }) => [styles.leftColumn, pressed && styles.leftColumnPressed]}
@@ -252,7 +227,6 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
           </Text>
         </Pressable>
 
-        {/* Right Action: Soft-Tinted + Workout Pill Button */}
         <Pressable
           style={({ pressed }) => [styles.workoutButton, pressed && styles.workoutButtonPressed]}
           onPress={handleOpenAddWorkoutModal}
@@ -265,7 +239,6 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
         </Pressable>
       </View>
 
-      {/* 2. Chunky Kinetic Flame Orange Capsule Progress Bar */}
       <View style={styles.progressTrack}>
         <Animated.View
           style={[
@@ -276,7 +249,6 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
         />
       </View>
 
-      {/* 3. Progress Footer: Goal Percentage (Left) & Quick Symmetrical Steppers (Right) */}
       <View style={styles.footerRow}>
         {isGoalReached ? (
           <View style={styles.goalReachedBadge}>
@@ -302,7 +274,11 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
             accessibilityLabel="Decrease steps by 1,000"
             hitSlop={HIT_SLOP_8}
           >
-            <Ionicons name={ActionIcons.minus} size={IconSizes.compact} color={steps <= 0 ? '#CBD5E1' : Colors.steps} />
+            <Ionicons
+              name={ActionIcons.minus}
+              size={IconSizes.compact}
+              color={steps <= 0 ? '#CBD5E1' : Colors.steps}
+            />
           </Pressable>
 
           <Pressable
@@ -318,7 +294,6 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
         </View>
       </View>
 
-      {/* 4. Logged Activities / Workouts Section (if any logged) */}
       {hasActivities && (
         <View style={styles.activitiesSection}>
           <View style={styles.activitiesHeaderRow}>
@@ -329,7 +304,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
           </View>
 
           {activities.map(act => {
-            const timeStr = formatActivityTime(act.loggedAt);
+            const timeStr = formatTime12h(act.loggedAt);
             return (
               <View key={act.id} style={styles.activityChip}>
                 <Pressable
@@ -368,7 +343,6 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
         </View>
       )}
 
-      {/* 5. Workout Logging Modal */}
       <Modal
         visible={workoutModalVisible}
         transparent
@@ -655,7 +629,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: Colors.steps,
   },
-  // Activities / Workouts Section
   activitiesSection: {
     marginTop: 14,
     paddingTop: 12,
@@ -736,7 +709,6 @@ const styles = StyleSheet.create({
     opacity: 0.88,
     transform: [{ scale: 0.985 }],
   },
-  // Modal Styling
   modalOverlay: {
     flex: 1,
     backgroundColor: Colors.overlayScrim,

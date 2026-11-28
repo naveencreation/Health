@@ -1,33 +1,30 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  ScrollView,
-  BackHandler,
-  useWindowDimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
-} from 'react-native';
+import React, { useState, useMemo, useCallback } from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
+import { useDailyLog, useGoals } from '@/context';
 import { haptics } from '@/utils/haptics';
 import { buildPeriodRange, defaultSelectedIndex } from '@/services/insights/periodRange';
-import { buildMetricSeries, InsightMetric } from '@/services/insights/metricSeries';
+import { buildMetricSeries } from '@/features/insights';
+import type { InsightMetric } from '@/services/insights/metricSeries.types';
 import { buildWeekVerdict } from '@/services/insights/weekVerdict';
 import { buildWeekBalance, BalanceAxisId } from '@/services/insights/weekBalance';
-import { goalStreak, percentChange } from '@/services/insights/metricInsights';
+import { METRICS } from '@/services/insights/metricRegistry';
+import { buildOverviewTrend } from '@/services/insights/metricTrend';
+import { ATWATER } from '@/services/domain/nutritionMath';
 import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
+import { useSubScreenStack } from '@/navigation/useSubScreenStack';
+import { useScrollRestore } from '@/hooks/useScrollRestore';
 import { InsightHeroCard } from '@/components/report/InsightHeroCard';
-import { MetricCard, MetricTrend } from '@/components/report/MetricCard';
+import { MetricCard } from '@/components/report/MetricCard';
 import { RadarChart } from '@/components/report/RadarChart';
 import { MacroDonut } from '@/components/report/MacroDonut';
-import { InsightMetricChart, fmtInt, fmtLitres } from '@/components/report/InsightMetricChart';
+import { InsightMetricChart } from '@/components/report/InsightMetricChart';
+import { fmtInt, fmtLitres } from '@/utils/format';
 import { InsightMetricDetail } from './InsightMetricDetail';
+import { computeBmi } from '@/services/domain/bmi';
 
 export interface AnalyticsScreenProps {
   scrollRef?: React.RefObject<ScrollView | null>;
@@ -36,25 +33,6 @@ export interface AnalyticsScreenProps {
 }
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
-
-const EMPTY: Record<InsightMetric, { message: string; hint: string }> = {
-  calories: {
-    message: 'No meals logged this week',
-    hint: 'Log food from Today to see your calorie trend.',
-  },
-  steps: {
-    message: 'No steps this week',
-    hint: 'Add steps from Today, or sync them from Health Connect.',
-  },
-  water: {
-    message: 'No drinks logged this week',
-    hint: 'Log water from Today to see your hydration trend.',
-  },
-  weight: {
-    message: 'No weigh-ins this week',
-    hint: 'Log your weight from Today to see your trend.',
-  },
-};
 
 const BALANCE_ICON: Record<BalanceAxisId, React.ComponentProps<typeof Ionicons>['name']> = {
   calories: 'flame',
@@ -89,31 +67,11 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
   const [selectedIndex, setSelectedIndex] = useState(() => defaultSelectedIndex(range, todayStr));
 
   const [detailMetric, setDetailMetric] = useState<InsightMetric | null>(null);
-  const [isClosingDetail, setIsClosingDetail] = useState(false);
+  // The detail screen slides over the charts; Android back slides it out
+  const detailStack = useSubScreenStack<'detail'>();
 
   // Preserve scroll offset if mounted from tab switch
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (initialScrollOffset > 0) {
-        scrollRef?.current?.scrollTo({ y: initialScrollOffset, animated: false });
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [initialScrollOffset, scrollRef]);
-
-  // Android back closes the details screen before anything else handles it
-  useEffect(() => {
-    if (!detailMetric) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setIsClosingDetail(true);
-      return true;
-    });
-    return () => sub.remove();
-  }, [detailMetric]);
-
-  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    onScrollPositionChange?.(e.nativeEvent.contentOffset.y);
-  };
+  const handleScroll = useScrollRestore(scrollRef, initialScrollOffset, onScrollPositionChange);
 
   const ctx = useMemo(() => ({ dailyLogs, userGoals, todayStr }), [dailyLogs, userGoals, todayStr]);
   const calories = useMemo(() => buildMetricSeries('calories', range.days, ctx), [range.days, ctx]);
@@ -146,8 +104,8 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
 
   const openDetails = (metric: InsightMetric) => {
     haptics.selection();
-    setIsClosingDetail(false);
     setDetailMetric(metric);
+    detailStack.open('detail');
   };
 
   const dayNames = range.days.map(d => d.dayName.split(' ')[0]);
@@ -165,11 +123,10 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
     entranceKey: `week-${periodOffset}`,
   };
 
-  // ---- Week balance ---------------------------------------------------------
   const calS = calories.summary;
   const stepS = steps.summary;
   const waterS = water.summary;
-  const w = weight.weight!;
+  const w = weight.weight;
   const balance = buildWeekBalance({
     calorieHits: calS?.hits ?? 0,
     elapsed: calS?.elapsed ?? 0,
@@ -183,97 +140,16 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
     hasData: calories.hasData || steps.hasData || water.hasData || weight.hasData,
   });
 
-  // ---- Calories -------------------------------------------------------------
-  let calTrend: MetricTrend | null = null;
-  let calNote: string | undefined;
-  if (calS) {
-    const prevS = prevCalories.summary;
-    const better = prevS ? calS.hits > prevS.hits : calS.hits * 2 >= calS.elapsed;
-    calTrend = {
-      text: `${calS.hits} of ${calS.elapsed} days in your zone`,
-      tone: better ? 'good' : 'neutral',
-      icon: better ? 'trending-up' : undefined,
-    };
-    calNote = prevS
-      ? `${calS.hits > prevS.hits ? 'Up from' : calS.hits < prevS.hits ? 'Down from' : 'Same as'} ${prevS.hits} of ${prevS.elapsed} last week`
-      : `Your zone is your goal, give or take 10%`;
-  }
+  const calOverview = buildOverviewTrend(calories, prevCalories, periodOffset === 0);
+  const stepOverview = buildOverviewTrend(steps, prevSteps, periodOffset === 0);
+  const waterOverview = buildOverviewTrend(water, null, periodOffset === 0);
+  const weightOverview = buildOverviewTrend(weight, null, periodOffset === 0);
 
-  // ---- Steps ----------------------------------------------------------------
-  let stepTrend: MetricTrend | null = null;
-  if (stepS) {
-    const pct = percentChange(stepS.avg, prevSteps.summary?.avg);
-    stepTrend =
-      pct === null
-        ? { text: `${stepS.hits} of ${stepS.elapsed} days at goal`, tone: 'neutral' }
-        : pct > 0
-          ? { text: `Trending up ${pct}% this week`, tone: 'good', icon: 'trending-up' }
-          : pct < 0
-            ? {
-                text: `Trending down ${Math.abs(pct)}% this week`,
-                tone: 'neutral',
-                icon: 'trending-down',
-              }
-            : { text: 'Holding steady this week', tone: 'neutral' };
-  }
-  const stepNote = stepS
-    ? `${(steps.movement?.distanceKm ?? 0).toFixed(1)} km walked · ${fmtInt(steps.movement?.burnedKcal ?? 0)} kcal burned`
-    : undefined;
-
-  // ---- Water ----------------------------------------------------------------
-  const waterStreak =
-    water.goal && waterS
-      ? goalStreak(
-          water.values.map(v => v ?? 0),
-          water.goal,
-          waterS.elapsed - 1,
-          periodOffset === 0
-        )
-      : 0;
-  const topDrink = water.water?.topDrink;
-  const waterTrend: MetricTrend | null = waterS
-    ? waterStreak >= 2
-      ? { text: `${waterStreak}-day goal streak`, tone: 'good', icon: 'flame' }
-      : { text: `${waterS.hits} of ${waterS.elapsed} days at goal`, tone: 'neutral' }
-    : null;
-  const waterNote = waterS
-    ? `${fmtLitres(water.water?.totalMl ?? 0, 1)} L total${
-        topDrink ? ` · mostly ${topDrink.name.toLowerCase()} (${topDrink.pct}%)` : ''
-      }`
-    : undefined;
-
-  // ---- Weight ---------------------------------------------------------------
   const u = w.unit;
   const toUnit = (kg: number) => (kg * w.unitFactor).toFixed(1);
   const currentKg = w.currentKg;
   const heightCm = userGoals.heightCm;
-  const bmi = heightCm && currentKg ? Number((currentKg / (heightCm / 100) ** 2).toFixed(1)) : null;
-  let weightTrend: MetricTrend | null = null;
-  if (weight.hasData) {
-    const net = w.netChangeKg;
-    if (net === null) {
-      weightTrend = { text: '1 weigh-in this week', tone: 'neutral' };
-    } else if (Math.abs(net) < 0.05) {
-      weightTrend = { text: 'Holding steady this week', tone: 'neutral' };
-    } else {
-      // Moving toward the target is the good direction, whichever way that points
-      const target = w.targetKg;
-      const wantsLoss = target !== undefined && currentKg !== null ? target < currentKg : null;
-      const toward = wantsLoss === null ? false : wantsLoss ? net < 0 : net > 0;
-      weightTrend = {
-        text: `${net < 0 ? 'Down' : 'Up'} ${toUnit(Math.abs(net))} ${u} this week`,
-        tone: toward ? 'good' : 'neutral',
-        icon: net < 0 ? 'trending-down' : 'trending-up',
-      };
-    }
-  }
-  const weightNote =
-    weight.hasData && w.targetKg !== undefined && currentKg !== null
-      ? Math.abs(currentKg - w.targetKg) < 0.05
-        ? 'You are at your goal weight'
-        : `${toUnit(Math.abs(currentKg - w.targetKg))} ${u} to go`
-      : undefined;
-
+  const bmi = computeBmi(currentKg, heightCm);
   const weakest = balance.weakest;
   return (
     <View style={styles.rootContainer}>
@@ -362,9 +238,9 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
           description={`${range.label} · goal ${fmtInt(calories.goal ?? 0)} kcal`}
           value={calS ? fmtInt(calS.avg) : '–'}
           unit="kcal avg / day"
-          trend={calTrend}
-          note={calNote}
-          empty={calories.hasData ? null : EMPTY.calories}
+          trend={calOverview.trend}
+          note={calOverview.note}
+          empty={calories.hasData ? null : METRICS.calories.empty}
           onDetails={() => openDetails('calories')}
         >
           <InsightMetricChart series={calories} {...chartProps} />
@@ -389,21 +265,21 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
                   grams: calories.macroAvg.protein,
                   target: calories.macroAvg.targets.protein,
                   color: Colors.protein,
-                  kcalPerG: 4,
+                  kcalPerG: ATWATER.protein,
                 },
                 {
                   name: 'Carbs',
                   grams: calories.macroAvg.carbs,
                   target: calories.macroAvg.targets.carbs,
                   color: Colors.carbs,
-                  kcalPerG: 4,
+                  kcalPerG: ATWATER.carbs,
                 },
                 {
                   name: 'Fat',
                   grams: calories.macroAvg.fat,
                   target: calories.macroAvg.targets.fat,
                   color: Colors.fat,
-                  kcalPerG: 9,
+                  kcalPerG: ATWATER.fat,
                 },
               ]}
             />
@@ -415,9 +291,9 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
           description={`${range.label} · goal ${fmtInt(steps.goal ?? 0)}`}
           value={stepS ? fmtInt(stepS.avg) : '–'}
           unit="avg / day"
-          trend={stepTrend}
-          note={stepNote}
-          empty={steps.hasData ? null : EMPTY.steps}
+          trend={stepOverview.trend}
+          note={stepOverview.note}
+          empty={steps.hasData ? null : METRICS.steps.empty}
           onDetails={() => openDetails('steps')}
         >
           <InsightMetricChart series={steps} {...chartProps} />
@@ -428,9 +304,9 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
           description={`${range.label} · goal ${fmtLitres(water.goal ?? 0, 2)} L`}
           value={waterS ? fmtLitres(waterS.avg, 1) : '–'}
           unit="L avg / day"
-          trend={waterTrend}
-          note={waterNote}
-          empty={water.hasData ? null : EMPTY.water}
+          trend={waterOverview.trend}
+          note={waterOverview.note}
+          empty={water.hasData ? null : METRICS.water.empty}
           onDetails={() => openDetails('water')}
         >
           <InsightMetricChart series={water} {...chartProps} />
@@ -443,9 +319,9 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
           }`}
           value={weight.hasData && currentKg !== null ? toUnit(currentKg) : '–'}
           unit={`${u}${bmi !== null && weight.hasData ? ` · BMI ${bmi}` : ''}`}
-          trend={weightTrend}
-          note={weightNote}
-          empty={weight.hasData ? null : EMPTY.weight}
+          trend={weightOverview.trend}
+          note={weightOverview.note}
+          empty={weight.hasData ? null : METRICS.weight.empty}
           onDetails={() => openDetails('weight')}
         >
           <InsightMetricChart series={weight} {...chartProps} />
@@ -454,15 +330,15 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
 
       {detailMetric ? (
         <SlideInSubScreen
-          isClosing={isClosingDetail}
+          isClosing={detailStack.closing === 'detail'}
           onClosed={() => {
             setDetailMetric(null);
-            setIsClosingDetail(false);
+            detailStack.handleClosed('detail');
           }}
           screenWidth={Math.min(screenWidth, 480)}
           zIndex={300}
         >
-          <InsightMetricDetail metric={detailMetric} onClose={() => setIsClosingDetail(true)} />
+          <InsightMetricDetail metric={detailMetric} onClose={detailStack.close} />
         </SlideInSubScreen>
       ) : null}
     </View>
@@ -470,7 +346,6 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
 };
 
 export const AnalyticsScreen = React.memo(AnalyticsScreenComponent);
-export const AnalyticsTab = AnalyticsScreen;
 
 const styles = StyleSheet.create({
   rootContainer: {

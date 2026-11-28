@@ -8,7 +8,7 @@ const mockShiftDate = jest.fn();
 const mockUseDailyLog = jest.fn();
 const mockUseGoals = jest.fn();
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: () => mockUseDailyLog(),
   useGoals: () => mockUseGoals(),
 }));

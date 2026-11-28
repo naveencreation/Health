@@ -3,7 +3,6 @@ jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
 
 import { renderHook, waitFor } from '@testing-library/react-native';
 import { EARLY_ACCESS } from '@/services/payments/paymentService';
-import { EntitlementManager } from '@/services/payments/entitlementManager';
 import { usePro } from '../usePro';
 
 describe('early access switch', () => {
@@ -16,10 +15,5 @@ describe('early access switch', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.isPro).toBe(true);
     expect(result.current.isEarlyAccess).toBe(true);
-  });
-
-  it('EntitlementManager unlocks every feature', async () => {
-    expect(await EntitlementManager.isPro()).toBe(true);
-    expect(await EntitlementManager.canAccess('advanced_analytics')).toBe(true);
   });
 });

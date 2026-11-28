@@ -13,7 +13,7 @@ import { Fonts } from '@/theme/typography';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { buildPlanLedger, formatSignedKcal, LedgerRow } from '../services/planLedger';
-import type { CalculatedHealthPlan, Pace } from '../services/onboardingCalculator';
+import type { CalculatedHealthPlan, Pace } from '@/services/domain/plan';
 
 interface BuildingPlanScreenProps {
   name?: string;

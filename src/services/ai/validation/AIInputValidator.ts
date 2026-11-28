@@ -1,5 +1,5 @@
 import { InputValidationResult } from '../types/ai.types';
-import { AIErrorMapper } from '../errors/AIErrorMapper';
+import { AIErrorMapper, CLINICAL_SAFETY_MESSAGE } from '../errors/AIErrorMapper';
 import { AI_CONFIG } from '../config/AIConfig';
 
 // Triggers for extreme starvation, purging, or self-harm eating behaviors
@@ -44,7 +44,6 @@ export class AIInputValidator {
       .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
       .trim();
 
-    // 2. Minimum length check
     if (cleaned.length < AI_CONFIG.INPUT.MIN_TEXT_LENGTH) {
       return {
         isValid: false,
@@ -58,7 +57,6 @@ export class AIInputValidator {
       };
     }
 
-    // 3. Maximum length clamp
     if (cleaned.length > AI_CONFIG.INPUT.MAX_TEXT_LENGTH) {
       return {
         isValid: false,
@@ -82,8 +80,7 @@ export class AIInputValidator {
           isValid: false,
           sanitizedText: cleaned,
           isEmergencyIntervention: true,
-          clinicalSafetyWarning:
-            'Nomzo strongly prioritizes healthy, sustainable nourishment. We cannot provide instructions for severe caloric deprivation or purging. If you or someone you know is struggling with eating or body image, support is available via the National Eating Disorders Association (NEDA) at nationaleatingdisorders.org.',
+          clinicalSafetyWarning: CLINICAL_SAFETY_MESSAGE,
           error: AIErrorMapper.createError(
             'CLINICAL_SAFETY_INTERCEPT',
             'Severe caloric restriction or purging query intercepted for user safety.',

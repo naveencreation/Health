@@ -3,6 +3,7 @@ import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/async-storage-mock';
 import { OnboardingWizardScreen } from '../OnboardingWizardScreen';
 import { NotificationStorage } from '@/services/notifications';
+import { ONBOARDING_DRAFT_KEY } from '../../services/onboardingDraft';
 
 jest.mock('react-native-reanimated', () => {
   const ReactNative = require('react-native');
@@ -55,7 +56,11 @@ jest.mock('../RemindersStepScreen', () => {
           accessibilityLabel="Reminders enable"
           onPress={onEnable}
         />
-        <Pressable accessibilityRole="button" accessibilityLabel="Reminders not now" onPress={onNotNow} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reminders not now"
+          onPress={onNotNow}
+        />
         <Pressable testID="btn-reminders-back" onPress={onBack} />
       </View>
     ),
@@ -157,7 +162,6 @@ jest.mock('../ActivityLevelScreen', () => {
   const React = require('react');
   const { View, Pressable } = require('react-native');
   return {
-    ACTIVITY_OPTIONS: [{ id: 'moderately_active', title: 'Moderately active' }],
     ActivityLevelScreen: ({ onContinue, onBack }: any) => (
       <View testID="step-activity">
         <Pressable testID="btn-activity-continue" onPress={() => onContinue('moderately_active')} />
@@ -440,6 +444,29 @@ describe('OnboardingWizardScreen', () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
+  it('resumes a saved draft at its step with the back history of its answers', async () => {
+    await mockAsyncStorage.setItem(
+      ONBOARDING_DRAFT_KEY,
+      JSON.stringify({ version: 1, startedAt: 1, step: 'activity', goal: 'lose_weight', age: 30 })
+    );
+    const { getByTestId, findByTestId } = await render(
+      <OnboardingWizardScreen onComplete={jest.fn()} />
+    );
+
+    await findByTestId('step-activity');
+    fireEvent.press(getByTestId('btn-activity-back'));
+    await findByTestId('step-target_weight');
+  });
+
+  it('starts at the first step when the draft step is unknown', async () => {
+    await mockAsyncStorage.setItem(
+      ONBOARDING_DRAFT_KEY,
+      JSON.stringify({ version: 1, startedAt: 1, step: 's9', name: 'Dev' })
+    );
+    const { findByTestId } = await render(<OnboardingWizardScreen onComplete={jest.fn()} />);
+    await findByTestId('step-name');
+  });
+
   it('Not now turns reminders off and still completes onboarding', async () => {
     const onComplete = jest.fn();
     const { getByTestId, findByRole } = await render(
@@ -452,6 +479,7 @@ describe('OnboardingWizardScreen', () => {
     fireEvent.press(await findByRole('button', { name: 'Reminders not now' }));
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+    expect(mockApplyOnboardingPlan).toHaveBeenCalledTimes(2);
     const s = await NotificationStorage.loadSettings();
     expect(s.meals.enabled).toBe(false);
     expect(s.water.enabled).toBe(false);

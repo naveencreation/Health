@@ -1,23 +1,15 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
-import { ActivityLevel, STEP_GOALS } from '../services/onboardingCalculator';
-
-const RIA_AVATAR = require('../../../../assets/ria_avatar.webp');
+import { RiaReplyBubble } from '../components/RiaReplyBubble';
+import { ActivityLevel } from '@/services/domain/plan';
+import { ACTIVITY_TITLES, activityReply } from '../services/onboardingCopy';
 
 interface ActivityLevelScreenProps {
   onBack?: () => void;
@@ -36,42 +28,32 @@ interface ActivityOption {
   iconName: keyof typeof Ionicons.glyphMap;
 }
 
-export const ACTIVITY_OPTIONS: ActivityOption[] = [
+const ACTIVITY_OPTIONS: ActivityOption[] = [
   {
     id: 'sedentary',
-    title: 'Mostly sitting',
+    title: ACTIVITY_TITLES.sedentary,
     subtitle: 'Desk job, little exercise',
     iconName: 'desktop-outline',
   },
   {
     id: 'lightly_active',
-    title: 'Lightly active',
+    title: ACTIVITY_TITLES.lightly_active,
     subtitle: 'Walks, 1–3 workouts a week',
     iconName: 'walk-outline',
   },
   {
     id: 'moderately_active',
-    title: 'Moderately active',
+    title: ACTIVITY_TITLES.moderately_active,
     subtitle: '3–5 workouts a week',
     iconName: 'pulse-outline',
   },
   {
     id: 'very_active',
-    title: 'Very active',
+    title: ACTIVITY_TITLES.very_active,
     subtitle: 'Daily training, manual job',
     iconName: 'bicycle-outline',
   },
 ];
-
-const REPLY_LEAD: Record<ActivityLevel, string> = {
-  sedentary: 'No judgement, most desk jobs look like this.',
-  lightly_active: 'A good base to build on.',
-  moderately_active: 'Solid routine.',
-  very_active: 'I’ll make sure you eat enough to fuel that.',
-};
-
-export const activityReply = (level: ActivityLevel): string =>
-  `${REPLY_LEAD[level]} Your step goal starts at ${STEP_GOALS[level].toLocaleString('en-US')}.`;
 
 export const ActivityLevelScreen: React.FC<ActivityLevelScreenProps> = ({
   onBack,
@@ -85,29 +67,9 @@ export const ActivityLevelScreen: React.FC<ActivityLevelScreenProps> = ({
   const [selectedLevel, setSelectedLevel] = useState<ActivityLevel | null>(
     initialActivityLevel ?? null
   );
-  const reduceMotion = useReducedMotion();
-  const reply = useSharedValue(initialActivityLevel ? 1 : 0);
-
-  const replyStyle = useAnimatedStyle(() => ({
-    opacity: reply.value,
-    transform: [{ translateY: (1 - reply.value) * 8 }],
-  }));
-
   const handleSelectOption = (option: ActivityOption) => {
     haptics.selection();
-    if (option.id === selectedLevel) return;
     setSelectedLevel(option.id);
-    if (reduceMotion) {
-      reply.set(1);
-      return;
-    }
-    reply.set(0);
-    reply.set(
-      withTiming(1, {
-        duration: MotionDurations.sheet,
-        easing: MotionCurves.decelerate,
-      })
-    );
   };
 
   const handleContinue = () => {
@@ -184,16 +146,13 @@ export const ActivityLevelScreen: React.FC<ActivityLevelScreenProps> = ({
           </View>
 
           {selectedLevel ? (
-            <Animated.View style={[styles.replyRow, replyStyle]}>
-              <Image source={RIA_AVATAR} style={styles.avatarSmall} contentFit="contain" />
-              <View
-                style={styles.bubble}
-                accessibilityLiveRegion="polite"
-                testID="activity-ria-reply"
-              >
-                <Text style={styles.bubbleText}>{activityReply(selectedLevel)}</Text>
-              </View>
-            </Animated.View>
+            <RiaReplyBubble
+              replayKey={selectedLevel}
+              startVisible={Boolean(initialActivityLevel)}
+              testID="activity-ria-reply"
+            >
+              {activityReply(selectedLevel)}
+            </RiaReplyBubble>
           ) : null}
         </ScrollView>
 
@@ -322,32 +281,6 @@ const styles = StyleSheet.create({
   radioSelected: {
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
-  },
-  replyRow: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  avatarSmall: {
-    width: 30,
-    height: 30,
-  },
-  bubble: {
-    flexShrink: 1,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 15,
-    lineHeight: 21,
-    color: Colors.textPrimary,
   },
   footer: {
     paddingTop: 12,

@@ -12,16 +12,16 @@ import {
 } from 'react-native';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useAuth, useGoals, useDailyLog } from '@/context/HealthContext';
+import { useAuth, useGoals } from '@/context';
 import { TimePickerModal } from '@/components/modals/TimePickerModal';
 import {
   NotificationService,
   NotificationScheduler,
   NotificationStorage,
   isInsideQuietHours,
-  buildSyncOptions,
 } from '@/services/notifications';
-import { NOTIFICATION_CHANNELS } from '@/config/notificationChannels';
+import type { NotificationSettings, NotificationSettingsUpdate } from '@/services/notifications';
+import { REMINDERS, reminderChannelId } from '@/services/notifications/registry';
 import {
   SubScreenHeader,
   SettingsSection,
@@ -30,11 +30,11 @@ import {
   profileScreenStyles,
 } from '@/components/profile/ProfileUI';
 
-// Fixed planner times (engine/planner.ts) for the step and streak reminders
-const STEP_TIME = '17:30';
-const STREAK_TIME = '21:00';
+// Fixed planner times for the step and streak reminders
+const STEP_TIME = REMINDERS.steps.fixedTime;
+const STREAK_TIME = REMINDERS.streak.fixedTime;
 
-type Settings = Awaited<ReturnType<typeof NotificationStorage.loadSettings>>;
+type Settings = NotificationSettings;
 type TimeKey = 'breakfast' | 'lunch' | 'dinner' | 'weight' | 'quietStart' | 'quietEnd';
 
 const PICKERS: Record<TimeKey, { title: string; presets: string[] }> = {
@@ -85,7 +85,6 @@ const ReminderSwitch = ({
 export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const { currentUser } = useAuth();
   const { userGoals } = useGoals();
-  const { dailyLogs, todayStr } = useDailyLog();
 
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -126,19 +125,12 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
 
   // Serialized: each save reads then writes storage, so overlapping taps would drop changes.
   // On failure the screen reloads what storage really holds instead of showing a false state.
-  const save = (
-    optimistic: Settings,
-    updates: Parameters<typeof NotificationStorage.updateSettings>[0]
-  ) => {
+  const save = (optimistic: Settings, updates: NotificationSettingsUpdate) => {
     setSettings(optimistic);
     setSaveError(null);
     const run = saveQueue.current.then(async () => {
       try {
-        const saved = await NotificationStorage.updateSettings(updates, currentUser?.id);
-        await NotificationScheduler.syncSchedules({
-          ...buildSyncOptions(dailyLogs[todayStr], userGoals, currentUser?.id),
-          settings: saved,
-        });
+        await NotificationScheduler.updateSettings(updates, currentUser?.id);
       } catch {
         setSaveError("Couldn't save that change. Try again.");
         await load();
@@ -198,11 +190,13 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
   const toggle = async (key: 'water' | 'meals' | 'steps' | 'streak' | 'weight', val: boolean) => {
     if (!(await canEnable(val))) return;
     if (key === 'water')
-      save({ ...s, water: { ...s.water, enabled: val } }, { waterReminder: val });
-    if (key === 'meals') save({ ...s, meals: { ...s.meals, enabled: val } }, { mealReminder: val });
-    if (key === 'steps') save({ ...s, steps: { ...s.steps, enabled: val } }, { stepReminder: val });
+      save({ ...s, water: { ...s.water, enabled: val } }, { water: { enabled: val } });
+    if (key === 'meals')
+      save({ ...s, meals: { ...s.meals, enabled: val } }, { meals: { enabled: val } });
+    if (key === 'steps')
+      save({ ...s, steps: { ...s.steps, enabled: val } }, { steps: { enabled: val } });
     if (key === 'streak')
-      save({ ...s, streak: { ...s.streak, enabled: val } }, { streakReminder: val });
+      save({ ...s, streak: { ...s.streak, enabled: val } }, { streak: { enabled: val } });
     if (key === 'weight') {
       const next = { enabled: val, time: weight.time };
       save({ ...s, weight: next }, { weight: next });
@@ -260,8 +254,8 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
         title: 'Lunch reminder (test)',
         body: 'Tap to open the food camera.',
         triggerSeconds: 5,
-        channelId: NOTIFICATION_CHANNELS.MEALS.id,
-        data: { route: 'food_vision', reminderType: 'meal_lunch' },
+        channelId: reminderChannelId('meal_lunch'),
+        data: { route: REMINDERS.meal_lunch.route, reminderType: 'meal_lunch' },
       });
       setTestState(id ? 'sent' : 'failed');
       if (id) timers.current.push(setTimeout(() => setTestState('idle'), 10000));

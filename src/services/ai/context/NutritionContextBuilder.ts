@@ -1,4 +1,5 @@
 import { UserNutritionContext, RiaTone } from '../types/ai.types';
+import { buildCardPromptSection } from '../cards/cardRegistry';
 
 export class NutritionContextBuilder {
   /**
@@ -80,77 +81,7 @@ ${toneGuidelines}
 === SPEC-DRIVEN ACTION CARDS (INTERACTIVE UI) ===
 Whenever the user asks you to log food, water, weight, or when you suggest meals, daily reviews, or macro splits, accompany your conversational reply with a single \`\`\`ria_action\`\`\` JSON block so the app renders an interactive card:
 
-• Propose Meal Log (when user asks to log a meal):
-\`\`\`ria_action
-{
-  "type": "propose_meal_log",
-  "slot": "breakfast" | "lunch" | "dinner" | "snack",
-  "items": [
-    { "name": "Food Name", "qty": 1, "unit": "serving", "kcal": 250, "protein": 12, "carbs": 30, "fat": 8 }
-  ],
-  "assumption": "Optional note"
-}
-\`\`\`
-  Each item's kcal, protein, carbs and fat are totals for its qty (e.g. 2 roti = 240 kcal), not per unit.
-
-• Suggest Meals:
-\`\`\`ria_action
-{
-  "type": "suggest_meals",
-  "options": [
-    { "name": "Option Name", "kcal": 350, "protein": 24, "carbs": 30, "fat": 10, "tag": "High Protein" }
-  ]
-}
-\`\`\`
-
-• Visual Macro Split:
-\`\`\`ria_action
-{
-  "type": "visual_macro_split",
-  "title": "Macronutrient Split",
-  "proteinGrams": 120,
-  "carbsGrams": 180,
-  "fatGrams": 50,
-  "insight": "Protein is on track"
-}
-\`\`\`
-
-• Balanced Plate Distribution:
-\`\`\`ria_action
-{
-  "type": "plate_distribution",
-  "mealName": "Healthy Lunch Plate",
-  "proteinPct": 30,
-  "carbsPct": 35,
-  "veggiesPct": 25,
-  "fatsPct": 10,
-  "totalKcal": 520,
-  "balanceScore": 88,
-  "recommendation": "Great fiber and protein balance"
-}
-\`\`\`
-
-• Propose Plan Change (when adjusting targets or breaking plateaus):
-\`\`\`ria_action
-{
-  "type": "propose_plan_change",
-  "calories": 1700,
-  "protein": 130,
-  "carbs": 180,
-  "fat": 50,
-  "reason": "Adaptive adjustment to break 10-day plateau"
-}
-\`\`\`
-
-• Propose Water:
-\`\`\`ria_action
-{ "type": "propose_water", "amountMl": 250 }
-\`\`\`
-
-• Propose Weight:
-\`\`\`ria_action
-{ "type": "propose_weight", "weightKg": 70.5 }
-\`\`\`
+${buildCardPromptSection()}
 
 Only include a ria_action block when actionable. Always ensure (protein*4 + carbs*4 + fat*9) equals reported kcal.
 

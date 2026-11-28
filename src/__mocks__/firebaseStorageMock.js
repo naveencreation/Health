@@ -1,3 +1,4 @@
+/* global jest */
 module.exports = {
   getStorage: jest.fn(() => ({})),
   ref: jest.fn((storage, path) => ({ path })),

@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { scopedKey, scopedPrefix } from './keys';
 
 /**
  * Universal Scoped Storage Client.
@@ -6,28 +7,49 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  * preventing data cross-contamination when multiple users sign in/out on the same device.
  */
 export class ScopedStorage {
-  private static sanitizeKeyPart(part: string): string {
-    return part.replace(/[^a-zA-Z0-9_-]/g, '_');
-  }
-
   /**
    * Generates a deterministic, user-isolated storage key.
    * e.g., getKey('water_cup_pref', 'user123') -> '@calori_user123_water_cup_pref'
    */
   public static getKey(baseKey: string, uid?: string): string {
-    const cleanUid = uid ? this.sanitizeKeyPart(uid) : 'guest';
-    const cleanBaseKey = baseKey.startsWith('@calori_')
-      ? baseKey.replace('@calori_', '')
-      : baseKey.startsWith('@')
-        ? baseKey.substring(1)
-        : baseKey;
-
-    return `@calori_${cleanUid}_${cleanBaseKey}`;
+    return scopedKey(baseKey, uid);
   }
 
   /**
-   * Retrieves and deserializes a scoped value from AsyncStorage.
+   * Reads the raw string for a per-user key. If the scoped key is absent, moves the old
+   * device-global key into the scoped key once: the old key is removed after the copy succeeds,
+   * so later accounts on the device do not inherit it. If the copy fails the old key stays,
+   * so nothing is lost and the move is retried on the next read.
    */
+  public static async getRawWithLegacy(
+    baseKey: string,
+    uid: string | undefined,
+    legacyKey: string
+  ): Promise<string | null> {
+    try {
+      const fullKey = this.getKey(baseKey, uid);
+      const raw = await AsyncStorage.getItem(fullKey);
+      if (raw !== null && raw !== undefined) return raw;
+      const legacy = await AsyncStorage.getItem(legacyKey);
+      if (legacy === null || legacy === undefined) return null;
+      try {
+        await AsyncStorage.setItem(fullKey, legacy);
+      } catch {
+        // The old key stays, so the value is migrated again on the next read
+        return legacy;
+      }
+      try {
+        await AsyncStorage.removeItem(legacyKey);
+      } catch {
+        // The copy succeeded; a leftover old key is retried by the next account's read
+      }
+      return legacy;
+    } catch (err) {
+      console.warn(`[ScopedStorage] Failed to read key ${baseKey}:`, err);
+      return null;
+    }
+  }
+
   public static async getItem<T>(
     baseKey: string,
     uid?: string,
@@ -42,7 +64,7 @@ export class ScopedStorage {
       try {
         return JSON.parse(raw) as T;
       } catch {
-        // In case the value was saved as a raw string
+        // Not JSON: the value was stored as a raw string
         return raw as unknown as T;
       }
     } catch (err) {
@@ -51,9 +73,6 @@ export class ScopedStorage {
     }
   }
 
-  /**
-   * Serializes and persists a scoped value into AsyncStorage.
-   */
   public static async setItem<T>(baseKey: string, value: T, uid?: string): Promise<void> {
     try {
       const fullKey = this.getKey(baseKey, uid);
@@ -64,9 +83,6 @@ export class ScopedStorage {
     }
   }
 
-  /**
-   * Removes a scoped key from AsyncStorage.
-   */
   public static async removeItem(baseKey: string, uid?: string): Promise<void> {
     try {
       const fullKey = this.getKey(baseKey, uid);
@@ -83,7 +99,7 @@ export class ScopedStorage {
   public static async clearUserScope(uid: string): Promise<void> {
     try {
       if (!uid) return;
-      const prefix = `@calori_${this.sanitizeKeyPart(uid)}_`;
+      const prefix = scopedPrefix(uid);
       const allKeys = await AsyncStorage.getAllKeys();
       const userKeys = allKeys.filter(k => k.startsWith(prefix));
       if (userKeys.length > 0) {

@@ -22,19 +22,40 @@ import { Colors } from '@/theme/colors';
 import { MotionDurations } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { FoodItem, MealType, LoggedMealItem } from '@/types';
-import { useFoodData, useDailyLog } from '@/context/HealthContext';
+import { useFoodData, useDailyLog } from '@/context';
+import { useUndoToast } from '@/hooks/useUndoToast';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FoodIconBadge } from '@/components/common/FoodIconBadge';
 import { getFoodDescription } from '@/data/foodDatabase';
+import {
+  DEFAULT_FOOD_FILTER,
+  MEAL_FILTERS,
+  categoryOfFilter,
+  defaultCategoryForMeal,
+  type FoodFilterId,
+} from '@/data/foodCatalog';
 import {
   HeaderIconButton,
   ProfileButton,
   SheetHeader,
   SubScreenHeader,
 } from '@/components/profile/ProfileUI';
-import { FULL_DAY_NAMES, SHORT_MONTHS, parseDateString } from '@/utils/dateUtils';
 import { useNutrition } from '../hooks/useNutrition';
-import { getMealTarget } from '../services/nutritionAnalytics';
+import { allowanceKcal, sumMeals } from '@/services/domain/nutritionMath';
+import { mealLabel, mealTarget as mealTargetKcal } from '@/services/domain/meals';
+import {
+  CATALOG_PORTION,
+  buildCustomFood,
+  canSaveCustomFood,
+  filterFoods,
+  foodFromLoggedItem,
+  formatServingUnit,
+  logDayLabel,
+  loggedQuantities,
+  mealItemsOnPreviousDay,
+  portionNutrition,
+  portionUnitLabel,
+} from '../services';
 import {
   LabeledInput,
   MacroSummary,
@@ -45,7 +66,6 @@ import {
   SectionLabel,
   foodUiStyles as ui,
   formatQty,
-  mealLabel,
 } from '../components/FoodLogUI';
 
 interface FoodLogModalProps {
@@ -57,81 +77,7 @@ interface FoodLogModalProps {
   prefillBarcode?: string | null;
 }
 
-type Category = { id: string; label: string };
-
-const COMMON_HEAD: Category[] = [
-  { id: 'popular', label: 'Popular' },
-  { id: 'recent', label: 'Recent' },
-  { id: 'yesterday', label: 'Yesterday' },
-  { id: 'all', label: 'All' },
-];
-const HIGH_PROTEIN: Category = { id: 'high_protein', label: 'High protein' };
-const MY_FOODS: Category = { id: 'custom', label: 'My foods' };
-
-// Meal-specific chips keep the list short for the slot the user is logging
-const MEAL_CATEGORIES: Record<MealType, Category[]> = {
-  breakfast: [
-    ...COMMON_HEAD,
-    { id: 'south_indian', label: 'South Indian' },
-    { id: 'breads', label: 'Breads & toast' },
-    HIGH_PROTEIN,
-    MY_FOODS,
-    { id: 'fruits', label: 'Fruits & nuts' },
-  ],
-  lunch: [
-    ...COMMON_HEAD,
-    { id: 'curries', label: 'Dals & curries' },
-    { id: 'rice', label: 'Rice & grains' },
-    { id: 'breads', label: 'Breads & rotis' },
-    HIGH_PROTEIN,
-    MY_FOODS,
-  ],
-  dinner: [
-    ...COMMON_HEAD,
-    { id: 'curries', label: 'Dals & curries' },
-    { id: 'breads', label: 'Breads' },
-    { id: 'south_indian', label: 'South Indian' },
-    HIGH_PROTEIN,
-    MY_FOODS,
-  ],
-  snacks: [
-    ...COMMON_HEAD,
-    { id: 'snacks', label: 'Snacks' },
-    { id: 'fruits', label: 'Fruits & nuts' },
-    HIGH_PROTEIN,
-    MY_FOODS,
-  ],
-};
-
 const HIT_SLOP_4 = { top: 4, bottom: 4, left: 4, right: 4 };
-const TOAST_MS = 4500;
-
-/** '100g' stays '100g', 'katori' becomes '1 katori'. */
-const formatServingUnit = (unit?: string): string => {
-  if (!unit) return '1 serving';
-  const trimmed = unit.trim();
-  return /^\d/.test(trimmed) ? trimmed : `1 ${trimmed}`;
-};
-
-/** Unit word under the stepper value: 'katori', '× 100g', or 'serving' for long units. */
-const portionUnit = (unit?: string): string => {
-  if (!unit) return 'serving';
-  const trimmed = unit.trim();
-  if (/^\d/.test(trimmed)) return `× ${trimmed}`;
-  const firstWord = trimmed.split(/[\s(]/)[0].toLowerCase();
-  return firstWord.length <= 9 ? firstWord : 'serving';
-};
-
-const formatDay = (date: string): string => {
-  const d = parseDateString(date);
-  return `${FULL_DAY_NAMES[d.getDay()]}, ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
-};
-
-const shiftDate = (date: string, daysBack: number): string => {
-  const d = parseDateString(date);
-  d.setDate(d.getDate() - daysBack);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 
 interface FoodItemRowProps {
   item: FoodItem;
@@ -231,7 +177,7 @@ const OptionRow: React.FC<{
   </>
 );
 
-type Toast = { title: string; detail: string };
+type Toast = { title: string; detail: string; items: LoggedMealItem[] };
 
 const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   visible,
@@ -249,7 +195,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
 
   const [selectedMealType, setSelectedMealType] = useState<MealType>(mealType);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('popular');
+  const [selectedCategory, setSelectedCategory] = useState<FoodFilterId>(DEFAULT_FOOD_FILTER);
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [isCustomMode, setIsCustomMode] = useState(false);
@@ -259,9 +205,8 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   }, [mealType, visible]);
 
   const mealTitle = mealLabel(selectedMealType);
-  const categoriesList = MEAL_CATEGORIES[selectedMealType] || MEAL_CATEGORIES.breakfast;
+  const categoriesList = MEAL_FILTERS[selectedMealType];
 
-  // Custom food form state
   const [customName, setCustomName] = useState('');
   const [customUnit, setCustomUnit] = useState('serving');
   const [customCals, setCustomCals] = useState('');
@@ -280,10 +225,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
     }
   }, [prefillBarcode]);
 
-  // In-modal toast with undo
-  const [toast, setToast] = useState<Toast | null>(null);
-  const [lastAdded, setLastAdded] = useState<LoggedMealItem[]>([]);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { toast, show: showUndoToast, dismiss: clearToast } = useUndoToast<Toast>();
 
   const toastSlideAnim = useSharedValue(20);
   const toastFadeAnim = useSharedValue(0);
@@ -312,19 +254,6 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
     toastSlideAnim.value = withTiming(0, { duration: MotionDurations.standard });
   }, [toast, toastSlideAnim, toastFadeAnim]);
 
-  useEffect(
-    () => () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    },
-    []
-  );
-
-  const clearToast = useCallback(() => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast(null);
-    setLastAdded([]);
-  }, []);
-
   const handleDismissToast = useCallback(() => {
     if (isReducedMotion.current) {
       clearToast();
@@ -335,25 +264,19 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   }, [toastFadeAnim, clearToast]);
 
   // Meal target: this meal's share of the day's allowance (budget + burned)
-  const mealTarget = getMealTarget(calorieBudget + caloriesBurned, selectedMealType);
+  const mealTarget = mealTargetKcal(allowanceKcal(calorieBudget, caloriesBurned), selectedMealType);
   const currentMealLogged = mealCalories[selectedMealType] || 0;
 
   const showToast = useCallback(
     (title: string, addedCals: number, items: LoggedMealItem[]) => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
       const left = mealTarget - (currentMealLogged + addedCals);
       const tail =
         left >= 0
           ? `${left} left for ${selectedMealType}`
           : `${-left} over for ${selectedMealType}`;
-      setToast({ title, detail: `+${addedCals} kcal · ${tail}` });
-      setLastAdded(items);
-      toastTimer.current = setTimeout(() => {
-        setToast(null);
-        setLastAdded([]);
-      }, TOAST_MS);
+      showUndoToast({ title, detail: `+${addedCals} kcal · ${tail}`, items });
     },
-    [mealTarget, currentMealLogged, selectedMealType]
+    [mealTarget, currentMealLogged, selectedMealType, showUndoToast]
   );
 
   const handlePickCustomPhoto = async () => {
@@ -380,101 +303,18 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
     }
   };
 
-  // Context-aware food list based on mealType and active category
-  const filteredFoods = useMemo(() => {
-    const list = foodDatabase;
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      return list.filter(
-        item => item.name.toLowerCase().includes(q) || item.categoryLabel.toLowerCase().includes(q)
-      );
-    }
-
-    if (selectedCategory === 'recent' || selectedCategory === 'yesterday') {
-      if (!selectedDate) return [];
-      if (selectedCategory === 'yesterday') {
-        const log = dailyLogs[shiftDate(selectedDate, 1)];
-        if (log && log.meals) {
-          const ids = log.meals.filter(m => m.mealType === selectedMealType).map(m => m.foodId);
-          return list.filter(f => ids.includes(f.id));
-        }
-        return [];
-      }
-      const recentIds = new Set<string>();
-      for (let i = 1; i <= 7; i++) {
-        const log = dailyLogs[shiftDate(selectedDate, i)];
-        log?.meals
-          ?.filter(m => m.mealType === selectedMealType)
-          .forEach(m => recentIds.add(m.foodId));
-      }
-      return list.filter(f => recentIds.has(f.id));
-    }
-
-    if (selectedCategory === 'popular') {
-      if (selectedMealType === 'breakfast') {
-        const priorityIds = [
-          'idli_steamed',
-          'plain_dosa',
-          'aloo_paratha',
-          'bread_omelette',
-          'upma',
-          'ven_pongal',
-          'poha',
-          'apple_medium',
-          'banana_medium',
-          'raw_almonds',
-        ];
-        return list
-          .filter(item => priorityIds.includes(item.id))
-          .sort((a, b) => priorityIds.indexOf(a.id) - priorityIds.indexOf(b.id));
-      }
-
-      if (selectedMealType === 'lunch') {
-        const priorityIds = [
-          'roti_chapati',
-          'paneer_butter_masala',
-          'chicken_curry',
-          'chicken_biryani',
-          'chole_rice',
-          'rajma_chawal',
-          'veg_thali',
-          'curd_rice',
-          'lemon_rice',
-        ];
-        return list.filter(
-          item =>
-            priorityIds.includes(item.id) || item.category === 'curries' || item.category === 'rice'
-        );
-      }
-
-      if (selectedMealType === 'dinner') {
-        const priorityIds = [
-          'roti_chapati',
-          'paratha',
-          'paneer_butter_masala',
-          'veg_thali',
-          'chicken_curry',
-          'idli_steamed',
-          'moong_dal_khichdi',
-          'curd_rice',
-        ];
-        return list.filter(
-          item =>
-            priorityIds.includes(item.id) ||
-            item.category === 'curries' ||
-            item.category === 'breads'
-        );
-      }
-
-      return list.filter(item => item.category === 'snacks' || item.category === 'fruits');
-    }
-
-    if (selectedCategory === 'all') return list;
-    if (selectedCategory === 'custom') return list.filter(item => item.isCustom);
-    if (selectedCategory === 'high_protein') return list.filter(item => item.protein >= 8);
-    return list.filter(item => item.category === selectedCategory);
-  }, [foodDatabase, searchQuery, selectedCategory, selectedMealType, dailyLogs, selectedDate]);
+  const filteredFoods = useMemo(
+    () =>
+      filterFoods({
+        foods: foodDatabase,
+        query: searchQuery,
+        filter: selectedCategory,
+        meal: selectedMealType,
+        logs: dailyLogs,
+        selectedDate,
+      }),
+    [foodDatabase, searchQuery, selectedCategory, selectedMealType, dailyLogs, selectedDate]
+  );
 
   const handleSelectFood = useCallback((food: FoodItem) => {
     setSelectedFood(food);
@@ -487,14 +327,16 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   }, []);
 
   const handleUndo = () => {
-    lastAdded.forEach(item => removeMealItem(item.id));
+    toast?.items.forEach(item => removeMealItem(item.id));
     handleDismissToast();
   };
 
   const handleConfirmLog = () => {
     if (!selectedFood) return;
     const added = addMealItem(selectedMealType, selectedFood, quantity);
-    showToast(`Added ${selectedFood.name}`, Math.round(selectedFood.calories * quantity), [added]);
+    showToast(`Added ${selectedFood.name}`, portionNutrition(selectedFood, quantity).calories, [
+      added,
+    ]);
     setSelectedFood(null);
   };
 
@@ -507,24 +349,15 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   );
 
   const currentMealItems = mealsByType[selectedMealType];
-  const loggedMap = useMemo(() => {
-    const map = new Map<string, number>();
-    (currentMealItems || []).forEach(m => {
-      map.set(m.foodId, (map.get(m.foodId) || 0) + m.quantity);
-    });
-    return map;
-  }, [currentMealItems]);
+  const loggedMap = useMemo(() => loggedQuantities(currentMealItems), [currentMealItems]);
 
-  const yesterdayMealItems = useMemo(() => {
-    if (!selectedDate) return [];
-    const log = dailyLogs[shiftDate(selectedDate, 1)];
-    return log && Array.isArray(log.meals)
-      ? log.meals.filter(meal => meal.mealType === selectedMealType)
-      : [];
-  }, [dailyLogs, selectedDate, selectedMealType]);
+  const yesterdayMealItems = useMemo(
+    () => mealItemsOnPreviousDay(dailyLogs, selectedDate, selectedMealType),
+    [dailyLogs, selectedDate, selectedMealType]
+  );
 
   const yesterdayMealTotalCals = useMemo(
-    () => yesterdayMealItems.reduce((sum, item) => sum + (item.calories || 0), 0),
+    () => sumMeals(yesterdayMealItems).calories,
     [yesterdayMealItems]
   );
 
@@ -532,23 +365,12 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
     if (yesterdayMealItems.length === 0) return;
     let totalAddedCals = 0;
     const added = yesterdayMealItems.map(meal => {
-      const existingFood = foodDatabase.find(f => f.id === meal.foodId);
-      const foodToLog: FoodItem = existingFood || {
-        id: meal.foodId,
-        name: meal.name,
-        category: 'snacks',
-        categoryLabel: 'Meal Item',
-        servingUnit: meal.servingUnit,
-        defaultServingSize: 1,
-        calories: Math.round(meal.calories / (meal.quantity || 1)),
-        protein: (meal.protein || 0) / (meal.quantity || 1),
-        carbs: (meal.carbs || 0) / (meal.quantity || 1),
-        fat: (meal.fat || 0) / (meal.quantity || 1),
-        fiber: 0,
-        icon: '🍱',
-      };
       totalAddedCals += meal.calories;
-      return addMealItem(selectedMealType, foodToLog, meal.quantity || 1);
+      return addMealItem(
+        selectedMealType,
+        foodFromLoggedItem(meal, foodDatabase),
+        meal.quantity || 1
+      );
     });
     showToast(`Logged yesterday's ${selectedMealType}`, totalAddedCals, added);
   }, [yesterdayMealItems, foodDatabase, addMealItem, selectedMealType, showToast]);
@@ -685,7 +507,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
         icon: 'star-outline',
         title: 'Browse popular foods',
         subtitle: `Common picks for ${selectedMealType}`,
-        onPress: () => setSelectedCategory('popular'),
+        onPress: () => setSelectedCategory(DEFAULT_FOOD_FILTER),
         accessibilityLabel: 'Browse popular foods',
       });
     }
@@ -715,25 +537,23 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
     );
   };
 
-  const customCalories = parseInt(customCals, 10);
-  const canSaveCustom = customName.trim().length > 0 && customCalories > 0;
+  const customForm = {
+    name: customName,
+    unit: customUnit,
+    calories: customCals,
+    carbs: customCarbs,
+    protein: customProtein,
+    fat: customFat,
+    fiber: customFiber,
+    photoUri: customPhotoUri,
+  };
+  const canSaveCustom = canSaveCustomFood(customForm);
 
   const handleCreateCustomFood = () => {
     if (!canSaveCustom) return;
-    const newFood = addCustomFood({
-      name: customName.trim(),
-      category: 'snacks',
-      categoryLabel: 'Custom',
-      servingUnit: customUnit.trim() || 'serving',
-      defaultServingSize: 1,
-      calories: customCalories,
-      carbs: parseFloat(customCarbs) || 0,
-      protein: parseFloat(customProtein) || 0,
-      fat: parseFloat(customFat) || 0,
-      fiber: parseFloat(customFiber) || 0,
-      icon: '🍱',
-      imageUrl: customPhotoUri || undefined,
-    });
+    // Filed under the chip the user is browsing, else the meal's own category
+    const category = categoryOfFilter(selectedCategory) ?? defaultCategoryForMeal(selectedMealType);
+    const newFood = addCustomFood(buildCustomFood(customForm, category));
 
     const added = addMealItem(selectedMealType, newFood, 1);
     showToast(`Added ${newFood.name}`, newFood.calories, [added]);
@@ -750,10 +570,11 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   };
 
   const footerPad = { paddingBottom: Math.max(16, insets.bottom + 8) };
-  const projectedAddedCals = selectedFood ? Math.round(selectedFood.calories * quantity) : 0;
+  const projectedAddedCals = selectedFood ? portionNutrition(selectedFood, quantity).calories : 0;
 
   const renderDetail = (food: FoodItem) => {
-    const unit = portionUnit(food.servingUnit);
+    const unit = portionUnitLabel(food.servingUnit);
+    const scaled = portionNutrition(food, quantity);
     return (
       <SafeAreaView style={styles.root} edges={['top']}>
         <View style={styles.detailTopBar}>
@@ -791,15 +612,23 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
             <SectionLabel title={`Nutrition (for ${formatQty(quantity)} ${unit})`} />
             <MacroSummary
               calories={projectedAddedCals}
-              protein={food.protein * quantity}
-              carbs={food.carbs * quantity}
-              fat={food.fat * quantity}
+              protein={scaled.protein}
+              carbs={scaled.carbs}
+              fat={scaled.fat}
             />
           </View>
 
           <View>
             <SectionLabel title="Portion" />
-            <PortionStepper value={quantity} unit={unit} onChange={setQuantity} />
+            <PortionStepper
+              value={quantity}
+              unit={unit}
+              onChange={setQuantity}
+              presets={[...CATALOG_PORTION.presets]}
+              step={CATALOG_PORTION.step}
+              min={CATALOG_PORTION.min}
+              max={CATALOG_PORTION.max}
+            />
           </View>
 
           <Text style={[ui.body, styles.descText]}>{getFoodDescription(food)}</Text>
@@ -933,7 +762,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
     <SafeAreaView style={styles.root} edges={['top']}>
       <SheetHeader
         title="Log food"
-        subtitle={selectedDate ? formatDay(selectedDate) : undefined}
+        subtitle={selectedDate ? logDayLabel(selectedDate) : undefined}
         onClose={onClose}
         closeLabel="Close food logger"
       />
@@ -942,7 +771,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
           value={selectedMealType}
           onChange={m => {
             setSelectedMealType(m);
-            setSelectedCategory('popular');
+            setSelectedCategory(DEFAULT_FOOD_FILTER);
           }}
         />
         <View
@@ -1085,7 +914,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
                 {toast.detail}
               </Text>
             </View>
-            {lastAdded.length > 0 ? (
+            {toast && toast.items.length > 0 ? (
               <Pressable
                 style={({ pressed }) => [styles.toastBtn, pressed && ui.pressed]}
                 onPress={handleUndo}
@@ -1125,7 +954,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
 
-  // Catalog
   top: { paddingHorizontal: 16, gap: 14 },
   budgetRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 2 },
   budgetText: { fontFamily: Fonts.urbanist.medium, fontSize: 13, color: Colors.textSecondary },
@@ -1279,7 +1107,6 @@ const styles = StyleSheet.create({
   },
   emptyCard: { alignSelf: 'stretch', marginTop: 18 },
 
-  // Detail
   detailTopBar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 },
   detailHero: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   detailServing: {
@@ -1303,7 +1130,6 @@ const styles = StyleSheet.create({
   },
   descText: { marginHorizontal: 4 },
 
-  // Custom form
   photoSlot: {
     height: 96,
     borderRadius: 10,
@@ -1334,7 +1160,6 @@ const styles = StyleSheet.create({
   macroGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   macroCell: { flexBasis: '45%', flexGrow: 1 },
 
-  // Toast
   toast: {
     position: 'absolute',
     left: 16,

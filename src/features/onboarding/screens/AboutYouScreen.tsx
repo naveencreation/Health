@@ -1,24 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
+import { RiaReplyBubble } from '../components/RiaReplyBubble';
 import { WheelPicker } from '../components/WheelPicker';
-import { Sex, evaluateAgePolicy } from '../services/onboardingCalculator';
-
-const RIA_AVATAR = require('../../../../assets/ria_avatar.webp');
+import { Sex, evaluateAgePolicy } from '@/services/domain/plan';
 
 interface AboutYouScreenProps {
   onBack?: () => void;
@@ -51,29 +42,9 @@ export const AboutYouScreen: React.FC<AboutYouScreenProps> = ({
 }) => {
   const [selectedSex, setSelectedSex] = useState<Sex | null>(initialSex ?? null);
   const [selectedAge, setSelectedAge] = useState<number>(initialAge);
-  const reduceMotion = useReducedMotion();
 
   const agePolicy = evaluateAgePolicy(selectedAge);
   const showTeenReply = agePolicy.allowed && agePolicy.forceMaintain;
-  const teenReply = useSharedValue(showTeenReply ? 1 : 0);
-  const teenReplyStyle = useAnimatedStyle(() => ({
-    opacity: teenReply.value,
-    transform: [{ translateY: (1 - teenReply.value) * 8 }],
-  }));
-
-  useEffect(() => {
-    if (!showTeenReply) return;
-    if (reduceMotion) {
-      teenReply.value = 1;
-      return;
-    }
-    teenReply.value = 0;
-    teenReply.value = withTiming(1, {
-      duration: MotionDurations.sheet,
-      easing: MotionCurves.decelerate,
-    });
-  }, [showTeenReply, reduceMotion, teenReply]);
-
   const canContinue = selectedSex !== null && agePolicy.allowed;
 
   const handleContinue = () => {
@@ -192,16 +163,7 @@ export const AboutYouScreen: React.FC<AboutYouScreenProps> = ({
           />
 
           {showTeenReply ? (
-            <Animated.View
-              style={[styles.replyRow, teenReplyStyle]}
-              accessibilityLiveRegion="polite"
-              testID="age-policy-banner"
-            >
-              <Image source={RIA_AVATAR} style={styles.avatarSmall} contentFit="contain" />
-              <View style={styles.bubble}>
-                <Text style={styles.bubbleText}>{agePolicy.message}</Text>
-              </View>
-            </Animated.View>
+            <RiaReplyBubble testID="age-policy-banner">{agePolicy.message}</RiaReplyBubble>
           ) : null}
 
           {!agePolicy.allowed ? (
@@ -352,32 +314,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13,
     color: Colors.textMuted,
-  },
-  replyRow: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  avatarSmall: {
-    width: 30,
-    height: 30,
-  },
-  bubble: {
-    flexShrink: 1,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 15,
-    lineHeight: 21,
-    color: Colors.textPrimary,
   },
   blocked: {
     marginTop: 14,

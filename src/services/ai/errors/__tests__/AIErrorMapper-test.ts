@@ -137,3 +137,32 @@ describe('AIErrorMapper.createError', () => {
     expect(error.actionLabel).toBe('Dismiss');
   });
 });
+
+describe('quota and safety copy', () => {
+  test("Google's daily quota error quotes Google's own limit", () => {
+    const error = AIErrorMapper.createError('QUOTA_EXCEEDED', 'quota');
+    expect(error.userMessage).toContain('1,500');
+    expect(error.actionLabel).toBe('Update Key');
+  });
+
+  test('the local daily cap has its own message with the local number', () => {
+    const error = AIErrorMapper.createError('DAILY_LIMIT_REACHED', 'cap');
+    expect(error.userMessage).toContain('1,200');
+    expect(error.userMessage).not.toContain('1,500');
+    expect(error.actionLabel).toBe('Dismiss');
+  });
+
+  test('a per-minute 429 is a retryable rate limit, a per-day 429 is the Google quota', () => {
+    expect(AIErrorMapper.fromRawError({ statusCode: 429, message: 'slow down' }).type).toBe(
+      'RATE_LIMIT'
+    );
+    expect(
+      AIErrorMapper.fromRawError({ statusCode: 429, message: 'exceeded per day limit' }).type
+    ).toBe('QUOTA_EXCEEDED');
+  });
+
+  test('the clinical safety stop shows the NEDA support text', () => {
+    const error = AIErrorMapper.createError('CLINICAL_SAFETY_INTERCEPT', 'blocked');
+    expect(error.userMessage).toContain('National Eating Disorders Association (NEDA)');
+  });
+});

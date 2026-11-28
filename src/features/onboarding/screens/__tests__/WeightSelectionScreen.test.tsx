@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
-import { WeightSelectionScreen, toTenths, tenthsToKg } from '../WeightSelectionScreen';
+import { WeightSelectionScreen } from '../WeightSelectionScreen';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 
@@ -55,13 +55,5 @@ describe('WeightSelectionScreen', () => {
     const [kg, unit] = onContinue.mock.calls[0];
     expect(Math.abs(kg - 80)).toBeLessThanOrEqual(0.1);
     expect(unit).toBe('lbs');
-  });
-
-  it('converts and clamps with the pure helpers', () => {
-    expect(tenthsToKg(2007, 'kg')).toBe(200);
-    expect(toTenths(10, 'kg')).toBe(300);
-    expect(toTenths(72.5, 'kg')).toBe(725);
-    expect(toTenths(80, 'lbs')).toBe(1764);
-    expect(tenthsToKg(660, 'lbs')).toBe(30);
   });
 });

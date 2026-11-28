@@ -10,7 +10,7 @@ jest.mock('expo-image', () => ({
   Image: 'Image',
 }));
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useAuth: () => ({
     loginDemo: jest.fn(),
     applyOnboardingPlan: jest.fn().mockResolvedValue(undefined),
@@ -33,19 +33,6 @@ jest.mock('../SignInScreen', () => {
       <View testID="signin-screen">
         <Pressable testID="btn-signin-back" onPress={onBack} />
         <Pressable testID="btn-switch-register" onPress={onSwitchToRegister} />
-      </View>
-    ),
-  };
-});
-
-jest.mock('../SignUpScreen', () => {
-  const React = require('react');
-  const { View, Text, Pressable } = require('react-native');
-  return {
-    SignUpScreen: ({ onBack, initialData }: any) => (
-      <View testID="signup-screen">
-        <Text testID="signup-data">{JSON.stringify(initialData)}</Text>
-        <Pressable testID="btn-signup-back" onPress={onBack} />
       </View>
     ),
   };
@@ -126,30 +113,6 @@ describe('WelcomeScreen (Consolidated Phase 0)', () => {
       expect(queryByTestId('onboarding-wizard')).toBeNull();
       expect(getByTestId('btn-welcome-get-started')).toBeTruthy();
     });
-  });
-
-  it('navigates to SignUpScreen with biometrics upon wizard completion', async () => {
-    const { getByTestId, queryByTestId } = await render(<WelcomeScreen />);
-
-    fireEvent.press(getByTestId('btn-welcome-get-started'));
-
-    await waitFor(() => {
-      expect(getByTestId('onboarding-wizard')).toBeTruthy();
-    });
-
-    // Complete wizard
-    fireEvent.press(getByTestId('btn-wizard-complete'));
-
-    await waitFor(() => {
-      expect(getByTestId('signup-screen')).toBeTruthy();
-      expect(queryByTestId('onboarding-wizard')).toBeNull();
-    });
-
-    const dataText = getByTestId('signup-data').props.children;
-    const parsedData = JSON.parse(dataText);
-    expect(parsedData.age).toBe(26);
-    expect(parsedData.weight).toBe(72);
-    expect(parsedData.goal).toBe('gain');
   });
 
   it('starts the first-meal walkthrough when onboarding completes', async () => {

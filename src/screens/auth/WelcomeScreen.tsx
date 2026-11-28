@@ -1,14 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  BackHandler,
-  StyleProp,
-  ViewStyle,
-} from 'react-native';
+import { useBackHandler } from '@/navigation/OverlayContext';
+import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
+import { StyleSheet, View, Text, Pressable, ScrollView, StyleProp, ViewStyle } from 'react-native';
 import Animated, {
   useReducedMotion,
   useSharedValue,
@@ -23,16 +16,12 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
-import { useAuth } from '@/context/HealthContext';
+import { useAuth } from '@/context';
 import { ScreenTransitionContainer } from '@/components/common/ScreenTransitionContainer';
 import { SignInScreen } from './SignInScreen';
-import { SignUpScreen } from './SignUpScreen';
 import { ForgotPasswordScreen } from './ForgotPasswordScreen';
 import {
   OnboardingWizardScreen,
-  HeightUnit,
-  FitnessGoal,
-  GenderType,
   loadOnboardingDraft,
   clearOnboardingDraft,
   OnboardingDraft,
@@ -40,8 +29,7 @@ import {
 import { WALKTHROUGH_KEY } from '@/features/onboarding/services/firstMealWalkthrough';
 import { ScopedStorage } from '@/services/storage/scopedStorage';
 
-export type AuthScreenMode =
-  'welcome' | 'onboarding' | 'signin' | 'signup' | 'forgot_password' | 'age';
+export type AuthScreenMode = 'welcome' | 'onboarding' | 'signin' | 'forgot_password';
 
 interface WelcomeScreenProps {
   onLoginSuccess?: () => void;
@@ -50,6 +38,16 @@ interface WelcomeScreenProps {
   onOnboardingStart?: () => void;
   onOnboardingEnd?: () => void;
 }
+
+// Starting values for the onboarding wizard's biometric wheels.
+const WIZARD_START_BIOMETRICS = {
+  age: BIOMETRIC_DEFAULTS.age,
+  weightKg: BIOMETRIC_DEFAULTS.currentWeightKg,
+  weightUnit: 'kg',
+  heightCm: BIOMETRIC_DEFAULTS.heightCm,
+  heightUnit: 'cm',
+  goal: 'maintain',
+} as const;
 
 const HERO_IMAGE = require('../../../assets/welcome/thali_arch.jpg');
 const HERO_ASPECT = 1200 / 1350;
@@ -90,9 +88,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onOnboardingStart,
   onOnboardingEnd,
 }) => {
-  const { applyOnboardingPlan, currentUser } = useAuth();
-  const normalizeMode = (m: AuthScreenMode): AuthScreenMode => (m === 'age' ? 'onboarding' : m);
-  const [history, setHistory] = useState<AuthScreenMode[]>([normalizeMode(initialMode)]);
+  const { currentUser } = useAuth();
+  const [history, setHistory] = useState<AuthScreenMode[]>([initialMode]);
   const [transitionDirection, setTransitionDirection] = useState<'forward' | 'backward'>('forward');
   const mode = history[history.length - 1] || 'welcome';
   const [heroSize, setHeroSize] = useState({ width: 0, height: 0 });
@@ -125,21 +122,19 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   useEffect(() => {
     if (prevInitialModeRef.current !== initialMode) {
       prevInitialModeRef.current = initialMode;
-      const resolved = normalizeMode(initialMode);
-      if (resolved === 'onboarding') {
+      if (initialMode === 'onboarding') {
         onOnboardingStartRef.current?.();
       }
-      setHistory([resolved]);
+      setHistory([initialMode]);
     }
   }, [initialMode]);
 
   const pushMode = (nextMode: AuthScreenMode) => {
-    const resolvedMode = normalizeMode(nextMode);
-    if (resolvedMode === 'onboarding') {
+    if (nextMode === 'onboarding') {
       onOnboardingStartRef.current?.();
     }
     setTransitionDirection('forward');
-    setHistory(prev => (prev[prev.length - 1] === resolvedMode ? prev : [...prev, resolvedMode]));
+    setHistory(prev => (prev[prev.length - 1] === nextMode ? prev : [...prev, nextMode]));
   };
 
   const popMode = () => {
@@ -161,57 +156,30 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
     }
   };
 
-  // Android Hardware Back Handler for Auth & Onboarding Flow
-  useEffect(() => {
-    const onHardwareBackPress = () => {
-      // If onboarding is active, OnboardingWizardScreen's own BackHandler handles internal step history.
-      if (mode === 'onboarding') {
-        return false;
-      }
-      if (history.length > 1) {
-        popMode();
-        return true;
-      }
-      if (mode !== 'welcome') {
-        if (onClose) {
-          onClose();
-          return true;
-        }
-        setHistory(['welcome']);
-        return true;
-      }
+  // Android back steps through the auth screens. While onboarding, the wizard's own handler (above
+  // this one) owns back, so this one is inactive.
+  useBackHandler(mode !== 'onboarding', () => {
+    if (history.length > 1) {
+      popMode();
+      return true;
+    }
+    if (mode !== 'welcome') {
       if (onClose) {
         onClose();
         return true;
       }
-      // On welcome landing root: allow native exit
-      return false;
-    };
-
-    const subscription = BackHandler.addEventListener('hardwareBackPress', onHardwareBackPress);
-    return () => subscription.remove();
-  }, [history, mode, onClose]);
-
-  const [biometrics, setBiometrics] = useState<{
-    age: number;
-    weight: number;
-    weightUnit: 'kg' | 'lbs';
-    height: number;
-    heightUnit: HeightUnit;
-    goal: FitnessGoal;
-    gender: GenderType;
-  }>({
-    age: 24,
-    weight: 68,
-    weightUnit: 'kg',
-    height: 170,
-    heightUnit: 'cm',
-    goal: 'maintain',
-    gender: 'male',
+      setHistory(['welcome']);
+      return true;
+    }
+    if (onClose) {
+      onClose();
+      return true;
+    }
+    // On welcome landing root: allow native exit
+    return false;
   });
 
   const renderContent = () => {
-    // 1. Sign In Screen
     if (mode === 'signin') {
       return (
         <SignInScreen
@@ -223,101 +191,27 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
       );
     }
 
-    // 2. Sign Up Screen
-    if (mode === 'signup') {
-      return (
-        <SignUpScreen
-          onBack={popMode}
-          onSuccess={onLoginSuccess}
-          onSwitchToSignIn={() => pushMode('signin')}
-          initialData={{
-            age: biometrics.age,
-            weight: biometrics.weight,
-            weightUnit: biometrics.weightUnit,
-            height: biometrics.height,
-            heightUnit: biometrics.heightUnit,
-            goal: biometrics.goal,
-            gender: biometrics.gender,
-          }}
-        />
-      );
-    }
-
-    // 3. Forgot Password Screen
     if (mode === 'forgot_password') {
       return <ForgotPasswordScreen onBack={popMode} onSuccess={popMode} />;
     }
 
-    // 4. Onboarding Wizard (Single Master Orchestrator)
     if (mode === 'onboarding') {
       return (
         <OnboardingWizardScreen
-          onComplete={async data => {
-            setBiometrics({
-              age: data.biometrics.age,
-              weight: data.biometrics.weightKg,
-              weightUnit: data.biometrics.weightUnit || 'kg',
-              height: data.biometrics.heightCm,
-              heightUnit: data.biometrics.heightUnit || 'cm',
-              goal:
-                data.biometrics.goal === 'lose_weight'
-                  ? 'lose'
-                  : data.biometrics.goal === 'gain_muscle'
-                    ? 'gain'
-                    : 'maintain',
-              gender:
-                data.biometrics.gender === 'female'
-                  ? 'female'
-                  : data.biometrics.gender === 'male'
-                    ? 'male'
-                    : 'other',
-            });
-            if (applyOnboardingPlan) {
-              await applyOnboardingPlan(data);
-            }
+          onComplete={async () => {
             // Only onboarding starts the first-meal walkthrough, so existing users never see it
             await ScopedStorage.setItem(WALKTHROUGH_KEY, 'intro', currentUser?.id);
             onOnboardingEnd?.();
-            if (onLoginSuccess) {
-              onLoginSuccess();
-            } else {
-              pushMode('signup');
-            }
+            onLoginSuccess?.();
           }}
           onBackToWelcome={() => {
             popMode();
           }}
-          onSignIn={() => {
-            onOnboardingEnd?.();
-            pushMode('signin');
-          }}
           onSkip={() => {
             onOnboardingEnd?.();
-            if (onLoginSuccess) {
-              onLoginSuccess();
-            } else {
-              pushMode('signup');
-            }
+            onLoginSuccess?.();
           }}
-          initialBiometrics={{
-            age: biometrics.age,
-            weightKg: biometrics.weight,
-            weightUnit: biometrics.weightUnit,
-            heightCm: biometrics.height,
-            heightUnit: biometrics.heightUnit,
-            goal:
-              biometrics.goal === 'lose'
-                ? 'lose_weight'
-                : biometrics.goal === 'gain'
-                  ? 'gain_muscle'
-                  : 'maintain',
-            gender:
-              biometrics.gender === 'female'
-                ? 'female'
-                : biometrics.gender === 'male'
-                  ? 'male'
-                  : 'other',
-          }}
+          initialBiometrics={WIZARD_START_BIOMETRICS}
         />
       );
     }
@@ -331,7 +225,6 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
     const heroLeft = (heroSize.width - heroWidth) / 2;
     const heroTop = heroSize.height - heroHeight;
 
-    // Default: Welcome Landing Screen
     return (
       <SafeAreaView style={styles.safeArea}>
         <ScrollView

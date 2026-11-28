@@ -1,10 +1,5 @@
-// Weight & Body Feature Domain
-export * from './components/WeightTrackerCard';
-export * from './components/TodayBMICard';
 export * from './components/HeroWeightCard';
 export * from './components/WeightHistoryCard';
-export * from './components/WeightEntryActionPopover';
-export * from './components/ClinicalBmiGauge';
 
 export * from './screens/WeightTrackerScreen';
 export * from './screens/WeightHistoryScreen';

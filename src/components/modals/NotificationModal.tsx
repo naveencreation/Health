@@ -1,14 +1,15 @@
 import React, { useState, useMemo } from 'react';
+import { resolveGoals } from '@/services/domain/goals';
 import { View, Text, StyleSheet, Modal, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useGoals, useAuth, useDailyLog } from '@/context/HealthContext';
+import { useGoals, useAuth, useDailyLog } from '@/context';
 
 interface NotificationItem {
   id: string;
-  type: 'streak' | 'water' | 'calorie' | 'step' | 'ria';
+  type: 'streak' | 'water' | 'calorie' | 'step';
   title: string;
   description: string;
   timeAgo: string;
@@ -30,7 +31,6 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
 
   const firstName = (currentUser?.name || userGoals.name || 'there').split(' ')[0];
 
-  // Generate real dynamic notifications from live user data
   const dynamicNotifications = useMemo((): NotificationItem[] => {
     const notifs: NotificationItem[] = [];
 
@@ -49,9 +49,8 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
       });
     }
 
-    // Hydration check — based on actual water logged today
     const waterMl = currentLog.waterMl || 0;
-    const waterGoal = userGoals.waterGoalMl || 2500;
+    const waterGoal = resolveGoals(userGoals).waterGoalMl;
     if (waterMl < waterGoal) {
       const pct = Math.round((waterMl / waterGoal) * 100);
       notifs.push({
@@ -77,8 +76,7 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
       });
     }
 
-    // Calorie budget status — how many kcal remain
-    const budget = userGoals.dailyCalorieBudget || 2000;
+    const budget = resolveGoals(userGoals).dailyCalorieBudget;
     if (remainingCalories > 0 && remainingCalories < budget) {
       notifs.push({
         id: 'n_cals',
@@ -103,9 +101,8 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
       });
     }
 
-    // Step goal progress
     const steps = currentLog.steps || 0;
-    const stepGoal = userGoals.stepGoal || 10000;
+    const stepGoal = resolveGoals(userGoals).stepGoal;
     if (steps > 0 && steps < stepGoal) {
       const stepsLeft = stepGoal - steps;
       notifs.push({
@@ -131,32 +128,28 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
       });
     }
 
-    // Ria AI tip — always shown as a contextual insight
-    notifs.push({
-      id: 'n_ria',
-      type: 'ria',
-      title: '✨ Nomzo AI Insight',
-      description:
-        'Adding 10g more dietary fiber at dinner slows glucose spikes and improves sleep quality.',
-      timeAgo: 'Yesterday',
-      isUnread: false,
-      accentColor: '#8B5CF6',
-      iconName: 'sparkles',
-    });
-
     return notifs;
   }, [firstName, userGoals, currentLog, remainingCalories]);
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>(
-    () => dynamicNotifications
+  // The list is derived from live data on every render; only what the user dismissed or read is
+  // remembered (by id), so new items still appear after the data changes.
+  const [readIds, setReadIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [clearedIds, setClearedIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  const notifications = useMemo(
+    () =>
+      dynamicNotifications
+        .filter(n => !clearedIds.has(n.id))
+        .map(n => (readIds.has(n.id) ? { ...n, isUnread: false } : n)),
+    [dynamicNotifications, readIds, clearedIds]
   );
 
   const markAllAsRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, isUnread: false })));
+    setReadIds(new Set(dynamicNotifications.map(n => n.id)));
   };
 
   const clearAll = () => {
-    setNotifications([]);
+    setClearedIds(new Set(dynamicNotifications.map(n => n.id)));
   };
 
   const getIconBoxStyle = (type: NotificationItem['type']) => {
@@ -169,8 +162,6 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
         return styles.iconBoxCalorie;
       case 'step':
         return styles.iconBoxStep;
-      case 'ria':
-        return styles.iconBoxRia;
       default:
         return styles.iconBoxDefault;
     }
@@ -189,7 +180,6 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
           <View style={styles.handleContainer}>
             <View style={styles.dragHandle} />
           </View>
-          {/* Header */}
           <View style={styles.header}>
             <Pressable
               onPress={onClose}
@@ -223,7 +213,9 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
             )}
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}
           >
             {notifications.length === 0 ? (
               <View style={styles.emptyState}>
@@ -418,9 +410,6 @@ const styles = StyleSheet.create({
   },
   iconBoxStep: {
     backgroundColor: 'rgba(245, 158, 11, 0.12)',
-  },
-  iconBoxRia: {
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
   },
   iconBoxDefault: {
     backgroundColor: '#F1F5F9',

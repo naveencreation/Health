@@ -6,9 +6,6 @@ let mockHeightCm: number | undefined = 175;
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('../../common/AnimatedProgressBar', () => ({ AnimatedProgressBar: () => null }));
-jest.mock('@/context/HealthContext', () => ({
-  useGoals: () => ({ userGoals: { heightCm: mockHeightCm } }),
-}));
 jest.mock('@/features/hydration/hooks/useHydration', () => ({
   useHydration: () => ({ currentWaterMl: 1250, targetWaterMl: 2500, percentage: 50 }),
 }));
@@ -21,7 +18,8 @@ jest.mock('@/features/weight/hooks/useWeight', () => ({
     isLoss: true,
     isGain: false,
     progressPercent: 40,
-    bmi: 23.6,
+    bmi: mockHeightCm ? 23.6 : null,
+    bmiCategory: mockHeightCm ? { name: 'Normal', color: '#22C55E' } : null,
   }),
 }));
 jest.mock('@/features/movement/hooks/useMovement', () => ({

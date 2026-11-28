@@ -1,14 +1,7 @@
-import { DailyLog, MealType, UserGoals } from '@/types';
-import { DayCalorieIntakeData, DayMacroRatioData } from '@/components/report';
-
-export interface DayBucketItem {
-  dateStr: string;
-  dayNum: number;
-  dayName: string;
-  log?: DailyLog;
-  bucketDates?: string[];
-  monthDates?: string[];
-}
+import { DailyLog, UserGoals } from '@/types';
+import { ATWATER } from '@/services/domain/nutritionMath';
+import { PeriodDay, bucketDatesOf } from '@/services/insights/periodRange';
+import { DayCalorieIntakeData, DayMacroRatioData } from './nutritionTypes';
 
 export interface ExtractedNutrition {
   calories: number;
@@ -53,7 +46,7 @@ export function extractLogNutrition(log?: DailyLog): ExtractedNutrition {
  * Computes daily/bucketed calorie intake data against target budget.
  */
 export function computeCalorieDays(
-  days: DayBucketItem[],
+  days: PeriodDay[],
   dailyCalorieGoal: number,
   dailyLogs: Record<string, DailyLog>
 ): DayCalorieIntakeData[] {
@@ -69,7 +62,7 @@ export function computeCalorieDays(
       };
     }
 
-    const dates = item.bucketDates || item.monthDates || [];
+    const dates = bucketDatesOf(item);
     let totalCal = 0;
     let activeDaysCount = 0;
     dates.forEach(d => {
@@ -95,7 +88,7 @@ export function computeCalorieDays(
  * Computes 100% stacked macronutrient distribution percentages.
  */
 export function computeMacroRatioDays(
-  days: DayBucketItem[],
+  days: PeriodDay[],
   userGoals: UserGoals,
   dailyLogs: Record<string, DailyLog>
 ): DayMacroRatioData[] {
@@ -112,7 +105,7 @@ export function computeMacroRatioDays(
       fatG = Math.round(nutrition.fat * 10) / 10;
       fiberG = Math.round(nutrition.fiber * 10) / 10;
     } else {
-      const dates = item.bucketDates || item.monthDates || [];
+      const dates = bucketDatesOf(item);
       let pSum = 0,
         cSum = 0,
         fSum = 0,
@@ -136,9 +129,9 @@ export function computeMacroRatioDays(
       }
     }
 
-    const cKcal = carbsG * 4;
-    const pKcal = proteinG * 4;
-    const fKcal = fatG * 9;
+    const cKcal = carbsG * ATWATER.carbs;
+    const pKcal = proteinG * ATWATER.protein;
+    const fKcal = fatG * ATWATER.fat;
     const totalKcal = cKcal + pKcal + fKcal;
 
     let carbsPct = 0;
@@ -168,17 +161,4 @@ export function computeMacroRatioDays(
       fiber: fiberG,
     };
   });
-}
-
-/** Share of the day's calorie allowance each meal aims for. */
-export const MEAL_SHARE: Record<MealType, number> = {
-  breakfast: 0.25,
-  lunch: 0.35,
-  snacks: 0.12,
-  dinner: 0.28,
-};
-
-/** Calorie target for one meal from the day's allowance (budget + burned). */
-export function getMealTarget(allowance: number, meal: MealType): number {
-  return Math.round(Math.max(0, allowance) * MEAL_SHARE[meal]);
 }

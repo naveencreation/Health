@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View, Text, ScrollView, Pressable, Platform } from 'react-native';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useGoals } from '@/context/HealthContext';
+import { useGoals } from '@/context';
 import { AIService } from '@/services/ai';
+import { DEFAULT_RIA_TONE, type RiaTone } from '@/services/ai/types/ai.types';
 import { BYOKSetupModal } from '@/components/modals/BYOKSetupModal';
 import { GeminiIcon } from '@/components/common/GeminiIcon';
 import {
@@ -13,8 +14,6 @@ import {
   profileCard,
   profileScreenStyles,
 } from '@/components/profile/ProfileUI';
-
-type RiaTone = 'supportive' | 'focused' | 'scientific';
 
 const TONES: { id: RiaTone; title: string; description: string }[] = [
   {
@@ -42,7 +41,7 @@ export const RIA_TONE_LABELS: Record<RiaTone, string> = {
 
 export const RiaCoachScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const { userGoals, updateGoals } = useGoals();
-  const tone: RiaTone = userGoals.riaTone || 'supportive';
+  const tone: RiaTone = userGoals.riaTone || DEFAULT_RIA_TONE;
   const [byokVisible, setByokVisible] = useState(false);
   const [status, setStatus] = useState<'loading' | 'connected' | 'missing' | 'error'>('loading');
   const [maskedKey, setMaskedKey] = useState('');

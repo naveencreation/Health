@@ -4,7 +4,6 @@ jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PaymentService, formatExpiry } from '../paymentService';
-import { EntitlementManager } from '../entitlementManager';
 import { haptics } from '@/utils/haptics';
 
 // These tests cover the real entitlement logic, so switch the early-access override off.
@@ -22,22 +21,16 @@ jest.mock('@/utils/haptics', () => ({
   },
 }));
 
-describe('PaymentService & EntitlementManager', () => {
+describe('PaymentService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     await AsyncStorage.clear();
     await PaymentService.revoke();
   });
 
-  it('starts with non-pro entitlement and gates premium features', async () => {
+  it('starts with a non-pro entitlement', async () => {
     const entitlement = await PaymentService.getEntitlement();
     expect(entitlement.isPro).toBe(false);
-
-    const isPro = await EntitlementManager.isPro();
-    expect(isPro).toBe(false);
-
-    const canUseAIVision = await EntitlementManager.canAccess('ai_vision_unlimited');
-    expect(canUseAIVision).toBe(false);
   });
 
   it('successfully purchases annual plan and grants all feature entitlements', async () => {
@@ -49,15 +42,6 @@ describe('PaymentService & EntitlementManager', () => {
     expect(entitlement.isPro).toBe(true);
     expect(entitlement.activePlanId).toBe('pro_annual');
     expect(entitlement.expiresAt).toBeTruthy();
-
-    const isPro = await EntitlementManager.isPro();
-    expect(isPro).toBe(true);
-
-    const canUseAIVision = await EntitlementManager.canAccess('ai_vision_unlimited');
-    expect(canUseAIVision).toBe(true);
-
-    const canUseRiaCoach = await EntitlementManager.canAccess('ria_coach_advanced');
-    expect(canUseRiaCoach).toBe(true);
   });
 
   it('restores existing purchases correctly', async () => {

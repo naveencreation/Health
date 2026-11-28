@@ -22,7 +22,7 @@ jest.mock('@/components/common/AnimatedProgressBar', () => ({
 
 import { MealCard } from '../MealCard';
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: () => ({
     removeMealItem: jest.fn(),
     updateMealQuantity: jest.fn(),

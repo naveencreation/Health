@@ -14,7 +14,7 @@ Before implementing any new feature, fixing a bug, refactoring code, or modifyin
 - meal logging: catalog search, custom foods, Open Food Facts barcode lookup, AI food photos
 - water, steps (manual and Android Health Connect) and weight/BMI trackers
 - analytics reports and local reminder notifications
-- a 16-step onboarding that builds a Mifflin-St Jeor calorie plan
+- a 15-step onboarding (a declarative table) that builds a Mifflin-St Jeor calorie plan
 - **Ria**, an AI coach that calls Google Gemini directly with the user's own API key (BYOK)
 
 There is no custom backend. The client talks to Firebase Auth, Firestore and Storage directly, and `firestore.rules` / `storage.rules` are the server-side logic.
@@ -66,58 +66,59 @@ npx eas-cli build -p android --profile preview   # internal APK (append --local 
 ## Testing requirements
 
 - **Order:** `npx tsc --noEmit` first; run the tests only if it passes.
-- **Current state (2026-11-05):**
-  - tsc passes.
-  - `npm test` runs: 575/576 pass. The one failure is a stale `MarkdownText` snapshot (its styles changed after the snapshot was taken). `TodayBMICard` has been seen to time out under full-suite load.
-  - Lint reports 57 errors and 434 warnings. Don't add new ones.
+- **Current state (2026-11-28, branch `refactor/untangle`):**
+  - `npx tsc --noEmit` passes.
+  - `npx jest --silent`: 175 suites, 1253 tests, all pass (1 snapshot).
+  - `npx expo lint`: 272 problems, 0 errors, 272 warnings. Keep errors at 0 and don't add warnings.
 - **Layout:** tests live in co-located `__tests__/` folders.
 - **Mocks:** `jest.setup.js` mocks Reanimated (hand-written), AsyncStorage, `firebase/firestore`, and `@/services/firebase` (`auth.currentUser.uid === 'test_user_123'`). `firebase/storage` maps to `src/__mocks__/firebaseStorageMock.js`. If a component needs a Reanimated API the mock lacks, add it to `jest.setup.js`.
 - **`NODE_ENV`:** `jest.config.js` forces `NODE_ENV=test`. A global `NODE_ENV=production`, which is common on Windows, makes React drop `act` and breaks Testing Library.
 - **What to test:**
   - Put calculations in pure `services/` modules and unit-test them.
-  - Any formula change in `*Analytics.ts`, `onboardingCalculator.ts` or `RiaCardParser.ts` needs a test.
-  - There are no tests for the sync and hydration effects, the auth flows, `GeminiProvider`, `AIService` or the Firestore rules (no emulator suite). Verify those paths by reading the code.
-  - Some existing tests encode known bugs (TD-M21, TD-H9). A failing test after a fix may be the test that's wrong.
+  - Any formula change in `*Analytics.ts`, `services/domain/*` (plan, bmi, stepMetrics, nutritionMath) or `RiaCardParser.ts` needs a test.
+  - The auth flows, hydration gate and debounced sync have tests (`src/context/__tests__/HealthContext.authSync.test.tsx`), as do `GeminiProvider` (`providers/__tests__/GeminiProvider.test.ts`) and `AIService` (`services/ai/__tests__/AIService.test.ts`). The Firestore rules still have no emulator suite: `src/services/sync/__tests__/schemas.test.ts` only parses the `hasOnly` lists out of `firestore.rules` and checks that every key the sync schemas write is listed. Verify anything else about the rules by reading them.
+  - The shared `firebase/firestore` mock lacks `writeBatch`, `deleteField`, `orderBy` and `limit`; tests that need them define local mocks.
+  - TD-M21 and TD-H9 are fixed and their tests assert the fixed behaviour.
 
 ## Architecture
 
 ### Navigation (no router)
 The app has no React Navigation and no expo-router.
 - `App.tsx` keeps `activeTab` (`today | ria | analytics | profile`) in state and mounts only the active tab. The `ria` tab renders `RiaChatModal` (the name predates it becoming a tab). Scroll offsets are kept in refs. While the user is unauthenticated or onboarding, `WelcomeScreen` renders in place of the tabs.
-- Modals and full-screen tracker sub-screens open through `useOverlay().openModal({ type, ... })` (`src/navigation/OverlayContext.tsx`). The `ActiveModal` union in `src/navigation/types.ts` lists them, and `src/navigation/OverlayHost.tsx` renders them. To add an overlay, add a union member and render it in `OverlayHost`.
+- Modals and full-screen tracker sub-screens open through `useOverlay().openModal({ type, ... })` (`src/navigation/OverlayContext.tsx`). Leaf components call `useOverlay()` themselves; no openers are passed down from `App.tsx`. The `ActiveModal` union in `src/navigation/types.ts` (10 members) lists them, and `src/navigation/OverlayHost.tsx` renders them. To add an overlay, add a union member (plus `SLIDE_IN_MODALS` for a slide-in) and render it in `OverlayHost`.
   - Only one overlay can be open at a time.
-  - Android back closes the overlay; with no overlay open, back returns to the Today tab.
-  - The `auth` member is declared but unused. App.tsx runs its own sign-in modal state.
-- Nested sub-screens (for example Profile → Goals) use `SlideInSubScreen`, a Reanimated `translateX` layer. The base screen stays mounted.
-- Notification taps are routed in `App.tsx` by `content.data.route` (`food_vision`, `water`, `weight`, `today`).
+  - Android back is a stack in `OverlayContext`: one `hardwareBackPress` listener calls the newest handler first, and a handler returning `false` falls through. Register with `useBackHandler(active, onBack)`. `App.tsx` registers the bottom handler (back returns to the Today tab).
+  - App.tsx runs its own sign-in modal state.
+- Nested sub-screens (for example Profile → Goals) use `SlideInSubScreen`, a Reanimated `translateX` layer, stacked with `useSubScreenStack` (`src/navigation/`). The base screen stays mounted.
+- Notification taps are resolved by `resolveNotificationTarget` (`src/services/notifications/routing.ts`) from `content.data.route` (`food_vision`, `water`, `weight`, `today`).
 
 ### State, persistence and sync
-- **The store.** `HealthProvider` (`src/context/HealthContext.tsx`, about 2.6k lines) is the single store. It owns:
-  - auth: Firebase email/password, anonymous, and a local demo guest
-  - every mutation (`addMealItem`, `addWater`, `logWeight`, `batchUpdateDailySteps`, …)
+- **The store.** `HealthProvider` (`src/context/HealthContext.tsx`, about 1.5k lines) is the single store, a composition over pure modules. It owns:
+  - auth: Firebase email/password, anonymous, and a local demo guest (mapping in `src/context/authAdapter.ts`: `toAuthUser`, `mapAuthError`, `AuthResult`)
+  - every mutation (`addMealItem`, `addWater`, `logWeight`, `batchUpdateDailySteps`, …). The logic is a pure reducer in `src/services/logs/logMutations.ts`, applied through `commitLogs`, the single write path
   - AsyncStorage persistence
-  - Firestore sync and hydration
+  - Firestore sync (`src/services/sync/`: `canSync`, `LogSync`, `schemas`) and hydration (`mergeCloudLogs`)
 
-  It publishes slices that you read with `useAuth`, `useGoals`, `useDailyLog`, `useAnalytics` and `useFoodData` from `@/context`. The `context/{auth,goals,logs,food}/` folders hold only the context objects and types.
-- **Offline-first.** Every change writes the whole logs map to AsyncStorage (`@calori_daily_logs_${uid}`, or `_v1` for guests; hydration, `register` and onboarding also mirror a signed-in user's data into `_v1`, TD-H29). After a 1 s debounce, changed dates plus `selectedDate` go to `users/{uid}/dailyLogs/{date}` with `merge:true`. This happens only for signed-in non-guest users, and only once hydration has finished for that uid. Goals go to `users/{uid}`.
-- **Hydration does overwrite local data.** For dates that exist in both places:
+  It publishes slices that you read with `useAuth`, `useGoals`, `useDailyLog` and `useFoodData` from `@/context` (there is no `useAnalytics`). Import `@/context`, never `@/context/HealthContext`. The `context/{auth,goals,logs,food}/` folders hold only the context objects and types.
+- **Offline-first.** Every change writes the whole logs map to AsyncStorage (`@calori_daily_logs_${uid}`, or `_v1` for guests; hydration, `register` and onboarding also mirror a signed-in user's data into `_v1`, TD-H29). After a 1 s debounce (`LogSync`), changed dates plus `selectedDate` go to `users/{uid}/dailyLogs/{date}` with `merge:true`. This happens only when `canSync` allows it (signed in, not a guest, not `demo_`) and only once hydration has finished for that uid. Storage key strings live in `src/services/storage/keys.ts`; `eraseUserLocalData(uid)` erases from it. Goals go to `users/{uid}`.
+- **Hydration can overwrite local data.** Dates with unsent local edits keep the local log (`mergeCloudLogs`); goals edited while hydrating win and upload afterwards. For other dates that exist in both places:
   - meals and activities take the cloud list when it is non-empty
   - water and steps take the max
   - weight and step entries come from the cloud
 
   It reads the 90 most recent docs, not 90 days. This is a known data-loss risk (TD-C1). Don't assume local edits survive a re-hydrate. An anonymous guest's history is wiped on the first restart (TD-C2).
-- **`firestore.rules` validates every document with `keys().hasOnly([...])` allowlists plus range and list-size caps.** A new field on a synced shape (DailyLog, user root or goals, custom food, chat docs) must be added to the matching validator, or cloud writes fail with "Missing or insufficient permissions" while local saves keep working. Errors are logged only under `__DEV__`.
-- **No `undefined`.** Firestore rejects `undefined` values, so run payloads through `sanitizeForFirestore` (`src/services/sync/healthSyncService.ts`).
+- **`firestore.rules` validates every document with `keys().hasOnly([...])` allowlists plus range and list-size caps.** A new field on a synced shape (DailyLog, user root or goals, custom food, chat docs) must be added to the matching validator and to the matching function in `src/services/sync/schemas.ts` (`schemas.test.ts` checks the two agree), or cloud writes fail with "Missing or insufficient permissions" while local saves keep working. Errors are logged only under `__DEV__`.
+- **No `undefined`.** Firestore rejects `undefined` values, so run payloads through `sanitizeForFirestore` (`src/services/sync/schemas.ts`); to clear a stored field write `deleteField()`.
 - **Per-user settings** must use `ScopedStorage` (`src/services/storage/scopedStorage.ts`, `@calori_${uid|guest}_${key}`). Several existing global keys already leak across accounts (TD-M6). Don't add more.
-- **Dates** are local `YYYY-MM-DD` strings from `src/utils/dateUtils.ts`, compared as strings. Never build a day key with `toISOString().split('T')[0]`, which gives the UTC date. `selectedDate` and the meal, water and weight mutations clamp future dates; `addSteps`, `addWorkout`, `updateMealQuantity`, `batchUpdateDailySteps` and `updateWeightEntry` do not.
+- **Dates** are local `YYYY-MM-DD` strings from `src/utils/dateUtils.ts`, compared as strings. Build day keys with `toDateString` / `dateKey`; never `toISOString().split('T')[0]`, which gives the UTC date. `selectedDate` and the meal, water, `addSteps`, `updateMealQuantity` and `logWeight` reducers clamp future dates (`clampToToday` in `logMutations.ts`); `addWorkout`, `batchUpdateDailySteps` and `updateWeightEntry` do not.
 - **Two Firebase SDKs.**
   - The JS `firebase` SDK (`src/services/firebase.ts`) handles Auth, Firestore and Storage.
   - `@react-native-firebase/*` is used only for Analytics and Crashlytics, through `src/services/monitoring.ts`, which lazy-requires them and no-ops in Expo Go, on web and in Jest.
 - **SecureStore keys** may contain only `[A-Za-z0-9._-]`. Firebase auth persistence hex-encodes its keys (`fb_auth_<hex>`), and any new SecureStore key must follow the same rule.
-- **Defaults.** `src/constants/biometricDefaults.ts` (`BIOMETRIC_DEFAULTS`) is meant to be the single source of fallback goals and targets. Many components still hardcode other numbers (TD-M8). Use the constant and don't add new literals.
+- **Defaults.** `src/constants/biometricDefaults.ts` (`BIOMETRIC_DEFAULTS`) holds the fallback goals and targets, and `resolveGoals` (`src/services/domain/goals.ts`) is the only place that applies them. Use it and don't add new literals. Units go through `src/utils/units.ts` and display formatting through `src/utils/format.ts`.
 
 ### Feature modules
-- `src/features/<domain>/` covers hydration, movement, weight, nutrition, onboarding, gamification, subscription, health (Health Connect) and ria (card views).
+- `src/features/<domain>/` covers hydration, movement, weight, nutrition (including barcode), onboarding, gamification, subscription, insights, health (Health Connect) and ria (card views and `useRiaChat`).
 - The flow within a domain:
   - `hooks/use<Domain>.ts` reads the context slices.
   - `services/*Analytics.ts` holds pure, unit-tested calculations.
@@ -127,7 +128,8 @@ The app has no React Navigation and no expo-router.
 
 ### Module dependency rules
 - Screens and features reach state only through the `@/context` slice hooks or the feature hooks. Never import `HealthContext` internals.
-- `src/components/index.ts` re-exports feature components. **Inside a feature, import sibling files by relative path, not from `@/components`**, or you create require cycles.
+- `features/*` may import `services/*`; **`services/*` must not import `features/*`** (verified: `grep -rn "from '@/features" src/services` is empty). Shared pure rules live in `src/services/domain/`.
+- `src/components/index.ts` no longer re-exports feature components; import them from `@/features/<domain>`. **Inside a feature, import sibling files by relative path, not from `@/components`.** The import graph has 0 cycles; keep it so.
 - The UI calls AI only through `AIService` (`src/services/ai/AIService.ts`). Only `providers/GeminiProvider.ts` touches the network.
 - Notification code imports `expo-notifications` only through `src/services/notifications/expoNotifications.ts`.
 - Health Connect is reached only through `src/features/health/` and only on Android. Today it is called only from `StepTrackerScreen`.
@@ -135,24 +137,25 @@ The app has no React Navigation and no expo-router.
 
 ### Ria AI coach (`src/services/ai/`)
 - **BYOK.** The key is validated with a test call, then stored in SecureStore (`storage/SecureKeyStorage.ts`, key `calorify_gemini_byok_api_key_v1_${uid|guest}`; `localStorage` on web) and sent straight to the Gemini REST API (`providers/GeminiProvider.ts`). The model, limits and token budgets are in `config/AIConfig.ts`, which is authoritative; model names elsewhere are stale. "LangChain" appears only in comments; there is no such dependency.
-- **The facade.** `AIService.ts` is what the UI calls (`RiaChatModal`, `FoodVisionModal`, `useRiaDailyInsight`, `BYOKSetupModal`). `errors/AIErrorMapper.ts` maps failures to typed codes, and the UI shows a different recovery action for each code.
+- **The facade.** `AIService.ts` is what the UI calls (`useRiaChat` for `RiaChatModal`, `FoodVisionModal`, `BYOKSetupModal`). The daily-insight path and `AIObservability` were deleted. `errors/AIErrorMapper.ts` maps failures to typed codes, and the UI shows a different recovery action for each code.
 - **A chat turn:**
-  1. `FastLoopMemoryExtractor` regex-extracts user facts and saves them.
+  1. `FastLoopMemoryExtractor` regex-extracts user facts and saves them locally only (the cloud `riaMemory/facts` write was dropped).
   2. The summary is loaded.
   3. `NutritionContextBuilder` builds the system context (goals, today's log, facts, `MetabolicAdaptiveEngine` TDEE).
   4. The reply streams over SSE.
   5. Once history has 10 or more messages, `ConversationMemoryManager` stores a background summary.
-- **Generative UI.** The model emits fenced `ria_action` JSON blocks. `cards/RiaCardParser.ts` strips and validates them: clamps, Atwater consistency (18% tolerance), clinical calorie floors, meal slot by local hour, and a 10-minute duplicate check (`RiaDuplicateChecker`). Views live in `src/features/ria/cards/`. A new card type needs four pieces: the type (`types/ai.types.ts`), the parser regex and builder, the prompt instructions, and a view wired into `RiaActionCard`.
+- **Generative UI.** The model emits fenced `ria_action` JSON blocks. `cards/RiaCardParser.ts` strips and validates them: clamps, Atwater consistency (18% tolerance, `nutritionMath.reconcileAtwater`), clinical calorie floors (`plan.ts`), meal slot by local hour (`meals.mealForHour`), and a 10-minute duplicate check (`RiaDuplicateChecker`); plan changes also pass `validatePlanChange`. Views live in `src/features/ria/cards/`. The action table is `cards/cardRegistry.ts` (8 rows) with builders in `cardBuilders.ts`; the prompt's card section is generated from it. A new card type needs: the type (`types/ai.types.ts`), a builder, a registry row, and a view wired into `RiaActionCard`. Chat state lives in `useRiaChat` (`src/features/ria/hooks/`), with card transitions in `src/features/ria/services/cardTransitions.ts`.
 
 ### Notifications (`src/services/notifications/`)
 - **Never `import * as Notifications from 'expo-notifications'`.** Its entry point registers push tokens at import time, which crashes Expo Go on Android. Use the `expoNotifications.ts` adapter.
+- `registry.ts` is the one `ReminderKind` table (id prefix, tap route, channel and colour, fixed or default time, copy, priority); `routing.ts`, `channels.ts` and `settingsNormalizer.ts` sit beside it.
 - `engine/planner.ts` is pure. It decides which reminders should exist: meals, water, weight, steps and streak; quiet hours; 30-minute collision priority; a cap of 60.
 - `engine/reconciler.ts` diffs that plan against the pending OS notifications by deterministic ID (`calori_<type>_<date>[_slot]`) instead of cancelling everything.
-- `App.tsx` calls `NotificationScheduler.syncSchedules` when data or auth changes and when the app returns to the foreground. Android channels are skipped in Expo Go (`src/config/notificationChannels.ts`).
+- `App.tsx` calls `NotificationScheduler.syncSchedules` when data or auth changes and when the app returns to the foreground. Android channels are skipped in Expo Go (`src/services/notifications/channels.ts`).
 
 ## Implementation rules
-- Change behaviour in the layer that owns it: formulas in `services/`, state mutations in `HealthContext.tsx`, overlays in `OverlayHost`. Don't duplicate logic. The repo already has 4 BMR copies, 5 BMI copies and 7 copies of the 0.04 kcal/step factor.
-- For any synced shape change, update all of these in one change: the type (`src/types/index.ts`), the payload builder, `sanitizeForFirestore` usage, the rules validator and the hydration merge. See the recipe in DEVELOPMENT_GUIDE §7.
+- Change behaviour in the layer that owns it: formulas in `services/`, state mutations in `HealthContext.tsx`, overlays in `OverlayHost`. Don't duplicate logic. Each shared rule now has one module: BMR, TDEE, calorie floors and the teen rule in `src/services/domain/plan.ts`; BMI in `domain/bmi.ts`; the 0.04 kcal/step factor, km and minutes in `domain/stepMetrics.ts`; Atwater and meal sums in `domain/nutritionMath.ts`; meal slots in `domain/meals.ts`; kg/lb in `utils/units.ts`. Import them instead of writing a local formula.
+- For any synced shape change, update all of these in one change: the type (`src/types/index.ts`), `src/services/sync/schemas.ts`, the rules validator and `mergeCloudLogs.ts`. See the recipe in DEVELOPMENT_GUIDE §7.
 - Keep side effects out of React state updaters in new code. Existing code violates this (TD-M4).
 - Check TECHNICAL_DEBT.md before "fixing" odd behaviour; it may be catalogued with an open product question.
 - The subscription is a **mock** (`src/services/payments/paymentService.ts`). Don't treat `isPro` as proof of payment.
@@ -177,13 +180,15 @@ The app has no React Navigation and no expo-router.
 | `src/services/firebase.ts` | Auth persistence and the config fallback |
 | `src/services/ai/storage/SecureKeyStorage.ts` | The key is derived from `auth.currentUser` at call time, so call order matters |
 | `src/services/ai/cards/RiaCardParser.ts`, `src/services/ai/context/NutritionContextBuilder.ts` | The AI safety clamps and the prompt contract |
-| `src/components/modals/RiaChatModal.tsx` (2.1k lines), `src/features/nutrition/modals/FoodLogModal.tsx` (3k lines) | Large stateful UIs |
+| `src/components/modals/RiaChatModal.tsx` (1.8k lines), `src/features/nutrition/modals/FoodLogModal.tsx` (1.2k lines) | Large stateful UIs |
+| `src/services/storage/keys.ts` | Every persisted key string. Never rename one; migrate it |
+| `src/services/sync/schemas.ts` | The only place that decides which keys reach Firestore; mirrors the rules |
 | `src/features/movement/screens/StepTrackerScreen.tsx` | The only Health Connect sync entry point |
 | `app.json`, `eas.json` | A change needs a native rebuild |
 
 ## UI conventions
 Read `DESIGN.md` before UI work. These are the rules broken most often:
-- Use tokens from `src/theme/` instead of raw values. Import by subpath: `@/theme/colors` (`Colors`), `@/theme/typography` (`Typography`, `Fonts`), `@/theme/spacing`, `@/theme/icons`, `@/theme/controls`, `@/theme/motion`. The `@/theme` barrel exists but has no importers.
+- Use tokens from `src/theme/` instead of raw values. Import by subpath: `@/theme/colors` (`Colors`), `@/theme/typography` (`Typography`, `Fonts`), `@/theme/icons`, `@/theme/controls`, `@/theme/motion`. There is no `@/theme` barrel and no `spacing` module.
 - **Typography:** Urbanist for all UI text and numbers. Kurale only for the "Calorify" wordmark. The Poppins files are bundled but unused.
 - **Cards:** 10 px radius with `borderCurve: 'continuous'`, a 1 px hairline border, no drop shadows. On Android, set `elevation: 0` on rounded or circular views, because elevation draws square or octagonal shadow artifacts there.
 - **Colour meaning:**

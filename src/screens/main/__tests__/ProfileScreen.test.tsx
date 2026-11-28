@@ -9,8 +9,9 @@ import React from 'react';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 
 import { ProfileScreen } from '../ProfileScreen';
+import { OverlayProvider } from '@/navigation/OverlayContext';
 import { AccountScreen, GoalsScreen } from '@/screens/profile';
-import { useAuth, useGoals } from '@/context/HealthContext';
+import { useAuth, useGoals } from '@/context';
 import { usePro } from '@/features/subscription';
 
 jest.mock('firebase/firestore', () => ({
@@ -57,15 +58,12 @@ jest.mock('@/utils/haptics', () => ({
   },
 }));
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useAuth: jest.fn(),
   useGoals: jest.fn(),
   useDailyLog: jest.fn(() => ({
     dailyLogs: {},
     currentLog: { meals: [], waterMl: 0, steps: 0 },
-  })),
-  useAnalytics: jest.fn(() => ({
-    dailyLogs: {},
   })),
 }));
 
@@ -141,7 +139,9 @@ describe('ProfileScreen Integration', () => {
   });
 
   it('renders profile identity and Pro promo card for standard tier user', async () => {
-    const { getByText, getAllByText } = await render(<ProfileScreen />);
+    const { getByText, getAllByText } = await render(<ProfileScreen />, {
+      wrapper: OverlayProvider,
+    });
 
     expect(getByText('Profile')).toBeTruthy();
     expect(getAllByText('Naveen Kumar').length).toBeGreaterThan(0);
@@ -156,7 +156,7 @@ describe('ProfileScreen Integration', () => {
       expiresAt: '2027-12-31T00:00:00.000Z',
     });
 
-    const { getByText, getByRole } = await render(<ProfileScreen />);
+    const { getByText, getByRole } = await render(<ProfileScreen />, { wrapper: OverlayProvider });
 
     expect(getByText('Nomzo Pro')).toBeTruthy();
     expect(getByText('ACTIVE')).toBeTruthy();
@@ -165,7 +165,7 @@ describe('ProfileScreen Integration', () => {
   });
 
   it('opens AchievementCenterScreen from the Achievements row', async () => {
-    const { getByRole, findByText } = await render(<ProfileScreen />);
+    const { getByRole, findByText } = await render(<ProfileScreen />, { wrapper: OverlayProvider });
 
     const awardsBtn = getByRole('button', { name: /Achievements, 14 day streak/i });
     fireEvent.press(awardsBtn);
@@ -175,14 +175,12 @@ describe('ProfileScreen Integration', () => {
   });
 
   it('opens Pro paywall modal when tapping Upgrade to Pro button', async () => {
-    const { getByRole, findByText } = await render(<ProfileScreen />);
+    const { getByRole, findByText } = await render(<ProfileScreen />, { wrapper: OverlayProvider });
 
     const upgradeBtn = getByRole('button', { name: 'Upgrade to Nomzo Pro' });
     fireEvent.press(upgradeBtn);
 
-    const paywallHeadline = await findByText(
-      "You're on the free plan"
-    );
+    const paywallHeadline = await findByText("You're on the free plan");
     expect(paywallHeadline).toBeTruthy();
   });
 
@@ -233,14 +231,17 @@ describe('ProfileScreen Integration', () => {
     );
 
     await fireEvent.press(await findByRole('button', { name: 'Delete Account Permanently' }));
-    const confirm = (await findByRole('button', { name: 'Delete permanently' }));
+    const confirm = await findByRole('button', { name: 'Delete permanently' });
     await act(async () => {
       await fireEvent.press(confirm);
     });
     expect(deleteAccount).not.toHaveBeenCalled();
     expect(await findByText('Enter your password to confirm.')).toBeTruthy();
 
-    await fireEvent.changeText(getByLabelText('Password, required to delete your account'), 'secret-pw');
+    await fireEvent.changeText(
+      getByLabelText('Password, required to delete your account'),
+      'secret-pw'
+    );
     await act(async () => {
       await fireEvent.press(getByRole('button', { name: 'Delete permanently' }));
     });
@@ -248,7 +249,7 @@ describe('ProfileScreen Integration', () => {
   });
 
   it('shows the plan summary and opens each settings sub-screen from its row', async () => {
-    const screen = await render(<ProfileScreen />);
+    const screen = await render(<ProfileScreen />, { wrapper: OverlayProvider });
 
     expect(screen.getByText('2,100')).toBeTruthy();
     expect(screen.getByText('BMI 23.7 · Healthy weight')).toBeTruthy();

@@ -4,7 +4,6 @@ import {
   View,
   ScrollView,
   Platform,
-  BackHandler,
   useWindowDimensions,
   AppState,
   Keyboard,
@@ -15,23 +14,22 @@ import { NavigationBar } from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 
 import { useSharedValue, withTiming, runOnJS } from 'react-native-reanimated';
-import { HealthProvider, useAuth, useGoals, useDailyLog } from '@/context/HealthContext';
-import { OverlayProvider, useOverlay, OverlayHost } from '@/navigation';
+import { HealthProvider } from '@/context/HealthContext';
+import { useAuth, useGoals, useDailyLog } from '@/context';
+import { OverlayProvider, useOverlay, useBackHandler, OverlayHost } from '@/navigation';
 import { Colors } from '@/theme/colors';
-import { MealType } from '@/types';
 import {
   NotificationService,
   NotificationScheduler,
   buildSyncOptions,
+  resolveNotificationTarget,
 } from '@/services/notifications';
 import { Monitoring } from '@/services/monitoring';
 import type { NotificationResponse } from '@/services/notifications/expoNotifications';
 import { FirstMealWalkthrough } from '@/features/onboarding';
 
-// Structured Screens
 import { WelcomeScreen, TodayScreen, AnalyticsScreen, ProfileScreen } from '@/screens';
 
-// Components & Navigation
 import { BottomNavBar, TabType, ErrorBoundary, AppLoadingScreen, RiaChatModal } from '@/components';
 
 SplashScreen.preventAutoHideAsync();
@@ -40,15 +38,13 @@ function MainApp() {
   const { userGoals } = useGoals();
   const { dailyLogs, todayStr } = useDailyLog();
   const { isAuthenticated, isAuthLoading, currentUser } = useAuth();
-  const { openModal, closeModal, activeModal } = useOverlay();
+  const { openModal, closeModal } = useOverlay();
   const [activeTab, setActiveTab] = useState<TabType>('today');
 
   // Ref mirrors activeTab so callbacks never need activeTab in deps
   const activeTabRef = useRef<TabType>('today');
-  const activeModalRef = useRef(activeModal);
-  const scrollOffsetsRef = useRef<Record<TabType, number>>({
+  const scrollOffsetsRef = useRef<Record<'today' | 'analytics' | 'profile', number>>({
     today: 0,
-    ria: 0,
     analytics: 0,
     profile: 0,
   });
@@ -61,10 +57,6 @@ function MainApp() {
     activeTabRef.current = activeTab;
     Monitoring.logScreenView(activeTab);
   }, [activeTab]);
-
-  useEffect(() => {
-    activeModalRef.current = activeModal;
-  }, [activeModal]);
 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   useEffect(() => {
@@ -87,17 +79,21 @@ function MainApp() {
   const routeNotification = useCallback(
     (response: NotificationResponse) => {
       lastRoutedIdRef.current = response.notification.request.identifier;
-      const data = response.notification.request.content.data;
-      const route = data?.route;
-      const mealSlot = data?.mealSlot as MealType | undefined;
-      if (route === 'food_vision') {
-        openModal({ type: 'foodVision', initialMeal: mealSlot });
-      } else if (route === 'water') {
-        openModal({ type: 'waterTracker' });
-      } else if (route === 'weight') {
-        openModal({ type: 'weightTracker' });
-      } else if (route === 'today') {
-        setActiveTab('today');
+      const target = resolveNotificationTarget(response.notification.request.content.data);
+      if (!target) return;
+      switch (target.screen) {
+        case 'foodVision':
+          openModal({ type: 'foodVision', initialMeal: target.mealSlot });
+          break;
+        case 'water':
+          openModal({ type: 'waterTracker' });
+          break;
+        case 'weight':
+          openModal({ type: 'weightTracker' });
+          break;
+        case 'today':
+          setActiveTab('today');
+          break;
       }
     },
     [openModal]
@@ -105,9 +101,7 @@ function MainApp() {
 
   // Initialize native notifications & listen for user notification interactions (Tap Routing)
   useEffect(() => {
-    if (Platform.OS === 'web') return;
-
-    NotificationService.initialize().catch(() => {});
+    NotificationService.initialize();
 
     const subscription = NotificationService.addResponseListener(routeNotification);
 
@@ -158,7 +152,7 @@ function MainApp() {
   }, [syncNotifications]);
 
   const [authModalVisible, setAuthModalVisible] = useState(false);
-  const [authInitialMode, setAuthInitialMode] = useState<'welcome' | 'signin' | 'signup'>('signin');
+  const [authInitialMode, setAuthInitialMode] = useState<'welcome' | 'signin'>('signin');
   const [isOnboardingActive, setIsOnboardingActive] = useState(false);
   const { width: screenWidth } = useWindowDimensions();
 
@@ -314,24 +308,6 @@ function MainApp() {
     }
   }, []);
 
-  const handleOpenFoodLogger = useCallback(
-    (mealType: MealType = 'lunch') => {
-      openModal({ type: 'foodLog', initialMeal: mealType });
-    },
-    [openModal]
-  );
-
-  const handleGlobalSearchPress = useCallback(() => {
-    const hour = new Date().getHours();
-    let slot: MealType = 'lunch';
-    // Same windows as Ria's resolveContextualMealSlot: 04-11 breakfast, 11-16 lunch, 16-19 snacks
-    if (hour >= 4 && hour < 11) slot = 'breakfast';
-    else if (hour >= 11 && hour < 16) slot = 'lunch';
-    else if (hour >= 16 && hour < 19) slot = 'snacks';
-    else slot = 'dinner';
-    handleOpenFoodLogger(slot);
-  }, [handleOpenFoodLogger]);
-
   const handleTabChange = useCallback(
     (tab: TabType) => {
       closeModal();
@@ -347,7 +323,7 @@ function MainApp() {
     [closeModal]
   );
 
-  const saveScrollOffset = useCallback((tab: TabType, offset: number) => {
+  const saveScrollOffset = useCallback((tab: 'today' | 'analytics' | 'profile', offset: number) => {
     scrollOffsetsRef.current[tab] = Math.max(0, offset);
   }, []);
   const saveTodayScrollOffset = useCallback(
@@ -363,53 +339,25 @@ function MainApp() {
     [saveScrollOffset]
   );
 
-  // Android Hardware Back Handler - Tab return when no modal is active
-  useEffect(() => {
-    const onHardwareBackPress = () => {
-      if (activeModalRef.current !== null) {
-        return false;
-      }
-      if (activeTabRef.current !== 'today') {
-        setActiveTab('today');
-        return true;
-      }
-      return false;
-    };
-
-    const subscription = BackHandler.addEventListener('hardwareBackPress', onHardwareBackPress);
-    return () => subscription.remove();
-  }, []);
+  // Bottom of the back stack: with nothing else open, back returns to Today; on Today the OS
+  // default (leave the app) applies.
+  useBackHandler(true, () => {
+    if (activeTabRef.current === 'today') return false;
+    setActiveTab('today');
+    return true;
+  });
 
   const handleOpenSignIn = useCallback(() => {
     setAuthInitialMode('signin');
     setAuthModalVisible(true);
   }, []);
 
-  const handleOpenGoals = useCallback(() => {
-    openModal({ type: 'goals' });
-  }, [openModal]);
-
   const handleSignOutCompleted = useCallback(() => {
     setActiveTab('today');
     setAuthModalVisible(false);
   }, []);
 
-  const handleOpenBYOKSetup = useCallback(() => openModal({ type: 'byokSetup' }), [openModal]);
-  const handleOpenNotifications = useCallback(
-    () => openModal({ type: 'notifications' }),
-    [openModal]
-  );
-  const handleOpenAvatarModal = useCallback(() => openModal({ type: 'avatarPicker' }), [openModal]);
   const handleOpenFoodVision = useCallback(() => openModal({ type: 'foodVision' }), [openModal]);
-  const handleOpenWaterTracker = useCallback(
-    () => openModal({ type: 'waterTracker' }),
-    [openModal]
-  );
-  const handleOpenWeightTracker = useCallback(
-    () => openModal({ type: 'weightTracker' }),
-    [openModal]
-  );
-  const handleOpenStepTracker = useCallback(() => openModal({ type: 'stepTracker' }), [openModal]);
 
   const handleCloseAuthModal = useCallback(() => setAuthModalVisible(false), []);
   const handleOnboardingStart = useCallback(() => setIsOnboardingActive(true), []);
@@ -417,10 +365,8 @@ function MainApp() {
 
   const isDataReady = !isAuthLoading;
 
-  // Healthify/Spotify UX pattern:
-  // 1. Defer heavy dashboard mounting until brand reveal completes (600ms).
-  //    Guarantees 100% of CPU/GPU headroom on JS thread for 60/120 FPS buttery motion.
-  // 2. Minimum display time (950ms) for crisp brand appreciation, followed by 300ms dissolve.
+  // The tabs mount only after the brand reveal (600 ms) so their first render does not stutter it;
+  // the loading screen shows for at least 950 ms before it dissolves.
   const [isContentMounted, setIsContentMounted] = useState(false);
   const [minDisplayElapsed, setMinDisplayElapsed] = useState(false);
 
@@ -443,7 +389,11 @@ function MainApp() {
 
   // Cold start from a reminder tap: route once the main app (not Welcome/loading) is showing
   const canRouteLaunch =
-    Platform.OS !== 'web' && isAppReady && isAuthenticated && !authModalVisible && !isOnboardingActive;
+    Platform.OS !== 'web' &&
+    isAppReady &&
+    isAuthenticated &&
+    !authModalVisible &&
+    !isOnboardingActive;
   useEffect(() => {
     if (!canRouteLaunch) return;
     NotificationService.getLaunchResponse().then(r => {
@@ -494,19 +444,11 @@ function MainApp() {
                 scrollRef={todayScrollRef}
                 initialScrollOffset={scrollOffsetsRef.current.today}
                 onScrollPositionChange={saveTodayScrollOffset}
-                onAddFood={handleOpenFoodLogger}
-                onEditGoal={handleOpenGoals}
-                onSearchPress={handleGlobalSearchPress}
-                onNotificationsPress={handleOpenNotifications}
-                onAvatarPress={handleOpenAvatarModal}
                 onSignInPress={handleOpenSignIn}
-                onOpenWaterTracker={handleOpenWaterTracker}
-                onOpenWeightTracker={handleOpenWeightTracker}
-                onOpenStepTracker={handleOpenStepTracker}
               />
             )}
 
-            {activeTab === 'ria' && <RiaChatModal onOpenBYOKSetup={handleOpenBYOKSetup} />}
+            {activeTab === 'ria' && <RiaChatModal />}
 
             {activeTab === 'analytics' && (
               <AnalyticsScreen
@@ -526,7 +468,6 @@ function MainApp() {
               />
             )}
 
-            {/* Declarative Overlay & Sub-screen host mounted within contentArea */}
             <OverlayHost screenWidth={screenWidth} />
           </View>
 
@@ -548,11 +489,7 @@ function MainApp() {
     <View style={styles.rootContainer}>
       {isContentMounted && renderContent()}
       {isOverlayMounted && (
-        <AppLoadingScreen
-          isReady={true}
-          fadeAnim={loaderOpacity}
-          pointerEvents={isAppReady ? 'none' : 'auto'}
-        />
+        <AppLoadingScreen fadeAnim={loaderOpacity} pointerEvents={isAppReady ? 'none' : 'auto'} />
       )}
     </View>
   );
@@ -578,12 +515,6 @@ const styles = StyleSheet.create({
   rootContainer: {
     flex: 1,
     backgroundColor: Colors.background,
-  },
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   safeArea: {
     flex: 1,

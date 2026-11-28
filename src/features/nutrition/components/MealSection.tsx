@@ -3,7 +3,8 @@ import { View, Text, StyleSheet } from 'react-native';
 import { MealCard } from './MealCard';
 import { MealType } from '@/types';
 import { useNutrition } from '../hooks/useNutrition';
-import { getMealTarget } from '../services/nutritionAnalytics';
+import { allowanceKcal } from '@/services/domain/nutritionMath';
+import { MEAL_BY_ID, mealTarget } from '@/services/domain/meals';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 
@@ -14,6 +15,9 @@ const MEAL_ICONS = {
   snacks: require('../../../../assets/meals/snacks.webp'),
 };
 
+/** Order of the cards on Today (the slot switcher uses the MEALS order). */
+const SECTION_ORDER: MealType[] = ['breakfast', 'lunch', 'dinner', 'snacks'];
+
 interface MealSectionProps {
   onAddFood: (mealType: MealType) => void;
   title?: string;
@@ -22,66 +26,27 @@ interface MealSectionProps {
 const MealSectionComponent: React.FC<MealSectionProps> = ({ onAddFood, title = 'Daily Meals' }) => {
   const { mealsByType, calorieBudget, caloriesBurned, date } = useNutrition();
   // Split the same allowance the hero card uses: budget + burned
-  const allowance = calorieBudget + caloriesBurned;
-  const recommended = {
-    breakfast: getMealTarget(allowance, 'breakfast'),
-    lunch: getMealTarget(allowance, 'lunch'),
-    snacks: getMealTarget(allowance, 'snacks'),
-    dinner: getMealTarget(allowance, 'dinner'),
-  };
+  const allowance = allowanceKcal(calorieBudget, caloriesBurned);
 
   return (
     <View style={styles.container}>
-      {/* Section Header: Daily Meals */}
       <Text style={styles.sectionTitle}>{title}</Text>
 
-      {/* Breakfast */}
-      <MealCard
-        key={`${date}-breakfast`}
-        mealType="breakfast"
-        title="Breakfast"
-        recommendedCals={recommended.breakfast}
-        imageSource={MEAL_ICONS.breakfast}
-        iconFallback="🍳"
-        items={mealsByType.breakfast}
-        onAddPress={onAddFood}
-      />
-
-      {/* Lunch */}
-      <MealCard
-        key={`${date}-lunch`}
-        mealType="lunch"
-        title="Lunch"
-        recommendedCals={recommended.lunch}
-        imageSource={MEAL_ICONS.lunch}
-        iconFallback="🥗"
-        items={mealsByType.lunch}
-        onAddPress={onAddFood}
-      />
-
-      {/* Dinner */}
-      <MealCard
-        key={`${date}-dinner`}
-        mealType="dinner"
-        title="Dinner"
-        recommendedCals={recommended.dinner}
-        imageSource={MEAL_ICONS.dinner}
-        iconFallback="🍲"
-        items={mealsByType.dinner}
-        onAddPress={onAddFood}
-      />
-
-      {/* Snacks */}
-      <MealCard
-        key={`${date}-snacks`}
-        mealType="snacks"
-        title="Snacks"
-        recommendedCals={recommended.snacks}
-        imageSource={MEAL_ICONS.snacks}
-        iconFallback="🍎"
-        items={mealsByType.snacks}
-        onAddPress={onAddFood}
-      />
+      {SECTION_ORDER.map(id => {
+        const meal = MEAL_BY_ID[id];
+        return (
+          <MealCard
+            key={`${date}-${id}`}
+            mealType={id}
+            title={meal.label}
+            recommendedCals={mealTarget(allowance, id)}
+            imageSource={MEAL_ICONS[id]}
+            iconFallback={meal.emoji}
+            items={mealsByType[id]}
+            onAddPress={onAddFood}
+          />
+        );
+      })}
     </View>
   );
 };

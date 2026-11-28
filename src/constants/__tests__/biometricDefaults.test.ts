@@ -1,7 +1,4 @@
-import {
-  BIOMETRIC_DEFAULTS,
-  HYDRATION_DEFAULTS,
-} from '../biometricDefaults';
+import { BIOMETRIC_DEFAULTS } from '../biometricDefaults';
 
 describe('biometricDefaults', () => {
   it('provides consistent, complete baseline goals', () => {
@@ -15,10 +12,5 @@ describe('biometricDefaults', () => {
     expect(BIOMETRIC_DEFAULTS.currentWeightKg).toBe(68.0);
     expect(BIOMETRIC_DEFAULTS.targetWeightKg).toBe(65.0);
     expect(BIOMETRIC_DEFAULTS.heightCm).toBe(175);
-  });
-
-  it('provides standard hydration defaults', () => {
-    expect(HYDRATION_DEFAULTS.defaultCupSizeMl).toBe(250);
-    expect(HYDRATION_DEFAULTS.standardPresetsMl).toContain(250);
   });
 });

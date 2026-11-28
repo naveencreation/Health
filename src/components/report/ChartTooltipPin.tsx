@@ -16,7 +16,6 @@ export const ChartTooltipPin: React.FC<ChartTooltipPinProps> = ({
 }) => {
   return (
     <View style={styles.pinWrapper} pointerEvents="none">
-      {/* 1. Circular Badge */}
       <View style={[styles.bubbleCircle, { borderColor: activeColor }]}>
         <Text style={[styles.valueText, unitText ? styles.valueTextWithUnit : null]}>
           {valueText}
@@ -24,7 +23,6 @@ export const ChartTooltipPin: React.FC<ChartTooltipPinProps> = ({
         {unitText && <Text style={styles.unitText}>{unitText}</Text>}
       </View>
 
-      {/* 2. Downward Needle Pointer */}
       <Svg width={10} height={6} viewBox="0 0 10 6" style={styles.tailSvg}>
         <Path d="M0,0 L10,0 L5,6 Z" fill={activeColor} />
       </Svg>

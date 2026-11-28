@@ -1,5 +1,5 @@
-import { LBS_PER_KG } from './goalsForm';
-import type { CalculatedHealthPlan, Pace } from './onboardingCalculator';
+import type { CalculatedHealthPlan, Pace } from '@/services/domain/plan';
+import { kgFactor } from '@/utils/units';
 
 export interface LedgerRow {
   title: string;
@@ -31,7 +31,7 @@ export function buildPlanLedger(
     targetWeightKg?: number;
   }
 ): PlanLedger {
-  const factor = opts.weightUnit === 'lbs' ? LBS_PER_KG : 1;
+  const factor = kgFactor(opts.weightUnit);
   const unit = opts.weightUnit === 'lbs' ? 'lb' : 'kg';
   const weekly = plan.weeklyChangeKg;
   const paceName = opts.pace ? PACE_NAMES[opts.pace] : 'Your pace';

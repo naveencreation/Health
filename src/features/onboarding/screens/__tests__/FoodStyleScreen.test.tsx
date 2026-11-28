@@ -1,7 +1,8 @@
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
-import { FoodStyleScreen, foodStyleReply } from '../FoodStyleScreen';
-import { FoodStyle } from '../../services/onboardingDraft';
+import { FoodStyleScreen } from '../FoodStyleScreen';
+import { foodStyleReply } from '../../services/onboardingCopy';
+import { FoodStyle } from '../../services/onboarding.types';
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',

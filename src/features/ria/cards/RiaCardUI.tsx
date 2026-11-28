@@ -3,12 +3,14 @@
  * the "done" bar with a timed Undo, the collapsed (dismissed) line and macro bars.
  */
 
+import { ATWATER } from '@/services/domain/nutritionMath';
 import React, { useEffect, useState } from 'react';
 import { View, Text as RNText, TextProps, StyleSheet, Pressable } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { slotLabel } from '@/services/domain/meals';
 
 // The web preview ignores the phone's font-size setting; capping growth keeps rows from
 // breaking on phones while large text still gets bigger (same cap as the chat screen)
@@ -26,10 +28,7 @@ const TONES: Record<CardTone, { bg: string; fg: string }> = {
   ria: { bg: Colors.primaryLight, fg: Colors.primary },
 };
 
-export const slotLabel = (slot: string) =>
-  slot === 'snack' || slot === 'snacks' ? 'Snack' : slot.charAt(0).toUpperCase() + slot.slice(1);
-
-export const fmt = (n: number) => Math.round(n).toLocaleString();
+export { slotLabel };
 
 export const CardShell: React.FC<{
   children: React.ReactNode;
@@ -231,9 +230,21 @@ export const CardNote: React.FC<{
 
 type Macro = 'protein' | 'carbs' | 'fat';
 const MACROS: { key: Macro; label: string; color: string; track: string; kcal: number }[] = [
-  { key: 'protein', label: 'Protein', color: Colors.protein, track: Colors.proteinLight, kcal: 4 },
-  { key: 'carbs', label: 'Carbs', color: Colors.carbs, track: Colors.carbsLight, kcal: 4 },
-  { key: 'fat', label: 'Fat', color: Colors.fat, track: Colors.fatLight, kcal: 9 },
+  {
+    key: 'protein',
+    label: 'Protein',
+    color: Colors.protein,
+    track: Colors.proteinLight,
+    kcal: ATWATER.protein,
+  },
+  {
+    key: 'carbs',
+    label: 'Carbs',
+    color: Colors.carbs,
+    track: Colors.carbsLight,
+    kcal: ATWATER.carbs,
+  },
+  { key: 'fat', label: 'Fat', color: Colors.fat, track: Colors.fatLight, kcal: ATWATER.fat },
 ];
 
 /**

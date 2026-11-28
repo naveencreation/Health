@@ -1,6 +1,7 @@
 import { planNotifications, isInsideQuietHours } from '../planner';
 import { DEFAULT_NOTIFICATION_SETTINGS } from '../../defaults';
 import { NotificationSettings } from '../../types';
+import { REMINDERS, REMINDER_KINDS, reminderChannelId } from '../../registry';
 
 describe('planNotifications Engine', () => {
   // Use a fixed reference time: 2026-10-10 06:00:00 (Saturday morning)
@@ -77,12 +78,8 @@ describe('planNotifications Engine', () => {
       streakDays: 3,
     });
 
-    const todayWater = planned.filter(
-      p => p.type === 'water' && p.id.includes('2026-10-10')
-    );
-    const tomorrowWater = planned.filter(
-      p => p.type === 'water' && p.id.includes('2026-10-11')
-    );
+    const todayWater = planned.filter(p => p.type === 'water' && p.id.includes('2026-10-10'));
+    const tomorrowWater = planned.filter(p => p.type === 'water' && p.id.includes('2026-10-11'));
 
     expect(todayWater.length).toBe(0);
     expect(tomorrowWater.length).toBeGreaterThan(0);
@@ -145,9 +142,7 @@ describe('planNotifications Engine', () => {
 
     // Any water notification within 30 min of lunch (12:31 to 13:29) must be dropped
     const collidingWater = planned.filter(
-      p =>
-        p.type === 'water' &&
-        Math.abs(p.fireAt - (lunch?.fireAt || 0)) < 30 * 60 * 1000
+      p => p.type === 'water' && Math.abs(p.fireAt - (lunch?.fireAt || 0)) < 30 * 60 * 1000
     );
     expect(collidingWater.length).toBe(0);
   });
@@ -196,9 +191,7 @@ describe('planNotifications Engine', () => {
       now: FIXED_NOW,
     });
 
-    const todayWater = planned.filter(
-      p => p.type === 'water' && p.id.includes('2026-10-10')
-    );
+    const todayWater = planned.filter(p => p.type === 'water' && p.id.includes('2026-10-10'));
     expect(todayWater.length).toBeLessThanOrEqual(8);
   });
 
@@ -218,14 +211,10 @@ describe('planNotifications Engine', () => {
       streakDays: 2,
     });
 
-    const todayWater = planned.filter(
-      p => p.type === 'water' && p.id.includes('2026-10-10')
-    );
+    const todayWater = planned.filter(p => p.type === 'water' && p.id.includes('2026-10-10'));
 
     for (const waterNotif of todayWater) {
-      expect(waterNotif.fireAt).toBeGreaterThanOrEqual(
-        loggedAt + 120 * 60 * 1000
-      );
+      expect(waterNotif.fireAt).toBeGreaterThanOrEqual(loggedAt + 120 * 60 * 1000);
     }
   });
 
@@ -352,5 +341,61 @@ describe('planNotifications Engine', () => {
       expect(isInsideQuietHours(d1, '01:00', '06:00')).toBe(true);
       expect(isInsideQuietHours(d2, '01:00', '06:00')).toBe(false);
     });
+  });
+});
+
+describe('planNotifications registry output', () => {
+  const NOW = new Date('2026-10-10T06:00:00');
+  const settings: NotificationSettings = {
+    ...DEFAULT_NOTIFICATION_SETTINGS,
+    weight: { enabled: true, time: '07:30' },
+  };
+
+  it('builds ids, channel, route and copy from the registry for every kind', () => {
+    const planned = planNotifications({ settings, now: NOW, streakDays: 3 });
+    for (const kind of REMINDER_KINDS) {
+      const n = planned.find(p => p.type === kind);
+      expect(n).toBeDefined();
+      const def = REMINDERS[kind];
+      expect(n!.channelId).toBe(reminderChannelId(kind));
+      expect(n!.data.route).toBe(def.route);
+      expect(n!.data.reminderType).toBe(kind);
+      expect(n!.data.mealSlot).toBe(def.mealSlot);
+      expect(n!.title).toBe(def.copy.title);
+      expect(n!.id.startsWith(`calori_${kind}_2026-10-`)).toBe(true);
+    }
+  });
+
+  it('fires steps and streak at the registry fixed times', () => {
+    const planned = planNotifications({ settings, now: NOW, streakDays: 3 });
+    const time = (kind: string) => {
+      const d = new Date(planned.find(p => p.type === kind)!.fireAt);
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+    expect(time('steps')).toBe(REMINDERS.steps.fixedTime);
+    expect(time('streak')).toBe(REMINDERS.streak.fixedTime);
+  });
+
+  it('swaps in the registry done-copy once the step goal is met', () => {
+    const planned = planNotifications({
+      settings,
+      now: NOW,
+      stepStats: { currentSteps: 9000, targetSteps: 8000 },
+    });
+    expect(planned.find(p => p.id === 'calori_steps_2026-10-10')?.title).toBe(
+      REMINDERS.steps.doneCopy!.title
+    );
+    expect(planned.find(p => p.id === 'calori_steps_2026-10-11')?.title).toBe(
+      REMINDERS.steps.copy.title
+    );
+  });
+
+  it('skips breakfast on every day when the user skips it', () => {
+    const planned = planNotifications({
+      settings: { ...settings, meals: { ...settings.meals, skipsBreakfast: true } },
+      now: NOW,
+    });
+    expect(planned.some(p => p.type === 'meal_breakfast')).toBe(false);
+    expect(planned.some(p => p.type === 'meal_lunch')).toBe(true);
   });
 });

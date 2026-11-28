@@ -8,37 +8,28 @@ import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
 import { WheelPicker } from '../components/WheelPicker';
-import { LBS_PER_KG } from '../services/goalsForm';
+import {
+  WEIGHT_PICKER_RANGE as RANGE,
+  clampTenths,
+  kgToDisplay,
+  tenthsToKg,
+  toTenths,
+  type WeightUnit,
+} from '@/utils/units';
 
-export type WeightUnit = 'kg' | 'lbs';
+export type { WeightUnit };
 
 interface WeightSelectionScreenProps {
   onBack?: () => void;
   /** Always receives kilograms; `unit` is only the display preference. */
   onContinue?: (weightKg: number, unit: WeightUnit) => void;
   onSkip?: () => void;
-  onSignIn?: () => void;
   initialWeightKg?: number;
   initialUnit?: WeightUnit;
   sectionIndex?: number;
   totalSections?: number;
   sectionProgress?: number;
 }
-
-const RANGE = { kg: { min: 30, max: 200 }, lbs: { min: 66, max: 440 } } as const;
-
-const clampTenths = (tenths: number, unit: WeightUnit) =>
-  Math.min(RANGE[unit].max * 10, Math.max(RANGE[unit].min * 10, tenths));
-
-/** Weight in tenths of the given display unit (integer, avoids float drift). */
-export const toTenths = (kg: number, unit: WeightUnit) =>
-  clampTenths(Math.round(kg * (unit === 'kg' ? 1 : LBS_PER_KG) * 10), unit);
-
-/** Kilograms rounded to 0.1, clamped to 30-200. */
-export const tenthsToKg = (tenths: number, unit: WeightUnit) => {
-  const kgTenths = Math.round(unit === 'kg' ? tenths : tenths / LBS_PER_KG);
-  return Math.min(2000, Math.max(300, kgTenths)) / 10;
-};
 
 const UNIT_OPTIONS: { id: WeightUnit; label: string; testID: string }[] = [
   { id: 'kg', label: 'kg', testID: 'weight-unit-kg' },
@@ -149,7 +140,7 @@ export const WeightSelectionScreen: React.FC<WeightSelectionScreenProps> = ({
 
           <Text style={styles.conversion} testID="weight-conversion">
             {unit === 'kg'
-              ? `That’s ${(kg * LBS_PER_KG).toFixed(1)} lb`
+              ? `That’s ${kgToDisplay(kg, 'lbs').toFixed(1)} lb`
               : `That’s ${kg.toFixed(1)} kg`}
           </Text>
 

@@ -1,10 +1,16 @@
-import { useCallback, useMemo } from 'react';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
-import { WorkoutActivity, StepLogEntry } from '@/types';
-import { BIOMETRIC_DEFAULTS, KCAL_PER_STEP } from '@/constants/biometricDefaults';
+import { useMemo } from 'react';
+import { useDailyLog, useGoals } from '@/context';
+import type { WorkoutUpdates } from '@/context/logs';
+import { WorkoutActivity } from '@/types';
+import { resolveGoals } from '@/services/domain/goals';
+import {
+  stepActiveMinutes,
+  stepBurnKcal as burnForSteps,
+  stepDistanceKm,
+  workoutBurnKcal as sumWorkoutBurn,
+} from '@/services/domain/stepMetrics';
 
 export interface UseMovementReturn {
-  date: string;
   steps: number;
   stepGoal: number;
   barPercent: number;
@@ -14,143 +20,60 @@ export interface UseMovementReturn {
   stepBurnKcal: number;
   activeMinutes: number;
   workoutBurnKcal: number;
-  totalBurnKcal: number;
   activities: WorkoutActivity[];
-  stepEntries: StepLogEntry[];
   addSteps: (stepsCount: number) => void;
-  removeStepEntry: (id: string, date?: string) => void;
-  batchUpdateDailySteps: (
-    updates: Array<{ dateStr: string; steps: number; records?: any[] }>
-  ) => void;
   addWorkout: (name: string, durationMinutes: number, caloriesBurned: number) => void;
+  updateWorkout: (id: string, updates: WorkoutUpdates) => void;
   removeWorkout: (id: string) => void;
-  setStepGoal: (targetSteps: number) => void;
 }
 
 /**
- * Domain-specific hook encapsulating all physical movement tracking,
- * step metrics, burn estimations, workouts, and Health Connect synchronization.
+ * The selected day's steps and workouts with their derived numbers. The step total is the
+ * logged one: Health Connect syncs write into the log (see features/health/stepSync), so
+ * there is no second, live value to merge in.
  */
 export function useMovement(): UseMovementReturn {
   const {
     currentLog,
     dailyLogs,
     selectedDate,
-    addSteps: contextAddSteps,
-    removeStepEntry: contextRemoveStepEntry,
-    batchUpdateDailySteps: contextBatchUpdateDailySteps,
-    addWorkout: contextAddWorkout,
-    removeWorkout: contextRemoveWorkout,
+    addSteps,
+    addWorkout,
+    updateWorkout,
+    removeWorkout,
   } = useDailyLog();
 
-  const { userGoals, updateGoals } = useGoals();
+  const { userGoals } = useGoals();
 
   const logForDate = dailyLogs?.[selectedDate] || currentLog;
   const steps = logForDate?.steps || 0;
-  const stepGoal = userGoals?.stepGoal || BIOMETRIC_DEFAULTS.stepGoal;
+  const stepGoal = resolveGoals(userGoals).stepGoal;
 
-  const actualStepPercent = useMemo(() => {
-    if (stepGoal <= 0) return 0;
-    return Math.round((steps / stepGoal) * 100);
-  }, [steps, stepGoal]);
+  const actualStepPercent = stepGoal <= 0 ? 0 : Math.round((steps / stepGoal) * 100);
+  const barPercent = Math.min(100, Math.max(0, actualStepPercent));
+  const isGoalReached = stepGoal > 0 && steps >= stepGoal;
 
-  const barPercent = useMemo(() => {
-    return Math.min(100, Math.max(0, actualStepPercent));
-  }, [actualStepPercent]);
-
-  const isGoalReached = useMemo(() => {
-    return steps >= stepGoal && stepGoal > 0;
-  }, [steps, stepGoal]);
-
-  const distanceKm = useMemo(() => {
-    return (steps * 0.00076).toFixed(1);
-  }, [steps]);
-
-  const stepBurnKcal = useMemo(() => {
-    return Math.round(steps * KCAL_PER_STEP);
-  }, [steps]);
-
-  const activeMinutes = useMemo(() => {
-    return Math.round(steps / 100);
-  }, [steps]);
-
-  const activities = useMemo(() => {
-    return Array.isArray(logForDate?.activities) ? logForDate.activities : [];
-  }, [logForDate?.activities]);
-
-  const stepEntries = useMemo(() => {
-    return Array.isArray(logForDate?.stepEntries) ? logForDate.stepEntries : [];
-  }, [logForDate?.stepEntries]);
-
-  const workoutBurnKcal = useMemo(() => {
-    return activities.reduce((sum, act) => sum + (act.caloriesBurned || 0), 0);
-  }, [activities]);
-
-  const totalBurnKcal = useMemo(() => {
-    return stepBurnKcal + workoutBurnKcal;
-  }, [stepBurnKcal, workoutBurnKcal]);
-
-  const addSteps = useCallback(
-    (stepsCount: number) => {
-      contextAddSteps(stepsCount);
-    },
-    [contextAddSteps]
+  const activities = useMemo(
+    () => (Array.isArray(logForDate?.activities) ? logForDate.activities : []),
+    [logForDate?.activities]
   );
 
-  const removeStepEntry = useCallback(
-    (id: string, date?: string) => {
-      contextRemoveStepEntry(id, date ?? selectedDate);
-    },
-    [contextRemoveStepEntry, selectedDate]
-  );
-
-  const batchUpdateDailySteps = useCallback(
-    (updates: Array<{ dateStr: string; steps: number; records?: any[] }>) => {
-      contextBatchUpdateDailySteps(updates);
-    },
-    [contextBatchUpdateDailySteps]
-  );
-
-  const addWorkout = useCallback(
-    (name: string, durationMinutes: number, caloriesBurned: number) => {
-      contextAddWorkout(name, durationMinutes, caloriesBurned);
-    },
-    [contextAddWorkout]
-  );
-
-  const removeWorkout = useCallback(
-    (id: string) => {
-      contextRemoveWorkout(id);
-    },
-    [contextRemoveWorkout]
-  );
-
-  const setStepGoal = useCallback(
-    (targetSteps: number) => {
-      updateGoals({ stepGoal: Math.max(1000, targetSteps) });
-    },
-    [updateGoals]
-  );
+  const workoutBurnKcal = useMemo(() => sumWorkoutBurn({ activities }), [activities]);
 
   return {
-    date: selectedDate,
     steps,
     stepGoal,
     barPercent,
     actualStepPercent,
     isGoalReached,
-    distanceKm,
-    stepBurnKcal,
-    activeMinutes,
+    distanceKm: stepDistanceKm(steps).toFixed(1),
+    stepBurnKcal: burnForSteps(steps),
+    activeMinutes: stepActiveMinutes(steps),
     workoutBurnKcal,
-    totalBurnKcal,
     activities,
-    stepEntries,
     addSteps,
-    removeStepEntry,
-    batchUpdateDailySteps,
     addWorkout,
+    updateWorkout,
     removeWorkout,
-    setStepGoal,
   };
 }

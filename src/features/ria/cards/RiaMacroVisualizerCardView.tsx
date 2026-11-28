@@ -2,6 +2,7 @@
  * Ria's macro split: share of calories as a split bar, grams against targets, Ria's comment.
  */
 
+import { ATWATER } from '@/services/domain/nutritionMath';
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Colors } from '@/theme/colors';
@@ -14,9 +15,9 @@ import {
   CardShell,
   Divider,
   MacroBars,
-  fmt,
   CardText as Text,
 } from './RiaCardUI';
+import { fmtInt } from '@/utils/format';
 
 export interface RiaMacroVisualizerCardViewProps {
   data: VisualMacroSplitCardData;
@@ -28,9 +29,9 @@ export const RiaMacroVisualizerCardView: React.FC<RiaMacroVisualizerCardViewProp
   testID = 'ria-macro-visualizer-card',
 }) => {
   const parts = [
-    { label: 'Protein', kcal: data.proteinGrams * 4, color: Colors.protein },
-    { label: 'Carbs', kcal: data.carbsGrams * 4, color: Colors.carbs },
-    { label: 'Fat', kcal: data.fatGrams * 9, color: Colors.fat },
+    { label: 'Protein', kcal: data.proteinGrams * ATWATER.protein, color: Colors.protein },
+    { label: 'Carbs', kcal: data.carbsGrams * ATWATER.carbs, color: Colors.carbs },
+    { label: 'Fat', kcal: data.fatGrams * ATWATER.fat, color: Colors.fat },
   ];
   const macroKcal = parts.reduce((s, p) => s + p.kcal, 0);
   const pct = parts.map(p => (macroKcal > 0 ? Math.round((p.kcal / macroKcal) * 100) : 0));
@@ -47,8 +48,8 @@ export const RiaMacroVisualizerCardView: React.FC<RiaMacroVisualizerCardViewProp
         subtitle={data.subtitle || 'Share of calories'}
         right={
           <BigValue
-            value={fmt(data.totalKcal)}
-            unit={data.targetKcal ? `/ ${fmt(data.targetKcal)} kcal` : 'kcal'}
+            value={fmtInt(data.totalKcal)}
+            unit={data.targetKcal ? `/ ${fmtInt(data.targetKcal)} kcal` : 'kcal'}
           />
         }
       />

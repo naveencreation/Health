@@ -1,6 +1,5 @@
 /**
- * Canonical Date Utilities for Calorify
- * Timezone-safe local date math and rolling window generation.
+ * Local-date helpers. Day keys are local YYYY-MM-DD strings (never the UTC date).
  */
 
 export const SHORT_DAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
@@ -49,9 +48,6 @@ export const WEEKDAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
 
 export const pad2 = (n: number): string => String(n).padStart(2, '0');
 
-/**
- * Returns YYYY-MM-DD for a given Date object in local time.
- */
 export const toDateString = (date: Date = new Date()): string => {
   const y = date.getFullYear();
   const m = pad2(date.getMonth() + 1);
@@ -59,9 +55,10 @@ export const toDateString = (date: Date = new Date()): string => {
   return `${y}-${m}-${d}`;
 };
 
-/**
- * Parses YYYY-MM-DD into a local Date object.
- */
+/** YYYY-MM-DD from calendar parts (monthIndex is 0-based, like Date#getMonth). */
+export const dateKey = (year: number, monthIndex: number, day: number): string =>
+  `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
+
 export const parseDateString = (dateStr: string): Date => {
   if (!dateStr || typeof dateStr !== 'string') return new Date();
   const parts = dateStr.split('-');
@@ -76,9 +73,6 @@ export const parseDateString = (dateStr: string): Date => {
   return new Date();
 };
 
-/**
- * Checks if targetDate is strictly in the future relative to today.
- */
 export const isFutureDate = (targetDate: string, todayStr: string = toDateString()): boolean => {
   if (!targetDate) return false;
   return targetDate > todayStr;

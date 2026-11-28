@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useAuth, useDailyLog, useGoals } from '@/context/HealthContext';
+import { useAuth, useDailyLog, useGoals } from '@/context';
 import { AchievementBadge } from '../components/AchievementBadge';
 import { CelebrationModal } from '../components/CelebrationModal';
 import {
@@ -65,7 +65,6 @@ export const AchievementCenterScreen: React.FC<AchievementCenterScreenProps> = (
         if (isMounted) {
           setEvaluation(result);
           setFailed(false);
-          // Auto-trigger celebration if any new badge was unlocked
           if (result.newlyUnlocked.length > 0) {
             setCelebrationAchievement(result.newlyUnlocked[0]);
           }

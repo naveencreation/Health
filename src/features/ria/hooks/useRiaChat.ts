@@ -1,0 +1,453 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import { useAuth, useDailyLog, useGoals } from '@/context';
+import { AIService, MetabolicAdaptiveEngine } from '@/services/ai';
+import type { ChatMessage, ConversationRecord } from '@/services/ai/types/ai.types';
+import { RiaCardParser } from '@/services/ai/cards/RiaCardParser';
+import { stripActionBlock } from '@/services/ai/cards/cardRegistry';
+import { mealForHour, toMealType } from '@/services/domain/meals';
+import { validatePlanChange } from '@/services/domain/goalsForm';
+import type { RiaActionCardProps } from '../cards/RiaActionCard';
+import { applyCardEvent, type CardEvent } from '../services/cardTransitions';
+import { mealCardItemToFoodItem, suggestionToFoodItem } from '../services/cardFoodItems';
+import { conversationTitle, firstUserMessageId, hasUserMessages } from '../services/conversations';
+import { buildNutritionContext } from '../services/nutritionContext';
+
+export type CardHandlers = Omit<RiaActionCardProps, 'card' | 'messageId' | 'testID'>;
+
+export type SendOutcome = 'sent' | 'no_key' | 'ignored';
+
+/** Two taps on the same card action closer than this count as one (the card has not re-rendered yet). */
+const REPEAT_TAP_WINDOW_MS = 600;
+
+/** Store an absolute time so restored conversations retain truthful metadata. */
+const messageTimestamp = () => new Date().toISOString();
+// Event-time ids; a module helper keeps the React Compiler purity rule from flagging handlers
+const newId = (prefix: string) => `${prefix}_${Date.now()}`;
+
+const GENERIC_ERROR_TEXT =
+  'Sorry, I had trouble generating a response. Please check your Gemini connection.';
+
+const PLAN_REJECTED_TEXT =
+  "I couldn't apply that plan because some numbers are outside safe limits. Ask me for a new one.";
+
+const getDisplayFirstName = (userName?: string, goalName?: string): string => {
+  const candidate = (userName || goalName || '').trim();
+  const genericNames = new Set(['user', 'friend', 'there', 'guest']);
+  if (!candidate || genericNames.has(candidate.toLowerCase())) return 'there';
+  return candidate.split(/\s+/)[0];
+};
+
+/**
+ * The Ria chat session: messages and how they persist, the send/stream/stop protocol, saved
+ * conversations and what the action cards do to the user's log when confirmed. The screen only
+ * renders this state.
+ */
+export function useRiaChat() {
+  const {
+    totalConsumed,
+    remainingCalories,
+    totalProtein,
+    totalCarbs,
+    totalFat,
+    currentLog,
+    addMealItem,
+    removeMealItem,
+    addWater,
+    logWeight,
+    selectedDate,
+    setSelectedDate,
+    todayStr,
+    dailyLogs,
+  } = useDailyLog();
+  const { userGoals, updateGoals } = useGoals();
+  const { currentUser } = useAuth();
+  const userId = currentUser?.id;
+
+  const abortControllerRef = useRef<AbortController | null>(null);
+  // Set synchronously, so a double tap can't start two replies before isStreaming renders
+  const sendingRef = useRef(false);
+
+  const [hasApiKey, setHasApiKey] = useState<boolean | null>(null);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingText, setStreamingText] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // The newest list, for handlers that outlive the render they were created in
+  const messagesRef = useRef<ChatMessage[]>([]);
+  const [conversations, setConversations] = useState<ConversationRecord[]>([]);
+
+  const firstName = getDisplayFirstName(currentUser?.name, userGoals.name);
+
+  const showMessages = useCallback((next: ChatMessage[]) => {
+    messagesRef.current = next;
+    setMessages(next);
+  }, []);
+
+  // Card state is saved with the chat, so coming back to the tab can't offer "Log" again
+  const commitMessages = useCallback(
+    (next: ChatMessage[]) => {
+      showMessages(next);
+      AIService.saveChatHistory(next, userId);
+    },
+    [showMessages, userId]
+  );
+
+  const loadHistory = useCallback(async () => {
+    const saved = await AIService.loadChatHistory(userId);
+    showMessages(saved && saved.length > 0 ? saved : []);
+  }, [showMessages, userId]);
+
+  const loadConversations = useCallback(async () => {
+    setConversations(await AIService.loadAllConversations(userId));
+  }, [userId]);
+
+  const refreshKeyStatus = useCallback(async () => {
+    setHasApiKey(await AIService.isKeyConfigured());
+  }, []);
+
+  useEffect(() => {
+    loadHistory();
+    loadConversations();
+  }, [loadHistory, loadConversations]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', nextAppState => {
+      if (nextAppState.match(/inactive|background/) && abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        setIsStreaming(false);
+        setStreamingText('');
+      }
+    });
+
+    return () => {
+      subscription.remove();
+      // Leaving the tab unmounts the chat; stop a reply that is still streaming
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  // Ria has no date strip: her numbers and the cards she logs are always for today,
+  // even if the Today tab was left on another day
+  useEffect(() => {
+    if (selectedDate !== todayStr) setSelectedDate(todayStr);
+  }, [selectedDate, todayStr, setSelectedDate]);
+
+  const stopGenerating = () => {
+    abortControllerRef.current?.abort();
+    // An unfinished card block would show as raw JSON, so keep only the prose
+    const partialText = stripActionBlock(streamingText);
+    if (partialText) {
+      commitMessages([
+        ...messagesRef.current,
+        {
+          id: newId('ria'),
+          sender: 'ria',
+          text: partialText + ' [stopped]',
+          timestamp: messageTimestamp(),
+        },
+      ]);
+    }
+    setIsStreaming(false);
+    setStreamingText('');
+  };
+
+  // A reply still streaming would land in the next chat, so drop it when switching
+  const cancelStream = () => {
+    abortControllerRef.current?.abort();
+    setIsStreaming(false);
+    setStreamingText('');
+  };
+
+  const streamReply = async (text: string, history: ChatMessage[]) => {
+    setIsStreaming(true);
+    setStreamingText('');
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const metabolicInsight = MetabolicAdaptiveEngine.analyzeMetabolism(
+      Object.values(dailyLogs || {}),
+      userGoals
+    );
+    const context = buildNutritionContext({
+      firstName,
+      goals: userGoals,
+      currentLog,
+      totals: {
+        consumedCalories: totalConsumed,
+        remainingCalories,
+        protein: totalProtein,
+        carbs: totalCarbs,
+        fat: totalFat,
+      },
+      metabolicInsight,
+    });
+
+    try {
+      const fullResponse = await AIService.streamChat(
+        text,
+        history,
+        context,
+        // Following the reply is handled by the screen's onContentSizeChange, which respects scroll-up
+        setStreamingText,
+        controller.signal,
+        userId
+      );
+
+      const parsed = RiaCardParser.parseMessage(fullResponse, currentLog, userGoals);
+      commitMessages([
+        ...messagesRef.current,
+        {
+          id: newId('ria'),
+          sender: 'ria',
+          text: parsed.cleanText || fullResponse,
+          card: parsed.card,
+          timestamp: messageTimestamp(),
+        },
+      ]);
+    } catch (err) {
+      // A stop is handled in stopGenerating
+      if (controller.signal.aborted || (err as { type?: string })?.type === 'STREAM_CANCELLED') {
+        return;
+      }
+      const failure = err as { userMessage?: string; message?: string } | undefined;
+      showMessages([
+        ...messagesRef.current,
+        {
+          id: newId('ria_err'),
+          sender: 'ria',
+          text: failure?.userMessage || failure?.message || GENERIC_ERROR_TEXT,
+          timestamp: messageTimestamp(),
+          isError: true,
+        },
+      ]);
+    } finally {
+      setIsStreaming(false);
+      setStreamingText('');
+    }
+  };
+
+  /**
+   * Sends one user message and streams the reply. `onAccepted` runs once the message is taken
+   * (the screen clears its input there); `onSettled` runs when the reply is done or failed.
+   * With no Gemini key the message is dropped and the outcome is 'no_key'.
+   */
+  const sendMessage = async (
+    rawText: string,
+    { onAccepted, onSettled }: { onAccepted?: () => void; onSettled?: () => void } = {}
+  ): Promise<SendOutcome> => {
+    const text = rawText.trim();
+    if (!text || isStreaming || sendingRef.current) return 'ignored';
+    sendingRef.current = true;
+    try {
+      const history = messagesRef.current;
+      const nextMessages: ChatMessage[] = [
+        ...history,
+        { id: newId('user'), sender: 'user', text, timestamp: messageTimestamp() },
+      ];
+      showMessages(nextMessages);
+      onAccepted?.();
+
+      const keyAvailable = await AIService.isKeyConfigured();
+      setHasApiKey(keyAvailable);
+      if (!keyAvailable) {
+        // The connect screen takes over; the caller puts the text back so it isn't lost
+        showMessages(history);
+        return 'no_key';
+      }
+
+      AIService.saveChatHistory(nextMessages, userId);
+      try {
+        await streamReply(text, history);
+      } finally {
+        onSettled?.();
+      }
+      return 'sent';
+    } finally {
+      sendingRef.current = false;
+    }
+  };
+
+  // Saves the open chat to history. A chat reopened from history keeps its record,
+  // so it isn't stored twice.
+  const saveCurrentConversation = async () => {
+    const current = messagesRef.current;
+    const now = messageTimestamp();
+    const currentId = firstUserMessageId(current);
+    const existing = currentId
+      ? conversations.find(c => firstUserMessageId(c.messages) === currentId)
+      : undefined;
+    await AIService.saveConversation(
+      {
+        id: existing?.id ?? newId('conversation'),
+        title: existing?.title ?? conversationTitle(current),
+        createdAt: existing?.createdAt ?? (current[0]?.timestamp || now),
+        updatedAt: current[current.length - 1]?.timestamp || now,
+        messages: current,
+      },
+      userId
+    );
+    await loadConversations();
+  };
+
+  /** Saves the open chat, clears it and starts empty. `onCleared` runs before the empty chat loads. */
+  const startNewConversation = async (onCleared?: () => void) => {
+    cancelStream();
+    await saveCurrentConversation();
+    await AIService.clearChatHistory(userId);
+    onCleared?.();
+    await loadHistory();
+  };
+
+  /** Switches to a saved chat. Returns false when that chat is already the open one. */
+  const openConversation = async (conversation: ConversationRecord): Promise<boolean> => {
+    // Already open: keep the live messages (they may be newer than the saved copy)
+    const currentId = firstUserMessageId(messagesRef.current);
+    if (currentId && currentId === firstUserMessageId(conversation.messages)) return false;
+    cancelStream();
+    if (hasUserMessages(messagesRef.current)) {
+      await saveCurrentConversation();
+    }
+
+    // The memory summary belongs to the chat being left; keeping it would mix chats in the prompt
+    await AIService.clearChatHistory(userId);
+    await AIService.saveChatHistory(conversation.messages, userId);
+    showMessages(conversation.messages);
+    return true;
+  };
+
+  const archiveConversation = async (conversationId: string) => {
+    await AIService.archiveConversation(conversationId, userId);
+    await loadConversations();
+  };
+
+  const restoreConversation = async (conversationId: string) => {
+    await AIService.restoreConversation(conversationId, userId);
+    await loadConversations();
+  };
+
+  const deleteConversation = async (conversationId: string) => {
+    await AIService.deleteConversation(conversationId, userId);
+    await loadConversations();
+  };
+
+  const updateCard = (messageId: string, event: CardEvent) => {
+    commitMessages(
+      messagesRef.current.map(m =>
+        m.id === messageId && m.card ? { ...m, card: applyCardEvent(m.card, event) } : m
+      )
+    );
+  };
+
+  const cardActions: CardHandlers = {
+    onConfirmMeal: (messageId, data) => {
+      const entryIds: string[] = [];
+      const slot = toMealType(data.slot);
+      for (const item of data.items) {
+        // item.kcal and macros are totals for item.qty, so log one serving of that total (TD-H1)
+        const logged = addMealItem(slot, mealCardItemToFoodItem(item), 1);
+        if (logged?.id) entryIds.push(logged.id);
+      }
+      updateCard(messageId, { type: 'mealLogged', entryIds, at: Date.now() });
+    },
+    onUndoMeal: (messageId, data) => {
+      for (const id of data.entryIds ?? []) removeMealItem(id);
+      updateCard(messageId, { type: 'mealUndone' });
+    },
+    onDismissMeal: messageId => updateCard(messageId, { type: 'dismissed' }),
+    onConfirmWater: (messageId, amountMl) => {
+      addWater(amountMl);
+      updateCard(messageId, { type: 'waterLogged', at: Date.now() });
+    },
+    // A negative addWater removes the newest water entries, i.e. the one this card logged
+    onUndoWater: (messageId, data) => {
+      addWater(-data.amountMl);
+      updateCard(messageId, { type: 'waterUndone' });
+    },
+    onConfirmWeight: (messageId, data) => {
+      // logWeight moves currentWeightKg only when this is the newest weigh-in
+      logWeight(data.weightKg);
+      updateCard(messageId, { type: 'weightLogged', at: Date.now() });
+    },
+    onDismissWeight: messageId => updateCard(messageId, { type: 'dismissed' }),
+    onLogSuggestionOption: (messageId, option) => {
+      // Same rule the card uses to name the meal
+      addMealItem(mealForHour(new Date().getHours()), suggestionToFoodItem(option), 1);
+      updateCard(messageId, { type: 'optionLogged', name: option.name });
+    },
+    onApplyPlanChange: (messageId, data) => {
+      const checked = validatePlanChange(data, { gender: userGoals.gender, age: userGoals.age });
+      if (!checked.ok) {
+        // The card stays proposed; the user sees why in the chat
+        showMessages([
+          ...messagesRef.current,
+          {
+            id: newId('ria_err'),
+            sender: 'ria',
+            text: PLAN_REJECTED_TEXT,
+            timestamp: messageTimestamp(),
+            isError: true,
+          },
+        ]);
+        return;
+      }
+      updateGoals(checked.goals);
+      updateCard(messageId, { type: 'planApplied' });
+    },
+    onDismissPlanChange: messageId => updateCard(messageId, { type: 'dismissed' }),
+  };
+
+  // Memoized rows keep the handlers below across renders, so they forward to the newest closures
+  const latestActionsRef = useRef<CardHandlers>({});
+  useLayoutEffect(() => {
+    latestActionsRef.current = cardActions;
+  });
+  const lastTapRef = useRef({ key: '', at: 0 });
+  const cardHandlers = useMemo<CardHandlers>(() => {
+    const latest = latestActionsRef;
+    // A double tap lands before the card re-renders as logged, which would log twice
+    // shortcut: drops a repeat of the same action within the window; move to per-card pending state if it misfires
+    const once = (key: string, run: () => void) => {
+      const now = Date.now();
+      if (lastTapRef.current.key === key && now - lastTapRef.current.at < REPEAT_TAP_WINDOW_MS) {
+        return;
+      }
+      lastTapRef.current = { key, at: now };
+      run();
+    };
+    return {
+      onConfirmMeal: (id, data) =>
+        once(`meal:${id}`, () => latest.current.onConfirmMeal?.(id, data)),
+      onUndoMeal: (id, data) => once(`undo:${id}`, () => latest.current.onUndoMeal?.(id, data)),
+      onDismissMeal: (id, data) => latest.current.onDismissMeal?.(id, data),
+      onConfirmWater: (id, ml, data) =>
+        once(`water:${id}`, () => latest.current.onConfirmWater?.(id, ml, data)),
+      onUndoWater: (id, data) => once(`undo:${id}`, () => latest.current.onUndoWater?.(id, data)),
+      onConfirmWeight: (id, data) =>
+        once(`weight:${id}`, () => latest.current.onConfirmWeight?.(id, data)),
+      onDismissWeight: (id, data) => latest.current.onDismissWeight?.(id, data),
+      onLogSuggestionOption: (id, opt) =>
+        once(`opt:${id}:${opt.name}`, () => latest.current.onLogSuggestionOption?.(id, opt)),
+      onApplyPlanChange: (id, data) =>
+        once(`plan:${id}`, () => latest.current.onApplyPlanChange?.(id, data)),
+      onDismissPlanChange: (id, data) => latest.current.onDismissPlanChange?.(id, data),
+    };
+  }, []);
+
+  return {
+    firstName,
+    hasApiKey,
+    refreshKeyStatus,
+    messages,
+    isStreaming,
+    streamingText,
+    sendMessage,
+    stopGenerating,
+    conversations,
+    startNewConversation,
+    openConversation,
+    archiveConversation,
+    restoreConversation,
+    deleteConversation,
+    cardHandlers,
+  };
+}

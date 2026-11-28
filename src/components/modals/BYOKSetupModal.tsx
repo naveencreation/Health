@@ -137,12 +137,7 @@ export const BYOKSetupModal: React.FC<BYOKSetupModalProps> = ({
     setValidationError(null);
     setSuccessMessage(null);
     try {
-      const storedKey = await AIService.getApiKey();
-      if (!storedKey) {
-        setValidationError('No key currently stored.');
-        return;
-      }
-      const result = await AIService.validateAndSaveKey(storedKey);
+      const result = await AIService.testStoredKey();
       if (result.isValid) {
         setSuccessMessage(
           result.latencyMs
@@ -413,4 +408,3 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
 });
-

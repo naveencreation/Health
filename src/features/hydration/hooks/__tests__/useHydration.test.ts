@@ -8,7 +8,6 @@ const mockAddWater = jest.fn();
 const mockRemoveWaterEntry = jest.fn();
 const mockUpdateWaterEntry = jest.fn();
 const mockResetWater = jest.fn();
-const mockUpdateGoals = jest.fn();
 
 let mockDailyLogData: any = {
   waterMl: 1000,
@@ -20,10 +19,9 @@ let mockDailyLogData: any = {
 
 let mockGoalsData: any = {
   waterGoalMl: 2000,
-  cupSizeMl: 250,
 };
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: () => ({
     selectedDate: '2026-10-04',
     currentLog: mockDailyLogData,
@@ -37,7 +35,6 @@ jest.mock('@/context/HealthContext', () => ({
   }),
   useGoals: () => ({
     userGoals: mockGoalsData,
-    updateGoals: mockUpdateGoals,
   }),
 }));
 
@@ -53,23 +50,20 @@ describe('useHydration Hook', () => {
     };
     mockGoalsData = {
       waterGoalMl: 2000,
-      cupSizeMl: 250,
     };
   });
 
-  test('computes intake, target, percentage, and remaining ml correctly', async () => {
+  test('computes intake, target, and percentage correctly', async () => {
     const { result } = await renderHook(() => useHydration());
 
     expect(result.current.date).toBe('2026-10-04');
     expect(result.current.currentWaterMl).toBe(1000);
     expect(result.current.targetWaterMl).toBe(2000);
     expect(result.current.percentage).toBe(50);
-    expect(result.current.remainingWaterMl).toBe(1000);
-    expect(result.current.cupSizeMl).toBe(250);
     expect(result.current.waterEntries).toHaveLength(2);
   });
 
-  test('clamps remaining ml to 0 and caps percentage at 100 when goal met', async () => {
+  test('caps percentage at 100 when goal met', async () => {
     mockDailyLogData = {
       waterMl: 2500,
       waterEntries: [],
@@ -78,7 +72,6 @@ describe('useHydration Hook', () => {
     const { result } = await renderHook(() => useHydration());
 
     expect(result.current.currentWaterMl).toBe(2500);
-    expect(result.current.remainingWaterMl).toBe(0);
     expect(result.current.percentage).toBe(100);
   });
 
@@ -104,19 +97,5 @@ describe('useHydration Hook', () => {
       result.current.resetWater();
     });
     expect(mockResetWater).toHaveBeenCalled();
-  });
-
-  test('updates daily goal and cup size', async () => {
-    const { result } = await renderHook(() => useHydration());
-
-    await act(async () => {
-      result.current.setDailyGoal(3000);
-    });
-    expect(mockUpdateGoals).toHaveBeenCalledWith({ waterGoalMl: 3000 });
-
-    await act(async () => {
-      result.current.setCupSize(330);
-    });
-    expect(result.current.cupSizeMl).toBe(330);
   });
 });

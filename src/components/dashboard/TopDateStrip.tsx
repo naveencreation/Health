@@ -1,18 +1,12 @@
 import React, { useMemo, useState, useRef, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Modal,
-  GestureResponderEvent,
-} from 'react-native';
+import { allowanceKcal, sumMeals } from '@/services/domain/nutritionMath';
+import { View, Text, StyleSheet, Pressable, Modal, GestureResponderEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
+import { useDailyLog, useGoals } from '@/context';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { BIOMETRIC_DEFAULTS, KCAL_PER_STEP } from '@/constants/biometricDefaults';
+import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
 import {
   parseDateString,
   getRollingSevenDays,
@@ -21,8 +15,11 @@ import {
   SHORT_DAY_NAMES,
   MONTH_NAMES,
   WEEKDAY_INITIALS,
+  dateKey,
   pad2,
 } from '@/utils/dateUtils';
+import { dayBurnKcal } from '@/services/domain/stepMetrics';
+import { METRICS } from '@/services/insights/metricRegistry';
 
 interface DayItem {
   dateStr: string;
@@ -36,7 +33,7 @@ interface DayItem {
 }
 
 export interface TopDateStripProps {
-  metric?: 'calories' | 'water' | 'weight' | 'steps';
+  metric?: 'calories' | 'water' | 'steps';
   style?: import('react-native').StyleProp<import('react-native').ViewStyle>;
 }
 
@@ -50,7 +47,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
 
   const isViewingToday = selectedDate === todayStr;
 
-  // Calendar Modal State
   const [calendarYear, setCalendarYear] = useState(() =>
     parseDateString(selectedDate).getFullYear()
   );
@@ -59,25 +55,16 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
   );
 
   const isWater = metric === 'water';
-  const isWeight = metric === 'weight';
   const isSteps = metric === 'steps';
   const budget = userGoals.dailyCalorieBudget || BIOMETRIC_DEFAULTS.dailyCalorieBudget;
   const waterGoal = userGoals.waterGoalMl || BIOMETRIC_DEFAULTS.waterGoalMl;
   const stepGoal = userGoals.stepGoal || BIOMETRIC_DEFAULTS.stepGoal;
-  const progressColor = isWater
-    ? Colors.water
-    : isWeight
-      ? Colors.weight
-      : isSteps
-        ? Colors.steps
-        : Colors.primary;
+  const progressColor = METRICS[metric].color;
   const trackColor = isWater
     ? Colors.waterTrack
-    : isWeight
-      ? Colors.weightTrack
-      : isSteps
-        ? Colors.surfaceInset
-        : Colors.borderInset;
+    : isSteps
+      ? Colors.surfaceInset
+      : Colors.borderInset;
 
   // The visible week is derived from selectedDate (same page as HeroCalorieCard), so the
   // week arrows move the selected day by 7 to keep the strip and the page on the same day.
@@ -94,7 +81,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
     setSelectedDate(todayStr);
   }, [todayStr, setSelectedDate]);
 
-  // Touch gesture tracking for swipe navigation
   const touchStart = useRef({ x: 0, y: 0 });
 
   const onTouchStart = useCallback((e: GestureResponderEvent) => {
@@ -108,10 +94,8 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
       // Only a mostly-horizontal swipe changes week; a diagonal page scroll does not
       if (Math.abs(dx) < 2 * Math.abs(dy)) return;
       if (dx > 48) {
-        // Swiped right -> go to previous week
         handlePrevWeek();
       } else if (dx < -48) {
-        // Swiped left -> go to next week (strictly disabled at today boundary)
         if (canGoForward) {
           handleNextWeek();
         }
@@ -120,7 +104,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
     [handlePrevWeek, handleNextWeek, canGoForward]
   );
 
-  // 7 Days of the controlled rolling window
   const { weekDays, monthHeaderTitle } = useMemo(() => {
     const rollingDates = getRollingSevenDays(windowEnd, todayStr);
     const days: DayItem[] = [];
@@ -136,23 +119,13 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
       if (isWater) {
         const waterMl = log && typeof log.waterMl === 'number' ? log.waterMl : 0;
         progress = Math.min(1, Math.max(0, waterMl / waterGoal));
-      } else if (isWeight) {
-        const hasWeight = Boolean(log && typeof log.weightKg === 'number' && log.weightKg > 0);
-        progress = hasWeight ? 1 : 0;
       } else if (isSteps) {
         const steps = log && typeof log.steps === 'number' ? log.steps : 0;
         progress = Math.min(1, Math.max(0, steps / stepGoal));
       } else {
-        const cals =
-          log && Array.isArray(log.meals)
-            ? log.meals.reduce((sum, item) => sum + item.calories, 0)
-            : 0;
+        const cals = sumMeals(log?.meals).calories;
         // Same allowance as the hero dial: budget + workouts + step burn
-        const workoutBurn = Array.isArray(log?.activities)
-          ? log.activities.reduce((sum, a) => sum + (a.caloriesBurned || 0), 0)
-          : 0;
-        const burned = workoutBurn + Math.round((log?.steps || 0) * KCAL_PER_STEP);
-        progress = Math.min(1, Math.max(0, cals / (budget + burned)));
+        progress = Math.min(1, Math.max(0, cals / allowanceKcal(budget, dayBurnKcal(log))));
       }
 
       const hasData = Boolean(
@@ -177,9 +150,8 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
     const title = formatRangeMonthTitle(rollingDates[0], rollingDates[rollingDates.length - 1]);
 
     return { weekDays: days, monthHeaderTitle: title };
-  }, [windowEnd, todayStr, selectedDate, dailyLogs, budget, isWater, isWeight, isSteps, waterGoal, stepGoal]);
+  }, [windowEnd, todayStr, selectedDate, dailyLogs, budget, isWater, isSteps, waterGoal, stepGoal]);
 
-  // Open calendar synchronized to currently selected date's month
   const handleOpenCalendar = useCallback(() => {
     const d = parseDateString(selectedDate);
     setCalendarYear(d.getFullYear());
@@ -203,7 +175,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
   }, [dailyLogs, selectedDate]);
   const canGoPrevMonth = `${calendarYear}-${pad2(calendarMonth + 1)}` > earliestMonth;
 
-  // Calendar Modal Navigation
   const prevMonth = useCallback(() => {
     if (!canGoPrevMonth) return;
     if (calendarMonth === 0) {
@@ -224,7 +195,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
     }
   }, [canGoNextMonth, calendarMonth, calendarYear]);
 
-  // Generate days grid for month modal
   const monthGrid = useMemo(() => {
     const firstDayOfWeek = new Date(calendarYear, calendarMonth, 1).getDay(); // 0 is Sun
     const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
@@ -239,7 +209,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
       hasMeals: boolean;
     }> = [];
 
-    // Leading empty slots
     for (let i = 0; i < firstDayOfWeek; i++) {
       cells.push({
         dayNum: null,
@@ -252,16 +221,13 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
       });
     }
 
-    // Days in current month
     for (let d = 1; d <= daysInMonth; d++) {
-      const dateStr = `${calendarYear}-${pad2(calendarMonth + 1)}-${pad2(d)}`;
+      const dateStr = dateKey(calendarYear, calendarMonth, d);
       const isFuture = dateStr > todayStr;
       const log = dailyLogs[dateStr];
       const hasMeals = isWater
         ? Boolean(log && typeof log.waterMl === 'number' && log.waterMl > 0)
-        : isWeight
-          ? Boolean(log && typeof log.weightKg === 'number' && log.weightKg > 0)
-          : Boolean(log && Array.isArray(log.meals) && log.meals.length > 0);
+        : Boolean(log && Array.isArray(log.meals) && log.meals.length > 0);
 
       cells.push({
         dayNum: d,
@@ -275,13 +241,11 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
     }
 
     return cells;
-  }, [calendarYear, calendarMonth, dailyLogs, todayStr, selectedDate, isWater, isWeight]);
+  }, [calendarYear, calendarMonth, dailyLogs, todayStr, selectedDate, isWater]);
 
   return (
     <View style={[styles.container, style]}>
-      {/* 1. Context Header Toolbar (Month Label, Jump to Today, Week Chevrons) */}
       <View style={styles.headerToolbar}>
-        {/* Month & Year with subtle drop chevron */}
         <Pressable
           style={({ pressed }) => [styles.monthSelector, pressed ? styles.btnPressed : null]}
           onPress={handleOpenCalendar}
@@ -289,12 +253,21 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
           accessibilityRole="button"
           accessibilityLabel={`Change month, currently ${monthHeaderTitle}`}
         >
-          <Ionicons name="calendar-outline" size={15} color={Colors.textSlate600} style={styles.monthIcon} />
+          <Ionicons
+            name="calendar-outline"
+            size={15}
+            color={Colors.textSlate600}
+            style={styles.monthIcon}
+          />
           <Text style={styles.monthTitleText}>{monthHeaderTitle}</Text>
-          <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} style={styles.chevronDown} />
+          <Ionicons
+            name="chevron-down"
+            size={13}
+            color={Colors.textSecondary}
+            style={styles.chevronDown}
+          />
         </Pressable>
 
-        {/* Right Action Group: Dynamic "Today" Pill + Week Arrow Chevrons */}
         <View style={styles.rightActionGroup}>
           {!isViewingToday && (
             <Pressable
@@ -306,23 +279,14 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
               <Ionicons
                 name="arrow-undo-outline"
                 size={12}
-                color={
-                  isWater ? Colors.waterDark : isWeight ? Colors.weightDark : Colors.primaryDark
-                }
+                color={isWater ? Colors.waterDark : Colors.primaryDark}
               />
-              <Text
-                style={[
-                  styles.todayPillText,
-                  isWater && { color: Colors.waterDark },
-                  isWeight && { color: Colors.weightDark },
-                ]}
-              >
+              <Text style={[styles.todayPillText, isWater && { color: Colors.waterDark }]}>
                 Today
               </Text>
             </Pressable>
           )}
 
-          {/* Week Navigation Arrows */}
           <View style={styles.weekArrowsContainer}>
             <Pressable
               style={({ pressed }) => [styles.arrowCircle, pressed ? styles.btnPressed : null]}
@@ -357,7 +321,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
         </View>
       </View>
 
-      {/* 2. Seven Day Pill Strip with Touch Swipe Responder */}
       <View style={styles.stripRow} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {weekDays.map(item => {
           if (item.isSelected) {
@@ -466,7 +429,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
                   {item.dayNum}
                 </Text>
 
-                {/* Real-world Today indicator dot when unselected */}
                 {item.isToday && <View style={styles.todayIndicatorDot} />}
               </View>
 
@@ -478,7 +440,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
         })}
       </View>
 
-      {/* 3. Interactive Month Calendar Picker Modal */}
       <Modal
         visible={isCalendarOpen}
         transparent={true}
@@ -487,7 +448,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
       >
         <Pressable style={styles.modalOverlay} onPress={() => setIsCalendarOpen(false)}>
           <Pressable style={styles.modalCard} onPress={e => e.stopPropagation()}>
-            {/* Modal Header */}
             <View style={styles.modalHeader}>
               <View style={styles.modalNavRow}>
                 <Pressable
@@ -538,7 +498,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
               </Pressable>
             </View>
 
-            {/* Weekday Initials Row */}
             <View style={styles.modalWeekdaysRow}>
               {WEEKDAY_INITIALS.map((initial, index) => (
                 <Text key={index} style={styles.modalWeekdayText}>
@@ -547,7 +506,6 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
               ))}
             </View>
 
-            {/* Days Grid */}
             <View style={styles.modalGrid}>
               {monthGrid.map((cell, idx) => {
                 if (!cell.dayNum || !cell.dateStr) {
@@ -585,14 +543,14 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
                       {cell.dayNum}
                     </Text>
 
-                    {/* Meal activity dot */}
-                    {cell.hasMeals && !cell.isSelected && !cell.isFuture && <View style={styles.modalMealDot} />}
+                    {cell.hasMeals && !cell.isSelected && !cell.isFuture && (
+                      <View style={styles.modalMealDot} />
+                    )}
                   </Pressable>
                 );
               })}
             </View>
 
-            {/* Modal Bottom Actions: Jump to Today & Close */}
             <View style={styles.modalFooter}>
               <Pressable
                 style={styles.modalTodayBtn}
@@ -624,7 +582,6 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingBottom: 8,
   },
-  // 1. Header Toolbar
   headerToolbar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -702,13 +659,11 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.985 }],
   },
 
-  // 2. Strip Row
   stripRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  // Inactive White Capsule
   capsule: {
     width: 42,
     height: 72,
@@ -763,7 +718,6 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
   },
 
-  // Active High-Contrast Capsule
   activeCapsule: {
     width: 44,
     height: 76,
@@ -801,7 +755,6 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.97 }],
   },
 
-  // 3. Month Calendar Modal Styles
   modalOverlay: {
     flex: 1,
     backgroundColor: Colors.overlayScrim,

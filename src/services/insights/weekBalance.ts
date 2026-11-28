@@ -29,6 +29,9 @@ export interface WeekBalance {
   weakest: BalanceAxis;
 }
 
+/** Weigh-ins in a week that fill the axis: a few a week is enough to see a trend. */
+export const WEEKLY_WEIGH_INS_TARGET = 3;
+
 const ratio = (num: number, den: number) =>
   den > 0 && Number.isFinite(num) ? Math.min(1, Math.max(0, num / den)) : 0;
 
@@ -39,7 +42,7 @@ export function buildWeekBalance(i: WeekBalanceInput): WeekBalance {
     { id: 'protein', label: 'Protein', value: ratio(i.proteinAvg, i.proteinTarget) },
     { id: 'water', label: 'Water', value: ratio(i.waterAvg, i.waterGoal) },
     { id: 'steps', label: 'Steps', value: ratio(i.stepAvg, i.stepGoal) },
-    { id: 'weighIns', label: 'Weigh-ins', value: Math.min(1, Math.max(0, i.weighInDays / 3)) },
+    { id: 'weighIns', label: 'Weigh-ins', value: ratio(i.weighInDays, WEEKLY_WEIGH_INS_TARGET) },
   ];
   let strongest = axes[0];
   let weakest = axes[0];

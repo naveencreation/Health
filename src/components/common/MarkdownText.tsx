@@ -44,7 +44,6 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({
 
       if (!token) return null;
 
-      // Bold + Italic: ***text*** or ___text___
       if (
         (token.startsWith('***') && token.endsWith('***') && token.length >= 6) ||
         (token.startsWith('___') && token.endsWith('___') && token.length >= 6)
@@ -59,7 +58,6 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({
         );
       }
 
-      // Bold: **text** or __text__
       if (
         (token.startsWith('**') && token.endsWith('**') && token.length >= 4) ||
         (token.startsWith('__') && token.endsWith('__') && token.length >= 4)
@@ -71,7 +69,6 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({
         );
       }
 
-      // Italic: *text* or _text_
       if (
         (token.startsWith('*') && token.endsWith('*') && token.length >= 2) ||
         (token.startsWith('_') && token.endsWith('_') && token.length >= 2)
@@ -83,7 +80,6 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({
         );
       }
 
-      // Inline Code: `text`
       if (token.startsWith('`') && token.endsWith('`') && token.length >= 2) {
         return (
           <Text key={key} style={[styles.codeText, isUser ? styles.codeUser : styles.codeRia]}>
@@ -92,7 +88,6 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({
         );
       }
 
-      // Strikethrough: ~~text~~
       if (token.startsWith('~~') && token.endsWith('~~') && token.length >= 4) {
         return (
           <Text key={key} style={styles.strikethroughText}>
@@ -101,7 +96,6 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({
         );
       }
 
-      // Plain Text
       return <Text key={key}>{token}</Text>;
     });
   };
@@ -172,10 +166,7 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({
           return (
             <View key={`bullet_${lineIdx}`} style={styles.bulletRow}>
               <View
-                style={[
-                  styles.bulletDot,
-                  { backgroundColor: isUser ? '#FFFFFF' : '#F47551' },
-                ]}
+                style={[styles.bulletDot, { backgroundColor: isUser ? '#FFFFFF' : '#F47551' }]}
               />
               <Text style={[styles.baseText, baseStyle, styles.bulletContentText]}>
                 {renderInlineTokens(bulletContent, lineIdx)}

@@ -27,7 +27,7 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { MotionCurves } from '@/theme/motion';
 import { MealType, FoodItem } from '@/types';
-import { useFoodData, useDailyLog, useAuth } from '@/context/HealthContext';
+import { useFoodData, useDailyLog, useAuth } from '@/context';
 import { AIService, FoodVisionResult, AIError, AIErrorMapper } from '@/services/ai';
 import { GeminiIcon } from '@/components/common/GeminiIcon';
 import { Monitoring } from '@/services/monitoring';
@@ -39,9 +39,18 @@ import {
   SheetHeader,
   SheetNotice,
 } from '@/components/profile/ProfileUI';
-import { FULL_DAY_NAMES, SHORT_MONTHS, parseDateString } from '@/utils/dateUtils';
 import { useNutrition } from '../hooks/useNutrition';
-import { getMealTarget } from '../services/nutritionAnalytics';
+import {
+  CUSTOM_FOOD_ICON,
+  PHOTO_PORTION_PRESETS,
+  formatServingUnit,
+  logDayLabel,
+  photoPortionLabel,
+  portionNutrition,
+} from '../services';
+import { allowanceKcal } from '@/services/domain/nutritionMath';
+import { DEFAULT_MEAL, mealForHour, mealLabel, mealTarget } from '@/services/domain/meals';
+import { capitalize } from '@/utils/format';
 import {
   MacroSummary,
   MealBudgetBar,
@@ -50,7 +59,6 @@ import {
   PresetChips,
   SectionLabel,
   foodUiStyles as ui,
-  mealLabel,
 } from '../components/FoodLogUI';
 
 interface FoodVisionModalProps {
@@ -62,14 +70,6 @@ interface FoodVisionModalProps {
   onOpenBarcodeScanner?: (meal: MealType) => void;
 }
 
-const PORTIONS = [0.5, 0.75, 1, 1.5, 2];
-const PORTION_TEXT: Record<number, string> = {
-  0.5: '½×',
-  0.75: '¾×',
-  1: '1×',
-  1.5: '1½×',
-  2: '2×',
-};
 const SWITCH_TRACK = { false: Colors.borderMedium, true: Colors.primary };
 const TIPS = [
   'Fit the whole plate in the frame',
@@ -79,14 +79,6 @@ const TIPS = [
 
 const KEY_ERRORS = ['INVALID_KEY', 'EXPIRED_OR_REVOKED_KEY', 'NO_KEY_CONFIGURED', 'QUOTA_EXCEEDED'];
 const PHOTO_ERRORS = ['INVALID_STRUCTURED_OUTPUT', 'INPUT_TOO_LARGE', 'INVALID_REQUEST'];
-
-const mealFromHour = (hour: number): MealType =>
-  hour < 11 ? 'breakfast' : hour < 16 ? 'lunch' : hour < 19 ? 'snacks' : 'dinner';
-
-const formatServing = (unit?: string): string => {
-  const trimmed = (unit || 'serving').trim();
-  return /^\d/.test(trimmed) ? trimmed : `1 ${trimmed}`;
-};
 
 /** Photo with a slow scan line while Gemini reads it; static line under reduced motion. */
 const ScanningPhoto: React.FC<{ uri: string; scanning: boolean; dimmed?: boolean }> = ({
@@ -147,8 +139,7 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
   const [analysisResult, setAnalysisResult] = useState<FoodVisionResult | null>(null);
   const [analysisError, setAnalysisError] = useState<AIError | null>(null);
 
-  // Review step
-  const [mealSlot, setMealSlot] = useState<MealType>(initialMealType || 'lunch');
+  const [mealSlot, setMealSlot] = useState<MealType>(initialMealType || DEFAULT_MEAL);
   const [portionMultiplier, setPortionMultiplier] = useState(1);
   const [saveToCustom, setSaveToCustom] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -276,7 +267,7 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
   useEffect(() => {
     if (!visible) return;
     resetFlow();
-    setMealSlot(initialMealType || mealFromHour(new Date().getHours()));
+    setMealSlot(initialMealType || mealForHour(new Date().getHours()));
     AIService.isKeyConfigured().then(setHasKey);
   }, [visible, initialMealType, resetFlow]);
 
@@ -287,7 +278,6 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
     const mealId = 'meal_' + Date.now();
     let finalPhotoUri = selectedImageUri || undefined;
 
-    // 1. Local copy in the app's document directory
     if (selectedAsset?.base64 || selectedImageUri) {
       try {
         finalPhotoUri = await mealPhotoService.saveMealPhotoLocally(
@@ -299,7 +289,6 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
       }
     }
 
-    // 2. Background owner-scoped upload; guests stay local
     if (currentUser?.id && !currentUser?.isGuest && selectedAsset?.base64) {
       mealPhotoService.uploadMealPhoto(currentUser.id, mealId, selectedAsset.base64).catch(() => {
         // The local photo stays in the document directory
@@ -317,14 +306,15 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
       protein: analysisResult.protein,
       fat: analysisResult.fat,
       fiber: analysisResult.fiber,
-      icon: '🍱',
+      icon: CUSTOM_FOOD_ICON,
       imageUrl: finalPhotoUri,
     };
     const foodItemToLog: FoodItem = saveToCustom
       ? addCustomFood(food)
       : { ...food, id: mealId, isCustom: true };
 
-    addMealItem(mealSlot, foodItemToLog, portionMultiplier);
+    // Same id as the photo file, so deleting the meal also deletes its photo
+    addMealItem(mealSlot, foodItemToLog, portionMultiplier, mealId);
     setIsSaving(false);
     setIsLoggedSuccess(true);
   };
@@ -340,15 +330,10 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
   const openSearch = openElsewhere(onOpenManualSearch && (() => onOpenManualSearch(mealSlot)));
   const openScanner = openElsewhere(onOpenBarcodeScanner && (() => onOpenBarcodeScanner(mealSlot)));
 
-  const dayLabel = selectedDate
-    ? (() => {
-        const d = parseDateString(selectedDate);
-        return `${FULL_DAY_NAMES[d.getDay()]}, ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
-      })()
-    : '';
+  const dayLabel = selectedDate ? logDayLabel(selectedDate) : '';
   const mealTitle = mealLabel(mealSlot);
   const footerPad = { paddingBottom: Math.max(16, insets.bottom + 8) };
-  const allowance = calorieBudget + caloriesBurned;
+  const allowance = allowanceKcal(calorieBudget, caloriesBurned);
 
   const header = (title: string, subtitle: string) => (
     <SheetHeader
@@ -359,7 +344,6 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
     />
   );
 
-  // 2A · No Gemini key yet
   const renderNoKey = () => (
     <>
       {header('Snap and log', 'Log a meal from a photo')}
@@ -412,7 +396,6 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
     </>
   );
 
-  // 2B · Choose a photo
   const renderPicker = () => (
     <>
       {header('Snap and log', `${mealTitle} · ${dayLabel}`)}
@@ -465,7 +448,6 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
     </>
   );
 
-  // 2C · Analysing
   const renderAnalysing = (uri: string) => (
     <>
       {header('Snap and log', `${mealTitle} · ${dayLabel}`)}
@@ -482,7 +464,6 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
     </>
   );
 
-  // 2E · Error, with the primary action chosen by error code
   const renderError = (uri: string, error: AIError) => {
     const isKey = KEY_ERRORS.includes(error.type);
     const isPhoto = PHOTO_ERRORS.includes(error.type);
@@ -519,9 +500,9 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
     );
   };
 
-  // 2D · Review the estimate
   const renderReview = (uri: string, result: FoodVisionResult) => {
-    const kcal = Math.round(result.calories * portionMultiplier);
+    const scaled = portionNutrition(result, portionMultiplier);
+    const kcal = scaled.calories;
     const lowConfidence = result.confidence === 'low';
     return (
       <>
@@ -535,8 +516,8 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
               </Text>
               <View style={[styles.pill, lowConfidence && styles.pillLow]}>
                 <Text style={[styles.pillText, lowConfidence && styles.pillTextLow]}>
-                  {formatServing(result.servingUnit)}
-                  {result.confidence ? ` · ${mealLabel(result.confidence)} confidence` : ''}
+                  {formatServingUnit(result.servingUnit)}
+                  {result.confidence ? ` · ${capitalize(result.confidence)} confidence` : ''}
                 </Text>
               </View>
             </View>
@@ -545,9 +526,9 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
           <View style={styles.gap8}>
             <MacroSummary
               calories={kcal}
-              protein={result.protein * portionMultiplier}
-              carbs={result.carbs * portionMultiplier}
-              fat={result.fat * portionMultiplier}
+              protein={scaled.protein}
+              carbs={scaled.carbs}
+              fat={scaled.fat}
             />
             {result.notes ? <Text style={[ui.body, styles.note]}>{result.notes}</Text> : null}
           </View>
@@ -556,9 +537,9 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
             <SectionLabel title="Portion" />
             <PresetChips
               value={portionMultiplier}
-              presets={PORTIONS}
+              presets={[...PHOTO_PORTION_PRESETS]}
               onChange={setPortionMultiplier}
-              format={v => PORTION_TEXT[v] ?? `${v}×`}
+              format={photoPortionLabel}
             />
           </View>
 
@@ -589,7 +570,7 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
           <MealImpact
             logged={mealCalories[mealSlot] || 0}
             adding={kcal}
-            target={getMealTarget(allowance, mealSlot)}
+            target={mealTarget(allowance, mealSlot)}
           />
           <ProfileButton
             label={`Add to ${mealTitle} · ${kcal} kcal`}
@@ -603,10 +584,10 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
     );
   };
 
-  // 2F · Logged
   const renderLogged = (result: FoodVisionResult) => {
-    const kcal = Math.round(result.calories * portionMultiplier);
-    const protein = Math.round(result.protein * portionMultiplier);
+    const scaled = portionNutrition(result, portionMultiplier);
+    const kcal = scaled.calories;
+    const protein = Math.round(scaled.protein);
     const left = Math.round(allowance - caloriesConsumed);
     return (
       <>

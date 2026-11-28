@@ -1,15 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { auth } from '@/services/firebase';
 import { ScopedStorage } from '@/services/storage/scopedStorage';
+import { ScopedBases } from '@/services/storage/keys';
 import { haptics } from '@/utils/haptics';
 
 // Pro is free for everyone until real store billing exists; set false to bring back the paywall.
 export const EARLY_ACCESS = true;
 
 export type SubscriptionPlanId = 'pro_monthly' | 'pro_annual' | 'pro_lifetime';
-
-export type ProFeature =
-  'ai_vision_unlimited' | 'ria_coach_advanced' | 'advanced_analytics' | 'cloud_backup_priority';
 
 export interface SubscriptionPackage {
   id: SubscriptionPlanId;
@@ -70,30 +68,18 @@ export const formatExpiry = (expiresAt?: string): string =>
       ? `Renews on ${new Date(expiresAt).toLocaleDateString()}`
       : 'Active';
 
-export const PAYMENT_STORAGE_KEY = '@calori_subscription_entitlement_v1';
+export const PAYMENT_STORAGE_KEY = ScopedBases.subscriptionEntitlement;
 
 export type EntitlementListener = (state: EntitlementState) => void;
 
 export class PaymentService {
-  private static storageKey = PAYMENT_STORAGE_KEY;
   private static listeners: Set<EntitlementListener> = new Set();
-
-  public static setStorageKey(key: string) {
-    this.storageKey = key;
-  }
-
-  public static resetStorageKey() {
-    this.storageKey = PAYMENT_STORAGE_KEY;
-  }
 
   // Per-user key, read at call time, so Pro never carries over to another account on the device
   private static get key(): string {
-    return ScopedStorage.getKey(this.storageKey, auth.currentUser?.uid);
+    return ScopedStorage.getKey(PAYMENT_STORAGE_KEY, auth.currentUser?.uid);
   }
 
-  /**
-   * Subscribes to entitlement state changes.
-   */
   public static subscribe(listener: EntitlementListener): () => void {
     this.listeners.add(listener);
     return () => {
@@ -102,7 +88,7 @@ export class PaymentService {
   }
 
   private static notifyListeners(state: EntitlementState) {
-    this.listeners.forEach((listener) => {
+    this.listeners.forEach(listener => {
       try {
         listener(state);
       } catch (e) {
@@ -111,9 +97,6 @@ export class PaymentService {
     });
   }
 
-  /**
-   * Retrieves active entitlement state from local cache.
-   */
   public static async getEntitlement(): Promise<EntitlementState> {
     try {
       const raw = await AsyncStorage.getItem(this.key);
@@ -122,7 +105,6 @@ export class PaymentService {
       }
       const data: EntitlementState = JSON.parse(raw);
 
-      // Check if expired
       if (data.isPro && data.expiresAt && data.expiresAt !== 'lifetime') {
         const expiresTime = new Date(data.expiresAt).getTime();
         if (Date.now() > expiresTime) {
@@ -138,9 +120,6 @@ export class PaymentService {
     }
   }
 
-  /**
-   * Persists entitlement state.
-   */
   public static async saveEntitlement(state: EntitlementState): Promise<void> {
     try {
       await AsyncStorage.setItem(this.key, JSON.stringify(state));
@@ -151,7 +130,7 @@ export class PaymentService {
   }
 
   /**
-   * Simulates or executes subscription purchase.
+   * Mock purchase: grants the entitlement locally, no store billing.
    */
   public static async purchase(
     planId: SubscriptionPlanId
@@ -196,9 +175,6 @@ export class PaymentService {
     }
   }
 
-  /**
-   * Restores existing purchases.
-   */
   public static async restore(): Promise<{ restored: boolean; planId?: SubscriptionPlanId }> {
     try {
       const state = await this.getEntitlement();
@@ -213,9 +189,6 @@ export class PaymentService {
     }
   }
 
-  /**
-   * Revokes subscription (for testing / account cancellation).
-   */
   public static async revoke(): Promise<void> {
     try {
       await AsyncStorage.removeItem(this.key);

@@ -6,7 +6,8 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { haptics } from '@/utils/haptics';
-import { useAuth } from '@/context/HealthContext';
+import { useAuth } from '@/context';
+import { canSync } from '@/services/sync/canSync';
 import { OnboardingHeader } from '../components/OnboardingHeader';
 
 export interface EarlyAccessScreenProps {
@@ -59,12 +60,7 @@ export const EarlyAccessScreen: React.FC<EarlyAccessScreenProps> = ({
   sectionProgress = 1.0,
 }) => {
   const { currentUser } = useAuth();
-  const id = currentUser?.id ?? '';
-  const isGuest =
-    !currentUser ||
-    Boolean(currentUser.isGuest) ||
-    id.startsWith('guest_') ||
-    id.startsWith('demo_');
+  const isGuest = !canSync(currentUser, currentUser?.id);
 
   const displayName = name.trim();
   const rows = [...SHARED_ROWS, isGuest ? GUEST_ROW : BACKUP_ROW];

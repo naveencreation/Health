@@ -1,20 +1,79 @@
 import { DailyLog } from '@/types';
-import { DayCompletionData, DayHydrateData, DrinkTypeBreakdown } from '@/components/report';
-import { getBeverageConfig } from '@/utils/beverageUtils';
-import { DayBucketItem } from '@/features/nutrition/services/nutritionAnalytics';
+import { getBeverageConfig } from './beverages';
+import { PeriodDay, bucketDatesOf, reportAxisOf } from '@/services/insights/periodRange';
+
+/** One chart bucket: intake against the daily goal. */
+export interface DayCompletionData {
+  dateStr: string;
+  dayNum: number | string;
+  dayName: string;
+  intakeMl: number;
+  goalMl: number;
+  completionPct: number;
+}
+
+/** One chart bucket: intake volume only. */
+export interface DayHydrateData {
+  dateStr: string;
+  dayNum: number | string;
+  dayName: string;
+  intakeMl: number;
+}
+
+export interface DrinkTypeBreakdown {
+  id: string;
+  name: string;
+  color: string;
+  amountMl: number;
+  pct: number;
+}
 
 export interface HydrationAnalyticsResult {
   waterCompletionDays: DayCompletionData[];
   hydrateDays: DayHydrateData[];
   drinkTypesBreakdown: DrinkTypeBreakdown[];
   totalDrinkVolume: number;
+  /** Mean completion % over the buckets that have any intake (100 when none do) */
+  avgCompletionPct: number;
+}
+
+/** One day's water split: plain water vs other drinks, in mL. */
+export interface WaterSplit {
+  waterMl: number;
+  otherMl: number;
+}
+
+/** waterMl not covered by entries (older logs, merged totals); it counts as plain water. */
+const untrackedWaterMl = (log: DailyLog, entriesMl: number): number =>
+  Math.max(0, (log.waterMl || 0) - entriesMl);
+
+/**
+ * Plain water vs other drinks per day bucket; entries without a beverage type count as water.
+ * Null for a bucket with no drink entries (and for grouped buckets, which carry no single log).
+ */
+export function splitWaterByDay(days: PeriodDay[]): (WaterSplit | null)[] {
+  return days.map(d => {
+    const log = d.log;
+    const entries = log?.waterEntries;
+    if (!log || !entries || entries.length === 0) return null;
+    let plain = 0;
+    let other = 0;
+    entries.forEach(e => {
+      if (!e.beverageType || e.beverageType === 'water') plain += e.amountMl || 0;
+      else other += e.amountMl || 0;
+    });
+    plain += untrackedWaterMl(log, plain + other);
+    return { waterMl: plain, otherMl: other };
+  });
 }
 
 /**
  * Computes hydration completion percentages, daily intake volumes, and beverage type breakdowns.
+ * A day bucket (it carries `log`) shows its own intake; a grouped bucket shows the average over
+ * the days of the group that have any intake, so days without a log never drag it down.
  */
 export function computeHydrationAnalytics(
-  days: DayBucketItem[],
+  days: PeriodDay[],
   dailyLogs: Record<string, DailyLog>,
   dailyWaterGoal: number
 ): HydrationAnalyticsResult {
@@ -31,9 +90,8 @@ export function computeHydrationAnalytics(
       beverageMap[bevId] = (beverageMap[bevId] || 0) + (wl.amountMl || 0);
       entriesMl += wl.amountMl || 0;
     });
-    // waterMl not covered by entries (older logs, merged totals) counts as plain water,
-    // so the donut agrees with the completion charts
-    const untracked = Math.max(0, (log.waterMl || 0) - entriesMl);
+    // Untracked water counts as plain water, so the donut agrees with the completion charts
+    const untracked = untrackedWaterMl(log, entriesMl);
     if (untracked > 0) beverageMap.water = (beverageMap.water || 0) + untracked;
     grandVolumeMl += entriesMl + untracked;
   };
@@ -45,10 +103,9 @@ export function computeHydrationAnalytics(
       ml = item.log?.waterMl || 0;
       addDrinks(item.log);
     } else {
-      const dates = item.bucketDates || item.monthDates || [];
       let bucketSum = 0;
       let count = 0;
-      dates.forEach(d => {
+      bucketDatesOf(item).forEach(d => {
         const w = dailyLogs[d]?.waterMl;
         if (w && w > 0) {
           bucketSum += w;
@@ -59,41 +116,47 @@ export function computeHydrationAnalytics(
       ml = count > 0 ? Math.round(bucketSum / count) : 0;
     }
 
+    const base = { dateStr: item.dateStr, dayNum: reportAxisOf(item), dayName: item.dayName };
     cDays.push({
-      dateStr: item.dateStr,
-      dayNum: item.dayNum,
-      dayName: item.dayName,
+      ...base,
       intakeMl: ml,
       goalMl: dailyWaterGoal,
       completionPct: dailyWaterGoal > 0 ? Math.round((ml / dailyWaterGoal) * 100) : 0,
     });
+    hDays.push({ ...base, intakeMl: ml });
+  });
 
-    hDays.push({
-      dateStr: item.dateStr,
-      dayNum: item.dayNum,
-      dayName: item.dayName,
-      intakeMl: ml,
+  const breakdown: DrinkTypeBreakdown[] = Object.keys(beverageMap)
+    .filter(bevId => beverageMap[bevId] > 0)
+    .map(bevId => {
+      const cfg = getBeverageConfig(bevId);
+      const volumeMl = beverageMap[bevId];
+      return {
+        id: bevId,
+        name: cfg.name,
+        color: cfg.color,
+        amountMl: volumeMl,
+        pct: grandVolumeMl > 0 ? Math.round((volumeMl / grandVolumeMl) * 100) : 0,
+      };
     });
-  });
-
-  const breakdown: DrinkTypeBreakdown[] = Object.keys(beverageMap).map(bevId => {
-    const cfg = getBeverageConfig(bevId);
-    const volumeMl = beverageMap[bevId];
-    return {
-      id: bevId,
-      name: cfg.name,
-      color: cfg.color,
-      amountMl: volumeMl,
-      pct: grandVolumeMl > 0 ? Math.round((volumeMl / grandVolumeMl) * 100) : 0,
-    };
-  });
 
   breakdown.sort((a, b) => b.amountMl - a.amountMl);
+
+  // Rounding can leave the donut at 99% or 101%: the largest slice takes the difference
+  const pctSum = breakdown.reduce((sum, b) => sum + b.pct, 0);
+  if (breakdown.length > 0 && pctSum !== 100) breakdown[0].pct += 100 - pctSum;
+
+  const active = cDays.filter(d => d.intakeMl > 0);
+  const avgCompletionPct =
+    active.length > 0
+      ? Math.round(active.reduce((sum, d) => sum + d.completionPct, 0) / active.length)
+      : 100;
 
   return {
     waterCompletionDays: cDays,
     hydrateDays: hDays,
     drinkTypesBreakdown: breakdown,
     totalDrinkVolume: grandVolumeMl,
+    avgCompletionPct,
   };
 }

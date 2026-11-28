@@ -3,10 +3,8 @@ import {
   EARLY_ACCESS,
   PaymentService,
   SubscriptionPlanId,
-  ProFeature,
   EntitlementState,
 } from '@/services/payments/paymentService';
-import { EntitlementManager } from '@/services/payments/entitlementManager';
 
 export function usePro() {
   const [entitlement, setEntitlement] = useState<EntitlementState>({ isPro: false });
@@ -50,10 +48,6 @@ export function usePro() {
     return result;
   }, [refreshEntitlement]);
 
-  const canAccess = useCallback(async (feature: ProFeature) => {
-    return EntitlementManager.canAccess(feature);
-  }, []);
-
   return {
     isPro: EARLY_ACCESS || entitlement.isPro,
     isEarlyAccess: EARLY_ACCESS,
@@ -62,7 +56,6 @@ export function usePro() {
     loading,
     purchasePlan,
     restorePurchases,
-    canAccess,
     refreshEntitlement,
   };
 }

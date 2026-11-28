@@ -3,7 +3,7 @@ import { renderHook, act } from '@testing-library/react-native';
 import { HealthProvider } from '../HealthContext';
 import { useAuth } from '../auth';
 import { useGoals } from '../goals';
-import { useDailyLog, useAnalytics } from '../logs';
+import { useDailyLog } from '../logs';
 import { useFoodData } from '../food';
 
 // Mocks
@@ -69,12 +69,6 @@ describe('Domain Context Hooks outside Provider', () => {
     }).rejects.toThrow('useDailyLog must be used within a DailyLogProvider or HealthProvider');
   });
 
-  test('useAnalytics throws if outside provider', async () => {
-    await expect(async () => {
-      await renderHook(() => useAnalytics());
-    }).rejects.toThrow('useAnalytics must be used within an AnalyticsProvider or HealthProvider');
-  });
-
   test('useFoodData throws if outside provider', async () => {
     await expect(async () => {
       await renderHook(() => useFoodData());
@@ -134,12 +128,6 @@ describe('Domain Context Hooks within HealthProvider', () => {
     const item = result.current.currentLog.meals.find(m => m.id === id);
     expect(item?.calories).toBe(155); // old derivation gave 156 (78 / 0.5)
     expect(item?.protein).toBe(7);
-  });
-
-  test('useAnalytics provides weeklyLogs and dailyLogs', async () => {
-    const { result } = await renderHook(() => useAnalytics(), { wrapper });
-    expect(Array.isArray(result.current.weeklyLogs)).toBe(true);
-    expect(result.current.dailyLogs).toBeDefined();
   });
 
   test('useFoodData provides foodDatabase and custom food actions', async () => {

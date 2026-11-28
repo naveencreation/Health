@@ -4,6 +4,7 @@ import { MovementTrackerCard } from '../MovementTrackerCard';
 
 const mockAddSteps = jest.fn();
 const mockAddWorkout = jest.fn();
+const mockUpdateWorkout = jest.fn();
 const mockRemoveWorkout = jest.fn();
 
 const mockCreateLog = (steps = 6420) => ({
@@ -21,11 +22,12 @@ const mockCreateLog = (steps = 6420) => ({
 
 let mockCurrentLogState = mockCreateLog();
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: () => ({
     currentLog: mockCurrentLogState,
     addSteps: mockAddSteps,
     addWorkout: mockAddWorkout,
+    updateWorkout: mockUpdateWorkout,
     removeWorkout: mockRemoveWorkout,
   }),
   useGoals: () => ({
@@ -160,7 +162,12 @@ describe('MovementTrackerCard', () => {
     expect(getByText('Update Workout')).toBeTruthy();
     fireEvent.press(updateBtn);
 
-    expect(mockRemoveWorkout).toHaveBeenCalledWith('act-1');
-    expect(mockAddWorkout).toHaveBeenCalledWith('Brisk Walk', 30, 130);
+    expect(mockUpdateWorkout).toHaveBeenCalledWith('act-1', {
+      name: 'Brisk Walk',
+      durationMinutes: 30,
+      caloriesBurned: 130,
+    });
+    expect(mockRemoveWorkout).not.toHaveBeenCalled();
+    expect(mockAddWorkout).not.toHaveBeenCalled();
   });
 });

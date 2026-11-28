@@ -1,39 +1,20 @@
-import React, {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useMemo,
-  useRef,
-  useCallback,
-} from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  toDateString,
-  parseDateString,
-  shiftDateClamped,
-  isFutureDate,
-  getRollingSevenDays,
-} from '@/utils/dateUtils';
-import { convertPendingMealToLoggedMeal } from '@/features/onboarding/services/onboardingMigration';
-import type { PendingMeal } from '@/features/onboarding/services/onboardingDraft';
+import { toDateString, shiftDateClamped } from '@/utils/dateUtils';
 import {
   DailyLog,
   FoodItem,
   LoggedMealItem,
   MealType,
   UserGoals,
-  WorkoutActivity,
-  WeeklyTrendItem,
   AuthUser,
   RegisterData,
   WaterLogEntry,
   WeightLogEntry,
-  StepLogEntry,
   OnboardingPlanPayload,
 } from '@/types';
-import { NotificationStorage, NotificationScheduler } from '@/services/notifications';
+import { NotificationScheduler } from '@/services/notifications';
 import { ScopedStorage } from '@/services/storage/scopedStorage';
 import { INITIAL_FOOD_DATABASE } from '@/data/foodDatabase';
 import { DEFAULT_AVATAR_URL } from '@/data/avatars';
@@ -42,6 +23,7 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
+  sendPasswordResetEmail,
   onAuthStateChanged,
   updateProfile,
   deleteUser,
@@ -59,99 +41,81 @@ import {
   query,
   orderBy,
   limit,
-  deleteField,
 } from 'firebase/firestore';
 import { SecureKeyStorage } from '@/services/ai/storage/SecureKeyStorage';
 import { PaymentService } from '@/services/payments/paymentService';
 import {
-  calculateStepMetrics,
-  mapHealthConnectRecordsToStepEntries,
-  synthesizeSessionsFromTotal,
-} from '@/utils/stepHistoryUtils';
+  addMeal,
+  removeMeal,
+  updateMealQuantity as updateMealQuantityIn,
+  buildMealItem,
+  addWater as addWaterTo,
+  removeWaterEntry as removeWaterEntryFrom,
+  updateWaterEntry as updateWaterEntryIn,
+  resetWater as resetWaterIn,
+  addWorkout as addWorkoutTo,
+  removeWorkout as removeWorkoutFrom,
+  updateWorkout as updateWorkoutIn,
+  addSteps as addStepsTo,
+  removeStepEntry as removeStepEntryFrom,
+  batchUpdateDailySteps as batchUpdateStepsIn,
+  logWeight as logWeightIn,
+  deleteWeightEntry as deleteWeightEntryFrom,
+  updateWeightEntry as updateWeightEntryIn,
+  goalsAfterWeightEdit,
+  clampToToday,
+  emptyDailyLog,
+} from '@/services/logs/logMutations';
+import {
+  DEFAULT_GOALS,
+  DEMO_USER,
+  mapAuthError,
+  mapReauthError,
+  toAuthErrorCode,
+  type AuthResult,
+  resetToSignedOut,
+  toAuthUser,
+  toGuestUser,
+} from './authAdapter';
 import { Monitoring } from '@/services/monitoring';
 import { mealPhotoService } from '@/services/storage/mealPhotoService';
-import { userOwnedRawKeys } from '@/services/storage/accountErasure';
-import { mergeHydratedLogs } from '@/services/sync/mergeHydratedLogs';
+import { isMealPhotoStillUsed } from '@/services/storage/mealPhotoUsage';
+import { eraseDeviceSessionMirrors, eraseUserLocalData } from '@/services/storage/accountErasure';
+import { loadLocalCustomFoods } from '@/services/storage/customFoodsStorage';
+import {
+  GlobalKeys,
+  ScopedBases,
+  logoutKeys,
+  getUserCustomFoodsKey,
+  getUserGoalsKey,
+  getUserLogsKey,
+} from '@/services/storage/keys';
+import { mergeCloudLogs, cloudLogsFromDocs } from '@/services/sync/mergeCloudLogs';
 import { changedLogDates } from '@/services/sync/changedLogDates';
+import { canSync } from '@/services/sync/canSync';
+import { LogSync } from '@/services/sync/logSync';
+import { changedGoalKeys, withGoalKeys } from '@/services/sync/goalsEdit';
+import {
+  cleanDailyLog,
+  dailyLogFromFirestore,
+  dailyLogToFirestore,
+  userGoalsToFirestore,
+  userGoalsFromFirestore,
+  registerProfileToFirestore,
+  customFoodToFirestore,
+  customFoodFromFirestore,
+} from '@/services/sync/schemas';
 
 export const STORAGE_KEYS = {
-  DAILY_LOGS: '@calori_daily_logs_v1',
-  USER_GOALS: '@calori_user_goals_v1',
-  CUSTOM_FOODS: '@calori_custom_foods_v1',
-  AUTH: '@calori_auth_v1',
+  DAILY_LOGS: GlobalKeys.dailyLogsMirror,
+  USER_GOALS: GlobalKeys.userGoalsMirror,
+  CUSTOM_FOODS: GlobalKeys.customFoodsMirror,
+  AUTH: GlobalKeys.auth,
 };
 
-export const getUserLogsKey = (uid: string) => `@calori_daily_logs_${uid}`;
-export const getUserGoalsKey = (uid: string) => `@calori_user_goals_${uid}`;
-export const getUserCustomFoodsKey = (uid: string) => `@calori_custom_foods_${uid}`;
+export { getUserLogsKey, getUserGoalsKey, getUserCustomFoodsKey };
 
-/**
- * Universal cleaner to purge any developer or sample mock data from a DailyLog.
- * Guarantees that real users never see injected sample meals (Idli, Sambar, etc.)
- * or fake 1,250ml water / 4,620 steps.
- */
-export const cleanDailyLog = (log?: DailyLog): DailyLog => {
-  if (!log) {
-    return { date: '', meals: [], waterMl: 0, steps: 0, activities: [] };
-  }
-  const cleanMeals = (log.meals || []).filter(
-    m =>
-      !m.id.startsWith('sample_') &&
-      m.id !== 'sample_1' &&
-      m.id !== 'sample_2' &&
-      m.id !== 'sample_3' &&
-      m.id !== 'sample_4' &&
-      m.id !== 'sample_5' &&
-      m.id !== 'sample_6'
-  );
-  const cleanActivities = (log.activities || []).filter(a => a.id !== 'act_1');
-  const isMockLog =
-    (log.activities || []).some(a => a.id === 'act_1') ||
-    (log.meals || []).some(m => m.id.startsWith('sample_'));
-  const cleanWater = isMockLog && log.waterMl === 1250 ? 0 : log.waterMl || 0;
-  const cleanSteps = isMockLog && log.steps === 4620 ? 0 : log.steps || 0;
-  return {
-    ...log,
-    meals: cleanMeals,
-    activities: cleanActivities,
-    waterMl: cleanWater,
-    steps: cleanSteps,
-    waterEntries: log.waterEntries || [],
-    weightKg: log.weightKg,
-    weightEntries: log.weightEntries || [],
-    stepEntries: log.stepEntries || [],
-  };
-};
-
-import { HealthSyncService } from '@/services/sync/healthSyncService';
-import { BIOMETRIC_DEFAULTS, KCAL_PER_STEP } from '@/constants/biometricDefaults';
-
-/**
- * Recursively strips any keys with `undefined` values from an object or array.
- * Firestore crashes if any property value is `undefined`.
- */
-export function sanitizeForFirestore<T>(data: T): T {
-  return HealthSyncService.sanitizeForFirestore(data);
-}
-
-// Log objects are immutable per state, so identity-keyed caching avoids re-stringifying unchanged dates
-const serializedLogCache = new WeakMap<object, string>();
-function serializeLog(log: DailyLog | undefined): string {
-  if (!log) return JSON.stringify(log);
-  let s = serializedLogCache.get(log);
-  if (s === undefined) {
-    s = JSON.stringify(log);
-    serializedLogCache.set(log, s);
-  }
-  return s;
-}
-
-const DEFAULT_GOALS: UserGoals = {
-  ...BIOMETRIC_DEFAULTS,
-  name: 'User',
-};
-
-export const getTodayDateString = (date?: Date): string => toDateString(date);
+import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
 
 /**
  * Consecutive days with something the user logged: a meal, water, a weigh-in or a workout.
@@ -162,125 +126,42 @@ export const computeStreak = (logs: Record<string, DailyLog>, now: Date = new Da
   const isActive = (log?: DailyLog) =>
     Boolean(
       log &&
-        ((log.meals?.length ?? 0) > 0 ||
-          (log.waterMl ?? 0) > 0 ||
-          (log.weightEntries?.length ?? 0) > 0 ||
-          (log.activities?.length ?? 0) > 0)
+      ((log.meals?.length ?? 0) > 0 ||
+        (log.waterMl ?? 0) > 0 ||
+        (log.weightEntries?.length ?? 0) > 0 ||
+        (log.activities?.length ?? 0) > 0)
     );
   const d = new Date(now);
-  if (!isActive(logs[getTodayDateString(d)])) d.setDate(d.getDate() - 1);
+  if (!isActive(logs[toDateString(d)])) d.setDate(d.getDate() - 1);
   let streak = 0;
   // Ends at the first gap; logs are finite, so this terminates
-  while (isActive(logs[getTodayDateString(d)])) {
+  while (isActive(logs[toDateString(d)])) {
     streak++;
     d.setDate(d.getDate() - 1);
   }
   return streak;
 };
 
-export interface HealthContextType {
-  selectedDate: string;
-  setSelectedDate: (date: string) => void;
-  shiftDate: (days: number) => void;
-  userGoals: UserGoals;
-  updateGoals: (goals: Partial<UserGoals>) => void;
-  foodDatabase: FoodItem[];
-  dailyLogs: Record<string, DailyLog>;
-  currentLog: DailyLog;
-  totalConsumed: number;
-  totalBurned: number;
-  remainingCalories: number;
-  totalCarbs: number;
-  totalProtein: number;
-  totalFat: number;
-  totalFiber: number;
-  mealsByType: Record<MealType, LoggedMealItem[]>;
-  mealCalories: Record<MealType, number>;
-  addMealItem: (mealType: MealType, food: FoodItem, quantity: number) => LoggedMealItem;
-  removeMealItem: (mealId: string) => void;
-  updateMealQuantity: (mealId: string, quantity: number) => void;
-  addWater: (ml: number, beverageType?: string, date?: string) => void;
-  removeWaterEntry: (id: string, date?: string) => void;
-  updateWaterEntry: (id: string, updates: Partial<WaterLogEntry>, date?: string) => void;
-  resetWater: () => void;
-  addWorkout: (name: string, durationMinutes: number, caloriesBurned: number) => void;
-  removeWorkout: (id: string) => void;
-  addSteps: (stepsCount: number) => void;
-  removeStepEntry: (id: string, date?: string) => void;
-  batchUpdateDailySteps: (
-    updates: Array<{ dateStr: string; steps: number; records?: unknown[] }>
-  ) => void;
-  logWeight: (
-    weightKg: number,
-    date?: string,
-    note?: string,
-    customLoggedAt?: string,
-    customId?: string
-  ) => void;
-  updateWeightEntry: (
-    id: string,
-    updates: Partial<WeightLogEntry>,
-    date?: string,
-    newDate?: string
-  ) => void;
-  deleteWeightEntry: (id: string, date?: string) => void;
-  addCustomFood: (food: Omit<FoodItem, 'id'>) => FoodItem;
-  deleteCustomFood: (foodId: string) => void;
-  weeklyLogs: WeeklyTrendItem[];
-  currentUser: AuthUser | null;
-  isAuthenticated: boolean;
-  isAuthLoading: boolean;
-  login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
-  register: (data: RegisterData) => Promise<{ success: boolean; error?: string }>;
-  loginAnonymous: (guestName?: string) => Promise<{ success: boolean; error?: string }>;
-  logout: (force?: boolean) => Promise<boolean>;
-  deleteAccount: (password?: string) => Promise<{ success: boolean; error?: string }>;
-  loginDemo: () => Promise<void>;
-  applyOnboardingPlan: (data: OnboardingPlanPayload) => Promise<void>;
-}
-
-export const HealthContext = createContext<HealthContextType | undefined>(undefined);
-
-import { AuthContext, AuthContextValue, useAuth } from './auth';
-import { GoalsContext, GoalsContextValue, useGoals } from './goals';
-import {
-  DailyLogContext,
-  AnalyticsContext,
-  DailyLogContextValue,
-  AnalyticsContextValue,
-  useDailyLog,
-  useAnalytics,
-} from './logs';
-import { FoodContext, FoodContextValue, useFoodData } from './food';
-
-export {
-  AuthContext,
-  AuthContextValue,
-  useAuth,
-  GoalsContext,
-  GoalsContextValue,
-  useGoals,
-  DailyLogContext,
-  AnalyticsContext,
-  DailyLogContextValue,
-  AnalyticsContextValue,
-  useDailyLog,
-  useAnalytics,
-  FoodContext,
-  FoodContextValue,
-  useFoodData,
-};
+import { AuthContext, AuthContextValue } from './auth';
+import { GoalsContext, GoalsContextValue } from './goals';
+import { DailyLogContext, DailyLogContextValue, WorkoutUpdates } from './logs';
+import { FoodContext, FoodContextValue } from './food';
+import { dayBurnKcal } from '@/services/domain/stepMetrics';
+import { resolveGoals } from '@/services/domain/goals';
+import { planToGoals } from '@/services/domain/plan';
+import { sumMeals, remainingKcal } from '@/services/domain/nutritionMath';
+import { MEALS, toMealType } from '@/services/domain/meals';
 
 export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [selectedDate, setSelectedDateState] = useState<string>(getTodayDateString());
-  const [todayStr, setTodayStr] = useState<string>(getTodayDateString());
+  const [selectedDate, setSelectedDateState] = useState<string>(toDateString());
+  const [todayStr, setTodayStr] = useState<string>(toDateString());
   const todayRef = useRef<string>(todayStr);
 
   // Strict date ceiling clamp: selectedDate can NEVER exceed today
   const setSelectedDate = useCallback((action: string | ((prev: string) => string)) => {
     setSelectedDateState(prev => {
       const resolved = typeof action === 'function' ? action(prev) : action;
-      const today = getTodayDateString();
+      const today = toDateString();
       return resolved > today ? today : resolved;
     });
   }, []);
@@ -288,7 +169,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Midnight rollover & AppState resume listener
   useEffect(() => {
     const handleCheckDate = () => {
-      const currentRealToday = getTodayDateString();
+      const currentRealToday = toDateString();
       if (currentRealToday !== todayRef.current) {
         const previousToday = todayRef.current;
         todayRef.current = currentRealToday;
@@ -312,8 +193,29 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, []);
   const [userGoals, setUserGoals] = useState<UserGoals>(DEFAULT_GOALS);
-  const [dailyLogs, setDailyLogs] = useState<Record<string, DailyLog>>({});
-  const [customFoods, setCustomFoods] = useState<FoodItem[]>([]);
+  const [dailyLogs, setDailyLogsState] = useState<Record<string, DailyLog>>({});
+  // Always the latest logs, including edits not rendered yet. Every write goes through
+  // setDailyLogs below, so a mutation computes its next logs from this (not from a stale
+  // render) and can do its side effects outside any state updater.
+  const dailyLogsRef = useRef<Record<string, DailyLog>>({});
+  const setDailyLogs = useCallback(
+    (
+      action:
+        Record<string, DailyLog> | ((prev: Record<string, DailyLog>) => Record<string, DailyLog>)
+    ) => {
+      const next = typeof action === 'function' ? action(dailyLogsRef.current) : action;
+      dailyLogsRef.current = next;
+      setDailyLogsState(next);
+    },
+    []
+  );
+  const [customFoods, setCustomFoodsState] = useState<FoodItem[]>([]);
+  // Same single-write-path pattern as the logs: mutations read the latest list from the ref
+  const customFoodsRef = useRef<FoodItem[]>([]);
+  const setCustomFoods = useCallback((next: FoodItem[]) => {
+    customFoodsRef.current = next;
+    setCustomFoodsState(next);
+  }, []);
   const [isLoaded, setIsLoaded] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
@@ -325,51 +227,79 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const hydratedUidRef = useRef<string | null>(null);
   // True while a guest's account is being created, so the auth listener doesn't hydrate over their logs
   const guestSignUpRef = useRef(false);
-  const firestoreLogDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const firestoreGoalsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSyncedLogsRef = useRef<Record<string, string>>({});
-  const flushLogsRef = useRef<(() => Promise<boolean>) | null>(null);
-  // Dates changed locally but not yet confirmed in Firestore; persisted so a restart can't drop them
-  const pendingLogDatesRef = useRef<Set<string>>(new Set());
-  const pendingUidRef = useRef<string | null>(null);
+  const currentUserRef = useRef<AuthUser | null>(null);
+  // The pending-dates queue, last-confirmed copies, debounce and flush for dailyLogs live in LogSync
+  // The one gate for every cloud write of the user's own data: the uid to write under, or null
+  // while logging out, hydrating, not a syncable user, or before hydration for that uid finished.
+  // It reads only refs and auth, so one instance is safe to keep for the provider's lifetime.
+  const getSyncUid = (): string | null => {
+    const fbUid = auth.currentUser?.uid;
+    if (
+      isLoggingOutRef.current ||
+      isHydratingRef.current ||
+      !canSync(currentUserRef.current, fbUid) ||
+      hydratedUidRef.current !== fbUid
+    ) {
+      return null;
+    }
+    return fbUid ?? null;
+  };
+  const logSyncRef = useRef<LogSync | null>(null);
+  if (!logSyncRef.current) {
+    logSyncRef.current = new LogSync({
+      getSyncUid,
+      writeDay: (uid, date, log) =>
+        setDoc(doc(db, 'users', uid, 'dailyLogs', date), dailyLogToFirestore(log, date), {
+          merge: true,
+        }),
+      persistPending: (uid, dates) =>
+        ScopedStorage.setItem(ScopedBases.pendingLogDates, dates, uid),
+    });
+  }
+  const logSync = logSyncRef.current;
   const latestLogsRef = useRef<Record<string, DailyLog>>({});
-  const persistPendingDates = (uid: string) =>
-    ScopedStorage.setItem('pending_log_dates_v1', [...pendingLogDatesRef.current], uid);
   // Edits made before hydration finished (date -> latest log), re-applied over the hydrated state
   const preHydrationEditsRef = useRef<Map<string, DailyLog>>(new Map());
   const preHydrationEditsUidRef = useRef<string | null>(null);
   // Log maps and goals set by hydration itself, so the persist effects don't treat them as edits
   const hydrationLogsRef = useRef<WeakSet<object>>(new WeakSet());
   const hydrationGoalsRef = useRef<object | null>(null);
+  // Goal keys the user changed while hydration blocked uploads; their local values go over the
+  // cloud copy and upload once hydration ends
+  const goalsEditedWhileHydratingRef = useRef<Set<keyof UserGoals>>(new Set());
+  const userGoalsRef = useRef<UserGoals>(DEFAULT_GOALS);
   const prevLogsRef = useRef<Record<string, DailyLog> | null>(null);
   const prevGoalsRef = useRef<UserGoals | null>(null);
 
-  // Unified hydration function to load profile, goals, and dailyLogs from Firestore & user-scoped cache
   const fetchAndHydrateUserData = async (uid: string, _userObj?: AuthUser | null) => {
     if (!uid) return;
     isHydratingRef.current = true;
+    goalsEditedWhileHydratingRef.current = new Set();
     try {
-      const storedPending = await ScopedStorage.getItem<string[]>('pending_log_dates_v1', uid, []);
-      pendingLogDatesRef.current = new Set(Array.isArray(storedPending) ? storedPending : []);
-      pendingUidRef.current = uid;
-      lastSyncedLogsRef.current = {};
+      const storedPending = await ScopedStorage.getItem<string[]>(
+        ScopedBases.pendingLogDates,
+        uid,
+        []
+      );
+      logSync.beginHydration(uid, Array.isArray(storedPending) ? storedPending : []);
       const userLogsKey = getUserLogsKey(uid);
       const userGoalsKey = getUserGoalsKey(uid);
-      const goalsPending = !!(await ScopedStorage.getItem<boolean>('pending_goals_v1', uid, false));
+      const goalsPending = !!(await ScopedStorage.getItem<boolean>(
+        ScopedBases.pendingGoals,
+        uid,
+        false
+      ));
 
       // Puts edits made while hydrating back over `logs` and queues them for upload
       const applyPreHydrationEdits = (logs: Record<string, DailyLog>) => {
         if (preHydrationEditsUidRef.current !== uid || preHydrationEditsRef.current.size === 0) {
           return;
         }
-        for (const [date, log] of preHydrationEditsRef.current) {
-          logs[date] = log;
-          pendingLogDatesRef.current.add(date);
-        }
-        ScopedStorage.setItem('pending_log_dates_v1', [...pendingLogDatesRef.current], uid).catch(() => {});
+        for (const [date, log] of preHydrationEditsRef.current) logs[date] = log;
+        logSync.addPending(uid, preHydrationEditsRef.current.keys());
       };
 
-      // 1. Fast local cache load for this specific user
       let initialUserLogs: Record<string, DailyLog> = {};
       try {
         const [cachedLogsStr, cachedGoalsStr] = await Promise.all([
@@ -379,7 +309,9 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         if (cachedGoalsStr) {
           const parsedCachedGoals = JSON.parse(cachedGoalsStr);
-          setUserGoals(prev => ({ ...prev, ...parsedCachedGoals }));
+          const cachedGoals = { ...userGoalsRef.current, ...parsedCachedGoals };
+          hydrationGoalsRef.current = cachedGoals;
+          setUserGoals(cachedGoals);
         }
 
         if (cachedLogsStr) {
@@ -397,24 +329,23 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         console.warn('User cache read error:', cacheErr);
       }
 
-      // 2. Fetch User Profile & Goals from Cloud Firestore
       try {
         const userDoc = await getDoc(doc(db, 'users', uid));
         if (userDoc.exists()) {
           const data = userDoc.data();
           // Offline goal edits not yet uploaded win over the cloud copy; the goals effect uploads them
-          if (data?.goals && !goalsPending) {
-            const mergedGoals: UserGoals = {
-              ...DEFAULT_GOALS,
-              ...data.goals,
-              age: data.goals?.age ?? data.age,
-              gender: data.goals?.gender ?? data.gender,
-              goal: data.goals?.goal ?? data.goal,
-              weightUnit: data.goals?.weightUnit ?? data.weightUnit ?? 'kg',
-              startWeightKg: data.goals?.startWeightKg ?? data.startWeightKg ?? data.weight ?? 68.0,
-              currentWeightKg: data.goals?.currentWeightKg ?? data.weight ?? 68.0,
-              heightCm: data.goals?.heightCm ?? data.heightCm ?? 175,
-            };
+          const cloudGoals = goalsPending
+            ? null
+            : userGoalsFromFirestore(data, DEFAULT_GOALS, {
+                startWeightKg: BIOMETRIC_DEFAULTS.startWeightKg,
+                currentWeightKg: BIOMETRIC_DEFAULTS.currentWeightKg,
+                heightCm: BIOMETRIC_DEFAULTS.heightCm,
+              });
+          // Only the keys edited meanwhile stay local; the rest of the account's goals come from the cloud
+          const mergedGoals = cloudGoals
+            ? withGoalKeys(cloudGoals, userGoalsRef.current, goalsEditedWhileHydratingRef.current)
+            : null;
+          if (mergedGoals) {
             hydrationGoalsRef.current = mergedGoals;
             setUserGoals(mergedGoals);
             AsyncStorage.setItem(userGoalsKey, JSON.stringify(mergedGoals)).catch(() => {});
@@ -427,68 +358,40 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         console.warn('Firestore fetch user doc error:', userDocErr);
       }
 
-      // 3. Fetch recent 90 DailyLogs subcollection from Cloud Firestore (Bounded for Cold Start Performance)
+      // 3. The newest 90 dailyLogs docs (not 90 days), to bound cold start; older history stays cloud-only
       const cloudLogs: Record<string, DailyLog> = {};
       try {
         const logsCollectionRef = collection(db, 'users', uid, 'dailyLogs');
         const boundedQuery = query(logsCollectionRef, orderBy('date', 'desc'), limit(90));
         const logsSnap = await getDocs(boundedQuery);
-        const todayStr = getTodayDateString();
-
-        for (const d of logsSnap.docs) {
-          // Reject any legacy or rogue future-dated entries
-          if (d.id > todayStr) {
-            continue;
-          }
-          const rawLog = d.data() as DailyLog;
-          const cleansed = cleanDailyLog(rawLog);
-          cloudLogs[d.id] = cleansed;
-
-          // If legacy document in cloud had mock data, sanitize and overwrite it
-          const isMock =
-            (rawLog.activities || []).some(a => a.id === 'act_1') ||
-            (rawLog.meals || []).some(m => m.id.startsWith('sample_'));
-          if (isMock) {
-            const cleanPayload = sanitizeForFirestore({
-              date: d.id,
-              waterMl: typeof cleansed.waterMl === 'number' ? Math.max(0, cleansed.waterMl) : 0,
-              steps: typeof cleansed.steps === 'number' ? Math.max(0, cleansed.steps) : 0,
-              meals: Array.isArray(cleansed.meals) ? cleansed.meals : [],
-              activities: Array.isArray(cleansed.activities) ? cleansed.activities : [],
-              ...(Array.isArray(cleansed.waterEntries)
-                ? { waterEntries: cleansed.waterEntries }
-                : {}),
-              ...(typeof cleansed.weightKg === 'number' ? { weightKg: cleansed.weightKg } : {}),
-              ...(Array.isArray(cleansed.weightEntries)
-                ? { weightEntries: cleansed.weightEntries }
-                : {}),
-              ...(Array.isArray(cleansed.stepEntries) ? { stepEntries: cleansed.stepEntries } : {}),
-            });
-            setDoc(doc(db, 'users', uid, 'dailyLogs', d.id), cleanPayload, { merge: true }).catch(
-              () => {}
-            );
-          }
+        const parsed = cloudLogsFromDocs(logsSnap.docs, toDateString());
+        Object.assign(cloudLogs, parsed.logs);
+        // Legacy cloud docs that held sample data are re-saved cleaned
+        for (const dateKey of parsed.mockDates) {
+          setDoc(
+            doc(db, 'users', uid, 'dailyLogs', dateKey),
+            dailyLogToFirestore(parsed.logs[dateKey], dateKey, { clearMissingWeight: false }),
+            { merge: true }
+          ).catch(() => {});
         }
       } catch (colErr) {
         if (__DEV__) console.warn('Firestore dailyLogs collection query error:', colErr);
         // Fallback: try fetching today's document directly
         try {
-          const todayKey = getTodayDateString();
+          const todayKey = toDateString();
           const logDoc = await getDoc(doc(db, 'users', uid, 'dailyLogs', todayKey));
           if (logDoc.exists()) {
-            cloudLogs[todayKey] = cleanDailyLog(logDoc.data() as DailyLog);
+            cloudLogs[todayKey] = dailyLogFromFirestore(logDoc.data());
           }
         } catch (todayErr) {
           console.warn('Firestore fetch today log fallback error:', todayErr);
         }
       }
 
-      // 4. Merge cloud logs with any local logs
-      const todayKey = getTodayDateString();
+      const todayKey = toDateString();
       applyPreHydrationEdits(initialUserLogs); // edits made during the network wait
-      const merged = mergeHydratedLogs(initialUserLogs, cloudLogs, pendingLogDatesRef.current);
+      const merged = mergeCloudLogs(initialUserLogs, cloudLogs, logSync.pendingDates);
 
-      // Guarantee today has an entry if not present
       if (!merged[todayKey]) {
         merged[todayKey] = {
           date: todayKey,
@@ -500,18 +403,11 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
 
       // Dates identical to the cloud copy are already synced; the rest (pending, local-only) upload
-      for (const [dateKey, cloudLog] of Object.entries(cloudLogs)) {
-        const serialized = serializeLog(merged[dateKey]);
-        if (!pendingLogDatesRef.current.has(dateKey) && serialized === JSON.stringify(cloudLog)) {
-          lastSyncedLogsRef.current[dateKey] = serialized;
-        }
-      }
+      logSync.markSyncedFromCloud(merged, cloudLogs);
 
       hydrationLogsRef.current.add(merged);
       setDailyLogs(merged);
-      if (goalsPending) setUserGoals(prev => ({ ...prev })); // re-run the goals effect to upload
 
-      // 5. Fetch User-Scoped CustomFoods from Cloud Firestore & user-scoped cache
       const userCustomFoodsKey = getUserCustomFoodsKey(uid);
       try {
         const cachedCustomStr = await AsyncStorage.getItem(userCustomFoodsKey);
@@ -529,31 +425,9 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const customColRef = collection(db, 'users', uid, 'customFoods');
         const customSnap = await getDocs(customColRef);
         if (!customSnap.empty) {
-          const fetchedCustom: FoodItem[] = customSnap.docs.map(d => {
-            const raw = d.data();
-            return {
-              id: typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : d.id,
-              name:
-                typeof raw.name === 'string' && raw.name.trim().length > 0
-                  ? raw.name.trim()
-                  : 'Unnamed Food',
-              category: raw.category || 'snacks',
-              categoryLabel: raw.categoryLabel || 'Custom Food',
-              servingUnit: typeof raw.servingUnit === 'string' ? raw.servingUnit : 'serving',
-              defaultServingSize:
-                typeof raw.defaultServingSize === 'number'
-                  ? Math.max(1, raw.defaultServingSize)
-                  : 1,
-              calories: Math.max(0, Math.round(Number(raw.calories) || 0)),
-              carbs: Math.max(0, Math.round((Number(raw.carbs) || 0) * 10) / 10),
-              protein: Math.max(0, Math.round((Number(raw.protein) || 0) * 10) / 10),
-              fat: Math.max(0, Math.round((Number(raw.fat) || 0) * 10) / 10),
-              fiber: Math.max(0, Math.round((Number(raw.fiber) || 0) * 10) / 10),
-              icon: typeof raw.icon === 'string' ? raw.icon : '🍽️',
-              imageUrl: typeof raw.imageUrl === 'string' ? raw.imageUrl : undefined,
-              isCustom: true,
-            };
-          });
+          const fetchedCustom: FoodItem[] = customSnap.docs.map(d =>
+            customFoodFromFirestore(d.data(), d.id)
+          );
           setCustomFoods(fetchedCustom);
           AsyncStorage.setItem(userCustomFoodsKey, JSON.stringify(fetchedCustom)).catch(() => {});
         }
@@ -561,10 +435,11 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         console.warn('Firestore customFoods collection query error:', colErr);
       }
 
-      // Persist to user-scoped storage & active storage
+      // Edits made after setDailyLogs(merged) are in the ref; persisting `merged` would drop them
+      const latestJson = JSON.stringify(dailyLogsRef.current);
       await Promise.all([
-        AsyncStorage.setItem(userLogsKey, JSON.stringify(merged)),
-        AsyncStorage.setItem(STORAGE_KEYS.DAILY_LOGS, JSON.stringify(merged)),
+        AsyncStorage.setItem(userLogsKey, latestJson),
+        AsyncStorage.setItem(STORAGE_KEYS.DAILY_LOGS, latestJson),
       ]);
 
       // 6. Restore Gemini API key from Firestore backup (BYOK persistence across logout/login)
@@ -573,24 +448,29 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
 
       hydratedUidRef.current = uid;
+      // Re-run the goals effect now that uploads are allowed, for goals still waiting to upload
+      if (goalsPending || goalsEditedWhileHydratingRef.current.size > 0) setUserGoals(prev => ({ ...prev }));
     } catch (err) {
       console.error('fetchAndHydrateUserData error:', err);
     } finally {
       isHydratingRef.current = false;
       if (preHydrationEditsUidRef.current === uid) preHydrationEditsRef.current.clear();
       // The sync effect ran while hydration blocked it, so upload pending dates now, not on the next edit
-      if (hydratedUidRef.current === uid) flushLogsRef.current?.().catch(() => {});
+      if (hydratedUidRef.current === uid) {
+        // Queue edits made while hydrating (update() could not while the gate was closed), then upload
+        logSync.update(dailyLogsRef.current);
+        logSync.flush().catch(() => {});
+      }
     }
   };
 
-  // Load persistent data on cold start
   useEffect(() => {
     const loadData = async () => {
       // Prune local meal photos older than 30 days to enforce storage ceiling
       mealPhotoService.pruneOldLocalPhotos(30).catch(() => {});
 
       try {
-        const todayStr = getTodayDateString();
+        const todayStr = toDateString();
         const savedAuth = await AsyncStorage.getItem(STORAGE_KEYS.AUTH);
         const parsedAuth: AuthUser | null = savedAuth ? JSON.parse(savedAuth) : null;
         const isGuest = parsedAuth?.isGuest;
@@ -607,7 +487,6 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ? await AsyncStorage.getItem(getUserGoalsKey(parsedAuth.id))
             : null;
         const savedGoals = userScopedGoals || (await AsyncStorage.getItem(STORAGE_KEYS.USER_GOALS));
-        const savedCustomFoods = await AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_FOODS);
 
         if (savedGoals) {
           try {
@@ -627,19 +506,11 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           } catch (e) {}
         }
 
-        // Load user-scoped custom foods if real user, else fallback to generic/guest
-        if (parsedAuth && !isGuest && parsedAuth.id) {
-          try {
-            const userCustomStr = await AsyncStorage.getItem(getUserCustomFoodsKey(parsedAuth.id));
-            if (userCustomStr) {
-              setCustomFoods(JSON.parse(userCustomStr));
-            }
-          } catch (e) {}
-        } else if (savedCustomFoods) {
-          try {
-            setCustomFoods(JSON.parse(savedCustomFoods));
-          } catch (e) {}
-        }
+        // Real users read their own key; guests read their own key merged with the pre-uid one
+        try {
+          const foods = await loadLocalCustomFoods(parsedAuth?.id, !!parsedAuth && !isGuest);
+          if (foods.length > 0) setCustomFoods(foods);
+        } catch (e) {}
 
         let parsedLogs: Record<string, DailyLog> = {};
 
@@ -671,7 +542,6 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           parsedLogs = cleaned;
         }
 
-        // Initialize today if not present
         if (!parsedLogs[todayStr]) {
           parsedLogs[todayStr] = {
             date: todayStr,
@@ -693,7 +563,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     loadData();
   }, []);
 
-  // Firebase Auth State Listener & Cloud Sync (Single Source of Truth)
+  // Firebase Auth State Listener & Cloud Sync
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async fbUser => {
       authResolvedRef.current = true;
@@ -707,12 +577,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         } catch {
           parsed = null;
         }
-        const guestUser: AuthUser = {
-          id: fbUser.uid,
-          email: '',
-          name: parsed?.name || 'Friend',
-          isGuest: true,
-        };
+        const guestUser = toAuthUser(fbUser, { guestName: parsed?.name });
         setCurrentUser(guestUser);
         Monitoring.setUserId(fbUser.uid);
         Monitoring.logEvent('user_session_start', { isAnonymous: true });
@@ -722,23 +587,17 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return;
       }
       if (fbUser) {
-        const userObj: AuthUser = {
-          id: fbUser.uid,
-          email: fbUser.email || '',
-          name: fbUser.displayName || fbUser.email?.split('@')[0] || 'User',
-        };
+        const userObj = toAuthUser(fbUser);
         setCurrentUser(userObj);
         Monitoring.setUserId(fbUser.uid);
         Monitoring.logEvent('user_session_start', { isAnonymous: fbUser.isAnonymous });
         await AsyncStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(userObj));
 
-        // Hydrate from cloud if not already hydrated for this user
         if (fromGuestSignUp) hydratedUidRef.current = fbUser.uid;
         if (hydratedUidRef.current !== fbUser.uid) {
           await fetchAndHydrateUserData(fbUser.uid, userObj);
         }
       } else {
-        // No Firebase user logged in
         Monitoring.setUserId(null);
         if (!isLoggingOutRef.current) {
           const savedAuth = await AsyncStorage.getItem(STORAGE_KEYS.AUTH);
@@ -755,6 +614,11 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => unsubscribe();
   }, []);
 
+  // Keeps the sync gate's view of the signed-in user current; declared before the sync effects
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
   // Save changes & sync dailyLogs to Firestore (1000ms Debounced Cloud Sync)
   useEffect(() => {
     if (!isLoaded) return;
@@ -763,11 +627,10 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? getUserLogsKey(auth.currentUser.uid)
         : STORAGE_KEYS.DAILY_LOGS;
 
-    AsyncStorage.setItem(targetKey, JSON.stringify(dailyLogs)).catch(() => {});
-
-    // 1000ms Debounced Cloud Firestore Sync
-    if (firestoreLogDebounceRef.current) {
-      clearTimeout(firestoreLogDebounceRef.current);
+    // While logging out the logs are the reset ones; if sign-out failed, targetKey is still the
+    // old user's key and would erase their unsynced logs
+    if (!isLoggingOutRef.current) {
+      AsyncStorage.setItem(targetKey, JSON.stringify(dailyLogs)).catch(() => {});
     }
 
     latestLogsRef.current = dailyLogs;
@@ -780,8 +643,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       prevLogs !== dailyLogs &&
       !hydrationLogsRef.current.has(dailyLogs) &&
       currentUser &&
-      !currentUser.isGuest &&
-      !currentUser.id.startsWith('demo_') &&
+      canSync(currentUser, currentUser.id) &&
       !isLoggingOutRef.current &&
       (isHydratingRef.current || hydratedUidRef.current !== currentUser.id)
     ) {
@@ -794,109 +656,17 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     }
 
-    // Record unsent dates now (not in the debounce) so a kill within the 1s window keeps them
-    if (
-      !isLoggingOutRef.current &&
-      !isHydratingRef.current &&
-      auth.currentUser &&
-      !currentUser?.isGuest &&
-      hydratedUidRef.current === auth.currentUser.uid
-    ) {
-      const pUid = auth.currentUser.uid;
-      if (pendingUidRef.current !== pUid) {
-        pendingLogDatesRef.current = new Set();
-        pendingUidRef.current = pUid;
-      }
-      let added = false;
-      for (const dateKey of Object.keys(dailyLogs)) {
-        if (
-          lastSyncedLogsRef.current[dateKey] !== serializeLog(dailyLogs[dateKey]) &&
-          !pendingLogDatesRef.current.has(dateKey)
-        ) {
-          pendingLogDatesRef.current.add(dateKey);
-          added = true;
-        }
-      }
-      if (added) persistPendingDates(pUid).catch(() => {});
-    }
-
-    // Syncs every date that differs from the last confirmed cloud copy; resolves true when all landed
-    const flush = async (): Promise<boolean> => {
-      if (
-        isLoggingOutRef.current ||
-        isHydratingRef.current ||
-        !auth.currentUser ||
-        currentUser?.isGuest ||
-        hydratedUidRef.current !== auth.currentUser.uid
-      ) {
-        return true;
-      }
-      const uid = auth.currentUser.uid;
-      const datesToSync = new Set<string>();
-      for (const dateKey of Object.keys(dailyLogs)) {
-        const serialized = serializeLog(dailyLogs[dateKey]);
-        if (lastSyncedLogsRef.current[dateKey] !== serialized) {
-          datesToSync.add(dateKey);
-        }
-      }
-
-      const writes = [...datesToSync].map(async dKey => {
-        const log = dailyLogs[dKey];
-        if (!log) return true;
-        try {
-          const payload = sanitizeForFirestore({
-            date: dKey,
-            waterMl: typeof log.waterMl === 'number' ? Math.max(0, log.waterMl) : 0,
-            steps: typeof log.steps === 'number' ? Math.max(0, log.steps) : 0,
-            meals: Array.isArray(log.meals) ? log.meals : [],
-            activities: Array.isArray(log.activities) ? log.activities : [],
-            ...(Array.isArray(log.waterEntries) ? { waterEntries: log.waterEntries } : {}),
-            ...(typeof log.weightKg === 'number' ? { weightKg: log.weightKg } : {}),
-            ...(Array.isArray(log.weightEntries) ? { weightEntries: log.weightEntries } : {}),
-            ...(Array.isArray(log.stepEntries) ? { stepEntries: log.stepEntries } : {}),
-          });
-          // All weigh-ins deleted: merge:true would keep the old cloud weightKg and revive it
-          const clearsWeight =
-            typeof log.weightKg !== 'number' &&
-            Array.isArray(log.weightEntries) &&
-            log.weightEntries.length === 0;
-          if (clearsWeight) Object.assign(payload, { weightKg: deleteField() });
-          await setDoc(doc(db, 'users', uid, 'dailyLogs', dKey), payload, { merge: true });
-          lastSyncedLogsRef.current[dKey] = serializeLog(log);
-          return true;
-        } catch (err) {
-          if (__DEV__) console.warn('dailyLogs setDoc error:', err);
-          return false;
-        }
-      });
-      const results = await Promise.all(writes);
-      if (pendingUidRef.current === uid) {
-        let removed = false;
-        [...datesToSync].forEach((dKey, i) => {
-          // A date edited again during the write stays pending
-          const synced =
-            results[i] &&
-            serializeLog(latestLogsRef.current[dKey]) === lastSyncedLogsRef.current[dKey];
-          if (synced && pendingLogDatesRef.current.delete(dKey)) removed = true;
-        });
-        if (removed) persistPendingDates(uid).catch(() => {});
-      }
-      return results.every(Boolean);
-    };
-    flushLogsRef.current = flush;
-
-    firestoreLogDebounceRef.current = setTimeout(() => {
-      flush();
-    }, 1000);
+    // Queues unsent dates and (re)starts the 1000ms debounced upload
+    logSync.update(dailyLogs);
   }, [dailyLogs, isLoaded, currentUser]);
 
   // Retry edits that failed to upload (offline, expired token) when the app returns to foreground
   useEffect(() => {
     const sub = AppState.addEventListener('change', nextState => {
-      if (nextState === 'active') flushLogsRef.current?.().catch(() => {});
+      if (nextState === 'active') logSync.flush().catch(() => {});
     });
     return () => sub.remove();
-  }, []);
+  }, [logSync]);
 
   // Save changes & sync userGoals to Firestore (1000ms Debounced Cloud Sync)
   useEffect(() => {
@@ -911,68 +681,40 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // A real edit (not hydration's own set) is flagged until the cloud write lands, so a restart
     // before that doesn't let the older cloud goals overwrite it
     const goalsChanged = prevGoalsRef.current !== userGoals;
+    const goalsBefore = prevGoalsRef.current;
     prevGoalsRef.current = userGoals;
+    userGoalsRef.current = userGoals;
     if (
       goalsChanged &&
       userGoals !== hydrationGoalsRef.current &&
+      isHydratingRef.current &&
       !isLoggingOutRef.current &&
-      !isHydratingRef.current &&
-      auth.currentUser &&
-      !currentUser?.isGuest &&
-      hydratedUidRef.current === auth.currentUser.uid
+      canSync(currentUser, auth.currentUser?.uid)
     ) {
-      ScopedStorage.setItem('pending_goals_v1', true, auth.currentUser.uid).catch(() => {});
+      for (const key of changedGoalKeys(goalsBefore, userGoals)) {
+        goalsEditedWhileHydratingRef.current.add(key);
+      }
+    }
+    const pendingGoalsUid = getSyncUid();
+    if (goalsChanged && userGoals !== hydrationGoalsRef.current && pendingGoalsUid) {
+      ScopedStorage.setItem(ScopedBases.pendingGoals, true, pendingGoalsUid).catch(() => {});
     }
 
-    // 1000ms Debounced Cloud Firestore Sync
     if (firestoreGoalsDebounceRef.current) {
       clearTimeout(firestoreGoalsDebounceRef.current);
     }
 
     firestoreGoalsDebounceRef.current = setTimeout(() => {
-      if (
-        !isLoggingOutRef.current &&
-        !isHydratingRef.current &&
-        auth.currentUser &&
-        !currentUser?.isGuest
-      ) {
+      // Gated like the logs: nothing uploads before hydration for this uid has finished
+      const goalsUid = getSyncUid();
+      if (goalsUid) {
         try {
-          const profileUpdates: Record<string, any> = {
-            updatedAt: new Date().toISOString(),
-            goals: userGoals,
-          };
-          if (
-            typeof userGoals.currentWeightKg === 'number' &&
-            userGoals.currentWeightKg >= 10 &&
-            userGoals.currentWeightKg <= 500
-          ) {
-            profileUpdates.weight = userGoals.currentWeightKg;
-          }
-          if (userGoals.weightUnit === 'kg' || userGoals.weightUnit === 'lbs') {
-            profileUpdates.weightUnit = userGoals.weightUnit;
-          }
-          if (
-            typeof userGoals.startWeightKg === 'number' &&
-            userGoals.startWeightKg >= 10 &&
-            userGoals.startWeightKg <= 500
-          ) {
-            profileUpdates.startWeightKg = userGoals.startWeightKg;
-          }
-          if (
-            typeof userGoals.heightCm === 'number' &&
-            userGoals.heightCm >= 50 &&
-            userGoals.heightCm <= 300
-          ) {
-            profileUpdates.heightCm = userGoals.heightCm;
-          }
-
-          const payload = sanitizeForFirestore(profileUpdates);
-          const goalsUid = auth.currentUser.uid;
+          const payload = userGoalsToFirestore(userGoals);
           setDoc(doc(db, 'users', goalsUid), payload, { merge: true })
             .then(() => {
               // Newer edits keep the flag until their own write lands
               if (prevGoalsRef.current === userGoals) {
-                ScopedStorage.setItem('pending_goals_v1', false, goalsUid).catch(() => {});
+                ScopedStorage.setItem(ScopedBases.pendingGoals, false, goalsUid).catch(() => {});
               }
             })
             .catch(err => {
@@ -991,27 +733,28 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     AsyncStorage.setItem(getUserCustomFoodsKey(uid), JSON.stringify(customFoods)).catch(() => {});
   }, [customFoods, isLoaded, currentUser]);
 
-  // Auto-compute streak from dailyLogs
-  const userGoalsRef = useRef(userGoals);
-  useEffect(() => {
-    userGoalsRef.current = userGoals;
-  }, [userGoals]);
-
+  // The streak is computed from the logs (todayStr: a day passing with no log can end it). It is
+  // still written into the persisted goals so the Firestore shape does not change, but readers
+  // get the computed value below, never a lagging stored copy.
+  const streakDays = useMemo(
+    () => computeStreak(dailyLogs),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dailyLogs, todayStr]
+  );
   useEffect(() => {
     if (!isLoaded) return;
-    const newStreak = computeStreak(dailyLogs);
-    if (newStreak !== userGoalsRef.current.streakDays) {
-      setUserGoals(prev => ({ ...prev, streakDays: newStreak }));
-    }
-    // todayStr: a day passing with no log can end the streak
-  }, [dailyLogs, isLoaded, todayStr]);
+    setUserGoals(prev => (prev.streakDays === streakDays ? prev : { ...prev, streakDays }));
+  }, [streakDays, isLoaded]);
+  const publishedGoals = useMemo(
+    () =>
+      isLoaded && userGoals.streakDays !== streakDays ? { ...userGoals, streakDays } : userGoals,
+    [userGoals, streakDays, isLoaded]
+  );
 
-  // Combined food database
   const foodDatabase = useMemo(() => {
     return [...customFoods, ...INITIAL_FOOD_DATABASE];
   }, [customFoods]);
 
-  // Current active date log with safe fallback guarantees
   const currentLog = useMemo((): DailyLog => {
     const raw = dailyLogs[selectedDate];
     return {
@@ -1024,27 +767,23 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [dailyLogs, selectedDate]);
 
-  // Shift date helper with strict upper bound clamp to today
   const shiftDate = useCallback(
     (days: number) => {
       setSelectedDate(prev => {
-        const today = getTodayDateString();
+        const today = toDateString();
         return shiftDateClamped(prev, days, today);
       });
     },
     [setSelectedDate]
   );
 
-  // Group meals by meal slot
   const mealsByType = useMemo(() => {
-    const grouped: Record<MealType, LoggedMealItem[]> = {
-      breakfast: [],
-      lunch: [],
-      snacks: [],
-      dinner: [],
-    };
+    const grouped = Object.fromEntries(MEALS.map(m => [m.id, [] as LoggedMealItem[]])) as Record<
+      MealType,
+      LoggedMealItem[]
+    >;
     currentLog.meals.forEach(m => {
-      const slot = (m.mealType as string) === 'snack' ? 'snacks' : m.mealType;
+      const slot = toMealType(m.mealType, m.mealType);
       if (grouped[slot]) {
         grouped[slot].push(m);
       }
@@ -1052,516 +791,174 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return grouped;
   }, [currentLog.meals]);
 
-  const mealCalories = useMemo(() => {
-    return {
-      breakfast: mealsByType.breakfast.reduce((acc, m) => acc + m.calories, 0),
-      lunch: mealsByType.lunch.reduce((acc, m) => acc + m.calories, 0),
-      snacks: mealsByType.snacks.reduce((acc, m) => acc + m.calories, 0),
-      dinner: mealsByType.dinner.reduce((acc, m) => acc + m.calories, 0),
-    };
-  }, [mealsByType]);
+  const mealCalories = useMemo(
+    () =>
+      Object.fromEntries(MEALS.map(m => [m.id, sumMeals(mealsByType[m.id]).calories])) as Record<
+        MealType,
+        number
+      >,
+    [mealsByType]
+  );
 
-  // Aggregate macros
-  const totalConsumed = useMemo(() => {
-    return currentLog.meals.reduce((sum, item) => sum + item.calories, 0);
-  }, [currentLog.meals]);
+  const dayTotals = useMemo(() => sumMeals(currentLog.meals), [currentLog.meals]);
+  const totalConsumed = dayTotals.calories;
+  const totalCarbs = dayTotals.carbs;
+  const totalProtein = dayTotals.protein;
+  const totalFat = dayTotals.fat;
+  const totalFiber = dayTotals.fiber;
 
-  const totalCarbs = useMemo(() => {
-    return Math.round(currentLog.meals.reduce((sum, item) => sum + item.carbs, 0));
-  }, [currentLog.meals]);
-
-  const totalProtein = useMemo(() => {
-    return Math.round(currentLog.meals.reduce((sum, item) => sum + item.protein, 0));
-  }, [currentLog.meals]);
-
-  const totalFat = useMemo(() => {
-    return Math.round(currentLog.meals.reduce((sum, item) => sum + item.fat, 0));
-  }, [currentLog.meals]);
-
-  const totalFiber = useMemo(() => {
-    return Math.round(currentLog.meals.reduce((sum, item) => sum + item.fiber, 0));
-  }, [currentLog.meals]);
-
-  // Steps burned calories estimate + logged workouts
   const totalBurned = useMemo(() => {
-    const activities = Array.isArray(currentLog?.activities) ? currentLog.activities : [];
-    const workoutBurn = activities.reduce((sum, act) => sum + (act.caloriesBurned || 0), 0);
-    const stepBurn = Math.round((currentLog?.steps || 0) * KCAL_PER_STEP);
-    return workoutBurn + stepBurn;
-  }, [currentLog?.activities, currentLog?.steps]);
+    return dayBurnKcal(currentLog);
+  }, [currentLog]);
 
-  // Healthify formula: Remaining = Goal - Consumed + Burned
+  // Remaining = goal - consumed + burned
   const remainingCalories = useMemo(() => {
-    const budget = userGoals.dailyCalorieBudget || BIOMETRIC_DEFAULTS.dailyCalorieBudget;
-    return budget - totalConsumed + totalBurned;
+    return remainingKcal(resolveGoals(userGoals).dailyCalorieBudget, totalConsumed, totalBurned);
   }, [userGoals.dailyCalorieBudget, totalConsumed, totalBurned]);
 
-  // Actions
+  // Mutations: compute the next logs with a pure reducer (services/logs/logMutations), store
+  // them, then do the side effects. Nothing here runs inside a state updater.
+  const commitLogs = useCallback(
+    (reducer: (logs: Record<string, DailyLog>) => Record<string, DailyLog>) => {
+      const prev = dailyLogsRef.current;
+      const next = reducer(prev);
+      if (next !== prev) setDailyLogs(next);
+      return next;
+    },
+    [setDailyLogs]
+  );
+
   const addMealItem = useCallback(
-    (mealType: MealType, food: FoodItem, quantity: number) => {
-      const today = getTodayDateString();
-      const targetDate = selectedDate > today ? today : selectedDate;
-      const isToday = targetDate === today;
-
-      const newItem: LoggedMealItem = {
-        id: 'meal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
-        foodId: food.id,
-        name: food.name,
-        mealType,
-        servingUnit: food.servingUnit,
-        quantity,
-        calories: Math.round((food.calories || 0) * quantity),
-        carbs: Math.round((food.carbs || 0) * quantity * 10) / 10,
-        protein: Math.round((food.protein || 0) * quantity * 10) / 10,
-        fat: Math.round((food.fat || 0) * quantity * 10) / 10,
-        fiber: Math.round((food.fiber || 0) * quantity * 10) / 10,
-        imageUrl: food.imageUrl,
-        // Past days: local noon (no Z), so the timestamp stays on targetDate in every timezone
-        loggedAt: isToday
-          ? new Date().toISOString()
-          : new Date(`${targetDate}T12:00:00`).toISOString(),
-        baseNutrition: {
-          calories: food.calories || 0,
-          carbs: food.carbs || 0,
-          protein: food.protein || 0,
-          fat: food.fat || 0,
-          fiber: food.fiber || 0,
-        },
-      };
-
-      setDailyLogs(prev => {
-        const existing = prev[targetDate] || {
-          date: targetDate,
-          meals: [],
-          waterMl: 0,
-          steps: 0,
-          activities: [],
-        };
-        return {
-          ...prev,
-          [targetDate]: {
-            ...existing,
-            meals: [...existing.meals, newItem],
-          },
-        };
-      });
+    (mealType: MealType, food: FoodItem, quantity: number, id?: string) => {
+      const today = toDateString();
+      const item = buildMealItem(
+        { mealType, food, quantity, date: clampToToday(selectedDate, today), id },
+        today
+      );
+      commitLogs(logs => addMeal(logs, { date: selectedDate, item }, today));
       Monitoring.logEvent('meal_logged', {
         meal_type: mealType,
-        calories: Math.round(newItem.calories),
+        calories: Math.round(item.calories),
       });
-      return newItem;
+      return item;
     },
-    [selectedDate]
+    [selectedDate, commitLogs]
   );
 
   const removeMealItem = useCallback(
     (mealId: string) => {
-      const today = getTodayDateString();
-      const targetDate = selectedDate > today ? today : selectedDate;
-
-      // Free both local sandboxed photo and remote Firebase Storage photo
-      if (mealId) {
+      const removedImageUrl = dailyLogsRef.current[selectedDate]?.meals?.find(
+        m => m.id === mealId
+      )?.imageUrl;
+      const nextLogs = commitLogs(logs =>
+        removeMeal(logs, { date: selectedDate, id: mealId }, toDateString())
+      );
+      // Free the local and remote photo, unless a custom food or another meal shares it
+      const photoShared = isMealPhotoStillUsed(removedImageUrl, {
+        logs: nextLogs,
+        customFoods: customFoodsRef.current,
+      });
+      if (mealId && !photoShared) {
         mealPhotoService.deleteMealPhoto(currentUser?.id, mealId).catch(() => {});
       }
-
-      setDailyLogs(prev => {
-        const existing = prev[targetDate];
-        if (!existing) return prev;
-        return {
-          ...prev,
-          [targetDate]: {
-            ...existing,
-            meals: existing.meals.filter(m => m.id !== mealId),
-          },
-        };
-      });
     },
-    [selectedDate, currentUser?.id]
+    [selectedDate, currentUser?.id, commitLogs]
   );
 
   const updateMealQuantity = useCallback(
     (mealId: string, quantity: number) => {
-      const today = getTodayDateString();
-      const targetDate = selectedDate > today ? today : selectedDate;
-      setDailyLogs(prev => {
-        const existing = prev[targetDate];
-        if (!existing) return prev;
-        return {
-          ...prev,
-          [targetDate]: {
-            ...existing,
-            meals: existing.meals.map(item => {
-              if (item.id !== mealId) return item;
-              // Prefer log-time per-unit values; older items fall back to catalog, then derived
-              const originalFood = foodDatabase.find(f => f.id === item.foodId);
-              const base = item.baseNutrition ?? originalFood;
-              const q = item.quantity || 1;
-              const baseCals = base ? base.calories : item.calories / q;
-              const baseCarbs = base ? base.carbs : item.carbs / q;
-              const baseProt = base ? base.protein : item.protein / q;
-              const baseFat = base ? base.fat : item.fat / q;
-              const baseFib = base ? base.fiber || 0 : (item.fiber || 0) / q;
-
-              return {
-                ...item,
-                quantity,
-                calories: Math.round(baseCals * quantity),
-                carbs: Math.round(baseCarbs * quantity * 10) / 10,
-                protein: Math.round(baseProt * quantity * 10) / 10,
-                fat: Math.round(baseFat * quantity * 10) / 10,
-                fiber: Math.round(baseFib * quantity * 10) / 10,
-              };
-            }),
+      commitLogs(logs =>
+        updateMealQuantityIn(
+          logs,
+          {
+            date: selectedDate,
+            id: mealId,
+            quantity,
+            findFood: foodId => foodDatabase.find(f => f.id === foodId),
           },
-        };
-      });
+          toDateString()
+        )
+      );
     },
-    [selectedDate, foodDatabase]
+    [selectedDate, foodDatabase, commitLogs]
   );
 
   const addWater = useCallback(
     (ml: number, beverageType: string = 'water', date?: string) => {
-      const today = getTodayDateString();
-      const requested = date || selectedDate;
-      const targetDate = requested > today ? today : requested;
-
-      setDailyLogs(prev => {
-        const existing = prev[targetDate] || {
-          date: targetDate,
-          meals: [],
-          waterMl: 0,
-          steps: 0,
-          activities: [],
-          waterEntries: [],
-        };
-        const updated = Math.max(0, existing.waterMl + ml);
-        let updatedEntries = existing.waterEntries ? [...existing.waterEntries] : [];
-
-        if (ml > 0) {
-          NotificationStorage.updateSettings({ lastWaterLoggedAt: Date.now() }, currentUser?.id).catch(() => {});
-          const now = new Date();
-          const loggedAt =
-            targetDate === today
-              ? now.toISOString()
-              : new Date(`${targetDate}T${now.toTimeString().split(' ')[0]}`).toISOString();
-
-          const newEntry: WaterLogEntry = {
-            id: 'water_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
-            amountMl: ml,
-            beverageType,
-            loggedAt,
-          };
-          updatedEntries = [newEntry, ...updatedEntries];
-        } else if (ml < 0 && updatedEntries.length > 0) {
-          let remainingToDeduct = Math.abs(ml);
-          const targetType = (beverageType || 'water').toLowerCase();
-          const hasMatching = updatedEntries.some(
-            e => (e.beverageType || 'water').toLowerCase() === targetType
-          );
-
-          const nextEntries: WaterLogEntry[] = [];
-          let actualDeducted = 0;
-
-          for (const entry of updatedEntries) {
-            const entryType = (entry.beverageType || 'water').toLowerCase();
-            const isTarget = hasMatching ? entryType === targetType : true;
-
-            if (!isTarget || remainingToDeduct <= 0) {
-              nextEntries.push(entry);
-            } else if (entry.amountMl <= remainingToDeduct) {
-              remainingToDeduct -= entry.amountMl;
-              actualDeducted += entry.amountMl;
-            } else {
-              nextEntries.push({
-                ...entry,
-                amountMl: entry.amountMl - remainingToDeduct,
-              });
-              actualDeducted += remainingToDeduct;
-              remainingToDeduct = 0;
-            }
-          }
-          updatedEntries = nextEntries;
-          const effectiveDeducted = actualDeducted > 0 ? actualDeducted : Math.abs(ml);
-          const recalculated = Math.max(0, existing.waterMl - effectiveDeducted);
-          return {
-            ...prev,
-            [targetDate]: {
-              ...existing,
-              waterMl: recalculated,
-              waterEntries: recalculated === 0 ? [] : updatedEntries,
-            },
-          };
-        }
-
-        if (updated === 0) {
-          updatedEntries = [];
-        }
-
-        return {
-          ...prev,
-          [targetDate]: {
-            ...existing,
-            waterMl: updated,
-            waterEntries: updatedEntries,
-          },
-        };
-      });
+      commitLogs(logs =>
+        addWaterTo(logs, { ml, beverageType, date: date || selectedDate }, toDateString())
+      );
       Monitoring.logEvent('water_logged', { amount_ml: ml });
     },
-    [selectedDate]
+    [selectedDate, commitLogs]
   );
 
   const removeWaterEntry = useCallback(
     (id: string, date?: string) => {
-      const targetDate = date || selectedDate;
-      setDailyLogs(prev => {
-        const existing = prev[targetDate];
-        if (!existing) return prev;
-
-        // Handle synthetic/legacy unitemized entries
-        if (id.startsWith('synth') || id.startsWith('synthetic') || id === 'legacy_balance') {
-          return {
-            ...prev,
-            [targetDate]: {
-              ...existing,
-              waterMl: 0,
-              waterEntries: [],
-            },
-          };
-        }
-
-        if (!existing.waterEntries) return prev;
-        const target = existing.waterEntries.find(e => e.id === id);
-        const amountDeducted = target ? target.amountMl : 0;
-        return {
-          ...prev,
-          [targetDate]: {
-            ...existing,
-            waterMl: Math.max(0, existing.waterMl - amountDeducted),
-            waterEntries: existing.waterEntries.filter(e => e.id !== id),
-          },
-        };
-      });
+      commitLogs(logs => removeWaterEntryFrom(logs, { date: date || selectedDate, id }));
     },
-    [selectedDate]
+    [selectedDate, commitLogs]
   );
 
   const updateWaterEntry = useCallback(
     (id: string, updates: Partial<WaterLogEntry>, date?: string) => {
-      const targetDate = date || selectedDate;
-      setDailyLogs(prev => {
-        const existing = prev[targetDate];
-        if (!existing) return prev;
-        let entries = existing.waterEntries ? [...existing.waterEntries] : [];
-
-        // Handle synthetic/legacy unitemized entries
-        if (id.startsWith('synth') || id.startsWith('synthetic') || id === 'legacy_balance') {
-          const newAmount = updates.amountMl !== undefined ? updates.amountMl : existing.waterMl;
-          const newType = updates.beverageType || 'water';
-          return {
-            ...prev,
-            [targetDate]: {
-              ...existing,
-              waterMl: newAmount,
-              waterEntries: [
-                {
-                  id: 'water_' + Date.now(),
-                  amountMl: newAmount,
-                  beverageType: newType,
-                  loggedAt: new Date(`${targetDate}T08:00:00`).toISOString(),
-                },
-              ],
-            },
-          };
-        }
-
-        const old = entries.find(e => e.id === id);
-        const updatedEntries = entries.map(e => (e.id === id ? { ...e, ...updates } : e));
-        // Apply only the edit's delta so water logged without an entry isn't dropped
-        const delta =
-          old && updates.amountMl !== undefined ? updates.amountMl - (old.amountMl || 0) : 0;
-        return {
-          ...prev,
-          [targetDate]: {
-            ...existing,
-            waterMl: Math.max(0, existing.waterMl + delta),
-            waterEntries: updatedEntries,
-          },
-        };
-      });
+      commitLogs(logs => updateWaterEntryIn(logs, { date: date || selectedDate, id, updates }));
     },
-    [selectedDate]
+    [selectedDate, commitLogs]
   );
 
   const resetWater = useCallback(() => {
-    setDailyLogs(prev => {
-      const existing = prev[selectedDate];
-      if (!existing) return prev;
-      return {
-        ...prev,
-        [selectedDate]: {
-          ...existing,
-          waterMl: 0,
-          waterEntries: [],
-        },
-      };
-    });
-  }, [selectedDate]);
+    commitLogs(logs => resetWaterIn(logs, { date: selectedDate }));
+  }, [selectedDate, commitLogs]);
 
   const addWorkout = useCallback(
     (name: string, durationMinutes: number, caloriesBurned: number) => {
-      const workout: WorkoutActivity = {
-        id: 'work_' + Date.now(),
-        name,
-        durationMinutes,
-        caloriesBurned,
-        loggedAt: new Date().toISOString(),
-      };
-      setDailyLogs(prev => {
-        const existing = prev[selectedDate] || {
-          date: selectedDate,
-          meals: [],
-          waterMl: 0,
-          steps: 0,
-          activities: [],
-        };
-        return {
-          ...prev,
-          [selectedDate]: {
-            ...existing,
-            activities: [...existing.activities, workout],
-          },
-        };
-      });
+      commitLogs(logs =>
+        addWorkoutTo(logs, { date: selectedDate, name, durationMinutes, caloriesBurned })
+      );
     },
-    [selectedDate]
+    [selectedDate, commitLogs]
+  );
+
+  const updateWorkout = useCallback(
+    (id: string, updates: WorkoutUpdates) => {
+      commitLogs(logs => updateWorkoutIn(logs, { date: selectedDate, id, updates }));
+    },
+    [selectedDate, commitLogs]
   );
 
   const removeWorkout = useCallback(
     (id: string) => {
-      setDailyLogs(prev => {
-        const existing = prev[selectedDate];
-        if (!existing) return prev;
-        return {
-          ...prev,
-          [selectedDate]: {
-            ...existing,
-            activities: existing.activities.filter(a => a.id !== id),
-          },
-        };
-      });
+      commitLogs(logs => removeWorkoutFrom(logs, { date: selectedDate, id }));
     },
-    [selectedDate]
+    [selectedDate, commitLogs]
   );
 
   const addSteps = useCallback(
     (count: number) => {
-      const today = getTodayDateString();
-      const targetDate = selectedDate > today ? today : selectedDate;
-      setDailyLogs(prev => {
-        const existing = prev[targetDate] || {
-          date: targetDate,
-          meals: [],
-          waterMl: 0,
-          steps: 0,
-          activities: [],
-        };
-        const steps = Math.max(0, existing.steps + count);
-        // Manual steps live in one 'manual' entry so a Health Connect sync can keep them
-        const entries = existing.stepEntries || [];
-        const prevManual = entries.find(e => e.source === 'manual')?.steps ?? 0;
-        const manualSteps = Math.min(steps, Math.max(0, prevManual + count));
-        const m = calculateStepMetrics(manualSteps);
-        const manual: StepLogEntry[] =
-          manualSteps > 0
-            ? [
-                {
-                  id: `manual_${targetDate}`,
-                  steps: manualSteps,
-                  durationMinutes: m.durationMinutes,
-                  caloriesBurned: m.calories,
-                  distanceKm: m.distanceKm,
-                  loggedAt: new Date().toISOString(),
-                  source: 'manual',
-                },
-              ]
-            : [];
-        return {
-          ...prev,
-          [targetDate]: {
-            ...existing,
-            steps,
-            stepEntries: [...manual, ...entries.filter(e => e.source !== 'manual')],
-          },
-        };
-      });
+      commitLogs(logs => addStepsTo(logs, { date: selectedDate, count }, toDateString()));
     },
-    [selectedDate]
+    [selectedDate, commitLogs]
   );
 
   const removeStepEntry = useCallback(
     (id: string, date?: string) => {
-      const targetDate = date || selectedDate;
-      setDailyLogs(prev => {
-        const existing = prev[targetDate];
-        if (!existing) return prev;
-
-        const currentEntries = existing.stepEntries || [];
-        const entryToRemove = currentEntries.find(e => e.id === id);
-        const stepsToDeduct = entryToRemove ? entryToRemove.steps : 0;
-
-        const updatedEntries = currentEntries.filter(e => e.id !== id);
-        const updatedSteps = Math.max(0, existing.steps - stepsToDeduct);
-
-        return {
-          ...prev,
-          [targetDate]: {
-            ...existing,
-            steps: updatedSteps,
-            stepEntries: updatedEntries,
-          },
-        };
-      });
+      commitLogs(logs => removeStepEntryFrom(logs, { date: date || selectedDate, id }));
     },
-    [selectedDate]
+    [selectedDate, commitLogs]
   );
 
   const batchUpdateDailySteps = useCallback(
     (updates: Array<{ dateStr: string; steps: number; records?: unknown[] }>) => {
-      if (!updates || updates.length === 0) return;
+      commitLogs(logs => batchUpdateStepsIn(logs, updates));
+    },
+    [commitLogs]
+  );
 
-      setDailyLogs(prev => {
-        const nextLogs = { ...prev };
-
-        updates.forEach(({ dateStr, steps, records }) => {
-          if (!dateStr) return;
-          const existing = nextLogs[dateStr] || {
-            date: dateStr,
-            meals: [],
-            waterMl: 0,
-            steps: 0,
-            activities: [],
-          };
-
-          // Health Connect owns the synced part; manual entries are kept and added on top
-          const manual = (existing.stepEntries || []).filter(e => e.source === 'manual');
-          const manualSteps = manual.reduce((sum, e) => sum + e.steps, 0);
-          let synced = (existing.stepEntries || []).filter(e => e.source !== 'manual');
-          if (records && records.length > 0) {
-            synced = mapHealthConnectRecordsToStepEntries(records);
-          } else if (steps > 0 && synced.length === 0) {
-            synced = synthesizeSessionsFromTotal(steps, dateStr);
-          }
-
-          nextLogs[dateStr] = {
-            ...existing,
-            steps: steps + manualSteps,
-            stepEntries: [...manual, ...synced],
-          };
-        });
-
-        return nextLogs;
-      });
+  // currentWeightKg is a persisted goal that follows the newest weigh-in
+  const syncGoalsToWeight = useCallback(
+    (logsAfter: Record<string, DailyLog>, edit: Parameters<typeof goalsAfterWeightEdit>[2]) => {
+      setUserGoals(g => goalsAfterWeightEdit(g, logsAfter, edit) ?? g);
     },
     []
   );
@@ -1574,216 +971,40 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       customLoggedAt?: string,
       customId?: string
     ) => {
-      const requestedDate = date || selectedDate;
-      const now = new Date();
-      const todayStr = getTodayDateString(now);
-      const targetDate = requestedDate > todayStr ? todayStr : requestedDate;
-      const isToday = targetDate === todayStr;
-      const rounded = Math.round(weightKg * 100) / 100;
-
-      let defaultLoggedAt: string;
-      let defaultTimestampNum: number;
-
-      if (isToday) {
-        defaultLoggedAt = now.toISOString();
-        defaultTimestampNum = Date.now();
-      } else {
-        const [y, m, d] = targetDate.split('-').map(Number);
-        const localMorning = new Date(y, m - 1, d, 8, 0, 0);
-        defaultLoggedAt = localMorning.toISOString();
-        defaultTimestampNum = localMorning.getTime();
-      }
-
-      const loggedAt = customLoggedAt || defaultLoggedAt;
-      const timestampNum = customLoggedAt
-        ? new Date(customLoggedAt).getTime()
-        : defaultTimestampNum;
-      const entryId =
-        customId || 'weight_' + timestampNum + '_' + Math.random().toString(36).substring(2, 6);
-
-      const newEntry: WeightLogEntry = {
-        id: entryId,
-        weightKg: rounded,
-        loggedAt,
-        note,
-      };
-
-      setDailyLogs(prev => {
-        const existing = prev[targetDate] || {
-          date: targetDate,
-          meals: [],
-          waterMl: 0,
-          steps: 0,
-          activities: [],
-        };
-        const prevEntries = existing.weightEntries
-          ? existing.weightEntries.filter(e => e.id !== entryId)
-          : [];
-        const mergedEntries = [newEntry, ...prevEntries].sort((a, b) => {
-          const timeA = a.loggedAt ? new Date(a.loggedAt).getTime() : 0;
-          const timeB = b.loggedAt ? new Date(b.loggedAt).getTime() : 0;
-          return timeB - timeA;
-        });
-
-        const primaryWeight = mergedEntries[0].weightKg;
-
-        const updatedLogs = {
-          ...prev,
-          [targetDate]: {
-            ...existing,
-            weightKg: primaryWeight,
-            weightEntries: mergedEntries,
-          },
-        };
-
-        // Determine if targetDate is the chronologically latest weigh-in
-        const sortedDates = Object.keys(updatedLogs)
-          .filter(
-            d => typeof updatedLogs[d]?.weightKg === 'number' && updatedLogs[d]!.weightKg! > 0
-          )
-          .sort((a, b) => b.localeCompare(a));
-
-        if (sortedDates.length > 0 && sortedDates[0] === targetDate) {
-          setUserGoals(g => ({
-            ...g,
-            currentWeightKg: primaryWeight,
-            startWeightKg: g.startWeightKg ? g.startWeightKg : primaryWeight,
-          }));
-        }
-
-        return updatedLogs;
-      });
+      const today = toDateString();
+      const target = clampToToday(date || selectedDate, today);
+      const next = commitLogs(logs =>
+        logWeightIn(
+          logs,
+          { weightKg, date: target, note, loggedAt: customLoggedAt, id: customId },
+          today
+        )
+      );
+      syncGoalsToWeight(next, { kind: 'log', date: target });
     },
-    [selectedDate]
+    [selectedDate, commitLogs, syncGoalsToWeight]
   );
 
   const deleteWeightEntry = useCallback(
     (id: string, date?: string) => {
-      const targetDate = date || selectedDate;
-      setDailyLogs(prev => {
-        const existing = prev[targetDate];
-        if (!existing || !existing.weightEntries) return prev;
-        const remaining = existing.weightEntries.filter(e => e.id !== id);
-        const nextWeight = remaining.length > 0 ? remaining[0].weightKg : undefined;
-        const updatedLogs = {
-          ...prev,
-          [targetDate]: {
-            ...existing,
-            weightKg: nextWeight,
-            weightEntries: remaining,
-          },
-        };
-
-        // Recalculate latest weight so currentWeightKg never gets stuck on deleted entry
-        const sortedDates = Object.keys(updatedLogs)
-          .filter(
-            d => typeof updatedLogs[d]?.weightKg === 'number' && updatedLogs[d]!.weightKg! > 0
-          )
-          .sort((a, b) => b.localeCompare(a));
-
-        if (sortedDates.length > 0) {
-          const newestWeight = updatedLogs[sortedDates[0]].weightKg!;
-          setUserGoals(g => ({
-            ...g,
-            currentWeightKg: newestWeight,
-          }));
-        } else {
-          setUserGoals(g => ({
-            ...g,
-            currentWeightKg: g.startWeightKg || 68.0,
-          }));
-        }
-
-        return updatedLogs;
-      });
+      const prev = dailyLogsRef.current;
+      const next = commitLogs(logs =>
+        deleteWeightEntryFrom(logs, { date: date || selectedDate, id })
+      );
+      if (next !== prev) syncGoalsToWeight(next, { kind: 'delete' });
     },
-    [selectedDate]
+    [selectedDate, commitLogs, syncGoalsToWeight]
   );
 
   const updateWeightEntry = useCallback(
     (id: string, updates: Partial<WeightLogEntry>, date?: string, newDate?: string) => {
-      const targetDate = date || selectedDate;
-      const destDate = newDate || targetDate;
-
-      setDailyLogs(prev => {
-        const existing = prev[targetDate];
-        if (!existing || !existing.weightEntries) return prev;
-
-        const foundEntry = existing.weightEntries.find(e => e.id === id);
-        if (!foundEntry) return prev;
-
-        const updatedEntry: WeightLogEntry = { ...foundEntry, ...updates };
-        let updatedLogs = { ...prev };
-
-        if (destDate !== targetDate) {
-          // Remove from targetDate
-          const remainingTarget = existing.weightEntries.filter(e => e.id !== id);
-          const nextTargetWeight =
-            remainingTarget.length > 0 ? remainingTarget[0].weightKg : undefined;
-          updatedLogs[targetDate] = {
-            ...existing,
-            weightKg: nextTargetWeight,
-            weightEntries: remainingTarget,
-          };
-
-          // Add to destDate and sort chronologically
-          const destLog = prev[destDate] || {
-            date: destDate,
-            meals: [],
-            waterMl: 0,
-            steps: 0,
-            activities: [],
-          };
-          const destEntries = destLog.weightEntries
-            ? destLog.weightEntries.filter(e => e.id !== id)
-            : [];
-          const mergedDest = [updatedEntry, ...destEntries].sort((a, b) => {
-            const timeA = a.loggedAt ? new Date(a.loggedAt).getTime() : 0;
-            const timeB = b.loggedAt ? new Date(b.loggedAt).getTime() : 0;
-            return timeB - timeA;
-          });
-
-          updatedLogs[destDate] = {
-            ...destLog,
-            weightKg: mergedDest.length > 0 ? mergedDest[0].weightKg : undefined,
-            weightEntries: mergedDest,
-          };
-        } else {
-          const updatedEntries = existing.weightEntries
-            .map(e => (e.id === id ? updatedEntry : e))
-            .sort((a, b) => {
-              const timeA = a.loggedAt ? new Date(a.loggedAt).getTime() : 0;
-              const timeB = b.loggedAt ? new Date(b.loggedAt).getTime() : 0;
-              return timeB - timeA;
-            });
-          const latestWeight =
-            updatedEntries.length > 0 ? updatedEntries[0].weightKg : existing.weightKg;
-          updatedLogs[targetDate] = {
-            ...existing,
-            weightKg: latestWeight,
-            weightEntries: updatedEntries,
-          };
-        }
-
-        // If needed, keep currentWeightKg in sync with the chronologically newest date
-        const sortedDates = Object.keys(updatedLogs)
-          .filter(
-            d => typeof updatedLogs[d]?.weightKg === 'number' && updatedLogs[d]!.weightKg! > 0
-          )
-          .sort((a, b) => b.localeCompare(a));
-
-        if (sortedDates.length > 0) {
-          const newestWeight = updatedLogs[sortedDates[0]].weightKg!;
-          setUserGoals(g => ({
-            ...g,
-            currentWeightKg: newestWeight,
-          }));
-        }
-
-        return updatedLogs;
-      });
+      const prev = dailyLogsRef.current;
+      const next = commitLogs(logs =>
+        updateWeightEntryIn(logs, { date: date || selectedDate, id, updates, newDate })
+      );
+      if (next !== prev) syncGoalsToWeight(next, { kind: 'update' });
     },
-    [selectedDate]
+    [selectedDate, commitLogs, syncGoalsToWeight]
   );
 
   const addCustomFood = useCallback(
@@ -1799,87 +1020,44 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         fiber: Math.max(0, Math.min(500, Math.round((Number(foodData.fiber) || 0) * 10) / 10)),
         isCustom: true,
       };
-      setCustomFoods(prev => {
-        const updated = [newFood, ...prev];
-        const uid = currentUser?.id || 'guest';
-        AsyncStorage.setItem(getUserCustomFoodsKey(uid), JSON.stringify(updated)).catch(
-          console.error
-        );
+      const updated = [newFood, ...customFoodsRef.current];
+      setCustomFoods(updated);
+      const uid = currentUser?.id || 'guest';
+      AsyncStorage.setItem(getUserCustomFoodsKey(uid), JSON.stringify(updated)).catch(
+        console.error
+      );
 
-        const authUid = auth.currentUser?.uid;
-        if (
-          authUid &&
-          currentUser &&
-          !currentUser.isGuest &&
-          !currentUser.id.startsWith('demo_') &&
-          authUid === currentUser.id
-        ) {
-          // Construct clean payload strictly adhering to firestore.rules
-          const firestorePayload: Record<string, any> = {
-            id: newFood.id,
-            name: newFood.name,
-            calories: newFood.calories,
-            carbs: newFood.carbs,
-            protein: newFood.protein,
-            fat: newFood.fat,
-            fiber: newFood.fiber,
-            isCustom: true,
-            category: newFood.category || 'snacks',
-            categoryLabel: newFood.categoryLabel || 'Custom',
-            defaultServingSize: newFood.defaultServingSize || 1,
-            servingUnit: newFood.servingUnit || 'serving',
-          };
-
-          if (newFood.icon && typeof newFood.icon === 'string') {
-            firestorePayload.icon = newFood.icon.slice(0, 30);
-          }
-          if (
-            newFood.imageUrl &&
-            typeof newFood.imageUrl === 'string' &&
-            newFood.imageUrl.length <= 2000
-          ) {
-            firestorePayload.imageUrl = newFood.imageUrl;
-          }
-
-          setDoc(
-            doc(db, 'users', currentUser.id, 'customFoods', newFood.id),
-            firestorePayload
-          ).catch(err => {
-            console.warn('Firestore customFoods setDoc error:', err);
-          });
-        }
-        return updated;
-      });
+      const authUid = auth.currentUser?.uid;
+      if (currentUser && canSync(currentUser, authUid) && authUid === currentUser.id) {
+        setDoc(
+          doc(db, 'users', currentUser.id, 'customFoods', newFood.id),
+          customFoodToFirestore(newFood)
+        ).catch(err => {
+          console.warn('Firestore customFoods setDoc error:', err);
+        });
+      }
       return newFood;
     },
-    [currentUser]
+    [currentUser, setCustomFoods]
   );
 
   const deleteCustomFood = useCallback(
     (foodId: string) => {
-      setCustomFoods(prev => {
-        const updated = prev.filter(f => f.id !== foodId);
-        const uid = currentUser?.id || 'guest';
-        AsyncStorage.setItem(getUserCustomFoodsKey(uid), JSON.stringify(updated)).catch(
-          console.error
-        );
+      const updated = customFoodsRef.current.filter(f => f.id !== foodId);
+      setCustomFoods(updated);
+      const uid = currentUser?.id || 'guest';
+      AsyncStorage.setItem(getUserCustomFoodsKey(uid), JSON.stringify(updated)).catch(
+        console.error
+      );
 
-        const authUid = auth.currentUser?.uid;
-        if (
-          authUid &&
-          currentUser &&
-          !currentUser.isGuest &&
-          !currentUser.id.startsWith('demo_') &&
-          authUid === currentUser.id
-        ) {
-          deleteDoc(doc(db, 'users', currentUser.id, 'customFoods', foodId)).catch(err => {
-            console.warn('Firestore customFoods deleteDoc error:', err);
-          });
-        }
-        return updated;
-      });
+      const authUid = auth.currentUser?.uid;
+      if (currentUser && canSync(currentUser, authUid) && authUid === currentUser.id) {
+        deleteDoc(doc(db, 'users', currentUser.id, 'customFoods', foodId)).catch(err => {
+          console.warn('Firestore customFoods deleteDoc error:', err);
+        });
+      }
     },
-    [currentUser]
+    [currentUser, setCustomFoods]
   );
 
   const updateGoals = useCallback((newGoals: Partial<UserGoals>) => {
@@ -1889,321 +1067,35 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }));
   }, []);
 
-  // Past 7 days data for analytics with complete metrics (calories, macros, water, steps, burn)
-  const weeklyLogs = useMemo((): WeeklyTrendItem[] => {
-    const results: WeeklyTrendItem[] = [];
-    const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const parts = selectedDate.split('-');
-    const curr = new Date(
-      parseInt(parts[0], 10),
-      parseInt(parts[1], 10) - 1,
-      parseInt(parts[2], 10)
-    );
-
-    // Only in Demo Guest mode do we use baseline preview days
-    const isGuest = currentUser?.isGuest;
-    const baselineDays = [
-      {
-        cals: 1840,
-        carbs: 195,
-        protein: 72,
-        fat: 46,
-        fiber: 26,
-        water: 2250,
-        steps: 9400,
-        burn: 376,
-      },
-      {
-        cals: 1720,
-        carbs: 180,
-        protein: 68,
-        fat: 42,
-        fiber: 24,
-        water: 1750,
-        steps: 8100,
-        burn: 324,
-      },
-      {
-        cals: 1950,
-        carbs: 210,
-        protein: 78,
-        fat: 50,
-        fiber: 28,
-        water: 2500,
-        steps: 11200,
-        burn: 448,
-      },
-      {
-        cals: 1680,
-        carbs: 175,
-        protein: 65,
-        fat: 40,
-        fiber: 22,
-        water: 1500,
-        steps: 7600,
-        burn: 304,
-      },
-      {
-        cals: 1890,
-        carbs: 200,
-        protein: 74,
-        fat: 48,
-        fiber: 27,
-        water: 2000,
-        steps: 10400,
-        burn: 416,
-      },
-      {
-        cals: 1780,
-        carbs: 190,
-        protein: 70,
-        fat: 44,
-        fiber: 25,
-        water: 2250,
-        steps: 8900,
-        burn: 356,
-      },
-      {
-        cals: 1820,
-        carbs: 195,
-        protein: 72,
-        fat: 45,
-        fiber: 26,
-        water: 2000,
-        steps: 9200,
-        burn: 368,
-      },
-    ];
-
-    const realToday = getTodayDateString();
-    const rollingDates = getRollingSevenDays(selectedDate, realToday);
-
-    for (let i = 0; i < 7; i++) {
-      const dateStr = rollingDates[i];
-      const d = parseDateString(dateStr);
-      const log = dailyLogs[dateStr];
-      const fallback = isGuest ? baselineDays[i % baselineDays.length] : null;
-
-      const hasMeals = log && Array.isArray(log.meals) && log.meals.length > 0;
-      const cals = hasMeals
-        ? log.meals.reduce((sum, m) => sum + m.calories, 0)
-        : fallback
-          ? fallback.cals
-          : 0;
-      const carbs = hasMeals
-        ? log.meals.reduce((sum, m) => sum + m.carbs, 0)
-        : fallback
-          ? fallback.carbs
-          : 0;
-      const protein = hasMeals
-        ? log.meals.reduce((sum, m) => sum + m.protein, 0)
-        : fallback
-          ? fallback.protein
-          : 0;
-      const fat = hasMeals
-        ? log.meals.reduce((sum, m) => sum + m.fat, 0)
-        : fallback
-          ? fallback.fat
-          : 0;
-      const fiber = hasMeals
-        ? log.meals.reduce((sum, m) => sum + (m.fiber || 0), 0)
-        : fallback
-          ? fallback.fiber
-          : 0;
-      const waterMl =
-        log && typeof log.waterMl === 'number' && log.waterMl > 0
-          ? log.waterMl
-          : fallback
-            ? fallback.water
-            : 0;
-      const steps =
-        log && typeof log.steps === 'number' && log.steps > 0
-          ? log.steps
-          : fallback
-            ? fallback.steps
-            : 0;
-      const workoutBurn =
-        log && Array.isArray(log.activities)
-          ? log.activities.reduce((sum, a) => sum + a.caloriesBurned, 0)
-          : 0;
-      const stepBurn = steps > 0 ? Math.round(steps * KCAL_PER_STEP) : fallback ? fallback.burn : 0;
-      const burned = stepBurn + workoutBurn;
-
-      results.push({
-        date: dateStr,
-        dayName: dateStr === realToday ? 'Today' : dayLabels[d.getDay()],
-        calories: cals,
-        target: userGoals.dailyCalorieBudget,
-        carbs: Math.round(carbs * 10) / 10,
-        protein: Math.round(protein * 10) / 10,
-        fat: Math.round(fat * 10) / 10,
-        fiber: Math.round(fiber * 10) / 10,
-        waterMl,
-        steps,
-        burned,
-      });
-    }
-    return results;
-  }, [selectedDate, dailyLogs, userGoals.dailyCalorieBudget, currentUser]);
-
-  const login = useCallback(
-    async (email: string, pass: string): Promise<{ success: boolean; error?: string }> => {
+  const login = useCallback(async (email: string, pass: string): Promise<AuthResult> => {
+    try {
+      isLoggingOutRef.current = false;
+      const normalizedEmail = email.toLowerCase().trim();
       try {
-        isLoggingOutRef.current = false;
-        const normalizedEmail = email.toLowerCase().trim();
-        try {
-          const userCredential = await signInWithEmailAndPassword(auth, normalizedEmail, pass);
-          const fbUser = userCredential.user;
-          const userObj: AuthUser = {
-            id: fbUser.uid,
-            email: fbUser.email || normalizedEmail,
-            name: fbUser.displayName || normalizedEmail.split('@')[0],
-          };
-          setCurrentUser(userObj);
-          await AsyncStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(userObj));
+        const userCredential = await signInWithEmailAndPassword(auth, normalizedEmail, pass);
+        const fbUser = userCredential.user;
+        const userObj = toAuthUser(fbUser, { fallbackEmail: normalizedEmail });
+        setCurrentUser(userObj);
+        await AsyncStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(userObj));
 
-          // Await full hydration of profile, goals, and all historical dailyLogs from Firestore
-          await fetchAndHydrateUserData(fbUser.uid, userObj);
+        // Await full hydration of profile, goals, and all historical dailyLogs from Firestore
+        await fetchAndHydrateUserData(fbUser.uid, userObj);
 
-          return { success: true };
-        } catch (fbErr: any) {
-          if (
-            fbErr.code === 'auth/invalid-credential' ||
-            fbErr.code === 'auth/wrong-password' ||
-            fbErr.code === 'auth/user-not-found'
-          ) {
-            return { success: false, error: 'Invalid email or password' };
-          }
-          if (fbErr.code === 'auth/invalid-email') {
-            return { success: false, error: 'Please enter a valid email address' };
-          }
-          if (fbErr.code === 'auth/too-many-requests') {
-            return { success: false, error: 'Too many attempts. Please try again later.' };
-          }
-          if (fbErr.code === 'auth/user-disabled') {
-            return {
-              success: false,
-              error: 'This account has been disabled. Please contact support.',
-            };
-          }
-          if (fbErr.code === 'auth/network-request-failed') {
-            return {
-              success: false,
-              error: 'Network error. Please check your internet connection and try again.',
-            };
-          }
-          return { success: false, error: fbErr.message || 'Login failed. Please try again.' };
-        }
-      } catch (err: any) {
-        return { success: false, error: err.message || 'Login failed' };
+        return { success: true, uid: fbUser.uid };
+      } catch (fbErr: any) {
+        return {
+          success: false,
+          error: mapAuthError(fbErr.code, 'login', fbErr.message),
+          code: toAuthErrorCode(fbErr.code),
+        };
       }
-    },
-    []
-  );
-
-  /**
-   * Scientific Calorie & Macro Target Calibration based on Mifflin-St Jeor Equation
-   */
-  const calculateCalibratedGoals = (
-    data: {
-      name: string;
-      age?: number;
-      weight?: number;
-      weightUnit?: 'kg' | 'lbs';
-      heightCm?: number;
-      goal?: string;
-      gender?: string;
-    },
-    baseGoals: UserGoals = userGoals
-  ): UserGoals => {
-    const userAge = data.age && data.age > 0 ? data.age : baseGoals.age || 24;
-    const weightUnit = data.weightUnit || baseGoals.weightUnit || 'kg';
-
-    // `data.weight` is always kilograms; weightUnit is only the display preference.
-    const weightKg = data.weight && data.weight > 0 ? data.weight : baseGoals.currentWeightKg || 68;
-
-    const gender = data.gender || baseGoals.gender || 'male';
-    const rawGoal = data.goal || baseGoals.goal || 'maintain';
-
-    // Teen safety guardrail: force maintain goal for ages 13-17
-    const isTeen = userAge >= 13 && userAge <= 17;
-    const goal = isTeen && rawGoal === 'lose' ? 'maintain' : rawGoal;
-
-    // Height from user onboarding input or intelligent gender default
-    const heightCm = data.heightCm || (gender === 'female' ? 163 : gender === 'other' ? 170 : 175);
-
-    // Gender constant s in Mifflin-St Jeor equation
-    const s = gender === 'female' ? -161 : gender === 'other' ? -78 : 5;
-
-    // BMR = 10 * weight(kg) + 6.25 * height(cm) - 5 * age + s
-    const bmr = Math.round(10 * weightKg + 6.25 * heightCm - 5 * userAge + s);
-
-    // Moderate physical activity factor (1.375)
-    const tdee = Math.round(bmr * 1.375);
-
-    // Calorie target adjusted for goal
-    let dailyCalorieBudget: number;
-    let targetWeightKg: number;
-
-    if (goal === 'lose') {
-      // 400 kcal deficit for sustainable fat loss (~0.4 - 0.5 kg/week)
-      dailyCalorieBudget = tdee - 400;
-      targetWeightKg = Math.max(35, Math.round((weightKg - 5) * 10) / 10);
-    } else if (goal === 'gain') {
-      // 350 kcal surplus for lean muscle hypertrophy
-      dailyCalorieBudget = tdee + 350;
-      targetWeightKg = Math.round((weightKg + 4) * 10) / 10;
-    } else {
-      // Maintenance equilibrium
-      dailyCalorieBudget = tdee;
-      targetWeightKg = weightKg;
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Login failed', code: 'unknown' };
     }
-
-    // Safety floor: 1200 kcal female, 1500 kcal male, 1350 kcal midpoint
-    const safeFloor = gender === 'female' ? 1200 : gender === 'male' ? 1500 : 1350;
-    dailyCalorieBudget = Math.max(safeFloor, dailyCalorieBudget);
-
-    // Macro split calculation:
-    // Protein: 1.8g per kg body weight
-    const targetProtein = Math.round(weightKg * 1.8);
-    const proteinCalories = targetProtein * 4;
-
-    // Fat: 28% of total daily calories (9 kcal/g, consistent with onboardingCalculator)
-    const targetFat = Math.round((dailyCalorieBudget * 0.28) / 9);
-    const fatCalories = targetFat * 9;
-
-    // Carbs: Remaining calories
-    const remainingCalories = Math.max(200, dailyCalorieBudget - proteinCalories - fatCalories);
-    const targetCarbs = Math.round(remainingCalories / 4);
-
-    // Water goal: ~35ml per kg body weight rounded to nearest 100ml
-    const rawWaterMl = weightKg * 35;
-    const waterGoalMl = Math.max(2000, Math.round(rawWaterMl / 100) * 100);
-
-    return {
-      ...baseGoals,
-      name: data.name || baseGoals.name,
-      dailyCalorieBudget,
-      targetProtein,
-      targetCarbs,
-      targetFat,
-      targetFiber: 30,
-      waterGoalMl,
-      stepGoal: 10000,
-      currentWeightKg: weightKg,
-      targetWeightKg,
-      streakDays: 1,
-      age: userAge,
-      gender,
-      goal,
-      weightUnit,
-      heightCm,
-      startWeightKg: baseGoals.startWeightKg || weightKg,
-    };
-  };
+  }, []);
 
   const register = useCallback(
-    async (data: RegisterData): Promise<{ success: boolean; error?: string }> => {
+    async (data: RegisterData): Promise<AuthResult> => {
       try {
         const normalizedEmail = data.email.toLowerCase().trim();
         // Captured before auth changes: a guest keeps their goals and logs
@@ -2230,7 +1122,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           };
           // Guest data uploads from scratch under the new uid via the debounced sync effect
           if (wasGuest) {
-            lastSyncedLogsRef.current = {};
+            logSync.forgetSynced();
             hydratedUidRef.current = fbUser.uid;
             await AsyncStorage.setItem(getUserLogsKey(fbUser.uid), JSON.stringify(guestLogs));
             await AsyncStorage.setItem(STORAGE_KEYS.DAILY_LOGS, JSON.stringify(guestLogs));
@@ -2238,44 +1130,34 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setCurrentUser(userObj);
           await AsyncStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(userObj));
 
-          // Scientifically calibrate personalized calorie budget and macro ratios
-          const newGoals: UserGoals = wasGuest
-            ? { ...userGoals, name: data.name || userGoals.name }
-            : calculateCalibratedGoals(data, userGoals);
+          // Registering only sets the name. Onboarding writes the plan through
+          // applyOnboardingPlan (SavePlanScreen is the only caller of register), and a guest
+          // keeps the goals they already had.
+          const newGoals: UserGoals = { ...userGoals, name: data.name || userGoals.name };
           updateGoals(newGoals);
+          const resolved = resolveGoals(newGoals);
 
-          // Save profile and goals to Cloud Firestore
           try {
-            const profilePayload = sanitizeForFirestore({
+            const profilePayload = registerProfileToFirestore({
               id: fbUser.uid,
               name: data.name,
               email: normalizedEmail,
-              age: (wasGuest ? newGoals.age : data.age) || newGoals.age || 24,
+              age: (wasGuest ? newGoals.age : data.age) || resolved.age,
               weight:
-                (wasGuest ? newGoals.currentWeightKg : data.weight) || newGoals.currentWeightKg || 68,
-              weightUnit: data.weightUnit || newGoals.weightUnit || 'kg',
-              goal: (wasGuest ? newGoals.goal : data.goal) || newGoals.goal || 'maintain',
-              gender: (wasGuest ? newGoals.gender : data.gender) || newGoals.gender || 'male',
-              heightCm: newGoals.heightCm || 175,
-              startWeightKg:
-                newGoals.startWeightKg || data.weight || newGoals.currentWeightKg || 68,
-              goals: sanitizeForFirestore(newGoals),
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+                (wasGuest ? newGoals.currentWeightKg : data.weight) || resolved.currentWeightKg,
+              weightUnit: data.weightUnit || resolved.weightUnit,
+              goal: (wasGuest ? newGoals.goal : data.goal) || resolved.goal,
+              gender: (wasGuest ? newGoals.gender : data.gender) || resolved.gender,
+              heightCm: (wasGuest ? newGoals.heightCm : data.heightCm) || resolved.heightCm,
+              startWeightKg: newGoals.startWeightKg || data.weight || resolved.currentWeightKg,
+              goals: newGoals,
             });
             await setDoc(doc(db, 'users', fbUser.uid), profilePayload, { merge: true });
             hydratedUidRef.current = fbUser.uid;
 
             if (!wasGuest) {
-              // Initialize a fresh clean 0-kcal day for the new user
-              const todayStr = getTodayDateString();
-              const cleanLog: DailyLog = {
-                date: todayStr,
-                meals: [],
-                waterMl: 0,
-                steps: 0,
-                activities: [],
-              };
+              const todayStr = toDateString();
+              const cleanLog = emptyDailyLog(todayStr);
               setDailyLogs({ [todayStr]: cleanLog });
               await AsyncStorage.setItem(
                 STORAGE_KEYS.DAILY_LOGS,
@@ -2285,45 +1167,27 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 getUserLogsKey(fbUser.uid),
                 JSON.stringify({ [todayStr]: cleanLog })
               );
-              await setDoc(doc(db, 'users', fbUser.uid, 'dailyLogs', todayStr), cleanLog, {
-                merge: true,
-              });
+              await setDoc(
+                doc(db, 'users', fbUser.uid, 'dailyLogs', todayStr),
+                dailyLogToFirestore(cleanLog, todayStr, { clearMissingWeight: false }),
+                { merge: true }
+              );
               hydratedUidRef.current = fbUser.uid;
             }
           } catch (fsErr) {
             console.warn('Firestore register doc write error:', fsErr);
           }
 
-          return { success: true };
+          return { success: true, uid: fbUser.uid };
         } catch (fbErr: any) {
-          if (fbErr.code === 'auth/email-already-in-use') {
-            return { success: false, error: 'This email is already registered. Please sign in.' };
-          }
-          if (fbErr.code === 'auth/weak-password') {
-            return { success: false, error: 'Password must be at least 6 characters.' };
-          }
-          if (fbErr.code === 'auth/invalid-email') {
-            return { success: false, error: 'Please enter a valid email address.' };
-          }
-          if (fbErr.code === 'auth/operation-not-allowed') {
-            return {
-              success: false,
-              error: 'Email/password registration is not enabled. Please contact support.',
-            };
-          }
-          if (fbErr.code === 'auth/network-request-failed') {
-            return {
-              success: false,
-              error: 'Network error. Please check your internet connection and try again.',
-            };
-          }
           return {
             success: false,
-            error: fbErr.message || 'Registration failed. Please try again.',
+            error: mapAuthError(fbErr.code, 'register', fbErr.message),
+            code: toAuthErrorCode(fbErr.code),
           };
         }
       } catch (err: any) {
-        return { success: false, error: err.message || 'Registration failed' };
+        return { success: false, error: err.message || 'Registration failed', code: 'unknown' };
       } finally {
         guestSignUpRef.current = false;
       }
@@ -2333,9 +1197,14 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Returns false (and stays signed in) when recent edits could not reach the cloud, unless forced
   const logout = useCallback(async (force = false): Promise<boolean> => {
-    if (firestoreLogDebounceRef.current) clearTimeout(firestoreLogDebounceRef.current);
+    logSync.cancel();
+    const signedInUid = auth.currentUser?.uid;
+    if (signedInUid && preHydrationEditsUidRef.current === signedInUid) {
+      // Edits made while hydrating were never queued; queue them so they count as unsynced
+      logSync.addPending(signedInUid, preHydrationEditsRef.current.keys());
+    }
     const synced = await Promise.race([
-      flushLogsRef.current ? flushLogsRef.current() : Promise.resolve(true),
+      logSync.flush(),
       new Promise<boolean>(resolve => setTimeout(() => resolve(false), 5000)),
     ]);
     if (!synced && !force) return false;
@@ -2356,25 +1225,19 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch {
       // Ignored
     } finally {
-      const todayStr = getTodayDateString();
-      const emptyLog: DailyLog = {
-        date: todayStr,
-        meals: [],
-        waterMl: 0,
-        steps: 0,
-        activities: [],
-      };
+      const reset = resetToSignedOut(toDateString());
       setCurrentUser(null);
-      setUserGoals(DEFAULT_GOALS);
-      setDailyLogs({ [todayStr]: emptyLog });
-      setCustomFoods([]);
-      setSelectedDate(todayStr);
+      setUserGoals(reset.userGoals);
+      setDailyLogs(reset.dailyLogs);
+      setCustomFoods(reset.customFoods);
+      setSelectedDate(reset.selectedDate);
+      // This user's queue is persisted; a stale in-memory one would fail the next logout's flush
+      logSync.reset();
       try {
-        const keysToRemove = [STORAGE_KEYS.AUTH, STORAGE_KEYS.DAILY_LOGS, STORAGE_KEYS.USER_GOALS];
-        if (uid) {
-          keysToRemove.push(getUserLogsKey(uid), getUserGoalsKey(uid), getUserCustomFoodsKey(uid));
-        }
-        await AsyncStorage.multiRemove(keysToRemove);
+        // Unsynced edits (forced logout) stay in the user's own logs key and pending queue, so the
+        // next sign-in of this uid uploads them
+        const keysToClear = logoutKeys(uid).filter(key => synced || key !== getUserLogsKey(uid ?? ''));
+        await AsyncStorage.multiRemove(keysToClear);
       } catch (storageErr) {
         console.warn('AsyncStorage clear error on logout:', storageErr);
       }
@@ -2386,172 +1249,128 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   }, []);
 
-  const deleteAccount = useCallback(async (password?: string): Promise<{ success: boolean; error?: string }> => {
-    try {
-      const fbUser = auth.currentUser;
-      // Reauthenticate before touching data: a stale login would fail deleteUser after the purge
-      if (fbUser?.email && !fbUser.isAnonymous) {
-        if (!password) return { success: false, error: 'Enter your password to confirm.' };
-        try {
-          await reauthenticateWithCredential(
-            fbUser,
-            EmailAuthProvider.credential(fbUser.email, password)
-          );
-        } catch (reauthErr: any) {
-          const wrong =
-            reauthErr?.code === 'auth/wrong-password' ||
-            reauthErr?.code === 'auth/invalid-credential';
-          return {
-            success: false,
-            error: wrong
-              ? 'Incorrect password.'
-              : 'Could not verify your password. Check your connection and try again.',
-          };
-        }
-      }
-
-      isLoggingOutRef.current = true;
-      hydratedUidRef.current = null;
-      preHydrationEditsRef.current.clear();
-      if (firestoreLogDebounceRef.current) clearTimeout(firestoreLogDebounceRef.current);
-      if (firestoreGoalsDebounceRef.current) clearTimeout(firestoreGoalsDebounceRef.current);
-      if (fbUser) {
-        const uid = fbUser.uid;
-
-        // 0. Remove the Gemini key first: removeApiKey merge-writes users/{uid}, which would
-        // recreate the root doc if it ran after step 2
-        await SecureKeyStorage.removeApiKey(uid).catch(() => {});
-
-        // 0b. Delete this user's local meal photos (paths live in meal imageUrl)
-        const photoUris = Object.values(latestLogsRef.current).flatMap(l =>
-          (l.meals ?? []).map(m => m.imageUrl).filter((u): u is string => !!u)
-        );
-        await mealPhotoService.deleteLocalPhotos(photoUris).catch(() => {});
-
-        // 1. Purge all user subcollections in Firestore before root document deletion (prevents orphaned PII)
-        const subcollections = ['dailyLogs', 'customFoods', 'chatHistory'];
-        for (const sub of subcollections) {
+  const deleteAccount = useCallback(
+    async (password?: string): Promise<{ success: boolean; error?: string }> => {
+      try {
+        const fbUser = auth.currentUser;
+        // Reauthenticate before touching data: a stale login would fail deleteUser after the purge
+        if (fbUser?.email && !fbUser.isAnonymous) {
+          if (!password) return { success: false, error: 'Enter your password to confirm.' };
           try {
-            const colRef = collection(db, 'users', uid, sub);
-            const snap = await getDocs(colRef);
-            if (!snap.empty) {
-              const BATCH_SIZE = 400;
-              for (let i = 0; i < snap.docs.length; i += BATCH_SIZE) {
-                const batch = writeBatch(db);
-                const chunk = snap.docs.slice(i, i + BATCH_SIZE);
-                chunk.forEach(d => batch.delete(d.ref));
-                await batch.commit();
-              }
-            }
-          } catch (subErr) {
-            console.warn('Error purging subcollection during account deletion:', sub, subErr);
+            await reauthenticateWithCredential(
+              fbUser,
+              EmailAuthProvider.credential(fbUser.email, password)
+            );
+          } catch (reauthErr: any) {
+            return { success: false, error: mapReauthError(reauthErr?.code) };
           }
         }
 
-        // 2. Delete Firestore root user document
-        try {
-          await deleteDoc(doc(db, 'users', uid));
-        } catch (fsErr) {
-          console.warn('Error deleting Firestore user document:', fsErr);
-        }
+        isLoggingOutRef.current = true;
+        hydratedUidRef.current = null;
+        preHydrationEditsRef.current.clear();
+        logSync.cancel();
+        if (firestoreGoalsDebounceRef.current) clearTimeout(firestoreGoalsDebounceRef.current);
+        if (fbUser) {
+          const uid = fbUser.uid;
 
-        // 2b. Purge all user photos in Firebase Storage (zero orphaned storage without Cloud Functions)
-        try {
-          await mealPhotoService.deleteAllUserPhotos(uid);
-        } catch (photoErr) {
-          console.warn('Error purging user photos during account deletion:', photoErr);
-        }
+          // 0. Remove the Gemini key first: removeApiKey merge-writes users/{uid}, which would
+          // recreate the root doc if it ran after step 2
+          await SecureKeyStorage.removeApiKey(uid).catch(() => {});
 
-        // 3. Delete user from Firebase Auth
-        try {
-          await deleteUser(fbUser);
-        } catch (authErr: any) {
-          isLoggingOutRef.current = false;
-          if (authErr.code === 'auth/requires-recent-login') {
+          // 0b. Delete this user's local meal photos (paths live in meal imageUrl)
+          const photoUris = Object.values(latestLogsRef.current).flatMap(l =>
+            (l.meals ?? []).map(m => m.imageUrl).filter((u): u is string => !!u)
+          );
+          await mealPhotoService.deleteLocalPhotos(photoUris).catch(() => {});
+
+          // 1. Purge all user subcollections in Firestore before root document deletion (prevents orphaned PII)
+          const subcollections = ['dailyLogs', 'customFoods', 'chatHistory'];
+          for (const sub of subcollections) {
+            try {
+              const colRef = collection(db, 'users', uid, sub);
+              const snap = await getDocs(colRef);
+              if (!snap.empty) {
+                const BATCH_SIZE = 400;
+                for (let i = 0; i < snap.docs.length; i += BATCH_SIZE) {
+                  const batch = writeBatch(db);
+                  const chunk = snap.docs.slice(i, i + BATCH_SIZE);
+                  chunk.forEach(d => batch.delete(d.ref));
+                  await batch.commit();
+                }
+              }
+            } catch (subErr) {
+              console.warn('Error purging subcollection during account deletion:', sub, subErr);
+            }
+          }
+
+          // 2. Delete Firestore root user document
+          try {
+            await deleteDoc(doc(db, 'users', uid));
+          } catch (fsErr) {
+            console.warn('Error deleting Firestore user document:', fsErr);
+          }
+
+          // 2b. Purge all user photos in Firebase Storage (zero orphaned storage without Cloud Functions)
+          try {
+            await mealPhotoService.deleteAllUserPhotos(uid);
+          } catch (photoErr) {
+            console.warn('Error purging user photos during account deletion:', photoErr);
+          }
+
+          // 3. Delete user from Firebase Auth
+          try {
+            await deleteUser(fbUser);
+          } catch (authErr: any) {
+            isLoggingOutRef.current = false;
             return {
               success: false,
-              error:
-                'For your security, please sign out and sign back in before deleting your account.',
+              error: mapAuthError(
+                authErr.code,
+                'delete',
+                authErr.code === 'auth/requires-recent-login' ? undefined : authErr.message
+              ),
             };
           }
-          return {
-            success: false,
-            error: authErr.message || 'Failed to delete account. Please try again.',
-          };
+
+          // 4. Clear user-scoped offline storage: logs, goals, foods, Ria memory, scoped settings, reminders
+          try {
+            await eraseUserLocalData(uid);
+          } catch (e) {}
+          await NotificationScheduler.cancelAllAndReset(uid).catch(() => {});
         }
 
-        // 4. Clear user-scoped offline storage: logs, goals, foods, Ria memory, scoped settings, reminders
-        try {
-          await AsyncStorage.multiRemove([
-            getUserLogsKey(uid),
-            getUserGoalsKey(uid),
-            getUserCustomFoodsKey(uid),
-            ...['ria_chat', 'ria_summary', 'ria_conversations', 'ria_user_facts'].map(
-              k => `@calori_${k}_${uid}`
-            ),
-          ]);
-          await ScopedStorage.clearUserScope(uid);
-          const rawKeys = userOwnedRawKeys(await AsyncStorage.getAllKeys(), uid);
-          if (rawKeys.length) await AsyncStorage.multiRemove(rawKeys);
-        } catch (e) {}
-        await NotificationScheduler.cancelAllAndReset(uid).catch(() => {});
-      }
+        // 4. Clear local state and cache
+        const reset = resetToSignedOut(toDateString());
+        setCurrentUser(null);
+        setUserGoals(reset.userGoals);
+        setDailyLogs(reset.dailyLogs);
+        setCustomFoods(reset.customFoods);
+        setSelectedDate(reset.selectedDate);
+        await eraseDeviceSessionMirrors();
 
-      // 4. Clear local state and cache
-      const todayStr = getTodayDateString();
-      const emptyLog: DailyLog = {
-        date: todayStr,
-        meals: [],
-        waterMl: 0,
-        steps: 0,
-        activities: [],
-      };
-      setCurrentUser(null);
-      setUserGoals(DEFAULT_GOALS);
-      setDailyLogs({ [todayStr]: emptyLog });
-      setCustomFoods([]);
-      setSelectedDate(todayStr);
-      try {
-        await AsyncStorage.multiRemove([
-          STORAGE_KEYS.AUTH,
-          STORAGE_KEYS.DAILY_LOGS,
-          STORAGE_KEYS.USER_GOALS,
-        ]);
-      } catch (storageErr) {
-        console.warn('AsyncStorage clear error on deleteAccount:', storageErr);
+        return { success: true };
+      } catch (err: any) {
+        return { success: false, error: err.message || 'Failed to delete account' };
+      } finally {
+        setTimeout(() => {
+          isLoggingOutRef.current = false;
+        }, 500);
       }
-
-      return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err.message || 'Failed to delete account' };
-    } finally {
-      setTimeout(() => {
-        isLoggingOutRef.current = false;
-      }, 500);
-    }
-  }, []);
+    },
+    []
+  );
 
   const loginDemo = useCallback(async (): Promise<void> => {
-    const demoUser: AuthUser = {
-      id: 'demo_user_1',
-      email: 'akshay.rajput@example.com',
-      name: 'Akshay Rajput',
-      isGuest: true,
-    };
-    setCurrentUser(demoUser);
-    await AsyncStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(demoUser));
+    setCurrentUser(DEMO_USER);
+    await AsyncStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(DEMO_USER));
   }, []);
 
   const loginAnonymous = useCallback(
     async (guestName?: string): Promise<{ success: boolean; error?: string }> => {
       try {
         const uid = 'guest_' + Date.now();
-        const guestUser: AuthUser = {
-          id: uid,
-          email: '',
-          name: guestName || 'Friend',
-          isGuest: true,
-        };
+        const guestUser = toGuestUser(uid, guestName);
         setCurrentUser(guestUser);
         await AsyncStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(guestUser));
         hydratedUidRef.current = uid;
@@ -2563,47 +1382,37 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     []
   );
 
+  const sendPasswordReset = useCallback(
+    async (email: string): Promise<{ success: boolean; error?: string }> => {
+      try {
+        await sendPasswordResetEmail(auth, email);
+        return { success: true };
+      } catch (err: any) {
+        return { success: false, error: mapAuthError(err.code, 'reset', err.message) };
+      }
+    },
+    []
+  );
+
   const applyOnboardingPlan = useCallback(
     async (data: OnboardingPlanPayload) => {
       try {
-        const todayStr = getTodayDateString();
         const uid = auth.currentUser?.uid || currentUser?.id || 'guest';
 
-        // 1. Construct and set user goals immediately in state
         const newGoals: UserGoals = {
           ...userGoals,
           name: data.biometrics.name?.trim() || userGoals.name || 'Friend',
-          dailyCalorieBudget: data.plan.dailyCalorieBudget,
-          targetProtein: data.plan.targetProteinG,
-          targetCarbs: data.plan.targetCarbsG,
-          targetFat: data.plan.targetFatG,
-          targetFiber: data.plan.targetFiberG || 30,
-          waterGoalMl: data.plan.targetWaterMl,
-          stepGoal: data.plan.stepGoal,
-          currentWeightKg: data.biometrics.weightKg,
-          startWeightKg: data.biometrics.weightKg,
-          targetWeightKg: data.biometrics.targetWeightKg || data.biometrics.weightKg,
-          heightCm: data.biometrics.heightCm,
-          age: data.biometrics.age,
-          gender: data.biometrics.sex || 'male',
-          goal: data.biometrics.goal || 'maintain',
-          ...(data.biometrics.activityLevel ? { activityLevel: data.biometrics.activityLevel } : {}),
-          ...(data.biometrics.pace ? { pace: data.biometrics.pace } : {}),
-          weightUnit: data.biometrics.weightUnit || 'kg',
-          streakDays: 1,
+          ...planToGoals(data.plan, data.biometrics),
         };
 
         setUserGoals(newGoals);
 
-        // Save to AsyncStorage
         const userGoalsKey = getUserGoalsKey(uid);
         await Promise.all([
           AsyncStorage.setItem(STORAGE_KEYS.USER_GOALS, JSON.stringify(newGoals)).catch(() => {}),
           AsyncStorage.setItem(userGoalsKey, JSON.stringify(newGoals)).catch(() => {}),
-          AsyncStorage.setItem('@calori_user_goals', JSON.stringify(newGoals)).catch(() => {}),
         ]);
 
-        // If user profile has default name, update it
         if (
           data.biometrics.name?.trim() &&
           currentUser &&
@@ -2613,137 +1422,11 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setCurrentUser(updatedUser);
           AsyncStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(updatedUser)).catch(() => {});
         }
-
-        // 2. Inject First Meal if logged during onboarding
-        if (data.biometrics.firstMeal) {
-          const newMealItem = convertPendingMealToLoggedMeal(
-            data.biometrics.firstMeal as PendingMeal
-          );
-
-          setDailyLogs(prev => {
-            const existing = prev[todayStr] || {
-              date: todayStr,
-              meals: [],
-              waterMl: 0,
-              steps: 0,
-              activities: [],
-            };
-            const alreadyHas = (existing.meals || []).some(
-              m => m.id === newMealItem.id || m.name === newMealItem.name
-            );
-            if (alreadyHas) return prev;
-            const updatedMeals = [...(existing.meals || []), newMealItem];
-            const updatedDayLog = { ...existing, meals: updatedMeals };
-            const newLogs = { ...prev, [todayStr]: updatedDayLog };
-
-            const userLogsKey = getUserLogsKey(uid);
-            AsyncStorage.setItem(STORAGE_KEYS.DAILY_LOGS, JSON.stringify(newLogs)).catch(() => {});
-            AsyncStorage.setItem(userLogsKey, JSON.stringify(newLogs)).catch(() => {});
-            AsyncStorage.setItem('@calori_daily_logs', JSON.stringify(newLogs)).catch(() => {});
-
-            return newLogs;
-          });
-        }
       } catch (err) {
         console.warn('[HealthContext] applyOnboardingPlan error:', err);
       }
     },
     [currentUser, userGoals]
-  );
-
-  const contextValue = useMemo<HealthContextType>(
-    () => ({
-      selectedDate,
-      setSelectedDate,
-      shiftDate,
-      userGoals,
-      updateGoals,
-      foodDatabase,
-      dailyLogs,
-      currentLog,
-      totalConsumed,
-      totalBurned,
-      remainingCalories,
-      totalCarbs,
-      totalProtein,
-      totalFat,
-      totalFiber,
-      mealsByType,
-      mealCalories,
-      addMealItem,
-      removeMealItem,
-      updateMealQuantity,
-      addWater,
-      removeWaterEntry,
-      updateWaterEntry,
-      resetWater,
-      addWorkout,
-      removeWorkout,
-      addSteps,
-      removeStepEntry,
-      batchUpdateDailySteps,
-      logWeight,
-      updateWeightEntry,
-      deleteWeightEntry,
-      addCustomFood,
-      deleteCustomFood,
-      weeklyLogs,
-      currentUser,
-      isAuthenticated: !!currentUser,
-      isAuthLoading,
-      login,
-      register,
-      logout,
-      deleteAccount,
-      loginDemo,
-      loginAnonymous,
-      applyOnboardingPlan,
-    }),
-    [
-      selectedDate,
-      shiftDate,
-      userGoals,
-      updateGoals,
-      foodDatabase,
-      dailyLogs,
-      currentLog,
-      totalConsumed,
-      totalBurned,
-      remainingCalories,
-      totalCarbs,
-      totalProtein,
-      totalFat,
-      totalFiber,
-      mealsByType,
-      mealCalories,
-      addMealItem,
-      removeMealItem,
-      updateMealQuantity,
-      addWater,
-      removeWaterEntry,
-      updateWaterEntry,
-      resetWater,
-      addWorkout,
-      removeWorkout,
-      addSteps,
-      removeStepEntry,
-      batchUpdateDailySteps,
-      logWeight,
-      updateWeightEntry,
-      deleteWeightEntry,
-      addCustomFood,
-      deleteCustomFood,
-      weeklyLogs,
-      currentUser,
-      isAuthLoading,
-      login,
-      register,
-      logout,
-      deleteAccount,
-      loginDemo,
-      loginAnonymous,
-      applyOnboardingPlan,
-    ]
   );
 
   const authValue = useMemo<AuthContextValue>(
@@ -2757,6 +1440,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logout,
       deleteAccount,
       loginDemo,
+      sendPasswordReset,
       applyOnboardingPlan,
     }),
     [
@@ -2768,16 +1452,17 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logout,
       deleteAccount,
       loginDemo,
+      sendPasswordReset,
       applyOnboardingPlan,
     ]
   );
 
   const goalsValue = useMemo<GoalsContextValue>(
     () => ({
-      userGoals,
+      userGoals: publishedGoals,
       updateGoals,
     }),
-    [userGoals, updateGoals]
+    [publishedGoals, updateGoals]
   );
 
   const dailyLogValue = useMemo<DailyLogContextValue>(
@@ -2805,6 +1490,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       updateWaterEntry,
       resetWater,
       addWorkout,
+      updateWorkout,
       removeWorkout,
       addSteps,
       removeStepEntry,
@@ -2836,6 +1522,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       updateWaterEntry,
       resetWater,
       addWorkout,
+      updateWorkout,
       removeWorkout,
       addSteps,
       removeStepEntry,
@@ -2844,14 +1531,6 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       updateWeightEntry,
       deleteWeightEntry,
     ]
-  );
-
-  const analyticsValue = useMemo<AnalyticsContextValue>(
-    () => ({
-      weeklyLogs,
-      dailyLogs,
-    }),
-    [weeklyLogs, dailyLogs]
   );
 
   const foodValue = useMemo<FoodContextValue>(
@@ -2864,26 +1543,12 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   return (
-    <HealthContext.Provider value={contextValue}>
-      <AuthContext.Provider value={authValue}>
-        <GoalsContext.Provider value={goalsValue}>
-          <DailyLogContext.Provider value={dailyLogValue}>
-            <AnalyticsContext.Provider value={analyticsValue}>
-              <FoodContext.Provider value={foodValue}>{children}</FoodContext.Provider>
-            </AnalyticsContext.Provider>
-          </DailyLogContext.Provider>
-        </GoalsContext.Provider>
-      </AuthContext.Provider>
-    </HealthContext.Provider>
+    <AuthContext.Provider value={authValue}>
+      <GoalsContext.Provider value={goalsValue}>
+        <DailyLogContext.Provider value={dailyLogValue}>
+          <FoodContext.Provider value={foodValue}>{children}</FoodContext.Provider>
+        </DailyLogContext.Provider>
+      </GoalsContext.Provider>
+    </AuthContext.Provider>
   );
 };
-
-export const useHealth = () => {
-  const context = useContext(HealthContext);
-  if (!context) {
-    throw new Error('useHealth must be used within a HealthProvider');
-  }
-  return context;
-};
-
-

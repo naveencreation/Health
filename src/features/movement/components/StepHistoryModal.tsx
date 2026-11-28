@@ -6,9 +6,8 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Platform,
   LayoutAnimation,
-    useWindowDimensions,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,11 +18,7 @@ import { DailyLog, StepLogEntry } from '@/types';
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
 import { StepReportScreen } from '../screens/StepReportScreen';
-import {
-  formatHistoryDateHeader,
-  calculateStepMetrics,
-  synthesizeSessionsFromTotal,
-} from '@/utils/stepHistoryUtils';
+import { isDeletableStepEntry, stepHistoryDays } from '../services/stepHistory';
 import {
   FootstepsOutlineSvg,
   ClockOutlineSvg,
@@ -31,62 +26,43 @@ import {
   LocationPinOutlineSvg,
   EmptyShoesOutlineSvg,
 } from './StepOutlineIcons';
-import { StepEntryActionPopover } from './StepEntryActionPopover';
-
+import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
+import { formatDayHeader } from '@/utils/format';
+import { toDateString } from '@/utils/dateUtils';
 
 export interface StepHistoryModalProps {
   visible: boolean;
   dateStr?: string;
-  entries?: StepLogEntry[];
-  totalSteps?: number;
   dailyLogs?: Record<string, DailyLog>;
   onClose: () => void;
   onDeleteEntry?: (entry: StepLogEntry, dateStr: string) => void;
-  onOpenReport?: () => void;
 }
 
-function pad2(n: number): string {
-  return n < 10 ? `0${n}` : `${n}`;
-}
+const NO_LOGS: Record<string, DailyLog> = {};
 
 const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> = ({
   dateStr: propDateStr,
-  entries: propEntries,
-  totalSteps: propTotalSteps,
-  dailyLogs = {},
+  dailyLogs = NO_LOGS,
   onClose,
   onDeleteEntry,
-  onOpenReport,
 }) => {
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
 
-  // Step Report screen slide-in state
   const [isReportVisible, setIsReportVisible] = useState(false);
   const [isClosingReport, setIsClosingReport] = useState(false);
 
   const handleOpenReport = useCallback(() => {
-    if (onOpenReport) {
-      onOpenReport();
-    } else {
-      setIsReportVisible(true);
-    }
-  }, [onOpenReport]);
+    setIsReportVisible(true);
+  }, []);
 
-  // Primary anchor date (defaulting to today if not provided)
   const anchorDate = useMemo(() => {
     if (propDateStr) return propDateStr;
-    const now = new Date();
-    return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    return toDateString();
   }, [propDateStr]);
 
-  // Expand / collapse state per date: key is dateStr, value is boolean
   const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
 
-  // Local overrides for deleted entries to provide instant reactivity
-  const [deletedEntryIds, setDeletedEntryIds] = useState<Record<string, Set<string>>>({});
-
-  // Kebab 3-dots action popover state
   const [popoverState, setPopoverState] = useState<{
     visible: boolean;
     entry: StepLogEntry | null;
@@ -108,7 +84,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
     }));
   }, []);
 
-  // Open action menu popover
   const handleOpenPopover = useCallback((entry: StepLogEntry, date: string, event: any) => {
     const pageY = event.nativeEvent.pageY || 200;
     const pageX = event.nativeEvent.pageX || 300;
@@ -125,110 +100,16 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
     setPopoverState(prev => ({ ...prev, visible: false }));
   }, []);
 
-  // Delete entry action
+  // Delete entry action: the owner removes it from the logs, so the list updates from there
   const handleDeleteEntry = useCallback(
     (entry: StepLogEntry) => {
-      const targetDate = popoverState.dateStr || anchorDate;
-
-      // Mark locally deleted for instant UI update
-      setDeletedEntryIds(prev => {
-        const setForDate = new Set(prev[targetDate] || []);
-        setForDate.add(entry.id);
-        return {
-          ...prev,
-          [targetDate]: setForDate,
-        };
-      });
-
-      // Propagate if callback provided
-      if (onDeleteEntry) {
-        onDeleteEntry(entry, targetDate);
-      }
-
+      onDeleteEntry?.(entry, popoverState.dateStr || anchorDate);
       handleClosePopover();
     },
     [popoverState.dateStr, anchorDate, onDeleteEntry, handleClosePopover]
   );
 
-  // Collect all relevant dates
-  const daysData = useMemo(() => {
-    const datesSet = new Set<string>();
-
-    if (anchorDate) datesSet.add(anchorDate);
-
-    // Add all dates from dailyLogs that have steps or stepEntries
-    if (dailyLogs) {
-      Object.keys(dailyLogs).forEach(d => {
-        const log = dailyLogs[d];
-        if (log && ((log.steps || 0) > 0 || (log.stepEntries && log.stepEntries.length > 0))) {
-          datesSet.add(d);
-        }
-      });
-    }
-
-    // Sort descending (newest first)
-    const sortedDates = Array.from(datesSet).sort((a, b) => b.localeCompare(a));
-
-    return sortedDates.map(d => {
-      const isAnchor = d === anchorDate;
-      const deletedSet = deletedEntryIds[d] || new Set();
-
-      let entries: StepLogEntry[] = [];
-
-      if (isAnchor && propEntries && propEntries.length > 0) {
-        entries = propEntries.filter(e => !deletedSet.has(e.id));
-      } else if (dailyLogs[d]?.stepEntries && dailyLogs[d].stepEntries!.length > 0) {
-        entries = dailyLogs[d].stepEntries!.filter(e => !deletedSet.has(e.id));
-      } else if (dailyLogs[d]?.steps && dailyLogs[d].steps > 0) {
-        const synthesized = synthesizeSessionsFromTotal(dailyLogs[d].steps, d);
-        entries = synthesized.filter(e => !deletedSet.has(e.id));
-      } else if (isAnchor && (propTotalSteps || 0) > 0) {
-        const synthesized = synthesizeSessionsFromTotal(propTotalSteps!, d);
-        entries = synthesized.filter(e => !deletedSet.has(e.id));
-      }
-
-      // Calculate totals
-      let dayTotalSteps = 0;
-      let dayTotalTime = 0;
-      let dayTotalCalories = 0;
-      let dayTotalDistance = 0;
-
-      if (entries.length > 0) {
-        dayTotalSteps = entries.reduce((acc, e) => acc + (e.steps || 0), 0);
-        dayTotalTime = entries.reduce((acc, e) => acc + (e.durationMinutes || 0), 0);
-        dayTotalCalories = entries.reduce((acc, e) => acc + (e.caloriesBurned || 0), 0);
-        dayTotalDistance = entries.reduce((acc, e) => acc + (e.distanceKm || 0), 0);
-      } else if (isAnchor && propTotalSteps && propTotalSteps > 0) {
-        const metrics = calculateStepMetrics(propTotalSteps);
-        dayTotalSteps = propTotalSteps;
-        dayTotalTime = metrics.durationMinutes;
-        dayTotalCalories = metrics.calories;
-        dayTotalDistance = metrics.distanceKm;
-      } else if (dailyLogs[d]?.steps && dailyLogs[d].steps > 0) {
-        const metrics = calculateStepMetrics(dailyLogs[d].steps);
-        dayTotalSteps = dailyLogs[d].steps;
-        dayTotalTime = metrics.durationMinutes;
-        dayTotalCalories = metrics.calories;
-        dayTotalDistance = metrics.distanceKm;
-      }
-
-      return {
-        dateStr: d,
-        entries,
-        totalSteps: dayTotalSteps,
-        totalTime: dayTotalTime,
-        totalCalories: dayTotalCalories,
-        totalDistance: dayTotalDistance,
-      };
-    });
-  }, [anchorDate, dailyLogs, propEntries, propTotalSteps, deletedEntryIds]);
-
-  // Filter out completely empty dates
-  const activeDays = useMemo(() => {
-    return daysData.filter(
-      day => day.entries.length > 0 || day.totalSteps > 0
-    );
-  }, [daysData]);
+  const activeDays = useMemo(() => stepHistoryDays(dailyLogs, anchorDate), [dailyLogs, anchorDate]);
 
   return (
     <Modal
@@ -240,7 +121,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
     >
       <View style={[styles.screenContainer, { paddingTop: Math.max(insets.top, 14) }]}>
         <View style={styles.mobileContainer}>
-          {/* Top Header: [ Back ] [ Step Counter History ] [ Step Report ] */}
           <View style={styles.topHeader}>
             <View style={styles.headerSideWrapper}>
               <Pressable
@@ -273,7 +153,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
             </View>
           </View>
 
-          {/* Scrollable multi-day feed */}
           <ScrollView
             style={styles.scrollArea}
             contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 36 }]}
@@ -304,13 +183,13 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
 
                 return (
                   <View key={dateStr} style={styles.daySection}>
-                    {/* Date Header: "Today, Dec 22, 2024 ─────────" */}
                     <View style={styles.dateHeaderRow}>
-                      <Text style={styles.dateHeaderText}>{formatHistoryDateHeader(dateStr)}</Text>
+                      <Text style={styles.dateHeaderText}>
+                        {formatDayHeader(dateStr, { weekday: true })}
+                      </Text>
                       <View style={styles.dateHeaderHairline} />
                     </View>
 
-                    {/* Day Card Container */}
                     <View style={styles.dayCard}>
                       {entries.length === 0 ? (
                         <View style={styles.dayEmptyRow}>
@@ -318,7 +197,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                         </View>
                       ) : (
                         <>
-                          {/* Session Rows */}
                           {visibleEntries.map((entry, index) => {
                             const isLastInList = index === visibleEntries.length - 1;
 
@@ -330,7 +208,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                                   (!isLastInList || hasMoreThan5) && styles.rowBorderBottom,
                                 ]}
                               >
-                                {/* 1. Footsteps (Orange) */}
                                 <View style={[styles.col, styles.colSteps]}>
                                   <View style={styles.iconCell}>
                                     <FootstepsOutlineSvg size={20} color={Colors.steps} />
@@ -340,7 +217,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                                   </Text>
                                 </View>
 
-                                {/* 2. Time Duration (Green) */}
                                 <View style={[styles.col, styles.colTime]}>
                                   <View style={styles.iconCell}>
                                     <ClockOutlineSvg size={20} color={Colors.success} />
@@ -350,7 +226,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                                   </Text>
                                 </View>
 
-                                {/* 3. Calories (Red) */}
                                 <View style={[styles.col, styles.colCalories]}>
                                   <View style={styles.iconCell}>
                                     <FlameOutlineSvg size={20} color={Colors.danger} />
@@ -360,7 +235,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                                   </Text>
                                 </View>
 
-                                {/* 4. Distance (Blue) */}
                                 <View style={[styles.col, styles.colDistance]}>
                                   <View style={styles.iconCell}>
                                     <LocationPinOutlineSvg size={20} color={Colors.water} />
@@ -370,7 +244,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                                   </Text>
                                 </View>
 
-                                {/* 5. 3-Dots Kebab Action Menu */}
                                 <Pressable
                                   style={({ pressed }) => [
                                     styles.kebabBtn,
@@ -381,13 +254,16 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                                   accessibilityRole="button"
                                   accessibilityLabel="More options"
                                 >
-                                  <Ionicons name="ellipsis-vertical" size={18} color={Colors.textPrimary} />
+                                  <Ionicons
+                                    name="ellipsis-vertical"
+                                    size={18}
+                                    color={Colors.textPrimary}
+                                  />
                                 </Pressable>
                               </View>
                             );
                           })}
 
-                          {/* Expand / Collapse Toggle if > 5 entries */}
                           {hasMoreThan5 && (
                             <Pressable
                               style={({ pressed }) => [
@@ -417,15 +293,12 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                         </>
                       )}
 
-                      {/* Labeled Total Divider: "Total ────────────────────────" */}
                       <View style={styles.totalDividerRow}>
                         <Text style={styles.totalLabel}>Total</Text>
                         <View style={styles.totalHairline} />
                       </View>
 
-                      {/* Total Row matching reference: 👣 4,205   ⏱️ 41m   🔥 205   📍 3.3 */}
                       <View style={styles.totalRow}>
-                        {/* Total Steps */}
                         <View style={[styles.col, styles.colSteps]}>
                           <View style={styles.iconCell}>
                             <FootstepsOutlineSvg size={20} color={Colors.steps} />
@@ -435,7 +308,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                           </Text>
                         </View>
 
-                        {/* Total Duration */}
                         <View style={[styles.col, styles.colTime]}>
                           <View style={styles.iconCell}>
                             <ClockOutlineSvg size={20} color={Colors.success} />
@@ -445,7 +317,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                           </Text>
                         </View>
 
-                        {/* Total Calories */}
                         <View style={[styles.col, styles.colCalories]}>
                           <View style={styles.iconCell}>
                             <FlameOutlineSvg size={20} color={Colors.danger} />
@@ -455,7 +326,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                           </Text>
                         </View>
 
-                        {/* Total Distance */}
                         <View style={[styles.col, styles.colDistance]}>
                           <View style={styles.iconCell}>
                             <LocationPinOutlineSvg size={20} color={Colors.water} />
@@ -465,7 +335,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                           </Text>
                         </View>
 
-                        {/* Kebab Placeholder to guarantee exact 5-column grid alignment */}
                         <View style={styles.kebabPlaceholder} />
                       </View>
                     </View>
@@ -475,17 +344,22 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
             )}
           </ScrollView>
 
-          {/* Floating Action Menu Popover (Screenshot 2) */}
-          <StepEntryActionPopover
-            visible={popoverState.visible}
+          <EntryActionPopover
+            look={ENTRY_POPOVER_LOOKS.step}
+            visible={popoverState.visible && !!popoverState.entry}
             positionY={popoverState.positionY}
             positionX={popoverState.positionX}
-            entry={popoverState.entry}
-            onDelete={handleDeleteEntry}
+            deleteDisabledNote={
+              popoverState.entry && !isDeletableStepEntry(popoverState.entry)
+                ? 'Synced from Health Connect'
+                : undefined
+            }
+            onDelete={() => {
+              if (popoverState.entry) handleDeleteEntry(popoverState.entry);
+            }}
             onClose={handleClosePopover}
           />
 
-          {/* Dedicated Full-Screen Step Report Sub-Screen */}
           {isReportVisible && (
             <SlideInSubScreen
               isClosing={isClosingReport}

@@ -24,8 +24,10 @@ export interface PeriodDay {
   tooltipTitle: string;
   /** Daily buckets carry their log (the analytics services key off the 'log' property) */
   log?: DailyLog;
-  /** Yearly buckets list every date of the month */
+  /** Dates a grouped bucket covers (a month in yearly, a 7-day block in the report's monthly view) */
   monthDates?: string[];
+  /** What the per-tracker reports print under the bar when it is not dayNum ('W1', 'Jan') */
+  reportAxis?: string | number;
 }
 
 export interface PeriodRange {
@@ -160,3 +162,61 @@ export function defaultSelectedIndex(range: PeriodRange, todayStr: string): numb
   if (idx >= 0) return idx;
   return range.allDates[0] > todayStr ? 0 : range.days.length - 1;
 }
+
+/**
+ * The buckets the per-tracker reports (Water, Steps, Weight) chart. Same as the Insights range,
+ * except the monthly view groups days into 4-5 blocks (days 1-7, 8-14, ... the last takes the
+ * rest of the month) and the yearly view labels its months 'Jan'..'Dec'. Grouped buckets carry
+ * the first date of the group as dateStr and every date of the group in monthDates.
+ */
+export function toReportBuckets(range: PeriodRange): PeriodDay[] {
+  if (range.timeframe === 'weekly') return range.days;
+  if (range.timeframe === 'yearly') {
+    return range.days.map(d => ({ ...d, reportAxis: d.tooltipLabel }));
+  }
+  const dim = range.days.length;
+  const blocks = dim > 28 ? 5 : 4;
+  return Array.from({ length: blocks }, (_, i) => {
+    const startDay = i * 7 + 1;
+    const endDay = i === blocks - 1 ? dim : startDay + 6;
+    const dates = range.days.slice(startDay - 1, endDay).map(d => d.dateStr);
+    return {
+      dateStr: dates[0],
+      dayNum: i + 1,
+      reportAxis: `W${i + 1}`,
+      dayName: `Week ${i + 1}, days ${startDay}-${endDay}`,
+      axisLabel: `W${i + 1}`,
+      tooltipLabel: `W${i + 1}`,
+      tooltipTitle: `Days ${startDay}-${endDay}`,
+      monthDates: dates,
+    };
+  });
+}
+
+/** Header text of the report navigator: 'Sep 28 – Oct 4, 2026', 'November 2026' or '2026'. */
+export function formatReportRangeLabel(range: PeriodRange): string {
+  if (range.timeframe !== 'weekly') return range.label;
+  const first = parseDateString(range.days[0].dateStr);
+  const last = parseDateString(range.days[range.days.length - 1].dateStr);
+  const from = `${SHORT_MONTHS[first.getMonth()]} ${first.getDate()}`;
+  const to =
+    first.getMonth() === last.getMonth()
+      ? `${last.getDate()}`
+      : `${SHORT_MONTHS[last.getMonth()]} ${last.getDate()}`;
+  return `${from} – ${to}, ${last.getFullYear()}`;
+}
+
+/** A chart selection that may still be unset (null = the default bucket), kept inside the buckets. */
+export function resolveSelectedIndex(
+  selected: number | null,
+  defaultIndex: number,
+  length: number
+): number {
+  return Math.min(Math.max(0, selected ?? defaultIndex), Math.max(0, length - 1));
+}
+
+/** What the report charts print under a bucket. */
+export const reportAxisOf = (d: PeriodDay): string | number => d.reportAxis ?? d.dayNum;
+
+/** Every date a bucket covers: its own day, or the dates of the group it stands for. */
+export const bucketDatesOf = (d: PeriodDay): string[] => d.monthDates ?? [d.dateStr];

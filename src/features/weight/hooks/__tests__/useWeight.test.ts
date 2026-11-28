@@ -1,10 +1,5 @@
-import { renderHook, act } from '@testing-library/react-native';
+import { renderHook } from '@testing-library/react-native';
 import { useWeight } from '../useWeight';
-
-const mockLogWeight = jest.fn();
-const mockUpdateWeightEntry = jest.fn();
-const mockDeleteWeightEntry = jest.fn();
-const mockUpdateGoals = jest.fn();
 
 let mockDailyLogData: any = {
   weightKg: 70.0,
@@ -22,7 +17,7 @@ let mockGoalsData: any = {
   heightCm: 178,
 };
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: () => ({
     selectedDate: '2026-10-04',
     currentLog: mockDailyLogData,
@@ -30,13 +25,9 @@ jest.mock('@/context/HealthContext', () => ({
       '2026-10-04': mockDailyLogData,
       '2026-10-03': { weightKg: 70.8, weightEntries: [] },
     },
-    logWeight: mockLogWeight,
-    updateWeightEntry: mockUpdateWeightEntry,
-    deleteWeightEntry: mockDeleteWeightEntry,
   }),
   useGoals: () => ({
     userGoals: mockGoalsData,
-    updateGoals: mockUpdateGoals,
   }),
 }));
 
@@ -77,8 +68,7 @@ describe('useWeight Hook', () => {
     expect(result.current.displayDelta).toBe('0.5');
     // BMI: 70 / (1.78 * 1.78) = 22.1
     expect(result.current.bmi).toBe(22.1);
-    expect(result.current.bmiCategory.name).toBe('Normal');
-    expect(result.current.weightEntries).toHaveLength(2);
+    expect(result.current.bmiCategory?.name).toBe('Normal');
   });
 
   test('handles lbs conversion accurately', async () => {
@@ -92,49 +82,5 @@ describe('useWeight Hook', () => {
     expect(result.current.unit).toBe('lbs');
     // 70 kg * 2.20462 = 154.3 lbs
     expect(result.current.displayCurrentWeight).toBe('154.3');
-  });
-
-  test('triggers logWeight, updateWeightEntry, deleteWeightEntry', async () => {
-    const { result } = await renderHook(() => useWeight());
-
-    await act(async () => {
-      result.current.logWeight(69.8, '2026-10-04', 'Morning weigh-in');
-    });
-    expect(mockLogWeight).toHaveBeenCalledWith(
-      69.8,
-      '2026-10-04',
-      'Morning weigh-in',
-      undefined,
-      undefined
-    );
-
-    await act(async () => {
-      result.current.updateWeightEntry('w_1', { weightKg: 69.9 });
-    });
-    expect(mockUpdateWeightEntry).toHaveBeenCalledWith(
-      'w_1',
-      { weightKg: 69.9 },
-      '2026-10-04',
-      undefined
-    );
-
-    await act(async () => {
-      result.current.deleteWeightEntry('w_1');
-    });
-    expect(mockDeleteWeightEntry).toHaveBeenCalledWith('w_1', '2026-10-04');
-  });
-
-  test('updates target weight and unit', async () => {
-    const { result } = await renderHook(() => useWeight());
-
-    await act(async () => {
-      result.current.setTargetWeight(63.0);
-    });
-    expect(mockUpdateGoals).toHaveBeenCalledWith({ targetWeightKg: 63.0 });
-
-    await act(async () => {
-      result.current.setWeightUnit('lbs');
-    });
-    expect(mockUpdateGoals).toHaveBeenCalledWith({ weightUnit: 'lbs' });
   });
 });

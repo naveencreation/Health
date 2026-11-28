@@ -1,4 +1,4 @@
-import { buildWeekBalance, WeekBalanceInput } from '../weekBalance';
+import { buildWeekBalance, WeekBalanceInput, WEEKLY_WEIGH_INS_TARGET } from '../weekBalance';
 
 const base: WeekBalanceInput = {
   calorieHits: 4,
@@ -47,5 +47,26 @@ describe('buildWeekBalance', () => {
 
   it('passes hasData through', () => {
     expect(buildWeekBalance({ ...base, hasData: false }).hasData).toBe(false);
+  });
+});
+
+describe('weigh-in axis', () => {
+  it('fills at the weekly target and caps there', () => {
+    const base = {
+      calorieHits: 0,
+      elapsed: 0,
+      proteinAvg: 0,
+      proteinTarget: 0,
+      waterAvg: 0,
+      waterGoal: 0,
+      stepAvg: 0,
+      stepGoal: 0,
+      hasData: true,
+    };
+    const axis = (weighInDays: number) =>
+      buildWeekBalance({ ...base, weighInDays }).axes.find(a => a.id === 'weighIns')!.value;
+    expect(axis(0)).toBe(0);
+    expect(axis(WEEKLY_WEIGH_INS_TARGET)).toBe(1);
+    expect(axis(WEEKLY_WEIGH_INS_TARGET + 4)).toBe(1);
   });
 });

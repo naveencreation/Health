@@ -398,5 +398,5 @@ The defining visual signature of Calorify is the **10px Architectural Squircle**
 
 ### 5. Domain-Specific Exceptions
 - **Carbs / Grain**: `MaterialCommunityIcons` `barley`.
-- **Beverage Types**: Curated drink glyphs in `beverageUtils` (coffee, tea, cup-water, etc.).
+- **Beverage Types**: Curated drink glyphs in `features/hydration/components/beverageIcons.tsx` (definitions in `features/hydration/services/beverages.ts`) (coffee, tea, cup-water, etc.).
 - **Food Badges**: Domain category icons in `FoodIconBadge`.

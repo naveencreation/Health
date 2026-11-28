@@ -1,7 +1,5 @@
 /**
- * HealthSyncService
- * Dedicated synchronization engine handling Firestore serialization,
- * undefined stripping, and debounced batch operations.
+ * Firestore payload helpers.
  */
 export class HealthSyncService {
   /**

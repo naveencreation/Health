@@ -39,40 +39,9 @@ export const Fonts = {
         ? 'Urbanist-ExtraBold'
         : 'Urbanist_800ExtraBold',
   },
-
-  // Backward-compatible mapping so all existing components seamlessly adopt Urbanist
-  poppins: {
-    regular: isWeb
-      ? 'Urbanist_400Regular, Urbanist, Poppins_400Regular, Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-      : isIOS
-        ? 'Urbanist-Regular'
-        : 'Urbanist_400Regular',
-    medium: isWeb
-      ? 'Urbanist_500Medium, Urbanist, Poppins_500Medium, Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-      : isIOS
-        ? 'Urbanist-Medium'
-        : 'Urbanist_500Medium',
-    semiBold: isWeb
-      ? 'Urbanist_600SemiBold, Urbanist, Poppins_600SemiBold, Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-      : isIOS
-        ? 'Urbanist-SemiBold'
-        : 'Urbanist_600SemiBold',
-    bold: isWeb
-      ? 'Urbanist_700Bold, Urbanist, Poppins_700Bold, Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-      : isIOS
-        ? 'Urbanist-Bold'
-        : 'Urbanist_700Bold',
-    extraBold: isWeb
-      ? 'Urbanist_800ExtraBold, Urbanist, Poppins_700Bold, Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-      : isIOS
-        ? 'Urbanist-ExtraBold'
-        : 'Urbanist_800ExtraBold',
-  },
 };
 
-/**
- * Standardized Typographic Architecture from DESIGN.md
- */
+/** Text styles (DESIGN.md). Urbanist everywhere. */
 export const Typography = {
   // Telemetry Scale (The Numbers Hierarchy)
   telemetryHero: {
@@ -189,9 +158,7 @@ export const Typography = {
   } as TextStyle,
 };
 
-/**
- * Standard Architectural Card & Surface Tokens from DESIGN.md
- */
+/** Card, segmented-control and button surface styles (DESIGN.md). */
 export const ArchitecturalSurfaces = {
   // Standard 10px Flat Squircle Card (Zero Float Shadow)
   card: {

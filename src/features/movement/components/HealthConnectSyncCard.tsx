@@ -10,9 +10,8 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
+import { haptics } from '@/utils/haptics';
 import { Fonts } from '@/theme/typography';
-import { Colors } from '@/theme/colors';
 
 const HEALTH_CONNECT_LOGO = require('../../../../assets/health_connect_logo.webp');
 
@@ -36,12 +35,12 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
   style,
 }) => {
   const handleConnectPress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    haptics.impactLight();
     onConnect();
   };
 
   const handleSettingsPress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    haptics.impactLight();
     if (onOpenSettings) onOpenSettings();
   };
 
@@ -55,7 +54,6 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
           accessibilityRole="button"
           accessibilityLabel="Manage Health Connect settings"
         >
-          {/* Left: Health Connect Logo + Green Pulse Dot + Label */}
           <View style={styles.connectedLeft}>
             <Image
               source={HEALTH_CONNECT_LOGO}
@@ -67,7 +65,6 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
             <Text style={styles.connectedTitle}>Health Connect Active</Text>
           </View>
 
-          {/* Right: Step Count Badge + Refresh Trigger */}
           <View style={styles.connectedRight}>
             {syncedCount > 0 ? (
               <View style={styles.stepsBadge}>
@@ -104,7 +101,6 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
   return (
     <View style={[styles.wrapper, style]}>
       <View style={styles.setupCard}>
-        {/* Left: Official Health Connect Logo */}
         <Image
           source={HEALTH_CONNECT_LOGO}
           style={styles.logoSetup}
@@ -112,13 +108,11 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
           accessibilityLabel="Google Health Connect logo"
         />
 
-        {/* Center: Value Proposition */}
         <View style={styles.setupInfo}>
           <Text style={styles.setupTitle}>Auto-Sync Steps</Text>
           <Text style={styles.setupSubtitle}>Google Fit · Samsung Health · Watch</Text>
         </View>
 
-        {/* Right: 1-Tap Setup Button */}
         <Pressable
           style={({ pressed }) => [
             styles.setupBtn,
@@ -152,7 +146,6 @@ const styles = StyleSheet.create({
     marginTop: 18,
     marginBottom: 24,
   },
-  // Connected State Styles (~48px height)
   connectedBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -217,7 +210,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Setup State Styles (~68px height)
   setupCard: {
     flexDirection: 'row',
     alignItems: 'center',

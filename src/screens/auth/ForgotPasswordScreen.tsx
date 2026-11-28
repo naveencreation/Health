@@ -8,15 +8,14 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { auth } from '@/services/firebase';
-import { sendPasswordResetEmail } from 'firebase/auth';
-import { BouncingDotsLoader, OnboardingHeader } from '@/components';
+import { useAuth } from '@/context';
+import { BouncingDotsLoader } from '@/components/common/BouncingDotsLoader';
+import { OnboardingHeader } from '@/features/onboarding/components/OnboardingHeader';
 
 interface ForgotPasswordScreenProps {
   onBack: () => void;
@@ -27,6 +26,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   onBack,
   onSuccess,
 }) => {
+  const { sendPasswordReset } = useAuth();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -47,31 +47,19 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
     }
     setErrorMessage(null);
 
-    try {
-      await sendPasswordResetEmail(auth, trimmedEmail);
+    const res = await sendPasswordReset(trimmedEmail);
+    if (res.success) {
       setIsSent(true);
-    } catch (err: any) {
-      if (err.code === 'auth/user-not-found') {
-        setErrorMessage('No account found with this email address.');
-      } else if (err.code === 'auth/invalid-email') {
-        setErrorMessage('Please enter a valid email address.');
-      } else if (err.code === 'auth/too-many-requests') {
-        setErrorMessage('Too many reset attempts. Please wait a few minutes and try again.');
-      } else if (err.code === 'auth/network-request-failed') {
-        setErrorMessage('Network error. Please check your internet connection and try again.');
-      } else {
-        setErrorMessage(err.message || 'Failed to send password reset email. Please try again.');
-      }
-    } finally {
-      setLoading(false);
-      setResending(false);
+    } else {
+      setErrorMessage(res.error ?? null);
     }
+    setLoading(false);
+    setResending(false);
   };
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.phoneFrame}>
-        {/* Header Bar */}
         <OnboardingHeader
           onBack={isSent ? () => setIsSent(false) : onBack}
           testID="btn-forgot-back"
@@ -92,7 +80,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
             {!isSent ? (
               /* Request Reset Link State */
               <View>
-                {/* Title Section */}
                 <View style={styles.titleSection}>
                   <View style={styles.iconCircle}>
                     <Ionicons name="key-outline" size={26} color={Colors.primary} />
@@ -105,7 +92,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   </Text>
                 </View>
 
-                {/* Error Alert */}
                 {errorMessage ? (
                   <View style={styles.errorAlert}>
                     <Ionicons name="alert-circle" size={18} color={Colors.dangerDark} />
@@ -113,7 +99,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   </View>
                 ) : null}
 
-                {/* Email Input */}
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>EMAIL ADDRESS</Text>
                   <View style={styles.inputWrapper}>
@@ -143,7 +128,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   </View>
                 </View>
 
-                {/* Submit Button */}
                 <Pressable
                   style={({ pressed }) => [
                     styles.submitButton,
@@ -166,7 +150,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   )}
                 </Pressable>
 
-                {/* Back to sign in link */}
                 <Pressable
                   style={styles.textLinkButton}
                   onPress={onBack}
@@ -197,7 +180,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   here to log in.
                 </Text>
 
-                {/* Error Alert on Resend */}
                 {errorMessage ? (
                   <View style={styles.errorAlert}>
                     <Ionicons name="alert-circle" size={18} color={Colors.dangerDark} />
@@ -205,7 +187,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   </View>
                 ) : null}
 
-                {/* Primary Action: Return to Sign In */}
                 <Pressable
                   style={({ pressed }) => [
                     styles.submitButton,
@@ -222,7 +203,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   </View>
                 </Pressable>
 
-                {/* Secondary Action: Resend Link */}
                 <Pressable
                   style={({ pressed }) => [
                     styles.secondaryButton,
@@ -244,7 +224,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   )}
                 </Pressable>
 
-                {/* Change Email Action */}
                 <Pressable
                   style={styles.textLinkButton}
                   onPress={() => setIsSent(false)}

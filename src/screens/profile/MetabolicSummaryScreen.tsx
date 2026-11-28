@@ -3,8 +3,8 @@ import { StyleSheet, View, Text, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useGoals } from '@/context/HealthContext';
-import { planFor, LBS_PER_KG } from '@/features/onboarding/services/goalsForm';
+import { useGoals } from '@/context';
+import { planFor, ACTIVITY_LABELS, KCAL_PER_KG } from '@/services/domain/plan';
 import {
   SubScreenHeader,
   SettingsSection,
@@ -13,15 +13,7 @@ import {
   profileCard,
   profileScreenStyles,
 } from '@/components/profile/ProfileUI';
-
-const ACTIVITY_LABEL: Record<string, string> = {
-  sedentary: 'Sedentary',
-  lightly_active: 'Lightly active',
-  moderately_active: 'Moderately active',
-  very_active: 'Very active',
-};
-
-const KCAL_PER_KG = 7700;
+import { kgFactor, kgToDisplay } from '@/utils/units';
 
 interface MetabolicSummaryScreenProps {
   onBack: () => void;
@@ -41,13 +33,17 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
   const dailyGap = Math.abs(balance);
   const isLbs = userGoals.weightUnit === 'lbs';
   const unit = isLbs ? 'lbs' : 'kg';
-  const weeklyChange = ((dailyGap * 7) / KCAL_PER_KG) * (isLbs ? LBS_PER_KG : 1);
+  const weeklyChange = ((dailyGap * 7) / KCAL_PER_KG) * kgFactor(isLbs ? 'lbs' : 'kg');
   const fmtWeight = (kg?: number) =>
-    kg ? `${(Math.round((isLbs ? kg * LBS_PER_KG : kg) * 10) / 10).toFixed(1)} ${unit}` : 'Not set';
+    kg ? `${kgToDisplay(kg, isLbs ? 'lbs' : 'kg').toFixed(1)} ${unit}` : 'Not set';
   const sexLabel =
-    userGoals.gender === 'female' ? 'Female' : userGoals.gender === 'male' ? 'Male' : 'Not specified';
+    userGoals.gender === 'female'
+      ? 'Female'
+      : userGoals.gender === 'male'
+        ? 'Male'
+        : 'Not specified';
   const activityLabel = userGoals.activityLevel
-    ? ACTIVITY_LABEL[userGoals.activityLevel]
+    ? ACTIVITY_LABELS[userGoals.activityLevel]
     : 'Moderately active (assumed)';
   const budgetShare = plan.tdee > 0 ? Math.min(1, budget / plan.tdee) : 0;
 
@@ -94,7 +90,9 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
           <View style={styles.budgetBlock}>
             <View style={styles.budgetRow}>
               <Text style={styles.budgetLabel}>Your budget</Text>
-              <Text style={styles.budgetValue}>{budget ? `${budget.toLocaleString()} kcal` : 'Not set'}</Text>
+              <Text style={styles.budgetValue}>
+                {budget ? `${budget.toLocaleString()} kcal` : 'Not set'}
+              </Text>
             </View>
             <View style={styles.track}>
               <View style={[styles.fill, { width: `${Math.round(budgetShare * 100)}%` }]} />
@@ -107,7 +105,9 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
 
           <View style={styles.balance} accessible accessibilityLabel={balanceText}>
             <Ionicons
-              name={!budget || dailyGap === 0 ? 'remove' : balance > 0 ? 'trending-down' : 'trending-up'}
+              name={
+                !budget || dailyGap === 0 ? 'remove' : balance > 0 ? 'trending-down' : 'trending-up'
+              }
               size={18}
               color={Colors.primaryDark}
             />
@@ -116,8 +116,14 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
         </View>
 
         <SettingsSection title="Based on">
-          <SettingsRow title="Weight" trailing={<Text style={styles.value}>{fmtWeight(userGoals.currentWeightKg)}</Text>} />
-          <SettingsRow title="Target" trailing={<Text style={styles.value}>{fmtWeight(userGoals.targetWeightKg)}</Text>} />
+          <SettingsRow
+            title="Weight"
+            trailing={<Text style={styles.value}>{fmtWeight(userGoals.currentWeightKg)}</Text>}
+          />
+          <SettingsRow
+            title="Target"
+            trailing={<Text style={styles.value}>{fmtWeight(userGoals.targetWeightKg)}</Text>}
+          />
           <SettingsRow
             title="Height"
             trailing={
@@ -126,10 +132,19 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
               </Text>
             }
           />
-          <SettingsRow title="Age" trailing={<Text style={styles.value}>{userGoals.age ?? 'Not set'}</Text>} />
+          <SettingsRow
+            title="Age"
+            trailing={<Text style={styles.value}>{userGoals.age ?? 'Not set'}</Text>}
+          />
           <SettingsRow title="Sex" trailing={<Text style={styles.value}>{sexLabel}</Text>} />
-          <SettingsRow title="Activity" trailing={<Text style={styles.value}>{activityLabel}</Text>} />
-          <SettingsRow title="Formula" trailing={<Text style={styles.value}>Mifflin-St Jeor</Text>} />
+          <SettingsRow
+            title="Activity"
+            trailing={<Text style={styles.value}>{activityLabel}</Text>}
+          />
+          <SettingsRow
+            title="Formula"
+            trailing={<Text style={styles.value}>Mifflin-St Jeor</Text>}
+          />
         </SettingsSection>
 
         {onOpenGoals ? <ProfileButton label="Adjust goals" onPress={onOpenGoals} /> : null}
@@ -164,7 +179,12 @@ const styles = StyleSheet.create({
   budgetRow: { flexDirection: 'row', justifyContent: 'space-between' },
   budgetLabel: { fontFamily: Fonts.urbanist.regular, fontSize: 14, color: Colors.textSecondary },
   budgetValue: { fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.primaryDark },
-  track: { height: 10, borderRadius: 5, backgroundColor: Colors.surfaceContainer, overflow: 'hidden' },
+  track: {
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: Colors.surfaceContainer,
+    overflow: 'hidden',
+  },
   fill: { height: 10, borderRadius: 5, backgroundColor: Colors.primary },
   balance: {
     flexDirection: 'row',

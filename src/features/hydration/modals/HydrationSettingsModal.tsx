@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { resolveGoals } from '@/services/domain/goals';
 import { View, Text, StyleSheet, Pressable, Modal, Switch, ScrollView } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth, useGoals, useDailyLog } from '@/context/HealthContext';
+import { useAuth, useGoals } from '@/context';
 import {
   NotificationService,
   NotificationScheduler,
   NotificationStorage,
-  buildSyncOptions,
+  safeInterval,
 } from '@/services/notifications';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
@@ -19,10 +19,10 @@ export interface HydrationSettingsModalProps {
   onOpenGoalModal?: () => void;
 }
 
-const INTERVAL_OPTIONS = [
-  { id: '1h', label: '1 hour' },
-  { id: '2h', label: '2 hours' },
-  { id: '3h', label: '3 hours' },
+const INTERVAL_OPTIONS: readonly { minutes: 60 | 120 | 180; label: string }[] = [
+  { minutes: 60, label: '1 hour' },
+  { minutes: 120, label: '2 hours' },
+  { minutes: 180, label: '3 hours' },
 ];
 
 export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
@@ -33,43 +33,29 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
   const insets = useSafeAreaInsets();
   const { userGoals } = useGoals();
   const { currentUser } = useAuth();
-  const { dailyLogs, todayStr } = useDailyLog();
   const uid = currentUser?.id;
-  const [reminderInterval, setReminderInterval] = useState('2h');
+  const [reminderInterval, setReminderInterval] = useState<60 | 120 | 180>(120);
   const [isReminderOn, setIsReminderOn] = useState(true);
 
-  // Load persisted reminder preferences directly from NotificationStorage
   useEffect(() => {
     NotificationStorage.loadSettings(uid)
       .then(settings => {
         setIsReminderOn(settings.water.enabled);
-        setReminderInterval(
-          settings.water.intervalMinutes === 60
-            ? '1h'
-            : settings.water.intervalMinutes === 180
-              ? '3h'
-              : '2h'
-        );
+        setReminderInterval(safeInterval(settings.water.intervalMinutes));
       })
-      .catch(() => {});
+      .catch(error => console.warn('[HydrationSettings] Could not load reminder settings:', error));
   }, [visible, uid]);
 
-  const resync = (settings: Awaited<ReturnType<typeof NotificationStorage.updateSettings>>) =>
-    NotificationScheduler.syncSchedules({
-      ...buildSyncOptions(dailyLogs[todayStr], userGoals, uid),
-      settings,
-    });
-
-  const handleSelectInterval = async (val: string) => {
-    setReminderInterval(val);
-    const minutes: 60 | 120 | 180 = val === '1h' ? 60 : val === '3h' ? 180 : 120;
+  const handleSelectInterval = async (minutes: 60 | 120 | 180) => {
+    setReminderInterval(minutes);
     try {
-      const settings = await NotificationStorage.updateSettings(
+      await NotificationScheduler.updateSettings(
         { water: { enabled: isReminderOn, intervalMinutes: minutes } },
         uid
       );
-      await resync(settings);
-    } catch {}
+    } catch (error) {
+      console.warn('[HydrationSettings] Could not update the water reminder:', error);
+    }
   };
 
   const handleToggleReminder = async (val: boolean) => {
@@ -78,18 +64,18 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
     }
     setIsReminderOn(val);
     try {
-      const minutes: 60 | 120 | 180 =
-        reminderInterval === '1h' ? 60 : reminderInterval === '3h' ? 180 : 120;
-      const settings = await NotificationStorage.updateSettings(
-        { water: { enabled: val, intervalMinutes: minutes } },
+      await NotificationScheduler.updateSettings(
+        { water: { enabled: val, intervalMinutes: reminderInterval } },
         uid
       );
-      await resync(settings);
-    } catch {}
+    } catch (error) {
+      console.warn('[HydrationSettings] Could not update the water reminder:', error);
+    }
   };
 
   const handleAdjustGoal = () => {
     onClose();
+    // Let this sheet finish closing before the goal sheet opens (two RN Modals at once glitch)
     setTimeout(() => {
       onOpenGoalModal?.();
     }, 200);
@@ -101,7 +87,6 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
         <Pressable style={styles.backdrop} onPress={onClose} />
 
         <View style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-          {/* Header */}
           <View style={styles.headerRow}>
             <View style={styles.headerLeft}>
               <View style={styles.headerIconBox}>
@@ -126,7 +111,6 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
-            {/* 1. Daily Goal Summary Card */}
             <View style={styles.settingCard}>
               <View style={styles.cardHeaderRow}>
                 <View style={styles.cardIconBox}>
@@ -134,7 +118,9 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
                 </View>
                 <View style={styles.cardTextCol}>
                   <Text style={styles.cardTitle}>Daily Target Goal</Text>
-                  <Text style={styles.cardValue}>{userGoals.waterGoalMl || 2500} mL / day</Text>
+                  <Text style={styles.cardValue}>
+                    {resolveGoals(userGoals).waterGoalMl} mL / day
+                  </Text>
                 </View>
                 <Pressable
                   style={({ pressed }) => [styles.editGoalBtn, pressed && styles.btnPressed]}
@@ -148,7 +134,6 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
               </View>
             </View>
 
-            {/* 2. Hydration Reminders */}
             <View style={styles.settingCard}>
               <View style={styles.cardHeaderRow}>
                 <View style={[styles.cardIconBox, { backgroundColor: Colors.proteinLight }]}>
@@ -171,12 +156,12 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
                   <Text style={styles.subSectionTitle}>Reminder Interval</Text>
                   <View style={styles.intervalPillRow}>
                     {INTERVAL_OPTIONS.map(opt => {
-                      const isSelected = reminderInterval === opt.id;
+                      const isSelected = reminderInterval === opt.minutes;
                       return (
                         <Pressable
-                          key={opt.id}
+                          key={opt.minutes}
                           style={[styles.intervalPill, isSelected && styles.intervalPillActive]}
-                          onPress={() => handleSelectInterval(opt.id)}
+                          onPress={() => handleSelectInterval(opt.minutes)}
                           accessibilityRole="button"
                           accessibilityLabel={`Remind every ${opt.label}`}
                         >
@@ -196,7 +181,6 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
               )}
             </View>
 
-            {/* 3. Beverage Hydration Science Guide */}
             <View style={styles.infoCard}>
               <View style={styles.infoHeaderRow}>
                 <Ionicons name="information-circle-outline" size={18} color={Colors.water} />
@@ -210,7 +194,6 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
             </View>
           </ScrollView>
 
-          {/* Bottom Done Button */}
           <View style={styles.footerContainer}>
             <Pressable
               style={({ pressed }) => [styles.doneBtn, pressed && styles.btnPressed]}

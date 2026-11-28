@@ -1,4 +1,6 @@
 import React from 'react';
+import { ATWATER } from '@/services/domain/nutritionMath';
+import { MEALS } from '@/services/domain/meals';
 import { View, Text, StyleSheet, Pressable, TextInput, TextInputProps } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
@@ -6,17 +8,6 @@ import { Fonts } from '@/theme/typography';
 import { MealType } from '@/types';
 
 /** Shared building blocks for Log food, Snap and log, and the barcode result. */
-
-export const MEAL_OPTIONS: { id: MealType; label: string; icon: keyof typeof Ionicons.glyphMap }[] =
-  [
-    { id: 'breakfast', label: 'Breakfast', icon: 'partly-sunny-outline' },
-    { id: 'lunch', label: 'Lunch', icon: 'sunny-outline' },
-    { id: 'snacks', label: 'Snacks', icon: 'cafe-outline' },
-    { id: 'dinner', label: 'Dinner', icon: 'moon-outline' },
-  ];
-
-/** 'lunch' → 'Lunch'. */
-export const mealLabel = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
 /** "2", "1.5", "0.5" without trailing zeros. */
 export const formatQty = (n: number): string => String(Math.round(n * 100) / 100);
@@ -32,7 +23,7 @@ export const MealSwitcher: React.FC<{
   showIcons?: boolean;
 }> = ({ value, onChange, showIcons = true }) => (
   <View style={styles.seg} accessibilityRole="tablist">
-    {MEAL_OPTIONS.map(m => {
+    {MEALS.map(m => {
       const on = m.id === value;
       return (
         <Pressable
@@ -102,9 +93,9 @@ export const MacroSummary: React.FC<{
   carbs: number;
   fat: number;
 }> = ({ calories, protein, carbs, fat }) => {
-  const p = protein * 4;
-  const c = carbs * 4;
-  const f = fat * 9;
+  const p = protein * ATWATER.protein;
+  const c = carbs * ATWATER.carbs;
+  const f = fat * ATWATER.fat;
   const sum = p + c + f;
   const cols = [
     { label: 'Protein', value: protein, color: Colors.protein },
@@ -177,7 +168,11 @@ export const PortionStepper: React.FC<{
     <View style={[styles.card, styles.stepperCard]}>
       <View style={styles.stepperRow}>
         <Pressable
-          style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed, value <= min && styles.disabled]}
+          style={({ pressed }) => [
+            styles.stepBtn,
+            pressed && styles.pressed,
+            value <= min && styles.disabled,
+          ]}
           onPress={() => onChange(clamp(value - step))}
           disabled={value <= min}
           accessibilityRole="button"
@@ -192,7 +187,11 @@ export const PortionStepper: React.FC<{
           </Text>
         </View>
         <Pressable
-          style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed, value >= max && styles.disabled]}
+          style={({ pressed }) => [
+            styles.stepBtn,
+            pressed && styles.pressed,
+            value >= max && styles.disabled,
+          ]}
           onPress={() => onChange(clamp(value + step))}
           disabled={value >= max}
           accessibilityRole="button"
@@ -295,8 +294,18 @@ export const foodUiStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  body: { fontFamily: Fonts.urbanist.regular, fontSize: 13, lineHeight: 19, color: Colors.textSecondary },
-  title: { fontFamily: Fonts.urbanist.extraBold, fontSize: 24, lineHeight: 30, color: Colors.textPrimary },
+  body: {
+    fontFamily: Fonts.urbanist.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.textSecondary,
+  },
+  title: {
+    fontFamily: Fonts.urbanist.extraBold,
+    fontSize: 24,
+    lineHeight: 30,
+    color: Colors.textPrimary,
+  },
   pressed: { opacity: 0.85 },
 });
 
@@ -346,7 +355,13 @@ const styles = StyleSheet.create({
   impactText: { fontFamily: Fonts.urbanist.medium, fontSize: 13, color: Colors.textSecondary },
 
   macroRow: { flexDirection: 'row' },
-  macroCol: { flex: 1, alignItems: 'center', paddingTop: 14, paddingBottom: 12, paddingHorizontal: 4 },
+  macroCol: {
+    flex: 1,
+    alignItems: 'center',
+    paddingTop: 14,
+    paddingBottom: 12,
+    paddingHorizontal: 4,
+  },
   macroColBorder: { borderLeftWidth: 1, borderLeftColor: Colors.borderWhisper },
   macroValue: {
     fontFamily: Fonts.urbanist.extraBold,
@@ -356,9 +371,22 @@ const styles = StyleSheet.create({
   },
   macroUnit: { fontFamily: Fonts.urbanist.bold, fontSize: 14 },
   macroLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
-  macroLabel: { fontFamily: Fonts.urbanist.medium, fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
+  macroLabel: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
   dot: { width: 7, height: 7, borderRadius: 4, marginTop: 2 },
-  split: { flexDirection: 'row', height: 6, gap: 2, marginHorizontal: 16, marginBottom: 14, borderRadius: 3, overflow: 'hidden' },
+  split: {
+    flexDirection: 'row',
+    height: 6,
+    gap: 2,
+    marginHorizontal: 16,
+    marginBottom: 14,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
   splitSeg: { height: '100%' },
 
   stepperCard: { paddingHorizontal: 16, paddingVertical: 14, gap: 14 },
@@ -421,9 +449,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: Colors.textPrimary,
   },
-  inputUnit: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.textSecondary, marginLeft: 6 },
+  inputUnit: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginLeft: 6,
+  },
 
-  sectionRow: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: 4, marginBottom: 8 },
+  sectionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginHorizontal: 4,
+    marginBottom: 8,
+  },
   sectionTitle: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.textSecondary },
   sectionNote: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.textMuted },
 });

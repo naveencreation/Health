@@ -1,32 +1,20 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
-import { GoalType } from '../services/onboardingCalculator';
-import { GoalIntent } from '../services/onboardingDraft';
-
-const RIA_AVATAR = require('../../../../assets/ria_avatar.webp');
-
-export type FitnessGoal = 'lose' | 'maintain' | 'gain' | 'lose_weight' | 'gain_muscle';
+import { RiaReplyBubble } from '../components/RiaReplyBubble';
+import { GoalType } from '@/services/domain/plan';
+import { GoalIntent } from '../services/onboarding.types';
 
 interface GoalSelectionScreenProps {
   onBack?: () => void;
   onContinue?: (goal: GoalType, intent: GoalIntent) => void;
   onSkip?: () => void;
-  onSignIn?: () => void;
   initialIntent?: GoalIntent;
   name?: string;
   sectionIndex?: number;
@@ -89,29 +77,11 @@ export const GoalSelectionScreen: React.FC<GoalSelectionScreenProps> = ({
   sectionProgress = 0.4,
 }) => {
   const [selectedIntent, setSelectedIntent] = useState<GoalIntent | null>(initialIntent ?? null);
-  const reduceMotion = useReducedMotion();
-  const reply = useSharedValue(initialIntent ? 1 : 0);
-
-  const replyStyle = useAnimatedStyle(() => ({
-    opacity: reply.value,
-    transform: [{ translateY: (1 - reply.value) * 8 }],
-  }));
-
   const selectedOption = GOAL_OPTIONS.find(o => o.id === selectedIntent);
 
   const handleSelectOption = (option: GoalCardItem) => {
     haptics.selection();
-    if (option.id === selectedIntent) return;
     setSelectedIntent(option.id);
-    if (reduceMotion) {
-      reply.value = 1;
-      return;
-    }
-    reply.value = 0;
-    reply.value = withTiming(1, {
-      duration: MotionDurations.sheet,
-      easing: MotionCurves.decelerate,
-    });
   };
 
   const handleContinue = () => {
@@ -194,12 +164,13 @@ export const GoalSelectionScreen: React.FC<GoalSelectionScreenProps> = ({
           </View>
 
           {selectedOption ? (
-            <Animated.View style={[styles.replyRow, replyStyle]}>
-              <Image source={RIA_AVATAR} style={styles.avatarSmall} contentFit="contain" />
-              <View style={styles.bubble} accessibilityLiveRegion="polite" testID="goal-ria-reply">
-                <Text style={styles.bubbleText}>{selectedOption.reply}</Text>
-              </View>
-            </Animated.View>
+            <RiaReplyBubble
+              replayKey={selectedOption.id}
+              startVisible={Boolean(initialIntent)}
+              testID="goal-ria-reply"
+            >
+              {selectedOption.reply}
+            </RiaReplyBubble>
           ) : null}
         </ScrollView>
 
@@ -331,32 +302,6 @@ const styles = StyleSheet.create({
   radioSelected: {
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
-  },
-  replyRow: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  avatarSmall: {
-    width: 30,
-    height: 30,
-  },
-  bubble: {
-    flexShrink: 1,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 15,
-    lineHeight: 21,
-    color: Colors.textPrimary,
   },
   footer: {
     paddingTop: 12,

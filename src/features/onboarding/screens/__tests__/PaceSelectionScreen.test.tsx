@@ -1,7 +1,8 @@
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
-import { PaceSelectionScreen, paceReply } from '../PaceSelectionScreen';
-import { UserBiometricsInput } from '../../services/onboardingCalculator';
+import { PaceSelectionScreen } from '../PaceSelectionScreen';
+import { paceReply } from '../../services/onboardingCopy';
+import { UserBiometricsInput } from '@/services/domain/plan';
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',

@@ -1,16 +1,13 @@
-import React, { useState, useRef, useMemo, useImperativeHandle, forwardRef } from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, StyleProp, ViewStyle } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import Svg, { Path, Circle } from 'react-native-svg';
+import { Ionicons } from '@expo/vector-icons';
 import { useHydration } from '../hooks/useHydration';
-import { WaterGaugeVisualizer, WaterGaugeVisualizerRef } from './WaterGaugeVisualizer';
+import { WaterGaugeVisualizer } from './WaterGaugeVisualizer';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { getBeverageName, renderBeverageIconElement } from '@/utils/beverageUtils';
-
-export interface HeroDropletCardRef {
-  triggerSlosh: (direction?: 'up' | 'down' | 'mount') => void;
-}
+import { getBeverageName } from '../services/beverages';
+import { DEFAULT_BEVERAGE, DEFAULT_CUP_ML } from '../services/hydrationPrefs';
+import { renderBeverageIconElement } from './beverageIcons';
 
 export interface HeroDropletCardProps {
   currentWater?: number;
@@ -25,142 +22,120 @@ export interface HeroDropletCardProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export const HeroDropletCard = forwardRef<HeroDropletCardRef, HeroDropletCardProps>(
-  (
-    {
-      currentWater: propWater,
-      goalWater: propGoal,
-      cupSize = 300,
-      beverageType = 'water',
-      isFutureDate = false,
-      onOpenGoalModal,
-      onOpenCupSelector,
-      onDrink,
-      onDeduct,
-      style,
-    },
-    ref
-  ) => {
-    const { currentWaterMl, targetWaterMl, waterEntries } = useHydration();
+export const HeroDropletCard: React.FC<HeroDropletCardProps> = ({
+  currentWater: propWater,
+  goalWater: propGoal,
+  cupSize = DEFAULT_CUP_ML,
+  beverageType = DEFAULT_BEVERAGE,
+  isFutureDate = false,
+  onOpenGoalModal,
+  onOpenCupSelector,
+  onDrink,
+  onDeduct,
+  style,
+}) => {
+  const { currentWaterMl, targetWaterMl, waterEntries } = useHydration();
 
-    const currentWater = typeof propWater === 'number' ? propWater : currentWaterMl;
+  const currentWater = typeof propWater === 'number' ? propWater : currentWaterMl;
 
-    const goalWater = typeof propGoal === 'number' ? propGoal : targetWaterMl;
+  const goalWater = typeof propGoal === 'number' ? propGoal : targetWaterMl;
 
-    const isGoalMet = currentWater >= goalWater;
+  const isGoalMet = currentWater >= goalWater;
 
-    // Gauge visualizer ref for slosh physics
-    const gaugeRef = useRef<WaterGaugeVisualizerRef>(null);
-
-    // Expose triggerSlosh to parent
-    useImperativeHandle(ref, () => ({
-      triggerSlosh: dir => gaugeRef.current?.triggerSlosh(dir),
-    }));
-
-    // Check if today contains logged entries matching the active beverage
-    const hasMatchingBeverage = useMemo(() => {
-      if (!waterEntries || waterEntries.length === 0) {
-        return currentWater > 0;
-      }
-      const targetType = (beverageType || 'water').toLowerCase();
-      return waterEntries.some(
-        e => (e.beverageType || 'water').toLowerCase() === targetType && e.amountMl > 0
-      );
-    }, [waterEntries, beverageType, currentWater]);
-
-    const canDeduct = hasMatchingBeverage && currentWater > 0 && !isFutureDate;
-
-    // Instant, unblocked tactile tap handlers
-    const handlePressDrink = () => {
-      if (isFutureDate) return;
-      onDrink?.(cupSize, beverageType);
-    };
-
-    const handlePressDeduct = () => {
-      if (!canDeduct) return;
-      onDeduct?.(cupSize, beverageType);
-    };
-
-    return (
-      <View style={[styles.card, style]}>
-        {/* 1. Precision 270° Radial Gauge Visualizer with Beveled Liquid Droplet and Integrated Metric */}
-        <WaterGaugeVisualizer
-          ref={gaugeRef}
-          currentWater={currentWater}
-          maxWater={goalWater}
-          activeColor="#2196F3"
-          onPressGoal={onOpenGoalModal}
-        />
-
-        {/* 2. Hydration Goal Celebration Status (shown only when goal is achieved) */}
-        {isGoalMet && (
-          <View style={styles.goalAchievedPill}>
-            <Ionicons name="checkmark-circle" size={13} color="#059669" />
-            <Text style={styles.goalAchievedText}>
-              {currentWater > goalWater
-                ? `Goal achieved! (+${currentWater - goalWater} mL)`
-                : 'Daily goal achieved! 🎉'}
-            </Text>
-          </View>
-        )}
-
-        {/* 3. Symmetrical Stepper Trio Quick Logger: [ ( - )   [ 🥤 300 mL ▾ ]   ( + ) ] */}
-        <View style={styles.stepperTrioRow}>
-          {/* Left: Quick Minus Button */}
-          <Pressable
-            style={({ pressed }) => [
-              styles.stepperMinusBtn,
-              !canDeduct && styles.btnDisabled,
-              pressed && canDeduct && styles.btnPressed,
-            ]}
-            onPress={handlePressDeduct}
-            disabled={!canDeduct}
-            accessibilityRole="button"
-            accessibilityLabel={
-              canDeduct
-                ? `Deduct ${cupSize} mL ${getBeverageName(beverageType)}`
-                : 'Deduct water button disabled'
-            }
-          >
-            <Ionicons name="remove" size={20} color={canDeduct ? '#0284C7' : '#94A3B8'} />
-          </Pressable>
-
-          {/* Center: Container Size & Beverage Type Pill Selector */}
-          <Pressable
-            style={({ pressed }) => [styles.cupSelectorPill, pressed && styles.btnPressed]}
-            onPress={onOpenCupSelector}
-            accessibilityRole="button"
-            accessibilityLabel={`Container size ${cupSize} mL, beverage ${getBeverageName(beverageType)}. Tap to change.`}
-          >
-            <View style={styles.cupIconBox}>
-              {renderBeverageIconElement(beverageType, 18, '#0284C7')}
-            </View>
-            <Text style={styles.cupSizeText} numberOfLines={1}>
-              {cupSize} mL
-            </Text>
-            <Ionicons name="chevron-down" size={16} color="#0284C7" style={styles.cupChevron} />
-          </Pressable>
-
-          {/* Right: Quick Plus Button */}
-          <Pressable
-            style={({ pressed }) => [
-              styles.stepperPlusBtn,
-              isFutureDate && styles.btnDisabled,
-              pressed && !isFutureDate && styles.btnPressed,
-            ]}
-            onPress={handlePressDrink}
-            disabled={isFutureDate}
-            accessibilityRole="button"
-            accessibilityLabel={`Add ${cupSize} mL ${getBeverageName(beverageType)}`}
-          >
-            <Ionicons name="add" size={20} color="#FFFFFF" />
-          </Pressable>
-        </View>
-      </View>
+  const hasMatchingBeverage = useMemo(() => {
+    if (!waterEntries || waterEntries.length === 0) {
+      return currentWater > 0;
+    }
+    const targetType = (beverageType || 'water').toLowerCase();
+    return waterEntries.some(
+      e => (e.beverageType || 'water').toLowerCase() === targetType && e.amountMl > 0
     );
-  }
-);
-HeroDropletCard.displayName = 'HeroDropletCard';
+  }, [waterEntries, beverageType, currentWater]);
+
+  const canDeduct = hasMatchingBeverage && currentWater > 0 && !isFutureDate;
+
+  const handlePressDrink = () => {
+    if (isFutureDate) return;
+    onDrink?.(cupSize, beverageType);
+  };
+
+  const handlePressDeduct = () => {
+    if (!canDeduct) return;
+    onDeduct?.(cupSize, beverageType);
+  };
+
+  return (
+    <View style={[styles.card, style]}>
+      <WaterGaugeVisualizer
+        currentWater={currentWater}
+        maxWater={goalWater}
+        activeColor="#2196F3"
+        onPressGoal={onOpenGoalModal}
+      />
+
+      {/* 2. Hydration Goal Celebration Status (shown only when goal is achieved) */}
+      {isGoalMet && (
+        <View style={styles.goalAchievedPill}>
+          <Ionicons name="checkmark-circle" size={13} color="#059669" />
+          <Text style={styles.goalAchievedText}>
+            {currentWater > goalWater
+              ? `Goal achieved! (+${currentWater - goalWater} mL)`
+              : 'Daily goal achieved! 🎉'}
+          </Text>
+        </View>
+      )}
+
+      <View style={styles.stepperTrioRow}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.stepperMinusBtn,
+            !canDeduct && styles.btnDisabled,
+            pressed && canDeduct && styles.btnPressed,
+          ]}
+          onPress={handlePressDeduct}
+          disabled={!canDeduct}
+          accessibilityRole="button"
+          accessibilityLabel={
+            canDeduct
+              ? `Deduct ${cupSize} mL ${getBeverageName(beverageType)}`
+              : 'Deduct water button disabled'
+          }
+        >
+          <Ionicons name="remove" size={20} color={canDeduct ? '#0284C7' : '#94A3B8'} />
+        </Pressable>
+
+        <Pressable
+          style={({ pressed }) => [styles.cupSelectorPill, pressed && styles.btnPressed]}
+          onPress={onOpenCupSelector}
+          accessibilityRole="button"
+          accessibilityLabel={`Container size ${cupSize} mL, beverage ${getBeverageName(beverageType)}. Tap to change.`}
+        >
+          <View style={styles.cupIconBox}>
+            {renderBeverageIconElement(beverageType, 18, '#0284C7')}
+          </View>
+          <Text style={styles.cupSizeText} numberOfLines={1}>
+            {cupSize} mL
+          </Text>
+          <Ionicons name="chevron-down" size={16} color="#0284C7" style={styles.cupChevron} />
+        </Pressable>
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.stepperPlusBtn,
+            isFutureDate && styles.btnDisabled,
+            pressed && !isFutureDate && styles.btnPressed,
+          ]}
+          onPress={handlePressDrink}
+          disabled={isFutureDate}
+          accessibilityRole="button"
+          accessibilityLabel={`Add ${cupSize} mL ${getBeverageName(beverageType)}`}
+        >
+          <Ionicons name="add" size={20} color="#FFFFFF" />
+        </Pressable>
+      </View>
+    </View>
+  );
+};
 
 const styles = StyleSheet.create({
   card: {

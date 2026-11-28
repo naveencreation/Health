@@ -1,21 +1,20 @@
 import { Platform } from 'react-native';
 
-// Safely lazy-load native modules to avoid crashing in Expo Go, web, or test environments
+// Lazy-loaded so Expo Go, web and Jest (no native binary) never crash at import
 let nativeCrashlytics: any = null;
 let nativeAnalytics: any = null;
 
 if (Platform.OS !== 'web') {
   try {
-    // Dynamic require so non-native environments don't fail bundle resolution
     nativeCrashlytics = require('@react-native-firebase/crashlytics').default;
   } catch (err) {
-    // Graceful fallback in environments without native binary (e.g. Expo Go / Jest)
+    // Native module missing: stay a no-op
   }
 
   try {
     nativeAnalytics = require('@react-native-firebase/analytics').default;
   } catch (err) {
-    // Graceful fallback
+    // Native module missing: stay a no-op
   }
 }
 
@@ -26,7 +25,7 @@ export const Monitoring = {
   async logEvent(eventName: string, params: Record<string, any> = {}): Promise<void> {
     try {
       if (nativeAnalytics) {
-        // Sanitize event name (lowercase, alphanumeric + underscores, max 40 chars)
+        // Firebase Analytics event names: lowercase alphanumerics and underscores, max 40 chars
         const sanitizedName = eventName.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 40);
         await nativeAnalytics().logEvent(sanitizedName, params);
       }
@@ -34,7 +33,7 @@ export const Monitoring = {
         nativeCrashlytics().log(`[Event] ${eventName}: ${JSON.stringify(params)}`);
       }
     } catch (e) {
-      // Non-blocking: analytics failures should never affect user experience
+      // Analytics failures must never reach the user
     }
   },
 
@@ -54,7 +53,7 @@ export const Monitoring = {
         nativeCrashlytics().setAttribute('current_screen', screenName);
       }
     } catch (e) {
-      // Non-blocking
+      // Monitoring failures are ignored
     }
   },
 
@@ -72,7 +71,7 @@ export const Monitoring = {
         }
       }
     } catch (e) {
-      // Non-blocking
+      // Monitoring failures are ignored
     }
   },
 
@@ -94,7 +93,7 @@ export const Monitoring = {
         console.warn('[Monitoring Fallback]', context || 'Error recorded:', error);
       }
     } catch (e) {
-      // Non-blocking
+      // Monitoring failures are ignored
     }
   },
 
@@ -107,7 +106,7 @@ export const Monitoring = {
         nativeCrashlytics().setAttribute(key, String(value).slice(0, 100));
       }
     } catch (e) {
-      // Non-blocking
+      // Monitoring failures are ignored
     }
   },
 
@@ -120,7 +119,7 @@ export const Monitoring = {
         nativeCrashlytics().log(message);
       }
     } catch (e) {
-      // Non-blocking
+      // Monitoring failures are ignored
     }
   },
 };

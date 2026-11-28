@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,37 +9,27 @@ import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
 import { WheelPicker } from '../components/WheelPicker';
+import {
+  MAX_HEIGHT_CM,
+  MIN_HEIGHT_CM,
+  clampHeightCm,
+  cmToFtIn,
+  ftInToCm,
+  type HeightUnit,
+} from '@/utils/units';
 
-export type HeightUnit = 'cm' | 'ft';
+export type { HeightUnit };
 
 interface HeightSelectionScreenProps {
   onBack?: () => void;
   onContinue?: (heightCm: number, unit: HeightUnit) => void;
   onSkip?: () => void;
-  onSignIn?: () => void;
   initialHeightCm?: number;
   initialUnit?: HeightUnit;
   sectionIndex?: number;
   totalSections?: number;
   sectionProgress?: number;
 }
-
-const MIN_CM = 100;
-const MAX_CM = 250;
-const MIN_TOTAL_INCHES = 39; // 3 ft 3 in (~100 cm)
-const MAX_TOTAL_INCHES = 98; // 8 ft 2 in (~250 cm)
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-export const cmToFtIn = (cm: number) => {
-  const totalIn = Math.round(clamp(cm, MIN_CM, MAX_CM) / 2.54);
-  return { ft: Math.floor(totalIn / 12), inch: totalIn % 12 };
-};
-
-export const ftInToCm = (ft: number, inch: number) => {
-  const totalIn = clamp(ft * 12 + inch, MIN_TOTAL_INCHES, MAX_TOTAL_INCHES);
-  return clamp(Math.round(totalIn * 2.54), MIN_CM, MAX_CM);
-};
 
 const UNIT_OPTIONS: { id: HeightUnit; label: string; testID: string }[] = [
   { id: 'cm', label: 'cm', testID: 'height-unit-cm' },
@@ -49,13 +40,13 @@ export const HeightSelectionScreen: React.FC<HeightSelectionScreenProps> = ({
   onBack,
   onContinue,
   onSkip,
-  initialHeightCm = 170,
+  initialHeightCm = BIOMETRIC_DEFAULTS.heightCm,
   initialUnit = 'cm',
   sectionIndex = 1,
   totalSections = 4,
   sectionProgress = 0.25,
 }) => {
-  const [heightCm, setHeightCm] = useState<number>(clamp(initialHeightCm, MIN_CM, MAX_CM));
+  const [heightCm, setHeightCm] = useState<number>(clampHeightCm(initialHeightCm));
   const [unit, setUnit] = useState<HeightUnit>(initialUnit);
 
   const { ft, inch } = cmToFtIn(heightCm);
@@ -122,8 +113,8 @@ export const HeightSelectionScreen: React.FC<HeightSelectionScreenProps> = ({
           <View style={styles.wheelWrap}>
             {unit === 'cm' ? (
               <WheelPicker
-                min={MIN_CM}
-                max={MAX_CM}
+                min={MIN_HEIGHT_CM}
+                max={MAX_HEIGHT_CM}
                 value={heightCm}
                 onChange={setHeightCm}
                 unit="cm"

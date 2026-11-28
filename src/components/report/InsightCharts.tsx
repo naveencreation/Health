@@ -30,9 +30,7 @@ import { MotionCurves } from '@/theme/motion';
 import { smoothPath, Point } from '@/services/insights/chartPaths';
 import { trendProjection } from '@/services/insights/metricInsights';
 
-// ---------------------------------------------------------------------------
 // Geometry shared by every chart
-// ---------------------------------------------------------------------------
 const H = 220;
 const TOP = 24;
 const BOT = 192; // baseline; weekday labels sit below it
@@ -43,9 +41,7 @@ const ROW_H = 17;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const cleanId = (s: string) => s.replace(/[^A-Za-z0-9]/g, '');
 
-// ---------------------------------------------------------------------------
 // Tooltip card
-// ---------------------------------------------------------------------------
 export interface TooltipRow {
   label: string;
   value: string;
@@ -163,9 +159,7 @@ export const ChartTooltipCard: React.FC<ChartTooltipCardProps> = ({
   );
 };
 
-// ---------------------------------------------------------------------------
 // Shared frame: layout, grid, entrance motion, slots, axis, tooltip
-// ---------------------------------------------------------------------------
 interface FrameBuild {
   /** Behind the data: bands, goal lines, empty-day markers */
   under?: React.ReactNode;
@@ -352,9 +346,7 @@ interface SharedChartProps {
   entranceKey: string;
 }
 
-// ---------------------------------------------------------------------------
 // StackedMacroChart (calories, week): protein / carbs / fat kcal per day
-// ---------------------------------------------------------------------------
 export interface StackedMacroChartProps extends SharedChartProps {
   /** Total kcal per slot; 0 = nothing logged / future */
   totals: number[];
@@ -500,9 +492,7 @@ export const StackedMacroChart: React.FC<StackedMacroChartProps> = ({
   );
 };
 
-// ---------------------------------------------------------------------------
 // GoalBarChart (steps; any metric as daily bars in month and year views)
-// ---------------------------------------------------------------------------
 export interface GoalBarChartProps extends SharedChartProps {
   values: number[];
   goal: number;
@@ -657,9 +647,7 @@ const ValueLabel: React.FC<{ x: number; y: number; text: string; active: boolean
   </G>
 );
 
-// ---------------------------------------------------------------------------
 // WaterAreaChart (water, week): gradient area with a day indicator
-// ---------------------------------------------------------------------------
 export interface WaterAreaChartProps extends SharedChartProps {
   values: number[];
   goal: number;
@@ -758,9 +746,7 @@ export const WaterAreaChart: React.FC<WaterAreaChartProps> = ({
   );
 };
 
-// ---------------------------------------------------------------------------
 // TrendLineChart (weight)
-// ---------------------------------------------------------------------------
 export interface TrendLineChartProps extends SharedChartProps {
   values: (number | null)[];
   /** Target weight, drawn only when it falls inside the chart's range */
@@ -887,9 +873,7 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
   );
 };
 
-// ---------------------------------------------------------------------------
 // StatTiles: hairline-divided stat cells (Details header)
-// ---------------------------------------------------------------------------
 export interface StatTile {
   label: string;
   value: string;

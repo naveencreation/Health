@@ -5,19 +5,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
+import { useDailyLog, useGoals } from '@/context';
 import { haptics } from '@/utils/haptics';
-import { usePro, ProPaywallModal } from '@/features/subscription';
+import { useProGate, ProPaywallModal } from '@/features/subscription';
 import {
   buildPeriodRange,
   defaultSelectedIndex,
   ReportTimeframe,
 } from '@/services/insights/periodRange';
-import { buildMetricSeries, InsightMetric } from '@/services/insights/metricSeries';
-import { averageOfLogged, percentChange } from '@/services/insights/metricInsights';
+import { buildMetricSeries } from '@/features/insights';
+import type { InsightMetric } from '@/services/insights/metricSeries.types';
+import { averageOfLogged } from '@/services/insights/metricInsights';
 import { buildMetricTip } from '@/services/insights/metricTip';
-import { InsightMetricChart, fmtInt, fmtLitres } from '@/components/report/InsightMetricChart';
-import { StatTiles, StatTile } from '@/components/report/InsightCharts';
+import { METRICS, buildDetailTiles, buildTotalLine } from '@/services/insights/metricRegistry';
+import { buildPeriodChange } from '@/services/insights/metricTrend';
+import { InsightMetricChart } from '@/components/report/InsightMetricChart';
+import { StatTiles } from '@/components/report/InsightCharts';
 
 const MASCOT = require('../../../assets/ria_avatar.webp');
 
@@ -25,13 +28,6 @@ export interface InsightMetricDetailProps {
   metric: InsightMetric;
   onClose: () => void;
 }
-
-const TITLES: Record<InsightMetric, string> = {
-  calories: 'Calories',
-  steps: 'Steps',
-  water: 'Water',
-  weight: 'Weight',
-};
 
 const TIMEFRAMES: { id: ReportTimeframe; label: string }[] = [
   { id: 'weekly', label: 'Week' },
@@ -41,24 +37,14 @@ const TIMEFRAMES: { id: ReportTimeframe; label: string }[] = [
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 
-const compact = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : fmtInt(n));
-
-const NOUN: Record<InsightMetric, string> = {
-  calories: 'calories',
-  steps: 'steps',
-  water: 'water',
-  weight: 'weigh-ins',
-};
-
 export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric, onClose }) => {
   const insets = useSafeAreaInsets();
   const { dailyLogs, todayStr } = useDailyLog();
   const { userGoals } = useGoals();
-  const { isPro } = usePro();
+  const { isTimeframeLocked, guardTimeframe, paywallVisible, closePaywall } = useProGate();
 
   const [timeframe, setTimeframe] = useState<ReportTimeframe>('weekly');
   const [periodOffset, setPeriodOffset] = useState(0);
-  const [paywallVisible, setPaywallVisible] = useState(false);
 
   const range = useMemo(
     () => buildPeriodRange(timeframe, periodOffset, todayStr, dailyLogs),
@@ -82,19 +68,15 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
     [metric, prevRange.days, ctx]
   );
 
-  const unit = series.weight?.unit ?? 'kg';
+  const unit = series.metric === 'weight' ? series.weight.unit : 'kg';
   const avg = averageOfLogged(series.values);
   const prevAvg = averageOfLogged(prevSeries.values);
-  const change = avg !== null ? percentChange(avg, prevAvg) : null;
+  const change = buildPeriodChange(metric, avg, prevAvg, range.comparisonLabel);
   const isYear = timeframe === 'yearly';
   const bucket = isYear ? 'month' : 'day';
 
   const changeTimeframe = async (tf: ReportTimeframe) => {
-    if (tf !== 'weekly' && !isPro) {
-      await haptics.impactLight();
-      setPaywallVisible(true);
-      return;
-    }
+    if (!(await guardTimeframe(tf))) return;
     if (tf === timeframe) return;
     await haptics.selection();
     setTimeframe(tf);
@@ -117,87 +99,21 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
     setSelectedIndex(i);
   };
 
-  // ---- Header stat tiles -----------------------------------------------------
-  const s = series.summary;
   const logged = series.values.filter((v): v is number => v !== null && v > 0);
-  let tiles: StatTile[];
-  if (metric === 'steps') {
-    tiles = [
-      { label: 'Average', value: avg === null ? '–' : fmtInt(avg) },
-      { label: `Best ${bucket}`, value: s ? fmtInt(s.max) : '–' },
-      { label: `Goal ${bucket}s`, value: String(s?.hits ?? 0), unit: `/${s?.elapsed ?? 0}` },
-    ];
-  } else if (metric === 'calories') {
-    tiles = [
-      {
-        label: 'Average',
-        value: avg === null ? '–' : fmtInt(avg),
-        unit: avg === null ? undefined : 'kcal',
-      },
-      { label: 'Highest', value: s ? fmtInt(s.max) : '–' },
-      { label: 'In zone', value: String(s?.hits ?? 0), unit: `/${s?.elapsed ?? 0}` },
-    ];
-  } else if (metric === 'water') {
-    tiles = [
-      {
-        label: 'Average',
-        value: avg === null ? '–' : fmtLitres(avg, 1),
-        unit: avg === null ? undefined : 'L',
-      },
-      { label: `Best ${bucket}`, value: s ? fmtLitres(s.max, 1) : '–', unit: s ? 'L' : undefined },
-      { label: `Goal ${bucket}s`, value: String(s?.hits ?? 0), unit: `/${s?.elapsed ?? 0}` },
-    ];
-  } else {
-    const net = series.weight?.netChangeKg;
-    const factor = series.weight?.unitFactor ?? 1;
-    const latest = logged.length ? logged[logged.length - 1] : null;
-    tiles = [
-      {
-        label: 'Latest',
-        value: latest === null ? '–' : latest.toFixed(1),
-        unit: latest === null ? undefined : unit,
-      },
-      {
-        label: 'Change',
-        value:
-          net === null || net === undefined
-            ? '–'
-            : `${net > 0 ? '+' : net < 0 ? '−' : ''}${Math.abs(net * factor).toFixed(1)}`,
-        unit: net === null || net === undefined ? undefined : unit,
-      },
-      {
-        label: 'Weigh-ins',
-        value: String(series.weight?.loggedCount ?? 0),
-        unit: `/${series.elapsed}`,
-      },
-    ];
-  }
+  const detail = { avg, bucket, logged } as const;
+  const tiles = buildDetailTiles(series, detail);
 
-  // ---- Footer ----------------------------------------------------------------
   const scope =
     periodOffset === 0
       ? `so far this ${timeframe === 'weekly' ? 'week' : timeframe === 'monthly' ? 'month' : 'year'}`
       : `in ${range.label}`;
-  let totalLine: string;
-  if (metric === 'steps') totalLine = `${compact(series.movement?.totalSteps ?? 0)} steps ${scope}`;
-  else if (metric === 'water')
-    totalLine = `${fmtLitres(series.water?.totalMl ?? 0, 1)} L total ${scope}`;
-  else if (metric === 'weight') totalLine = `${series.weight?.loggedCount ?? 0} weigh-ins ${scope}`;
-  else
-    totalLine = `Logged on ${logged.length} of ${series.elapsed} ${bucket}s ${scope.replace('so far ', '')}`;
+  const totalLine = buildTotalLine(series, scope, detail);
 
-  const goodUp = metric === 'steps' || metric === 'water';
-  const trendTone = change !== null && change > 0 && goodUp ? Colors.success : Colors.textSecondary;
-  const trendText =
-    change === null
-      ? null
-      : change === 0
-        ? `Same as ${range.comparisonLabel}`
-        : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)}% vs ${range.comparisonLabel}`;
+  const trendTone = change?.tone === 'good' ? Colors.success : Colors.textSecondary;
 
-  // ---- Nomzo tip ---------------------------------------------------------------
-  const targetKg = series.weight?.targetKg;
-  const currentKg = series.weight?.currentKg;
+  const weightStats = series.metric === 'weight' ? series.weight : null;
+  const targetKg = weightStats?.targetKg;
+  const currentKg = weightStats?.currentKg;
   const tip = buildMetricTip({
     metric,
     avg,
@@ -208,7 +124,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
     weightUnit: unit,
     weightToGoal:
       targetKg !== undefined && currentKg !== null && currentKg !== undefined
-        ? Math.abs(currentKg - targetKg) * (series.weight?.unitFactor ?? 1)
+        ? Math.abs(currentKg - targetKg) * (weightStats?.unitFactor ?? 1)
         : null,
   });
 
@@ -216,8 +132,8 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
     metric === 'weight'
       ? `Showing weigh-ins for the ${timeframe === 'weekly' ? 'week' : timeframe === 'monthly' ? 'month' : 'year'}`
       : isYear
-        ? `Showing monthly average ${NOUN[metric]} for the year`
-        : `Showing daily ${NOUN[metric]} for the ${timeframe === 'weekly' ? 'week' : 'month'}`;
+        ? `Showing monthly average ${METRICS[metric].noun} for the year`
+        : `Showing daily ${METRICS[metric].noun} for the ${timeframe === 'weekly' ? 'week' : 'month'}`;
 
   return (
     <View style={styles.root}>
@@ -232,7 +148,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
           <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
         </Pressable>
         <Text style={styles.title} accessibilityRole="header">
-          {TITLES[metric]}
+          {METRICS[metric].title}
         </Text>
         <View style={styles.backSpacer} />
       </View>
@@ -247,7 +163,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
         <View style={styles.segment} accessibilityRole="tablist">
           {TIMEFRAMES.map(tf => {
             const active = tf.id === timeframe;
-            const locked = !isPro && tf.id !== 'weekly';
+            const locked = isTimeframeLocked(tf.id);
             return (
               <Pressable
                 key={tf.id}
@@ -323,12 +239,12 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
           </View>
 
           <View style={styles.footer}>
-            {trendText ? (
+            {change ? (
               <View style={styles.trendRow}>
-                <Text style={styles.trendText}>{trendText}</Text>
-                {change !== null && change !== 0 ? (
+                <Text style={styles.trendText}>{change.text}</Text>
+                {change.direction !== 'same' ? (
                   <Ionicons
-                    name={change > 0 ? 'trending-up' : 'trending-down'}
+                    name={change.direction === 'up' ? 'trending-up' : 'trending-down'}
                     size={15}
                     color={trendTone}
                   />
@@ -349,7 +265,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
 
       <ProPaywallModal
         visible={paywallVisible}
-        onClose={() => setPaywallVisible(false)}
+        onClose={closePaywall}
         highlightFeature="Deep Monthly & Annual Trends"
       />
     </View>

@@ -22,6 +22,9 @@ jest.mock('../expoNotifications', () => ({
   scheduleNotificationAsync: (...args: any[]) => mockScheduleNotificationAsync(...args),
   cancelAllScheduledNotificationsAsync: (...args: any[]) =>
     mockCancelAllScheduledNotificationsAsync(...args),
+  cancelScheduledNotificationAsync: (...args: any[]) =>
+    mockCancelScheduledNotificationAsync(...args),
+  initializeNotifications: jest.fn(),
   getAllScheduledNotificationsAsync: (...args: any[]) =>
     mockGetAllScheduledNotificationsAsync(...args),
   addNotificationResponseReceivedListener: jest.fn().mockReturnValue({ remove: jest.fn() }),
@@ -43,25 +46,22 @@ jest.mock('@/services/notifications/expoNotifications', () => ({
   scheduleNotificationAsync: (...args: any[]) => mockScheduleNotificationAsync(...args),
   cancelAllScheduledNotificationsAsync: (...args: any[]) =>
     mockCancelAllScheduledNotificationsAsync(...args),
+  cancelScheduledNotificationAsync: (...args: any[]) =>
+    mockCancelScheduledNotificationAsync(...args),
+  initializeNotifications: jest.fn(),
   getAllScheduledNotificationsAsync: (...args: any[]) =>
     mockGetAllScheduledNotificationsAsync(...args),
   addNotificationResponseReceivedListener: jest.fn().mockReturnValue({ remove: jest.fn() }),
 }));
 
-jest.mock('expo-notifications/build/cancelScheduledNotificationAsync', () => ({
-  cancelScheduledNotificationAsync: (...args: any[]) =>
-    mockCancelScheduledNotificationAsync(...args),
-}));
-
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { NotificationService } from '../notificationService';
+import { NotificationStorage } from '../storage/notificationStorage';
 import { NotificationScheduler, buildSyncOptions } from '../notificationScheduler';
 
 describe('NotificationService & NotificationScheduler Facade', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     await AsyncStorage.clear();
-    NotificationService.resetStorageKey();
     mockScheduleNotificationAsync.mockResolvedValue('mock_notif_id_123');
     mockGetAllScheduledNotificationsAsync.mockResolvedValue([]);
     mockCancelScheduledNotificationAsync.mockResolvedValue(undefined);
@@ -69,47 +69,52 @@ describe('NotificationService & NotificationScheduler Facade', () => {
   });
 
   it('retrieves default notification settings when storage is empty', async () => {
-    const settings = await NotificationService.getSettings();
-    expect(settings.waterReminder).toBe(true);
-    expect(settings.mealReminder).toBe(true);
-    expect(settings.stepReminder).toBe(true);
-    expect(settings.streakReminder).toBe(true);
+    const settings = await NotificationStorage.loadSettings();
+    expect(settings.water.enabled).toBe(true);
+    expect(settings.steps.enabled).toBe(true);
+    expect(settings.streak.enabled).toBe(true);
     expect(settings.meals.enabled).toBe(true);
+    expect(settings).not.toHaveProperty('waterReminder');
   });
 
   it('updates and persists custom notification settings', async () => {
-    const updated = await NotificationService.updateSettings({
-      waterReminder: false,
-      waterIntervalMinutes: 60,
+    const updated = await NotificationScheduler.updateSettings({
+      water: { enabled: false, intervalMinutes: 60 },
     });
 
-    expect(updated.waterReminder).toBe(false);
-    expect(updated.water.enabled).toBe(false);
-    expect(updated.waterIntervalMinutes).toBe(60);
+    expect(updated.water).toEqual({ enabled: false, intervalMinutes: 60 });
 
-    const reloaded = await NotificationService.getSettings();
-    expect(reloaded.waterReminder).toBe(false);
-    expect(reloaded.water.enabled).toBe(false);
-    expect(reloaded.waterIntervalMinutes).toBe(60);
+    const reloaded = await NotificationStorage.loadSettings();
+    expect(reloaded.water).toEqual({ enabled: false, intervalMinutes: 60 });
   });
 
-  it('calculates seconds until target time correctly', () => {
-    // 10:00:00 local time
-    const fixedNow = new Date(2026, 9, 4, 10, 0, 0);
-    // Target: 11:00:00 local time (1 hour later)
-    const diff = NotificationScheduler.calculateSecondsUntil(11, 0, fixedNow);
-    expect(diff).toBe(3600);
+  it('updateSettings reschedules by itself for that user, with the last planner context', async () => {
+    // The app's own sync supplies the planner context (no stored settings passed)
+    await NotificationScheduler.syncSchedules({ uid: 'u1', streakDays: 3 });
+    jest.clearAllMocks();
+    mockScheduleNotificationAsync.mockResolvedValue('id');
+    mockGetAllScheduledNotificationsAsync.mockResolvedValue([]);
+
+    await NotificationScheduler.updateSettings({ weight: { enabled: true, time: '07:15' } }, 'u1');
+
+    const types = mockScheduleNotificationAsync.mock.calls.map(
+      c => c[0]?.content?.data?.reminderType
+    );
+    expect(types).toContain('weight');
+    // Stored under that user, not the default key
+    expect((await NotificationStorage.loadSettings('u1')).weight.enabled).toBe(true);
+    expect((await NotificationStorage.loadSettings()).weight.enabled).toBe(false);
   });
 
   it('schedules notifications state-aware across horizon via reconciler', async () => {
     const fixedNow = new Date('2026-10-10T06:00:00');
     const res = await NotificationScheduler.syncSchedules({
       streakDays: 3,
-      hasLoggedMealsToday: true,
+      loggedMealSlots: ['lunch'],
       now: fixedNow,
     });
 
-    expect(res.scheduledCount).toBeGreaterThan(0);
+    expect(res.plannedCount).toBeGreaterThan(0);
     expect(mockScheduleNotificationAsync).toHaveBeenCalled();
     // Does NOT call blanket cancelAll
     expect(mockCancelAllScheduledNotificationsAsync).not.toHaveBeenCalled();
@@ -117,19 +122,19 @@ describe('NotificationService & NotificationScheduler Facade', () => {
 
   it('skips water notifications when water reminders are disabled in settings', async () => {
     const fixedNow = new Date('2026-10-10T06:00:00');
-    await NotificationService.updateSettings({ waterReminder: false });
+    await NotificationScheduler.updateSettings({ water: { enabled: false } });
 
     const res = await NotificationScheduler.syncSchedules({
       streakDays: 3,
-      hasLoggedMealsToday: true,
+      loggedMealSlots: ['lunch'],
       now: fixedNow,
     });
 
-    expect(res.scheduledCount).toBeGreaterThan(0);
+    expect(res.plannedCount).toBeGreaterThan(0);
     // Verify none of the scheduled calls have channelId reminders-water
     const scheduledCalls = mockScheduleNotificationAsync.mock.calls;
-    const waterCalls = scheduledCalls.filter(call =>
-      call[0]?.content?.data?.reminderType === 'water'
+    const waterCalls = scheduledCalls.filter(
+      call => call[0]?.content?.data?.reminderType === 'water'
     );
     expect(waterCalls.length).toBe(0);
   });
@@ -151,7 +156,6 @@ describe('NotificationService & NotificationScheduler Facade', () => {
     const opts = buildSyncOptions(log, { streakDays: 3, waterGoalMl: 0, stepGoal: 9000 }, 'u1');
     expect(opts).toMatchObject({
       streakDays: 3,
-      hasLoggedMealsToday: true,
       loggedMealSlots: ['lunch'],
       currentWaterMl: 750,
       targetWaterMl: 2500,
@@ -161,6 +165,8 @@ describe('NotificationService & NotificationScheduler Facade', () => {
       stepGoal: 9000,
       uid: 'u1',
     });
-    expect(buildSyncOptions(undefined, { streakDays: 0, waterGoalMl: 0, stepGoal: 0 }).hasLoggedMealsToday).toBe(false);
+    expect(
+      buildSyncOptions(undefined, { streakDays: 0, waterGoalMl: 0, stepGoal: 0 }).loggedMealSlots
+    ).toEqual([]);
   });
 });

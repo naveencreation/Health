@@ -1,6 +1,5 @@
 import React, { useRef, useImperativeHandle, forwardRef } from 'react';
-import { KCAL_PER_STEP } from '@/constants/biometricDefaults';
-import { View, Text, StyleSheet, Pressable, StyleProp, ViewStyle } from 'react-native';
+import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMovement } from '../hooks/useMovement';
 import { Fonts } from '@/theme/typography';
@@ -12,20 +11,18 @@ export interface HeroStepCardRef {
 }
 
 export interface HeroStepCardProps {
-  currentSteps?: number;
-  goalSteps?: number;
   onOpenGoalModal?: () => void;
   style?: StyleProp<ViewStyle>;
 }
 
 export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
-  ({ currentSteps: propSteps, goalSteps: propGoal, onOpenGoalModal, style }, ref) => {
+  ({ onOpenGoalModal, style }, ref) => {
     const {
-      steps: hookSteps,
-      stepGoal: hookStepGoal,
-      distanceKm: hookDistanceKm,
-      stepBurnKcal: hookStepBurnKcal,
-      activeMinutes: hookActiveMinutes,
+      steps: currentSteps,
+      stepGoal: goalSteps,
+      distanceKm,
+      stepBurnKcal,
+      activeMinutes,
     } = useMovement();
 
     const gaugeRef = useRef<StepGaugeVisualizerRef>(null);
@@ -34,24 +31,11 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
       triggerSquish: () => gaugeRef.current?.triggerSquish(),
     }));
 
-    // Step count resolution
-    const currentSteps = typeof propSteps === 'number' ? propSteps : hookSteps;
-    const goalSteps = typeof propGoal === 'number' ? propGoal : hookStepGoal;
-
     const isGoalMet = currentSteps >= goalSteps && goalSteps > 0;
     const percentOfGoal = goalSteps > 0 ? Math.round((currentSteps / goalSteps) * 100) : 0;
 
-    // Derived micro-metrics
-    const distanceKm =
-      typeof propSteps === 'number' ? (currentSteps * 0.00076).toFixed(1) : hookDistanceKm;
-    const stepBurnKcal =
-      typeof propSteps === 'number' ? Math.round(currentSteps * KCAL_PER_STEP) : hookStepBurnKcal;
-    const activeMinutes =
-      typeof propSteps === 'number' ? Math.round(currentSteps / 100) : hookActiveMinutes;
-
     return (
       <View style={[styles.card, style]}>
-        {/* 1. Header Row (Tracker Label & Goal Progress Pill) */}
         <View style={styles.cardHeader}>
           <Text style={styles.cardEyebrow}>DAILY STEP GOAL</Text>
           {isGoalMet ? (
@@ -66,7 +50,6 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
           )}
         </View>
 
-        {/* 2. Scaled 270° Radial Instrument Gauge with Vector Shoe */}
         <StepGaugeVisualizer
           ref={gaugeRef}
           currentSteps={currentSteps}
@@ -75,12 +58,9 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
           onPressGoal={onOpenGoalModal}
         />
 
-        {/* 3. Hairline Divider */}
         <View style={styles.divider} />
 
-        {/* 4. Bottom Micro-Metrics Bar: Steps | Time | Calories | Distance */}
         <View style={styles.metricsBar}>
-          {/* A. Steps Metric */}
           <View style={styles.metricItem}>
             <View style={[styles.metricIconCircle, { backgroundColor: Colors.stepsTrack }]}>
               <Ionicons name="footsteps" size={15} color={Colors.steps} />
@@ -93,7 +73,6 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
 
           <View style={styles.verticalDivider} />
 
-          {/* B. Active Time Metric */}
           <View style={styles.metricItem}>
             <View style={[styles.metricIconCircle, { backgroundColor: Colors.waterTrack }]}>
               <Ionicons name="time" size={15} color={Colors.water} />
@@ -106,7 +85,6 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
 
           <View style={styles.verticalDivider} />
 
-          {/* C. Calories Burned Metric */}
           <View style={styles.metricItem}>
             <View style={[styles.metricIconCircle, { backgroundColor: Colors.stepsLight }]}>
               <Ionicons name="flame" size={15} color={Colors.steps} />
@@ -119,7 +97,6 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
 
           <View style={styles.verticalDivider} />
 
-          {/* D. Distance Metric */}
           <View style={styles.metricItem}>
             <View style={[styles.metricIconCircle, { backgroundColor: Colors.proteinLight }]}>
               <Ionicons name="navigate" size={15} color={Colors.proteinDark} />
@@ -198,7 +175,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 16,
   },
-  // 4-Column Micro-Metrics Bar
   metricsBar: {
     flexDirection: 'row',
     alignItems: 'center',

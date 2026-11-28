@@ -1,3 +1,13 @@
+/** A calorie day is "in zone" when within this fraction of the goal (a 300 kcal day is not on target). */
+export const CALORIE_ZONE_FRACTION = 0.1;
+
+export type GoalRule = 'band' | 'floor';
+
+/** Whether one bucket's value counts as meeting the goal under the metric's rule. */
+export function meetsGoal(value: number, goal: number, rule: GoalRule): boolean {
+  return rule === 'band' ? Math.abs(value - goal) <= goal * CALORIE_ZONE_FRACTION : value >= goal;
+}
+
 export interface SeriesPoint {
   dateStr: string;
   value: number;
@@ -14,14 +24,14 @@ export interface SeriesSummary {
 
 /**
  * Period summary for a per-bucket series. Empty buckets (value 0) don't count toward avg/min/max.
- * 'band': within ±10% of the goal counts (calories; a 300 kcal day is not "on target").
+ * 'band': within CALORIE_ZONE_FRACTION of the goal counts (calories).
  * 'floor': at or over the goal counts (steps, water).
  */
 export function summarizeSeries(
   points: SeriesPoint[],
   goal: number,
   todayStr: string,
-  mode: 'band' | 'floor'
+  mode: GoalRule
 ): SeriesSummary | null {
   const logged = points.filter(p => p.value > 0);
   if (logged.length === 0) return null;
@@ -30,8 +40,7 @@ export function summarizeSeries(
   return {
     avg,
     diff: avg - goal,
-    hits: values.filter(v => (mode === 'band' ? Math.abs(v - goal) <= goal * 0.1 : v >= goal))
-      .length,
+    hits: values.filter(v => meetsGoal(v, goal, mode)).length,
     elapsed: points.filter(p => p.dateStr <= todayStr).length,
     max: Math.max(...values),
     min: Math.min(...values),

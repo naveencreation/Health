@@ -1,4 +1,6 @@
-export const WALKTHROUGH_KEY = 'first_meal_walkthrough_v1';
+import { ScopedBases } from '@/services/storage/keys';
+
+export const WALKTHROUGH_KEY = ScopedBases.firstMealWalkthrough;
 
 export type WalkthroughState = 'intro' | 'ria_tip' | 'done';
 export type WalkthroughView = 'intro' | 'tip' | 'none' | 'finish';

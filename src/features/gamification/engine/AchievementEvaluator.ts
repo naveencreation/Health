@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ScopedStorage } from '@/services/storage/scopedStorage';
+import { ScopedBases } from '@/services/storage/keys';
 import {
   ACHIEVEMENTS,
   AchievementDefinition,
@@ -7,7 +8,7 @@ import {
   UnlockedAchievementRecord,
 } from './achievementRules';
 
-export const ACHIEVEMENTS_STORAGE_KEY = '@calori_unlocked_achievements_v1';
+export const ACHIEVEMENTS_STORAGE_KEY = ScopedBases.unlockedAchievements;
 
 export interface EvaluatedAchievement {
   definition: AchievementDefinition;

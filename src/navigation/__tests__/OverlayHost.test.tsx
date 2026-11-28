@@ -4,7 +4,7 @@ import { OverlayProvider, useOverlay } from '../OverlayContext';
 import { OverlayHost } from '../OverlayHost';
 
 // Mock HealthContext
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useGoals: () => ({
     userGoals: { avatarUrl: '' },
     updateGoals: jest.fn(),
@@ -20,8 +20,8 @@ jest.mock('@/context/HealthContext', () => ({
 }));
 
 // Mock modals to verify visibility and mounting cleanly
-jest.mock('@/components', () => {
-  const { View, Text } = require('react-native');
+jest.mock('@/features/nutrition', () => {
+  const { Text } = require('react-native');
   return {
     FoodLogModal: ({ visible, mealType }: any) =>
       visible ? <Text testID="modal-food-log">FoodLogModal: {mealType}</Text> : null,
@@ -40,6 +40,12 @@ jest.mock('@/components', () => {
       ) : null,
     BarcodeScannerModal: ({ visible, initialMealType }: any) =>
       visible ? <Text testID="modal-barcode">BarcodeScannerModal: {initialMealType}</Text> : null,
+  };
+});
+
+jest.mock('@/components', () => {
+  const { View, Text } = require('react-native');
+  return {
     BYOKSetupModal: ({ visible, onTakePhoto }: any) =>
       visible ? (
         <Text testID="modal-byok" onPress={onTakePhoto}>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, View, Text, ScrollView, TextInput } from 'react-native';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useAuth } from '@/context/HealthContext';
+import { useAuth } from '@/context';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { usePro, ProPaywallModal } from '@/features/subscription';
 import { PLAN_NAMES } from '@/services/payments/paymentService';

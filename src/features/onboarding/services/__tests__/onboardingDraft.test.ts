@@ -7,7 +7,10 @@ import {
   clearOnboardingDraft,
   ONBOARDING_DRAFT_KEY,
   OnboardingDraft,
+  buildDraft,
+  restoreDraft,
 } from '../onboardingDraft';
+import { initialAnswers } from '../onboardingAnswers';
 
 describe('onboardingDraft service', () => {
   beforeEach(async () => {
@@ -80,5 +83,45 @@ describe('onboardingDraft service', () => {
 
     const loaded = await loadOnboardingDraft();
     expect(loaded).toBeNull();
+  });
+
+  it('round-trips the answers through buildDraft and restoreDraft', async () => {
+    const answers = {
+      ...initialAnswers(),
+      name: 'Priya',
+      goal: 'gain_muscle' as const,
+      goalIntent: 'build' as const,
+      struggles: ['protein' as const],
+      sex: 'male' as const,
+      age: 31,
+      heightCm: 180,
+      heightUnit: 'ft' as const,
+      weightKg: 75,
+      weightUnit: 'lbs' as const,
+      targetWeightKg: 82,
+      activityLevel: 'very_active' as const,
+      pace: 'faster' as const,
+      foodStyle: 'vegan' as const,
+      mealTimes: { breakfast: '07:00', lunch: '12:30', dinner: '19:30' },
+      skipsBreakfast: true,
+      snacks: false,
+    };
+    const saved = await saveOnboardingDraft(buildDraft('pace', answers));
+    const loaded = await loadOnboardingDraft();
+    expect(loaded).toEqual(saved);
+
+    const restored = restoreDraft(loaded as OnboardingDraft, initialAnswers());
+    expect(restored.step).toBe('pace');
+    expect(restored.answers).toEqual(answers);
+  });
+
+  it('keeps the starting answers a draft does not hold, and reads legacy steps', () => {
+    const base = initialAnswers({ name: 'Start', age: 40 });
+    const restored = restoreDraft(
+      { version: 1, step: 'first_meal', startedAt: 1, goal: 'maintain' },
+      base
+    );
+    expect(restored.step).toBe('save_plan');
+    expect(restored.answers).toEqual({ ...base, goal: 'maintain' });
   });
 });

@@ -1,19 +1,9 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  BackHandler,
-  ActivityIndicator,
-  Platform,
-} from 'react-native';
+import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
+import { useDailyLog } from '@/context';
 import { StepLogEntry } from '@/types';
 import { TopDateStrip } from '@/components/dashboard/TopDateStrip';
 import { HeroStepCard } from '../components/HeroStepCard';
@@ -21,32 +11,60 @@ import { StepHistoryCard } from '../components/StepHistoryCard';
 import { MovementTrackerCard } from '../components/MovementTrackerCard';
 import { HealthConnectSyncCard } from '../components/HealthConnectSyncCard';
 import {
-  connectHealth,
-  getTodaySteps,
-  getTodayStepsRecords,
-  hasStepsPermission,
   openHealthSettings,
-  syncRolling48Hours,
-  backfillPastSevenDays,
-  isBackfillCompleted,
-  fetchSingleDaySteps,
+  syncSteps,
+  syncStepsForDay,
+  type StepSyncMode,
+  type StepSyncOutcome,
 } from '@/features/health';
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 
 export interface StepTrackerScreenProps {
   onBack: () => void;
-  onOpenSettings?: () => void;
 }
 
-export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack, onOpenSettings }) => {
-  const insets = useSafeAreaInsets();
-  const { currentLog, dailyLogs, selectedDate, removeStepEntry, batchUpdateDailySteps, todayStr } =
-    useDailyLog();
-  const { userGoals } = useGoals();
+const formatSteps = (n: number): string => n.toLocaleString();
 
-  const [steps, setSteps] = useState<number | null>(null);
-  const [healthRecords, setHealthRecords] = useState<any[]>([]);
+/** The line under the connect button for a finished sync; null when there is nothing to say. */
+function syncMessage(mode: StepSyncMode, outcome: StepSyncOutcome): string | null {
+  switch (outcome.status) {
+    case 'unsupported':
+      return mode === 'connect' ? 'Health Connect is only supported on Android devices.' : null;
+    case 'unavailable':
+      return 'Health Connect is not available on this device.';
+    case 'no_permission':
+      return mode === 'connect' ? 'Steps permission was not granted.' : null;
+    case 'error':
+      return mode === 'connect' ? 'Failed to read step records.' : null;
+    case 'synced': {
+      const { todaySteps, backfilledDays } = outcome;
+      if (mode === 'resume') {
+        return todaySteps > 0
+          ? `✓ Synced ${formatSteps(todaySteps)} steps`
+          : '✓ Connected to Health Connect';
+      }
+      if (todaySteps > 0) {
+        return backfilledDays > 0
+          ? `✓ Connected! Backfilled past ${backfilledDays} days & synced ${formatSteps(todaySteps)} steps`
+          : `✓ Synced ${formatSteps(todaySteps)} steps from Health Connect`;
+      }
+      return backfilledDays > 0
+        ? `✓ Connected! Backfilled past ${backfilledDays} days`
+        : '✓ Connected! 0 steps found in Health Connect today.';
+    }
+  }
+}
+
+/** Whether the sync left Health Connect connected (permission confirmed). */
+const isConnectedAfter = (outcome: StepSyncOutcome): boolean =>
+  outcome.status === 'synced' || (outcome.status === 'error' && outcome.connected);
+
+export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack }) => {
+  const insets = useSafeAreaInsets();
+  const { dailyLogs, selectedDate, removeStepEntry, batchUpdateDailySteps, todayStr } =
+    useDailyLog();
+
   const [isConnected, setIsConnected] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string>('');
@@ -56,219 +74,51 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack, on
   const dailyLogsRef = useRef(dailyLogs);
   dailyLogsRef.current = dailyLogs;
 
-  const stepGoal = userGoals?.stepGoal || 10000;
+  const runSync = useCallback(
+    async (mode: StepSyncMode) => {
+      const outcome = await syncSteps(mode, {
+        getLogs: () => dailyLogsRef.current,
+        applyUpdates: batchUpdateDailySteps,
+      });
+      setIsConnected(isConnectedAfter(outcome));
+      const text = syncMessage(mode, outcome);
+      if (text) setMessage(text);
+    },
+    [batchUpdateDailySteps]
+  );
 
-  // Resolve steps for currently selected date
-  const isViewingToday = selectedDate === todayStr;
-  const historicalSteps = dailyLogs[selectedDate]?.steps ?? 0;
-
-  const displaySteps = isViewingToday
-    ? steps !== null && steps > 0
-      ? steps
-      : currentLog?.steps || (steps !== null ? steps : 0)
-    : historicalSteps;
-
-  // Tier 2: Check initial permission status on Android mount & run rolling 48h sync
-  const checkInitialStatus = useCallback(async () => {
-    if (Platform.OS !== 'android') return;
-
-    try {
-      const permitted = await hasStepsPermission();
-      if (permitted) {
-        setIsConnected(true);
-
-        // Tier 1: Check if one-time 7-day backfill is needed on initial load
-        try {
-          const alreadyBackfilled = await isBackfillCompleted();
-          if (!alreadyBackfilled) {
-            const backfilledDays = await backfillPastSevenDays();
-            if (backfilledDays && backfilledDays.length > 0 && batchUpdateDailySteps) {
-              batchUpdateDailySteps(backfilledDays);
-            }
-          }
-        } catch (backfillErr) {
-          console.warn('[StepTrackerScreen] Initial backfill error:', backfillErr);
-        }
-
-        let todayCount = 0;
-        let records: any[] = [];
-
-        try {
-          const rolling = await syncRolling48Hours();
-          todayCount = rolling?.today?.steps ?? 0;
-          records = rolling?.today?.records ?? [];
-
-          const updates: Array<{ dateStr: string; steps: number; records?: any[] }> = [];
-          if (rolling?.today) {
-            updates.push(rolling.today);
-          }
-          if (rolling?.yesterday && rolling.yesterday.steps > 0) {
-            const currentYesterday = dailyLogsRef.current[rolling.yesterday.dateStr]?.steps ?? 0;
-            if (rolling.yesterday.steps > currentYesterday) {
-              updates.push(rolling.yesterday);
-            }
-          }
-          if (updates.length > 0 && batchUpdateDailySteps) {
-            batchUpdateDailySteps(updates);
-          }
-        } catch {
-          todayCount = await getTodaySteps();
-          records = (await getTodayStepsRecords()) ?? [];
-        }
-
-        setSteps(todayCount);
-        setHealthRecords(records);
-        if (todayCount > 0) {
-          setMessage(`✓ Synced ${todayCount.toLocaleString()} steps`);
-        } else {
-          setMessage('✓ Connected to Health Connect');
-        }
-      }
-    } catch (e) {
-      console.warn('[StepTrackerScreen] Initial status check failed:', e);
-    }
-  }, [batchUpdateDailySteps]);
-
+  // On open: pick up where the last sync left off if permission is already granted
   useEffect(() => {
     if (initialCheckDoneRef.current) return;
     initialCheckDoneRef.current = true;
-    checkInitialStatus();
-  }, [checkInitialStatus]);
+    runSync('resume');
+  }, [runSync]);
 
-  // Tier 3: On-Demand Single-Day Lazy Fetch when browsing historical dates with 0 steps
+  // Browsing a past day with no steps: read just that day from Health Connect, once
   useEffect(() => {
-    if (Platform.OS !== 'android' || !isConnected) return;
-    if (selectedDate === todayStr) return;
-
-    const dayLog = dailyLogs[selectedDate];
-    const hasSteps = (dayLog?.steps ?? 0) > 0;
-
-    if (!hasSteps && !fetchedDatesRef.current.has(selectedDate)) {
-      fetchedDatesRef.current.add(selectedDate);
-
-      fetchSingleDaySteps(selectedDate)
-        .then(result => {
-          if (result && result.steps > 0 && batchUpdateDailySteps) {
-            batchUpdateDailySteps([
-              {
-                dateStr: selectedDate,
-                steps: result.steps,
-                records: result.records,
-              },
-            ]);
-          }
-        })
-        .catch(err => {
-          console.warn('[StepTrackerScreen] Tier 3 lazy fetch failed for:', selectedDate, err);
-        });
-    }
-  }, [selectedDate, isConnected, todayStr, dailyLogs, batchUpdateDailySteps]);
-
-  // Android hardware back press support
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [onBack]);
-
-  const handleConnectHealth = useCallback(async () => {
-    if (Platform.OS !== 'android') {
-      setMessage('Health Connect is only supported on Android devices.');
+    if (!isConnected || selectedDate === todayStr) return;
+    if ((dailyLogs[selectedDate]?.steps ?? 0) > 0 || fetchedDatesRef.current.has(selectedDate)) {
       return;
     }
+    fetchedDatesRef.current.add(selectedDate);
+    syncStepsForDay(selectedDate, { applyUpdates: batchUpdateDailySteps });
+  }, [selectedDate, isConnected, todayStr, dailyLogs, batchUpdateDailySteps]);
 
+  const handleConnectHealth = useCallback(async () => {
     setLoading(true);
     setMessage('');
-
     try {
-      const connection = await connectHealth();
-
-      if (!connection.success) {
-        setIsConnected(false);
-        if (connection.reason === 'HEALTH_CONNECT_UNAVAILABLE') {
-          setMessage('Health Connect is not available on this device.');
-        } else if (connection.reason === 'STEPS_PERMISSION_DENIED') {
-          setMessage('Steps permission was not granted.');
-        } else {
-          setMessage('Could not connect to Health Connect.');
-        }
-        return;
-      }
-
-      setIsConnected(true);
-
-      // Tier 1: Initial 7-Day Backfill on first connect
-      let backfilledCount = 0;
-      try {
-        const alreadyBackfilled = await isBackfillCompleted();
-        if (!alreadyBackfilled) {
-          const backfilledDays = await backfillPastSevenDays();
-          if (backfilledDays && backfilledDays.length > 0 && batchUpdateDailySteps) {
-            batchUpdateDailySteps(backfilledDays);
-            backfilledCount = backfilledDays.length;
-          }
-        }
-      } catch (backfillErr) {
-        console.warn('[StepTrackerScreen] Backfill check error:', backfillErr);
-      }
-
-      // Tier 2: Rolling 48-Hour Sync (Today + Yesterday)
-      let todayCount = 0;
-      let records: any[] = [];
-      try {
-        const rolling = await syncRolling48Hours();
-        todayCount = rolling?.today?.steps ?? 0;
-        records = rolling?.today?.records ?? [];
-
-        const updates: Array<{ dateStr: string; steps: number; records?: any[] }> = [];
-        if (rolling?.today) {
-          updates.push(rolling.today);
-        }
-        if (rolling?.yesterday && rolling.yesterday.steps > 0) {
-          const currentYesterday = dailyLogs[rolling.yesterday.dateStr]?.steps ?? 0;
-          if (rolling.yesterday.steps > currentYesterday) {
-            updates.push(rolling.yesterday);
-          }
-        }
-        if (updates.length > 0 && batchUpdateDailySteps) {
-          batchUpdateDailySteps(updates);
-        }
-      } catch {
-        todayCount = await getTodaySteps();
-        records = (await getTodayStepsRecords()) ?? [];
-      }
-      setSteps(todayCount);
-      setHealthRecords(records);
-
-      if (todayCount > 0) {
-        if (backfilledCount > 0) {
-          setMessage(
-            `✓ Connected! Backfilled past ${backfilledCount} days & synced ${todayCount.toLocaleString()} steps`
-          );
-        } else {
-          setMessage(`✓ Synced ${todayCount.toLocaleString()} steps from Health Connect`);
-        }
-      } else {
-        if (backfilledCount > 0) {
-          setMessage(`✓ Connected! Backfilled past ${backfilledCount} days`);
-        } else {
-          setMessage('✓ Connected! 0 steps found in Health Connect today.');
-        }
-      }
-    } catch (error) {
-      console.error('[StepTrackerScreen] Connect failed:', error);
-      setMessage('Failed to read step records.');
+      await runSync('connect');
     } finally {
       setLoading(false);
     }
-  }, [batchUpdateDailySteps, dailyLogs]);
+  }, [runSync]);
+
+  const syncedSteps = dailyLogs[selectedDate]?.steps ?? 0;
 
   return (
     <View style={styles.container}>
       <View style={styles.mobileContainer}>
-        {/* 1. Header with Back Button & Screen Title */}
         <View style={[styles.header, { paddingTop: 6 }]}>
           <Pressable
             style={({ pressed }) => [styles.iconBtn, pressed ? styles.btnPressed : null]}
@@ -284,7 +134,7 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack, on
 
           <Pressable
             style={({ pressed }) => [styles.iconBtn, pressed ? styles.btnPressed : null]}
-            onPress={onOpenSettings || openHealthSettings}
+            onPress={openHealthSettings}
             hitSlop={HIT_SLOP_10}
             accessibilityRole="button"
             accessibilityLabel="Step settings"
@@ -293,7 +143,6 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack, on
           </Pressable>
         </View>
 
-        {/* 2. Scrollable Body with Date Picker, Circular Hero Gauge & Health Connect Card */}
         <ScrollView
           style={styles.scrollArea}
           contentContainerStyle={[
@@ -302,36 +151,24 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack, on
           ]}
           showsVerticalScrollIndicator={false}
         >
-          {/* Top Date Strip in Steps Mode */}
           <TopDateStrip metric="steps" />
 
-          {/* 270° Instrument Hero Step Card with Vector Running Shoe & 4 Micro-Metrics */}
-          <HeroStepCard
-            currentSteps={displaySteps}
-            goalSteps={stepGoal}
-            onOpenGoalModal={onOpenSettings}
-          />
+          <HeroStepCard />
 
-          {/* Manual steps and workout logging (moved here from the old Track tab) */}
           <MovementTrackerCard />
 
-          {/* Step History Card with Outline Vector Icons */}
           <StepHistoryCard
             dateStr={selectedDate}
-            totalSteps={displaySteps}
-            rawHealthRecords={isViewingToday ? healthRecords : []}
-            customEntries={dailyLogs[selectedDate]?.stepEntries}
             dailyLogs={dailyLogs}
             onDeleteEntry={(entry: StepLogEntry, dateStr?: string) =>
               removeStepEntry(entry.id, dateStr ?? selectedDate)
             }
           />
 
-          {/* Minimalist Health Connect Setup & Sync Component with Official Logo */}
           <HealthConnectSyncCard
             isConnected={isConnected}
             loading={loading}
-            syncedCount={displaySteps}
+            syncedCount={syncedSteps}
             feedbackMessage={message}
             onConnect={handleConnectHealth}
             onOpenSettings={openHealthSettings}

@@ -1,168 +1,80 @@
-import React, { useEffect, useState, useRef } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  BackHandler,
-  useWindowDimensions,
-} from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import React, { useState } from 'react';
+import { isFutureDate } from '@/utils/dateUtils';
+import { StyleSheet, View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { TopDateStrip } from '@/components/dashboard/TopDateStrip';
 import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
-import { HeroDropletCard, HeroDropletCardRef } from '../components/HeroDropletCard';
+import { useSubScreenStack } from '@/navigation/useSubScreenStack';
+import { HeroDropletCard } from '../components/HeroDropletCard';
 import { WaterHistoryCard } from '../components/WaterHistoryCard';
 import { DailyWaterGoalModal } from '../modals/DailyWaterGoalModal';
 import { CupSizeModal } from '../modals/CupSizeModal';
 import { HydrationSettingsModal } from '../modals/HydrationSettingsModal';
 import { WaterIntakeHistoryScreen } from './WaterIntakeHistoryScreen';
 import { WaterReportScreen } from './WaterReportScreen';
-import { useDailyLog } from '@/context/HealthContext';
-import { getBeverageName } from '@/utils/beverageUtils';
+import { useDailyLog } from '@/context';
+import { useUndoToast } from '@/hooks/useUndoToast';
+import { useHydrationPrefs } from '../hooks/useHydrationPrefs';
+import { getBeverageName } from '../services/beverages';
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 
 export interface WaterTrackerScreenProps {
   onBack: () => void;
-  onOpenSettings?: () => void;
 }
 
-export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({
-  onBack,
-  onOpenSettings,
-}) => {
-  const insets = useSafeAreaInsets();
+export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({ onBack }) => {
   const { width: screenWidth } = useWindowDimensions();
   const { selectedDate, dailyLogs, addWater, todayStr } = useDailyLog();
-  const heroDropletRef = useRef<HeroDropletCardRef>(null);
 
   const currentWater = dailyLogs[selectedDate]?.waterMl ?? 0;
 
   const [isGoalModalVisible, setIsGoalModalVisible] = useState(false);
   const [isCupModalVisible, setIsCupModalVisible] = useState(false);
   const [isSettingsModalVisible, setIsSettingsModalVisible] = useState(false);
-  const [undoToast, setUndoToast] = useState<{
-    amount: number;
-    beverage: string;
-    date: string;
-  } | null>(null);
-  const undoTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const undo = useUndoToast<{ amount: number; beverage: string; date: string }>();
+  const undoToast = undo.toast;
 
-  const [cupSize, setCupSize] = useState<number>(300);
-  const [beverageType, setBeverageType] = useState<string>('water');
+  const {
+    cupSizeMl,
+    beverage: beverageType,
+    customPresets,
+    selectCup,
+    addCustomPreset,
+  } = useHydrationPrefs();
 
-  // Load saved container preferences (cupSize & beverageType)
-  useEffect(() => {
-    AsyncStorage.getItem('@calori_water_cup_pref')
-      .then(val => {
-        if (val) {
-          try {
-            const parsed = JSON.parse(val);
-            if (typeof parsed.size === 'number' && parsed.size > 0) {
-              setCupSize(parsed.size);
-            }
-            if (typeof parsed.beverage === 'string' && parsed.beverage) {
-              setBeverageType(parsed.beverage);
-            }
-          } catch (e) {}
-        }
-      })
-      .catch(() => {});
-  }, []);
+  const isFuture = isFutureDate(selectedDate, todayStr);
 
-  const handleSelectCup = (newSize: number, newBev: string) => {
-    setCupSize(newSize);
-    setBeverageType(newBev);
-    AsyncStorage.setItem(
-      '@calori_water_cup_pref',
-      JSON.stringify({ size: newSize, beverage: newBev })
-    ).catch(() => {});
-  };
-
-  const isFutureDate = selectedDate > todayStr;
-
-  // Dedicated Full-Screen Water Intake History sub-screen
-  const [isHistoryScreenVisible, setIsHistoryScreenVisible] = useState(false);
-  const [isClosingHistory, setIsClosingHistory] = useState(false);
-
-  // Dedicated Full-Screen Water Report sub-screen
-  const [isReportScreenVisible, setIsReportScreenVisible] = useState(false);
-  const [isClosingReport, setIsClosingReport] = useState(false);
-
-  // Handle Android hardware back button
-  useEffect(() => {
-    const handleHardwareBack = () => {
-      if (isReportScreenVisible) {
-        setIsClosingReport(true);
-        return true;
-      }
-      if (isHistoryScreenVisible) {
-        setIsClosingHistory(true);
-        return true;
-      }
-      onBack();
-      return true;
-    };
-
-    const subscription = BackHandler.addEventListener('hardwareBackPress', handleHardwareBack);
-    return () => subscription.remove();
-  }, [onBack, isHistoryScreenVisible, isReportScreenVisible]);
-
-  // Cleanup undo timer on unmount
-  useEffect(() => {
-    return () => {
-      if (undoTimeoutRef.current) {
-        clearTimeout(undoTimeoutRef.current);
-      }
-    };
-  }, []);
+  // History and report slide over the tracker; back (hardware too) closes the top one first
+  const subScreens = useSubScreenStack<'history' | 'report'>();
 
   const handleDrink = (amount: number, beverage: string) => {
-    if (isFutureDate) return;
+    if (isFuture) return;
     addWater(amount, beverage);
-
-    // Show floating Undo toast for 4.5 seconds
-    if (undoTimeoutRef.current) {
-      clearTimeout(undoTimeoutRef.current);
-    }
-    setUndoToast({ amount, beverage, date: selectedDate });
-    undoTimeoutRef.current = setTimeout(() => {
-      setUndoToast(null);
-    }, 4500);
+    undo.show({ amount, beverage, date: selectedDate });
   };
 
   const handleUndo = () => {
     if (!undoToast) return;
-    if (undoTimeoutRef.current) {
-      clearTimeout(undoTimeoutRef.current);
-    }
     addWater(-undoToast.amount, undoToast.beverage, undoToast.date);
-    setUndoToast(null);
+    undo.dismiss();
   };
 
   const handleDeduct = (amount: number, beverage?: string) => {
-    if (isFutureDate || currentWater <= 0) return;
+    if (isFuture || currentWater <= 0) return;
     const targetBev = beverage || beverageType;
     addWater(-amount, targetBev);
   };
 
   const handlePressSettings = () => {
-    if (onOpenSettings) {
-      onOpenSettings();
-    } else {
-      setIsSettingsModalVisible(true);
-    }
+    setIsSettingsModalVisible(true);
   };
 
   return (
     <View style={[styles.rootContainer, { paddingTop: 6 }]}>
-      {/* 1. Top Navigation Bar */}
       <View style={styles.headerContainer}>
         <View style={styles.headerMainRow}>
           <Pressable
@@ -193,88 +105,73 @@ export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({
         </View>
       </View>
 
-      {/* 2. Main Scrollable Dashboard Content */}
       <ScrollView
         style={styles.scrollArea}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 24 }]}
         showsVerticalScrollIndicator={false}
         bounces={true}
       >
-        {/* Reusable Top Date Strip in Water Mode */}
         <TopDateStrip metric="water" />
 
-        {/* Scaled Hero Droplet Card with Symmetrical Stepper Trio */}
         <HeroDropletCard
-          ref={heroDropletRef}
-          cupSize={cupSize}
+          cupSize={cupSizeMl}
           beverageType={beverageType}
-          isFutureDate={isFutureDate}
+          isFutureDate={isFuture}
           onDrink={handleDrink}
           onDeduct={handleDeduct}
           onOpenGoalModal={() => setIsGoalModalVisible(true)}
           onOpenCupSelector={() => setIsCupModalVisible(true)}
         />
 
-        {/* Compact History Card Preview (3 items + View All) */}
-        <WaterHistoryCard onViewAll={() => setIsHistoryScreenVisible(true)} />
+        <WaterHistoryCard onViewAll={() => subScreens.open('history')} />
       </ScrollView>
 
-      {/* 5. Daily Goal Editor Modal Sheet */}
       <DailyWaterGoalModal
         visible={isGoalModalVisible}
         onClose={() => setIsGoalModalVisible(false)}
       />
 
-      {/* 6. Switch Cup Size & Beverage Picker Modal */}
       <CupSizeModal
         visible={isCupModalVisible}
-        currentCupSize={cupSize}
+        currentCupSize={cupSizeMl}
         currentBeverage={beverageType}
+        customPresets={customPresets}
+        onAddCustomPreset={addCustomPreset}
         onClose={() => setIsCupModalVisible(false)}
-        onSelect={handleSelectCup}
+        onSelect={selectCup}
       />
 
-      {/* 7. Hydration Settings & Preferences Modal */}
       <HydrationSettingsModal
         visible={isSettingsModalVisible}
         onClose={() => setIsSettingsModalVisible(false)}
         onOpenGoalModal={() => setIsGoalModalVisible(true)}
       />
 
-      {/* 8. Dedicated Full-Screen Water Intake History Screen */}
-      {isHistoryScreenVisible && (
+      {subScreens.isOpen('history') && (
         <SlideInSubScreen
-          isClosing={isClosingHistory}
-          onClosed={() => {
-            setIsHistoryScreenVisible(false);
-            setIsClosingHistory(false);
-          }}
+          isClosing={subScreens.closing === 'history'}
+          onClosed={() => subScreens.handleClosed('history')}
           screenWidth={Math.min(screenWidth, 480)}
           zIndex={200}
         >
           <WaterIntakeHistoryScreen
-            onBack={() => setIsClosingHistory(true)}
-            onOpenReport={() => setIsReportScreenVisible(true)}
+            onBack={subScreens.close}
+            onOpenReport={() => subScreens.open('report', { nested: true })}
           />
         </SlideInSubScreen>
       )}
 
-      {/* 9. Dedicated Full-Screen Water Report Screen */}
-      {isReportScreenVisible && (
+      {subScreens.isOpen('report') && (
         <SlideInSubScreen
-          isClosing={isClosingReport}
-          onClosed={() => {
-            setIsReportScreenVisible(false);
-            setIsClosingReport(false);
-          }}
+          isClosing={subScreens.closing === 'report'}
+          onClosed={() => subScreens.handleClosed('report')}
           screenWidth={Math.min(screenWidth, 480)}
           zIndex={220}
         >
-          <WaterReportScreen onBack={() => setIsClosingReport(true)} />
+          <WaterReportScreen onBack={subScreens.close} />
         </SlideInSubScreen>
       )}
 
-      {/* 4. Floating Undo Toast (Waterllama / Industry Standard) */}
       {undoToast && (
         <View style={[styles.undoToastWrapper, { pointerEvents: 'box-none' as any }]}>
           <Animated.View

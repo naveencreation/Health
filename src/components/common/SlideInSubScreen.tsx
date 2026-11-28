@@ -30,28 +30,38 @@ export const SlideInSubScreen: React.FC<SlideInSubScreenProps> = ({
   // Latest onClosed without restarting the close animation when the parent re-renders
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
-  const fireClosed = useCallback(() => onClosedRef.current(), []);
+  // Latest isClosing for animation callbacks, which run after the render that started them
+  const isClosingRef = useRef(isClosing);
+  isClosingRef.current = isClosing;
+  const wasClosingRef = useRef(false);
+  // Identifies the latest close run, so a run replaced by a restart (new screenWidth) stays silent
+  const closeRunRef = useRef(0);
+  // An interrupted close still ends the screen; only a re-open (isClosing back to false) or a
+  // newer close run cancels it
+  const handleCloseEnd = useCallback((runId: number) => {
+    if (isClosingRef.current && runId === closeRunRef.current) onClosedRef.current();
+  }, []);
 
   useEffect(() => {
+    if (isClosingRef.current) return;
     let isMounted = true;
+    const slideIn = () => {
+      translateX.value = withTiming(0, {
+        duration: MotionDurations.screen,
+        easing: MotionCurves.easeOut,
+      });
+    };
     AccessibilityInfo.isReduceMotionEnabled()
       .then(reduced => {
         if (!isMounted) return;
         if (reduced) {
           translateX.value = 0;
         } else {
-          translateX.value = withTiming(0, {
-            duration: MotionDurations.screen,
-            easing: MotionCurves.easeOut,
-          });
+          slideIn();
         }
       })
       .catch(() => {
-        if (!isMounted) return;
-        translateX.value = withTiming(0, {
-          duration: MotionDurations.screen,
-          easing: MotionCurves.easeOut,
-        });
+        if (isMounted) slideIn();
       });
 
     return () => {
@@ -60,43 +70,44 @@ export const SlideInSubScreen: React.FC<SlideInSubScreenProps> = ({
   }, [screenWidth, translateX]);
 
   useEffect(() => {
-    if (isClosing) {
-      AccessibilityInfo.isReduceMotionEnabled()
-        .then(reduced => {
-          if (reduced) {
-            translateX.value = screenWidth;
-            fireClosed();
-          } else {
-            translateX.value = withTiming(
-              screenWidth,
-              {
-                duration: MotionDurations.emphasized,
-                easing: MotionCurves.easeIn,
-              },
-              finished => {
-                if (finished) {
-                  runOnJS(fireClosed)();
-                }
-              }
-            );
-          }
-        })
-        .catch(() => {
-          translateX.value = withTiming(
-            screenWidth,
-            {
-              duration: MotionDurations.emphasized,
-              easing: MotionCurves.easeIn,
-            },
-            finished => {
-              if (finished) {
-                runOnJS(fireClosed)();
-              }
-            }
-          );
+    if (!isClosing) {
+      // Re-opened while closing: slide back in
+      if (wasClosingRef.current) {
+        wasClosingRef.current = false;
+        translateX.value = withTiming(0, {
+          duration: MotionDurations.screen,
+          easing: MotionCurves.easeOut,
         });
+      }
+      return;
     }
-  }, [isClosing, screenWidth, translateX, fireClosed]);
+    wasClosingRef.current = true;
+    const runId = ++closeRunRef.current;
+    const slideOut = () => {
+      translateX.value = withTiming(
+        screenWidth,
+        { duration: MotionDurations.emphasized, easing: MotionCurves.easeIn },
+        () => {
+          runOnJS(handleCloseEnd)(runId);
+        }
+      );
+    };
+    // Re-opened (or restarted) before the reduce-motion lookup resolved: nothing left to slide out
+    const isCurrentRun = () => isClosingRef.current && runId === closeRunRef.current;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(reduced => {
+        if (!isCurrentRun()) return;
+        if (reduced) {
+          translateX.value = screenWidth;
+          handleCloseEnd(runId);
+        } else {
+          slideOut();
+        }
+      })
+      .catch(() => {
+        if (isCurrentRun()) slideOut();
+      });
+  }, [isClosing, screenWidth, translateX, handleCloseEnd]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],

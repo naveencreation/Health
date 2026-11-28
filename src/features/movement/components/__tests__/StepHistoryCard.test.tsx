@@ -71,9 +71,20 @@ describe('StepHistoryCard', () => {
     },
   ];
 
+  const logsWith = (entries: StepLogEntry[], steps = 0) => ({
+    '2026-10-02': {
+      date: '2026-10-02',
+      meals: [],
+      waterMl: 0,
+      activities: [],
+      steps,
+      stepEntries: entries,
+    },
+  });
+
   test('renders header, date subtitle, and 4 session rows matching sample', async () => {
     const { getByText, getAllByRole } = await render(
-      <StepHistoryCard dateStr="2026-10-02" totalSteps={3800} customEntries={mockEntries} />
+      <StepHistoryCard dateStr="2026-10-02" dailyLogs={logsWith(mockEntries, 3800)} />
     );
 
     // Header & Subtitle
@@ -107,15 +118,19 @@ describe('StepHistoryCard', () => {
     expect(buttons.length).toBeGreaterThanOrEqual(5);
   });
 
-  test('synthesizes sessions cleanly when only totalSteps is provided', async () => {
-    const { getByText } = await render(<StepHistoryCard dateStr="2026-10-02" totalSteps={1269} />);
+  test('synthesizes sessions cleanly when the day has a total but no entries', async () => {
+    const { getByText } = await render(
+      <StepHistoryCard dateStr="2026-10-02" dailyLogs={logsWith([], 1269)} />
+    );
 
     expect(getByText('History')).toBeTruthy();
     expect(getByText('View All')).toBeTruthy();
   });
 
   test('renders empty state when totalSteps is 0 and no entries', async () => {
-    const { getByText } = await render(<StepHistoryCard dateStr="2026-10-02" totalSteps={0} />);
+    const { getByText } = await render(
+      <StepHistoryCard dateStr="2026-10-02" dailyLogs={logsWith([], 0)} />
+    );
 
     expect(getByText('No step records yet')).toBeTruthy();
   });
@@ -126,8 +141,7 @@ describe('StepHistoryCard', () => {
     const { getAllByLabelText, getByText } = await render(
       <StepHistoryCard
         dateStr="2026-10-02"
-        totalSteps={3800}
-        customEntries={manual}
+        dailyLogs={logsWith(manual, 3800)}
         onDeleteEntry={onDelete}
       />
     );
@@ -141,7 +155,7 @@ describe('StepHistoryCard', () => {
 
   test('opens View All modal when View All button is pressed', async () => {
     const { getByText } = await render(
-      <StepHistoryCard dateStr="2026-10-02" totalSteps={3800} customEntries={mockEntries} />
+      <StepHistoryCard dateStr="2026-10-02" dailyLogs={logsWith(mockEntries, 3800)} />
     );
 
     fireEvent.press(getByText('View All'));

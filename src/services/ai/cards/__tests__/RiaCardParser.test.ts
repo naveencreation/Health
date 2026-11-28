@@ -1,30 +1,8 @@
-import { RiaCardParser, resolveContextualMealSlot } from '../RiaCardParser';
+import { RiaCardParser } from '../RiaCardParser';
 import { DailyLog, UserGoals } from '@/types';
 
 describe('RiaCardParser (Deterministic Gates & Spec-Driven UI)', () => {
   const baseNow = 1700000000000;
-
-  describe('resolveContextualMealSlot', () => {
-    it('resolves breakfast in the morning (08:30)', () => {
-      const morning = new Date('2026-10-31T08:30:00').getTime();
-      expect(resolveContextualMealSlot(morning)).toBe('breakfast');
-    });
-
-    it('resolves lunch in early afternoon (13:15)', () => {
-      const afternoon = new Date('2026-10-31T13:15:00').getTime();
-      expect(resolveContextualMealSlot(afternoon)).toBe('lunch');
-    });
-
-    it('resolves snack in late afternoon (17:30)', () => {
-      const teaTime = new Date('2026-10-31T17:30:00').getTime();
-      expect(resolveContextualMealSlot(teaTime)).toBe('snack');
-    });
-
-    it('resolves dinner at night (20:45)', () => {
-      const night = new Date('2026-10-31T20:45:00').getTime();
-      expect(resolveContextualMealSlot(night)).toBe('dinner');
-    });
-  });
 
   describe('propose_meal_log', () => {
     it('parses a valid propose_meal_log action block and strips it from clean text', () => {

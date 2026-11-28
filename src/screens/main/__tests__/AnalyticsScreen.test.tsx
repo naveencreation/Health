@@ -5,7 +5,7 @@ import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
 
 import { AnalyticsScreen } from '../AnalyticsScreen';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
+import { useDailyLog, useGoals } from '@/context';
 import { usePro } from '@/features/subscription/hooks/usePro';
 import { haptics } from '@/utils/haptics';
 
@@ -31,7 +31,7 @@ jest.mock('@/utils/haptics', () => ({
   },
 }));
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: jest.fn(),
   useGoals: jest.fn(),
 }));

@@ -1,4 +1,8 @@
+import type { MealType } from '@/types';
+
 export type RiaTone = 'supportive' | 'focused' | 'scientific';
+
+export const DEFAULT_RIA_TONE: RiaTone = 'supportive';
 
 export interface ChatMessage {
   id: string;
@@ -32,6 +36,7 @@ export type AIErrorType =
   | 'OUTPUT_LIMIT_REACHED'
   | 'RATE_LIMIT'
   | 'QUOTA_EXCEEDED'
+  | 'DAILY_LIMIT_REACHED'
   | 'NETWORK_ERROR'
   | 'TIMEOUT'
   | 'STREAM_INTERRUPTED'
@@ -79,18 +84,6 @@ export interface OutputValidationResult<T = any> {
   disclaimerAppended?: boolean;
 }
 
-export interface TokenBudgetBreakdown {
-  systemPromptTokens: number;
-  telemetryTokens: number;
-  summaryTokens: number;
-  historyTokens: number;
-  inputTokens: number;
-  reservedOutputTokens: number;
-  totalEstimatedTokens: number;
-  maxBudgetCap: number;
-  fitsBudget: boolean;
-}
-
 export interface ConversationSummary {
   text: string;
   lastSummarizedIndex: number;
@@ -105,28 +98,9 @@ export interface AIRateLimitStatus {
   isDailyWarning: boolean;
 }
 
-export interface AIObservabilityMetric {
-  id: string;
-  timestamp: number;
-  feature: 'chat' | 'vision' | 'insight' | 'key_validation';
-  latencyMs: number;
-  timeToFirstTokenMs?: number;
-  inputTokens?: number;
-  outputTokens?: number;
-  success: boolean;
-  errorCode?: AIErrorType;
-  atwaterAdjusted?: boolean;
-}
-
 export interface RiaUserFacts {
   dietaryPattern?:
-    | 'vegetarian'
-    | 'vegan'
-    | 'eggetarian'
-    | 'non_vegetarian'
-    | 'pescatarian'
-    | 'keto'
-    | 'jain';
+    'vegetarian' | 'vegan' | 'eggetarian' | 'non_vegetarian' | 'pescatarian' | 'keto' | 'jain';
   allergies?: string[];
   dislikes?: string[];
   favoriteFoods?: string[];
@@ -200,22 +174,8 @@ export interface FoodVisionResult {
   atwaterCorrected?: boolean;
 }
 
-export interface NaturalMealParseItem {
-  name: string;
-  servingUnit: string;
-  quantity: number;
-  calories: number;
-  carbs: number;
-  protein: number;
-  fat: number;
-  fiber: number;
-}
-
-// ==========================================
-// RIA ACTION CARDS (Spec-Driven Generative UI)
-// ==========================================
-
-export type MealCardSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+/** Same slots as the log. Cards saved before this used 'snack'; read them with toMealType. */
+export type MealCardSlot = MealType;
 
 export interface MealCardItem {
   id?: string;
@@ -318,12 +278,12 @@ export interface VisualMacroSplitCardData {
 export interface PlateDistributionCardData {
   mealName: string;
   slot?: MealCardSlot;
-  proteinPct: number;    // e.g. 30 (%)
-  carbsPct: number;      // e.g. 35 (%)
-  veggiesPct: number;    // e.g. 25 (%)
-  fatsPct: number;       // e.g. 10 (%)
+  proteinPct: number; // e.g. 30 (%)
+  carbsPct: number; // e.g. 35 (%)
+  veggiesPct: number; // e.g. 25 (%)
+  fatsPct: number; // e.g. 10 (%)
   totalKcal: number;
-  balanceScore: number;  // 1-100
+  balanceScore: number; // 1-100
   recommendation: string;
 }
 

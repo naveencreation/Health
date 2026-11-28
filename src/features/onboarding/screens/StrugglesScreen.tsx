@@ -1,25 +1,15 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
-import { Struggle } from '../services/onboardingDraft';
-
-const RIA_AVATAR = require('../../../../assets/ria_avatar.webp');
-
-const MAX_PICKS = 3;
+import { RiaReplyBubble } from '../components/RiaReplyBubble';
+import { Struggle } from '../services/onboarding.types';
+import { MAX_STRUGGLE_PICKS, toggleStruggleSelection } from '../services/onboardingCopy';
 
 interface StrugglesScreenProps {
   onBack?: () => void;
@@ -83,15 +73,6 @@ const STRUGGLE_OPTIONS: StruggleOption[] = [
   },
 ];
 
-/** Pure selection rules; pick order is kept (first pick = main struggle). */
-export function toggleStruggleSelection(prev: Struggle[], id: Struggle): Struggle[] {
-  if (prev.includes(id)) return prev.filter(s => s !== id);
-  if (id === 'not_sure') return ['not_sure'];
-  const base = prev.filter(s => s !== 'not_sure');
-  if (base.length >= MAX_PICKS) return prev;
-  return [...base, id];
-}
-
 export const StrugglesScreen: React.FC<StrugglesScreenProps> = ({
   onBack,
   onContinue,
@@ -105,39 +86,19 @@ export const StrugglesScreen: React.FC<StrugglesScreenProps> = ({
   const [lastAdded, setLastAdded] = useState<Struggle | null>(
     initialStruggles.length > 0 ? initialStruggles[initialStruggles.length - 1] : null
   );
-  const reduceMotion = useReducedMotion();
-  const reply = useSharedValue(initialStruggles.length > 0 ? 1 : 0);
-
-  const replyStyle = useAnimatedStyle(() => ({
-    opacity: reply.value,
-    transform: [{ translateY: (1 - reply.value) * 8 }],
-  }));
-
-  const full = selected.length >= MAX_PICKS;
-
-  const showReply = (id: Struggle | null) => {
-    if (id === lastAdded) return;
-    setLastAdded(id);
-    if (!id) return;
-    if (reduceMotion) {
-      reply.value = 1;
-      return;
-    }
-    reply.value = 0;
-    reply.value = withTiming(1, {
-      duration: MotionDurations.sheet,
-      easing: MotionCurves.decelerate,
-    });
-  };
+  // Only a bubble restored from a saved draft appears without its fade; any later pick animates
+  const [restoredBubble, setRestoredBubble] = useState(initialStruggles.length > 0);
+  const full = selected.length >= MAX_STRUGGLE_PICKS;
 
   const handleToggle = (id: Struggle) => {
     const next = toggleStruggleSelection(selected, id);
     if (next === selected) return;
     haptics.selection();
+    setRestoredBubble(false);
     setSelected(next);
     const added = next.includes(id);
     // On removal fall back to the newest remaining pick (or hide when empty).
-    showReply(added ? id : (next[next.length - 1] ?? null));
+    setLastAdded(added ? id : (next[next.length - 1] ?? null));
   };
 
   const handleContinue = () => {
@@ -225,16 +186,13 @@ export const StrugglesScreen: React.FC<StrugglesScreenProps> = ({
           </View>
 
           {shownOption ? (
-            <Animated.View style={[styles.replyRow, replyStyle]}>
-              <Image source={RIA_AVATAR} style={styles.avatarSmall} contentFit="contain" />
-              <View
-                style={styles.bubble}
-                accessibilityLiveRegion="polite"
-                testID="struggles-ria-reply"
-              >
-                <Text style={styles.bubbleText}>{shownOption.reply}</Text>
-              </View>
-            </Animated.View>
+            <RiaReplyBubble
+              replayKey={shownOption.id}
+              startVisible={restoredBubble}
+              testID="struggles-ria-reply"
+            >
+              {shownOption.reply}
+            </RiaReplyBubble>
           ) : null}
         </ScrollView>
 
@@ -362,32 +320,6 @@ const styles = StyleSheet.create({
   },
   chipLabelSelected: {
     color: Colors.primaryDeep,
-  },
-  replyRow: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  avatarSmall: {
-    width: 30,
-    height: 30,
-  },
-  bubble: {
-    flexShrink: 1,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 15,
-    lineHeight: 21,
-    color: Colors.textPrimary,
   },
   footer: {
     paddingTop: 12,

@@ -2,36 +2,13 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { doc, setDoc, getDoc, deleteField } from 'firebase/firestore';
 import { auth, db } from '@/services/firebase';
-
-const GEMINI_API_KEY_STORAGE_KEY = 'calorify_gemini_byok_api_key_v1';
+import { geminiApiKeyStorageKey } from '@/services/storage/keys';
 
 function getStorageKey(uid?: string): string {
-  const rawUid = uid || auth.currentUser?.uid || 'guest';
-  // Expo SecureStore keys strictly allow only alphanumeric, '.', '-', and '_'
-  const safeUid = rawUid.replace(/[^a-zA-Z0-9._-]/g, '_');
-  return `${GEMINI_API_KEY_STORAGE_KEY}_${safeUid}`;
+  return geminiApiKeyStorageKey(uid || auth.currentUser?.uid || 'guest');
 }
 
 const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
-
-function safeEncode(input: string): string {
-  if (typeof btoa === 'function') {
-    try {
-      return btoa(input);
-    } catch (_) {}
-  }
-  let str = input;
-  let output = '';
-  for (
-    let block = 0, charCode, i = 0, map = B64_CHARS;
-    str.charAt(i | 0) || ((map = '='), i % 1);
-    output += map.charAt(63 & (block >> (8 - (i % 1) * 8)))
-  ) {
-    charCode = str.charCodeAt((i += 3 / 4));
-    block = (block << 8) | charCode;
-  }
-  return output;
-}
 
 function safeDecode(input: string): string {
   if (typeof atob === 'function') {

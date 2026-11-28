@@ -1,20 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  useWindowDimensions,
-  BackHandler,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
-} from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useAuth, useGoals } from '@/context/HealthContext';
-import { AvatarPickerModal } from '@/components/modals/AvatarPickerModal';
+import { useAuth, useGoals } from '@/context';
+import { useOverlay } from '@/navigation/OverlayContext';
+import { useSubScreenStack } from '@/navigation/useSubScreenStack';
+import { useScrollRestore } from '@/hooks/useScrollRestore';
 import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import {
@@ -34,17 +26,14 @@ import {
 import { AchievementCenterScreen } from '@/features/gamification';
 import { usePro, ProMembershipCard, ProPaywallModal } from '@/features/subscription';
 import { DEFAULT_AVATAR_URL } from '@/data/avatars';
-import { getTodayBMICategory } from '@/features/weight/utils/bmiCalculator';
-import { planFor, LBS_PER_KG } from '@/features/onboarding/services/goalsForm';
+import { planFor } from '@/services/domain/plan';
+import { DEFAULT_RIA_TONE } from '@/services/ai/types/ai.types';
+import { kgToDisplay } from '@/utils/units';
+import { fmtInt } from '@/utils/format';
+import { computeBmi, getBmiCategory } from '@/services/domain/bmi';
 
 export type ProfileSubView =
-  | 'main'
-  | 'awards'
-  | 'summary'
-  | 'goals'
-  | 'ria'
-  | 'reminders'
-  | 'account';
+  'main' | 'awards' | 'summary' | 'goals' | 'ria' | 'reminders' | 'account';
 type SubView = Exclude<ProfileSubView, 'main'>;
 
 interface ProfileScreenProps {
@@ -63,63 +52,18 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
   onScrollPositionChange,
 }) => {
   const { width: screenWidth } = useWindowDimensions();
-  const { userGoals, updateGoals } = useGoals();
+  const { userGoals } = useGoals();
+  const { openModal } = useOverlay();
   const { currentUser } = useAuth();
   const { isPro, isEarlyAccess } = usePro();
 
-  const [navStack, setNavStack] = useState<SubView[]>([]);
-  const [closingView, setClosingView] = useState<SubView | null>(null);
-  const [avatarPickerVisible, setAvatarPickerVisible] = useState(false);
+  const subScreens = useSubScreenStack<SubView>();
+  const navStack = subScreens.stack;
   const [paywallVisible, setPaywallVisible] = useState(false);
 
-  const handleOpenSubView = useCallback(
-    (view: SubView, nested = false) => {
-      if (closingView) return;
-      setNavStack(prev => {
-        if (prev[prev.length - 1] === view) return prev;
-        // A fast second tap on the base screen must not stack another sub-screen
-        if (!nested && prev.length > 0) return prev;
-        return [...prev, view];
-      });
-    },
-    [closingView]
-  );
-
-  const handleBack = useCallback(() => {
-    if (navStack.length === 0 || closingView) return;
-    setClosingView(navStack[navStack.length - 1]);
-  }, [navStack, closingView]);
-
-  const handleClosed = useCallback((view: SubView) => {
-    setNavStack(prev => prev.filter(item => item !== view));
-    setClosingView(prev => (prev === view ? null : prev));
-  }, []);
-
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (initialScrollOffset > 0) {
-        scrollRef?.current?.scrollTo({ y: initialScrollOffset, animated: false });
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [initialScrollOffset, scrollRef]);
-
-  const handleScrollEnd = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      onScrollPositionChange?.(event.nativeEvent.contentOffset.y);
-    },
-    [onScrollPositionChange]
-  );
-
-  // Android back pops the sub-screen stack first
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (navStack.length === 0) return false;
-      handleBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [navStack.length, handleBack]);
+  const handleOpenSubView = subScreens.open;
+  const handleBack = subScreens.close;
+  const handleScrollEnd = useScrollRestore(scrollRef, initialScrollOffset, onScrollPositionChange);
 
   const renderSubScreenContent = (view: SubView) => {
     switch (view) {
@@ -129,7 +73,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
         return (
           <MetabolicSummaryScreen
             onBack={handleBack}
-            onOpenGoals={() => handleOpenSubView('goals', true)}
+            onOpenGoals={() => handleOpenSubView('goals', { nested: true })}
           />
         );
       case 'goals':
@@ -150,7 +94,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
 
   const isLbs = userGoals.weightUnit === 'lbs';
   const unit = isLbs ? 'lbs' : 'kg';
-  const fmtW = (kg: number) => (Math.round((isLbs ? kg * LBS_PER_KG : kg) * 10) / 10).toFixed(1);
+  const fmtW = (kg: number) => kgToDisplay(kg, isLbs ? 'lbs' : 'kg').toFixed(1);
   const weightKg = userGoals.currentWeightKg;
   const targetKg = userGoals.targetWeightKg || weightKg;
   const startKg = userGoals.startWeightKg || weightKg;
@@ -162,8 +106,8 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
 
   // BMI only when a height is on file (no invented 175 cm)
   const heightCm = userGoals.heightCm;
-  const bmi = heightCm && weightKg ? weightKg / (heightCm / 100) ** 2 : null;
-  const bmiCategory = bmi ? getTodayBMICategory(bmi) : null;
+  const bmi = computeBmi(weightKg, heightCm);
+  const bmiCategory = bmi ? getBmiCategory(bmi) : null;
   const bmiLabel = bmiCategory?.name === 'Normal' ? 'Healthy weight' : bmiCategory?.name;
 
   const plan = planFor(userGoals);
@@ -172,11 +116,14 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
   const summarySubtitle = budget
     ? `Burn ${plan.tdee.toLocaleString()} kcal · ${Math.abs(balance).toLocaleString()} kcal ${balance >= 0 ? 'deficit' : 'surplus'}`
     : `Burn ${plan.tdee.toLocaleString()} kcal a day`;
-  const fmtInt = (n?: number) => (n ? n.toLocaleString() : '—');
+  const orDash = (n?: number) => (n ? fmtInt(n) : '—');
 
   // The base screen stays mounted under sub-screens; keep screen readers out of it
   const baseA11y = navStack.length
-    ? { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const }
+    ? {
+        accessibilityElementsHidden: true,
+        importantForAccessibility: 'no-hide-descendants' as const,
+      }
     : {};
 
   return (
@@ -204,7 +151,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
         <View style={[profileCard, styles.identity]}>
           <Pressable
             style={({ pressed }) => [styles.avatarBtn, pressed && styles.pressed]}
-            onPress={() => setAvatarPickerVisible(true)}
+            onPress={() => openModal({ type: 'avatarPicker' })}
             accessibilityRole="button"
             accessibilityLabel="Change avatar"
           >
@@ -252,7 +199,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
           style={({ pressed }) => [profileCard, styles.plan, pressed && styles.pressed]}
           onPress={() => handleOpenSubView('goals')}
           accessibilityRole="button"
-          accessibilityLabel={`Your plan: ${fmtInt(budget)} kilocalories a day, weight ${fmtW(weightKg)} ${unit}, goal ${fmtW(targetKg)} ${unit}. Edit goals`}
+          accessibilityLabel={`Your plan: ${orDash(budget)} kilocalories a day, weight ${fmtW(weightKg)} ${unit}, goal ${fmtW(targetKg)} ${unit}. Edit goals`}
         >
           <View style={styles.planHead}>
             <Text style={styles.planTitle}>Your plan</Text>
@@ -280,7 +227,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
           </View>
           <View style={styles.statRow}>
             <View style={styles.stat}>
-              <Text style={[styles.statValue, styles.statCalories]}>{fmtInt(budget)}</Text>
+              <Text style={[styles.statValue, styles.statCalories]}>{orDash(budget)}</Text>
               <Text style={styles.statLabel}>kcal / day</Text>
             </View>
             <View style={styles.stat}>
@@ -290,7 +237,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
               <Text style={styles.statLabel}>protein</Text>
             </View>
             <View style={styles.stat}>
-              <Text style={styles.statValue}>{fmtInt(userGoals.stepGoal)}</Text>
+              <Text style={styles.statValue}>{orDash(userGoals.stepGoal)}</Text>
               <Text style={styles.statLabel}>steps</Text>
             </View>
             <View style={styles.stat}>
@@ -347,7 +294,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
             iconColor={Colors.primaryDark}
             iconBackground={Colors.burnLight}
             title="Nomzo coach"
-            subtitle={RIA_TONE_LABELS[userGoals.riaTone || 'supportive']}
+            subtitle={RIA_TONE_LABELS[userGoals.riaTone || DEFAULT_RIA_TONE]}
             onPress={() => handleOpenSubView('ria')}
           />
           <SettingsRow
@@ -367,13 +314,6 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
         </SettingsSection>
       </ScrollView>
 
-      <AvatarPickerModal
-        visible={avatarPickerVisible}
-        currentAvatarUrl={userGoals.avatarUrl || DEFAULT_AVATAR_URL}
-        onClose={() => setAvatarPickerVisible(false)}
-        onSelectAvatar={newUrl => updateGoals({ avatarUrl: newUrl })}
-      />
-
       <ProPaywallModal visible={paywallVisible} onClose={() => setPaywallVisible(false)} />
 
       {navStack.map((view, index) => (
@@ -381,8 +321,8 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
           key={view}
           zIndex={10 + index}
           screenWidth={screenWidth}
-          isClosing={closingView === view}
-          onClosed={() => handleClosed(view)}
+          isClosing={subScreens.closing === view}
+          onClosed={() => subScreens.handleClosed(view)}
         >
           {renderSubScreenContent(view)}
         </SlideInSubScreen>
@@ -478,4 +418,3 @@ const styles = StyleSheet.create({
 });
 
 export const ProfileScreen = React.memo(ProfileScreenComponent);
-export const ProfileTab = ProfileScreen;

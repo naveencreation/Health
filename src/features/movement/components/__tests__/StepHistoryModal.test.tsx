@@ -48,25 +48,30 @@ describe('StepHistoryModal', () => {
     }));
   };
 
+  const logsFor = (entries: StepLogEntry[], steps = 0) => ({
+    '2024-12-22': {
+      date: '2024-12-22',
+      meals: [],
+      waterMl: 0,
+      activities: [],
+      steps,
+      stepEntries: entries,
+    },
+  });
+
   test('renders top header with back button, center title and report button', async () => {
-    const handleOpenReport = jest.fn();
     const { getByText, getByLabelText } = await render(
       <StepHistoryModal
         visible={true}
         dateStr="2024-12-22"
-        entries={createMockEntries(3)}
-        totalSteps={1800}
+        dailyLogs={logsFor(createMockEntries(3), 1800)}
         onClose={jest.fn()}
-        onOpenReport={handleOpenReport}
       />
     );
 
     expect(getByText('Step Counter History')).toBeTruthy();
     expect(getByLabelText('Back')).toBeTruthy();
     expect(getByLabelText('View Step Report')).toBeTruthy();
-
-    fireEvent.press(getByLabelText('View Step Report'));
-    expect(handleOpenReport).toHaveBeenCalledTimes(1);
   });
 
   test('calls onClose when back button is pressed', async () => {
@@ -75,8 +80,7 @@ describe('StepHistoryModal', () => {
       <StepHistoryModal
         visible={true}
         dateStr="2024-12-22"
-        entries={createMockEntries(2)}
-        totalSteps={1100}
+        dailyLogs={logsFor(createMockEntries(2), 1100)}
         onClose={handleClose}
       />
     );
@@ -91,8 +95,7 @@ describe('StepHistoryModal', () => {
       <StepHistoryModal
         visible={true}
         dateStr="2024-12-22"
-        entries={entries}
-        totalSteps={2600}
+        dailyLogs={logsFor(entries, 2600)}
         onClose={jest.fn()}
       />
     );
@@ -116,8 +119,7 @@ describe('StepHistoryModal', () => {
       <StepHistoryModal
         visible={true}
         dateStr="2024-12-22"
-        entries={entries}
-        totalSteps={6800}
+        dailyLogs={logsFor(entries, 6800)}
         onClose={jest.fn()}
       />
     );
@@ -148,16 +150,15 @@ describe('StepHistoryModal', () => {
     expect(getByText('Total')).toBeTruthy();
   });
 
-  test('tapping kebab menu opens Delete popover and deleting entry updates totals', async () => {
+  test('tapping kebab menu opens Delete popover and deleting asks the owner to remove it', async () => {
     const entries = createMockEntries(2);
     const handleDeleteEntry = jest.fn();
 
-    const { getAllByLabelText, getByText, queryByText } = await render(
+    const { getAllByLabelText, getByText } = await render(
       <StepHistoryModal
         visible={true}
         dateStr="2024-12-22"
-        entries={entries}
-        totalSteps={1100}
+        dailyLogs={logsFor(entries, 1100)}
         onClose={jest.fn()}
         onDeleteEntry={handleDeleteEntry}
       />
@@ -184,10 +185,19 @@ describe('StepHistoryModal', () => {
       expect.objectContaining({ id: 'step_1' }),
       '2024-12-22'
     );
+  });
 
-    // Entry 1 (500 steps) removed from view
-    await waitFor(() => {
-      expect(queryByText('500')).toBeNull();
-    });
+  test('lists a day that has a total but no entries as derived sessions', async () => {
+    const { getAllByLabelText } = await render(
+      <StepHistoryModal
+        visible={true}
+        dateStr="2024-12-22"
+        dailyLogs={logsFor([], 3000)}
+        onClose={jest.fn()}
+      />
+    );
+
+    // 3,000 steps are split into four sessions
+    expect(getAllByLabelText('More options')).toHaveLength(4);
   });
 });

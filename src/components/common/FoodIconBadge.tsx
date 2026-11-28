@@ -1,6 +1,6 @@
 import { Colors } from '@/theme/colors';
 import React from 'react';
-import { View, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FoodItem } from '@/types';
 import { getFoodImageSource, FoodImageResolvable } from '@/assets/foodImages';
@@ -8,15 +8,8 @@ import { FoodImage } from './FoodImage';
 
 export interface FoodIconBadgeProps {
   item?: Partial<FoodItem> | null;
-  category?: string;
-  foodName?: string;
   size?: number;
-  iconSize?: number;
-  style?: StyleProp<ViewStyle>;
 }
-
-// Food photo registry is powered by offline bundled LOCAL_FOOD_IMAGES
-export const FOOD_PHOTO_REGISTRY: Record<string, string> = {};
 
 export interface FoodIconTheme {
   iconName: keyof typeof MaterialCommunityIcons.glyphMap;
@@ -190,14 +183,9 @@ const NAME_THEME_RULES: readonly IconNameRule[] = [
   },
 ];
 
-// Vector Fallback Theme Generator
-export const getFoodIconTheme = (
-  item?: Partial<FoodItem> | null,
-  fallbackCategory?: string,
-  fallbackName?: string
-): FoodIconTheme => {
-  const name = (item?.name || fallbackName || '').toLowerCase().trim();
-  const category = (item?.category || fallbackCategory || '').toLowerCase().trim();
+export const getFoodIconTheme = (item?: Partial<FoodItem> | null): FoodIconTheme => {
+  const name = (item?.name || '').toLowerCase().trim();
+  const category = (item?.category || '').toLowerCase().trim();
 
   // 1. High-priority keyword matches with word boundaries (\b)
   if (name) {
@@ -208,69 +196,62 @@ export const getFoodIconTheme = (
     }
   }
 
-  // 2. Category fallbacks
   if (category && CATEGORY_THEMES[category]) {
     return CATEGORY_THEMES[category];
   }
 
-  // 3. Default fallback
   return DEFAULT_THEME;
 };
 
-export const FoodIconBadge: React.FC<FoodIconBadgeProps> = React.memo(
-  ({ item, category, foodName, size = 42, iconSize, style }) => {
-    const resolvable: FoodImageResolvable | null = item
-      ? { id: item.id, name: item.name, imageUrl: item.imageUrl }
-      : foodName
-        ? { name: foodName }
-        : null;
+export const FoodIconBadge: React.FC<FoodIconBadgeProps> = React.memo(({ item, size = 42 }) => {
+  const resolvable: FoodImageResolvable | null = item
+    ? { id: item.id, name: item.name, imageUrl: item.imageUrl }
+    : null;
 
-    const imageSource = getFoodImageSource(resolvable);
-    const radius = Math.round(size * 0.28);
+  const imageSource = getFoodImageSource(resolvable);
+  const radius = Math.round(size * 0.28);
 
-    // 1. Primary: Real Food Photography Thumbnail via FoodImage
-    if (imageSource) {
-      return (
-        <FoodImage
-          source={imageSource}
-          aspectRatio={1}
-          contentFit="cover"
-          width={size}
-          borderRadius={radius}
-          backgroundColor={Colors.card}
-          style={[{ borderWidth: 1, borderColor: Colors.borderInset }, style]}
-          recyclingKey={item?.id}
-        />
-      );
-    }
-
-    // 2. Graceful Fallback: Themed Vector Badge
-    const theme = getFoodIconTheme(item, category, foodName);
-    const calculatedIconSize = iconSize || Math.round(size * 0.52);
-
+  // 1. Primary: Real Food Photography Thumbnail via FoodImage
+  if (imageSource) {
     return (
-      <View
-        style={[
-          styles.fallbackContainer,
-          {
-            width: size,
-            height: size,
-            borderRadius: radius,
-            backgroundColor: theme.bgColor,
-            borderColor: theme.borderColor,
-          },
-          style,
-        ]}
-      >
-        <MaterialCommunityIcons
-          name={theme.iconName}
-          size={calculatedIconSize}
-          color={theme.iconColor}
-        />
-      </View>
+      <FoodImage
+        source={imageSource}
+        aspectRatio={1}
+        contentFit="cover"
+        width={size}
+        borderRadius={radius}
+        backgroundColor={Colors.card}
+        style={{ borderWidth: 1, borderColor: Colors.borderInset }}
+        recyclingKey={item?.id}
+      />
     );
   }
-);
+
+  // 2. Graceful Fallback: Themed Vector Badge
+  const theme = getFoodIconTheme(item);
+  const calculatedIconSize = Math.round(size * 0.52);
+
+  return (
+    <View
+      style={[
+        styles.fallbackContainer,
+        {
+          width: size,
+          height: size,
+          borderRadius: radius,
+          backgroundColor: theme.bgColor,
+          borderColor: theme.borderColor,
+        },
+      ]}
+    >
+      <MaterialCommunityIcons
+        name={theme.iconName}
+        size={calculatedIconSize}
+        color={theme.iconColor}
+      />
+    </View>
+  );
+});
 FoodIconBadge.displayName = 'FoodIconBadge';
 
 const styles = StyleSheet.create({

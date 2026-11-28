@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { sumMeals } from '@/services/domain/nutritionMath';
 import { View, Text, StyleSheet, Pressable, AccessibilityInfo } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -20,7 +21,6 @@ interface MealCardProps {
   mealType: MealType;
   title: string;
   recommendedCals: number;
-  imageUrl?: string;
   imageSource?: any;
   iconFallback: string;
   items: LoggedMealItem[];
@@ -34,7 +34,6 @@ const MealCardComponent: React.FC<MealCardProps> = ({
   mealType,
   title,
   recommendedCals,
-  imageUrl,
   imageSource,
   iconFallback,
   items,
@@ -47,9 +46,7 @@ const MealCardComponent: React.FC<MealCardProps> = ({
   const [contentHeight, setContentHeight] = useState<number>(0);
   const expandAnim = useSharedValue(1);
 
-  const resolvedImageSource =
-    imageSource ??
-    (imageUrl ? (typeof imageUrl === 'string' ? { uri: imageUrl } : imageUrl) : null);
+  const resolvedImageSource = imageSource ?? null;
 
   const handleToggleExpand = () => {
     const nextVal = isExpanded ? 0 : 1;
@@ -73,13 +70,11 @@ const MealCardComponent: React.FC<MealCardProps> = ({
       });
   };
 
-  // Sync anim when items change (card goes from empty to filled)
   useEffect(() => {
     expandAnim.value = 1;
     setIsExpanded(true);
   }, [items.length === 0]);
 
-  // UI-thread continuous chevron rotation (0deg collapsed -> 180deg expanded)
   const chevronAnimatedStyle = useAnimatedStyle(() => {
     const rotation = interpolate(expandAnim.value, [0, 1], [0, 180]);
     return {
@@ -87,7 +82,6 @@ const MealCardComponent: React.FC<MealCardProps> = ({
     };
   });
 
-  // Smooth measured-height accordion container
   const collapseContainerStyle = useAnimatedStyle(() => {
     const isMeasured = contentHeight > 0;
     const targetH = isMeasured ? contentHeight : 600;
@@ -99,7 +93,6 @@ const MealCardComponent: React.FC<MealCardProps> = ({
     };
   });
 
-  // Subtle fade and slide-in for the expanded rows and macro summary
   const contentInnerStyle = useAnimatedStyle(() => ({
     opacity: interpolate(expandAnim.value, [0, 0.35, 1], [0, 0.6, 1]),
     transform: [
@@ -109,28 +102,18 @@ const MealCardComponent: React.FC<MealCardProps> = ({
     ],
   }));
 
-  const totalMealCals = items.reduce((sum, item) => sum + item.calories, 0);
+  const mealTotals = sumMeals(items, 1);
+  const totalMealCals = mealTotals.calories;
   const hasItems = items.length > 0;
 
-  // Aggregate macros for the entire meal (Meal-level macro summary)
-  const totalProtein =
-    Math.round(items.reduce((sum, item) => sum + (item.protein || 0), 0) * 10) / 10;
-  const totalCarbs = Math.round(items.reduce((sum, item) => sum + (item.carbs || 0), 0) * 10) / 10;
-  const totalFat = Math.round(items.reduce((sum, item) => sum + (item.fat || 0), 0) * 10) / 10;
+  const { protein: totalProtein, carbs: totalCarbs, fat: totalFat } = mealTotals;
 
-  // Meal progress calculation (Single average target vs range)
   const targetCals = recommendedCals;
   const mealProgress = Math.min(1, Math.max(0, totalMealCals / targetCals));
   const isOverBudget = totalMealCals > targetCals;
 
   return (
-    <View
-      style={[
-        styles.card,
-        hasItems ? styles.cardActive : null,
-      ]}
-    >
-      {/* 1. Header Row - Fully Tappable with isolated Plus Action Button */}
+    <View style={[styles.card, hasItems ? styles.cardActive : null]}>
       <View style={styles.headerRow}>
         <Pressable
           style={styles.headerLeft}
@@ -145,7 +128,6 @@ const MealCardComponent: React.FC<MealCardProps> = ({
           accessibilityState={{ expanded: hasItems ? isExpanded : undefined }}
           accessibilityLabel={`${title}, ${hasItems ? (isExpanded ? 'collapse details' : 'expand details') : 'add food to ' + title}`}
         >
-          {/* Circular Thumbnail with Crisp Border */}
           <View style={styles.thumbnailCircle}>
             {!imgError && resolvedImageSource ? (
               <Image
@@ -161,29 +143,22 @@ const MealCardComponent: React.FC<MealCardProps> = ({
             )}
           </View>
 
-          {/* Title, Animated Chevron, Target Subtitle & Clean Progress Bar */}
           <View style={styles.textContainer}>
             <View style={styles.titleRow}>
               <Text style={styles.mealTitle}>{title}</Text>
               {hasItems ? (
                 <Animated.View style={[styles.chevronPill, chevronAnimatedStyle]}>
-                  <Ionicons
-                    name="chevron-down"
-                    size={13}
-                    color={Colors.textSlate600}
-                  />
+                  <Ionicons name="chevron-down" size={13} color={Colors.textSlate600} />
                 </Animated.View>
               ) : null}
             </View>
 
-            {/* Contextual Target / Consumed Subtitle */}
             <Text style={styles.recommendedText}>
               {hasItems
                 ? `${totalMealCals} / ${targetCals} kcal • ${isOverBudget ? 'Above target' : `${targetCals - totalMealCals} left`}`
                 : `Target: ${targetCals} kcal • Tap to log`}
             </Text>
 
-            {/* Visual Calorie Consumption Progress Bar */}
             <AnimatedProgressBar
               progress={mealProgress}
               fillColor={isOverBudget ? Colors.primaryDark : Colors.primary}
@@ -193,7 +168,6 @@ const MealCardComponent: React.FC<MealCardProps> = ({
             />
           </View>
 
-          {/* Calorie Badge inside Header Clickable Area */}
           {hasItems ? (
             <View style={styles.calorieBadge}>
               <Text style={styles.calorieNumber}>{totalMealCals}</Text>
@@ -202,7 +176,6 @@ const MealCardComponent: React.FC<MealCardProps> = ({
           ) : null}
         </Pressable>
 
-        {/* Independent Right Action: Circular Add Button */}
         <Pressable
           style={({ pressed }) => [
             styles.addButtonCircle,
@@ -217,12 +190,11 @@ const MealCardComponent: React.FC<MealCardProps> = ({
         </Pressable>
       </View>
 
-      {/* 2. Expanded Items List: Smooth Measured Accordion */}
       {hasItems ? (
         <Animated.View style={[styles.itemsContainer, collapseContainerStyle]}>
           <Animated.View
             style={contentInnerStyle}
-            onLayout={(e) => {
+            onLayout={e => {
               const h = e.nativeEvent.layout.height;
               if (h > 0 && Math.abs(h - contentHeight) > 1) {
                 setContentHeight(h);
@@ -233,7 +205,6 @@ const MealCardComponent: React.FC<MealCardProps> = ({
               const isLast = index === items.length - 1;
               return (
                 <View key={item.id} style={[styles.foodRow, !isLast ? styles.foodRowBorder : null]}>
-                  {/* Left: Food Name & Serving */}
                   <View style={styles.foodInfo}>
                     <Text style={styles.foodName} numberOfLines={1}>
                       {item.name}
@@ -243,9 +214,7 @@ const MealCardComponent: React.FC<MealCardProps> = ({
                     </Text>
                   </View>
 
-                  {/* Right: Stepper + Single Calorie + Delete */}
                   <View style={styles.foodActions}>
-                    {/* Capsule Stepper */}
                     <View style={styles.stepperCapsule}>
                       {/* 0.5 is the floor; removing an item is only done through the X */}
                       <Pressable
@@ -291,12 +260,10 @@ const MealCardComponent: React.FC<MealCardProps> = ({
                       </Pressable>
                     </View>
 
-                    {/* Single Clean Calorie Metric */}
                     <Text style={styles.foodCalories}>
                       {item.calories} <Text style={styles.foodCaloriesUnit}>cal</Text>
                     </Text>
 
-                    {/* Delete Button */}
                     <Pressable
                       style={({ pressed }) => [
                         styles.deleteBtn,
@@ -314,7 +281,6 @@ const MealCardComponent: React.FC<MealCardProps> = ({
               );
             })}
 
-            {/* 3. Meal-Level Macro Summary Bar (Harmonized: Carbs -> Protein -> Fat) */}
             <View style={styles.macroSummaryBar}>
               <View style={styles.macroSummaryPill}>
                 <View style={[styles.macroDot, styles.macroDotCarbs]} />

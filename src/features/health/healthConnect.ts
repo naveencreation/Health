@@ -69,13 +69,6 @@ export function getDateStartAndEndIso(dateStr: string): { startTime: string; end
   };
 }
 
-export function getTodayDateIsoString(d = new Date()): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
 export async function getStepsAggregateForDate(dateStr: string) {
   if (Platform.OS !== 'android') {
     return null;
@@ -132,12 +125,4 @@ export async function getStepsRecordsForDate(dateStr: string) {
     console.error('[HealthConnect] Failed to read step records for:', dateStr, error);
     return null;
   }
-}
-
-export async function getTodayStepsAggregate() {
-  return getStepsAggregateForDate(getTodayDateIsoString());
-}
-
-export async function getTodayStepsRecords() {
-  return getStepsRecordsForDate(getTodayDateIsoString());
 }

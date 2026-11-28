@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,8 +6,6 @@ import {
   Pressable,
   ScrollView,
   TextInput,
-  AppState,
-  BackHandler,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -16,62 +14,18 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useAuth, useGoals, useDailyLog, useAnalytics } from '@/context/HealthContext';
-import { useOptionalOverlay } from '@/navigation/OverlayContext';
+import { useGoals, useDailyLog } from '@/context';
+import { useOptionalOverlay, useBackHandler } from '@/navigation/OverlayContext';
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
-import {
-  AIService,
-  ChatMessage,
-  ConversationRecord,
-  UserNutritionContext,
-  MetabolicAdaptiveEngine,
-} from '@/services/ai';
+import type { ChatMessage, ConversationRecord } from '@/services/ai/types/ai.types';
+import { stripActionBlock } from '@/services/ai/cards/cardRegistry';
 import { MarkdownText } from '../common/MarkdownText';
-import { RiaCardParser, resolveContextualMealSlot } from '@/services/ai/cards/RiaCardParser';
-import { RiaActionCard, RiaActionCardProps } from '@/features/ria/cards/RiaActionCard';
-import {
-  MealCardData,
-  WaterCardData,
-  WeightCardData,
-  SuggestionOption,
-  PlanChangeCardData,
-} from '@/services/ai/types/ai.types';
-import { FoodItem, MealType } from '@/types';
+import { RiaActionCard } from '@/features/ria/cards/RiaActionCard';
+import { useRiaChat, CardHandlers } from '@/features/ria/hooks/useRiaChat';
+import { FALLBACK_ACTIONS, getContextualActions } from '@/features/ria/services/contextualActions';
+import { hasUserMessages as chatHasUserMessages } from '@/features/ria/services/conversations';
 
 // Rendered as the Ria tab (App mounts it only while that tab is active)
-interface RiaChatModalProps {
-  onOpenBYOKSetup?: () => void;
-}
-
-type ContextualAction = {
-  id: string;
-  label: string;
-  prompt: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-};
-
-const FALLBACK_ACTIONS: ContextualAction[] = [
-  {
-    label: 'Plan a high-protein dinner',
-    prompt: 'Plan a high-protein dinner',
-    icon: 'restaurant-outline' as const,
-  },
-  {
-    label: 'Fit biryani into today',
-    prompt: 'Can I fit biryani into today’s calories?',
-    icon: 'pie-chart-outline' as const,
-  },
-  {
-    label: 'Find a snack under 120 kcal',
-    prompt: 'Find me a snack under 120 calories',
-    icon: 'cafe-outline' as const,
-  },
-  {
-    label: 'How did my week go?',
-    prompt: 'How did my week go?',
-    icon: 'bar-chart-outline' as const,
-  },
-].map((action, index) => ({ ...action, id: `fallback_${index}` }));
 
 // Icon badge colours for the "Try asking" cards, in FALLBACK_ACTIONS order
 const STARTER_TINTS = [
@@ -105,189 +59,6 @@ const RIA_FEATURES: {
 
 const RIA_AVATAR = require('../../../assets/ria_avatar.webp');
 
-type SuggestionContext = {
-  remainingCalories: number;
-  totalProtein: number;
-  targetProtein?: number;
-  currentHour: number;
-};
-
-const getContextualActions = (
-  messages: ChatMessage[],
-  context: SuggestionContext
-): ContextualAction[] => {
-  const latestUser = [...messages].reverse().find(message => message.sender === 'user');
-  const latestRia = [...messages].reverse().find(message => message.sender === 'ria');
-  if (!latestUser) return FALLBACK_ACTIONS;
-
-  const conversationText = `${latestUser?.text || ''} ${latestRia?.text || ''}`.toLowerCase();
-  const proteinGap = (context.targetProtein ?? 0) - context.totalProtein;
-
-  if (conversationText.includes('biryani')) {
-    return [
-      {
-        id: 'biryani_portion',
-        label: 'How much should I eat?',
-        prompt: 'How much biryani should I eat?',
-        icon: 'restaurant-outline',
-      },
-      {
-        id: 'biryani_lighter',
-        label: 'Make this meal lighter',
-        prompt: 'How can I make this biryani meal lighter?',
-        icon: 'options-outline',
-      },
-      {
-        id: 'biryani_log',
-        label: 'Log this meal',
-        prompt: 'Help me estimate and log this biryani meal',
-        icon: 'add-circle-outline',
-      },
-    ];
-  }
-
-  if (conversationText.includes('snack') || conversationText.includes('hunger')) {
-    return [
-      {
-        id: 'snack_protein',
-        label: 'Show a protein snack',
-        prompt: 'Show me a filling high-protein snack',
-        icon: 'nutrition-outline',
-      },
-      {
-        id: 'snack_sweet',
-        label: 'Something sweet',
-        prompt: 'Suggest a healthy sweet snack under 150 calories',
-        icon: 'ice-cream-outline',
-      },
-      {
-        id: 'snack_log',
-        label: 'Log a snack',
-        prompt: 'Help me estimate and log my snack',
-        icon: 'add-circle-outline',
-      },
-    ];
-  }
-
-  if (conversationText.includes('water') || conversationText.includes('hydration')) {
-    return [
-      {
-        id: 'water_now',
-        label: 'How much should I drink?',
-        prompt: 'How much water should I drink right now?',
-        icon: 'water-outline',
-      },
-      {
-        id: 'water_goal',
-        label: 'Check my water goal',
-        prompt: 'How am I doing against my water goal today?',
-        icon: 'analytics-outline',
-      },
-      {
-        id: 'water_log',
-        label: 'Log a glass',
-        prompt: 'Help me log a glass of water',
-        icon: 'add-circle-outline',
-      },
-    ];
-  }
-
-  if (conversationText.includes('protein') || proteinGap >= 20) {
-    return [
-      {
-        id: 'protein_dinner',
-        label: 'Add protein to dinner',
-        prompt: 'How can I add more protein to dinner?',
-        icon: 'restaurant-outline',
-      },
-      {
-        id: 'protein_snack',
-        label: 'Find a protein snack',
-        prompt: 'Find me a high-protein snack',
-        icon: 'nutrition-outline',
-      },
-      {
-        id: 'protein_target',
-        label: 'Check my protein target',
-        prompt: 'How much protein do I still need today?',
-        icon: 'analytics-outline',
-      },
-    ];
-  }
-
-  if (context.remainingCalories > 0 && context.remainingCalories <= 550) {
-    return [
-      {
-        id: 'remaining_meal',
-        label: `Use my ${context.remainingCalories} kcal`,
-        prompt: `What can I eat with ${context.remainingCalories} calories remaining?`,
-        icon: 'pie-chart-outline',
-      },
-      {
-        id: 'remaining_dinner',
-        label: 'Plan a light meal',
-        prompt: 'Plan a light meal that fits my remaining calories',
-        icon: 'restaurant-outline',
-      },
-      {
-        id: 'remaining_snack',
-        label: 'Find a small snack',
-        prompt: 'Find a snack that fits my remaining calories',
-        icon: 'cafe-outline',
-      },
-    ];
-  }
-
-  if (context.currentHour >= 18) {
-    return [
-      {
-        id: 'evening_dinner',
-        label: 'Plan a light dinner',
-        prompt: 'Plan a balanced light dinner for tonight',
-        icon: 'restaurant-outline',
-      },
-      {
-        id: 'evening_review',
-        label: 'Review today',
-        prompt: 'Give me a quick review of my nutrition today',
-        icon: 'analytics-outline',
-      },
-      {
-        id: 'evening_snack',
-        label: 'Find an evening snack',
-        prompt: 'Suggest a healthy evening snack',
-        icon: 'cafe-outline',
-      },
-    ];
-  }
-
-  return FALLBACK_ACTIONS;
-};
-
-/** Store an absolute time so restored conversations retain truthful metadata. */
-const messageTimestamp = () => new Date().toISOString();
-// Event-time ids; a module helper keeps the React Compiler purity rule from flagging handlers
-const newId = (prefix: string) => `${prefix}_${Date.now()}`;
-const currentMinute = () => Math.floor(Date.now() / 60_000);
-
-// Identifies a chat across saves; older chats all start with the same 'welcome_msg' id
-const firstUserMessageId = (messages: ChatMessage[]): string | undefined =>
-  messages.find(message => message.sender === 'user')?.id;
-
-const conversationTitle = (messages: ChatMessage[]): string => {
-  const firstUserMessage = messages.find(message => message.sender === 'user');
-  if (!firstUserMessage) return 'Nutrition chat';
-  const normalized = firstUserMessage.text.replace(/\s+/g, ' ').trim();
-  return normalized.length > 34 ? `${normalized.slice(0, 34).trim()}…` : normalized;
-};
-
-const getDisplayFirstName = (userName?: string, goalName?: string): string => {
-  const candidate = (userName || goalName || '').trim();
-  const genericNames = new Set(['user', 'friend', 'there', 'guest']);
-  if (!candidate || genericNames.has(candidate.toLowerCase())) return 'there';
-  return candidate.split(/\s+/)[0];
-};
-
 const formatMessageTime = (timestamp: string): string => {
   const createdAt = new Date(timestamp);
 
@@ -317,10 +88,6 @@ const formatConversationDate = (timestamp: string): string => {
   if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
   return date.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
 };
-
-const RIA_ACTION_BLOCK = /```(?:ria_action|json:ria_action)[\s\S]*?(?:```|$)/i;
-
-type CardHandlers = Omit<RiaActionCardProps, 'card' | 'messageId' | 'testID'>;
 
 // Memoized so a streamed token re-renders only the live bubble, not every past message.
 // `minute` refreshes the relative timestamps.
@@ -362,51 +129,39 @@ const MessageRow = React.memo(function MessageRow({
   );
 });
 
-const RiaChatModalComponent: React.FC<RiaChatModalProps> = ({ onOpenBYOKSetup }) => {
+const currentMinute = () => Math.floor(Date.now() / 60_000);
+
+const RiaChatModalComponent: React.FC = () => {
+  const { remainingCalories, totalProtein } = useDailyLog();
+  const { userGoals } = useGoals();
+  const chat = useRiaChat();
   const {
-    totalConsumed,
-    remainingCalories,
-    totalProtein,
-    totalCarbs,
-    totalFat,
-    currentLog,
-    addMealItem,
-    removeMealItem,
-    addWater,
-    logWeight,
-    selectedDate,
-    setSelectedDate,
-    todayStr,
-  } = useDailyLog();
-  const { userGoals, updateGoals } = useGoals();
-  const { currentUser } = useAuth();
-  const { dailyLogs } = useAnalytics();
+    messages,
+    isStreaming,
+    streamingText,
+    hasApiKey,
+    conversations,
+    cardHandlers,
+    firstName,
+    refreshKeyStatus,
+  } = chat;
 
   const scrollViewRef = useRef<ScrollView>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
   // Follow new content only while the user is at the bottom, so reading back isn't yanked down
   const atBottomRef = useRef(true);
-  // Set synchronously, so a double tap can't start two replies before isStreaming renders
-  const sendingRef = useRef(false);
 
   const [inputQuery, setInputQuery] = useState('');
-  const [hasApiKey, setHasApiKey] = useState<boolean | null>(null);
-  const [isStreaming, setIsStreaming] = useState(false);
-  const [streamingText, setStreamingText] = useState('');
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [showScrollToLatest, setShowScrollToLatest] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [showNewConversationConfirm, setShowNewConversationConfirm] = useState(false);
   const [showConversationHistory, setShowConversationHistory] = useState(false);
-  const [conversations, setConversations] = useState<ConversationRecord[]>([]);
   const [conversationActionTarget, setConversationActionTarget] =
     useState<ConversationRecord | null>(null);
   const [showDeleteConversationConfirm, setShowDeleteConversationConfirm] = useState(false);
   const [historyTab, setHistoryTab] = useState<'recent' | 'archived'>('recent');
   const [historySearch, setHistorySearch] = useState('');
 
-  const firstName = getDisplayFirstName(currentUser?.name, userGoals.name);
   const contextualActions = useMemo(
     () =>
       getContextualActions(messages, {
@@ -454,70 +209,28 @@ const RiaChatModalComponent: React.FC<RiaChatModalProps> = ({ onOpenBYOKSetup })
     };
   }, []);
 
-  useEffect(() => {
-    loadHistory();
-    loadConversationHistory();
-
-    const subscription = AppState.addEventListener('change', nextAppState => {
-      if (nextAppState.match(/inactive|background/) && abortControllerRef.current) {
-        abortControllerRef.current.abort();
-        setIsStreaming(false);
-        setStreamingText('');
-      }
-    });
-
-    return () => {
-      subscription.remove();
-      // Leaving the tab unmounts the chat; stop a reply that is still streaming
-      abortControllerRef.current?.abort();
-    };
-  }, []);
-
   // Re-check the key whenever no overlay is open, e.g. after the Gemini setup sheet closes
-  const activeOverlay = useOptionalOverlay()?.activeModal ?? null;
+  const overlay = useOptionalOverlay();
+  const activeOverlay = overlay?.activeModal ?? null;
+  const onOpenBYOKSetup = useCallback(() => overlay?.openModal({ type: 'byokSetup' }), [overlay]);
   useEffect(() => {
-    if (activeOverlay === null) checkKeyStatus();
-  }, [activeOverlay]);
-
-  // Ria has no date strip: her numbers and the cards she logs are always for today,
-  // even if the Today tab was left on another day
-  useEffect(() => {
-    if (selectedDate !== todayStr) setSelectedDate(todayStr);
-  }, [selectedDate, todayStr, setSelectedDate]);
+    if (activeOverlay === null) refreshKeyStatus();
+  }, [activeOverlay, refreshKeyStatus]);
 
   // Android back closes Ria's own sheets first; otherwise App's handler switches to Today
   const hasOpenSheet =
     showConversationHistory || showNewConversationConfirm || conversationActionTarget !== null;
-  useEffect(() => {
-    if (!hasOpenSheet) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (conversationActionTarget) {
-        setShowDeleteConversationConfirm(false);
-        setConversationActionTarget(null);
-      } else if (showConversationHistory) {
-        setShowConversationHistory(false);
-      } else {
-        setShowNewConversationConfirm(false);
-      }
-      return true;
-    });
-    return () => subscription.remove();
-  }, [hasOpenSheet, conversationActionTarget, showConversationHistory]);
-
-  const checkKeyStatus = async () => {
-    const configured = await AIService.isKeyConfigured();
-    setHasApiKey(configured);
-  };
-
-  const loadHistory = async () => {
-    const saved = await AIService.loadChatHistory(currentUser?.id);
-    setMessages(saved && saved.length > 0 ? saved : []);
-  };
-
-  const loadConversationHistory = async () => {
-    const savedConversations = await AIService.loadAllConversations(currentUser?.id);
-    setConversations(savedConversations);
-  };
+  useBackHandler(hasOpenSheet, () => {
+    if (conversationActionTarget) {
+      setShowDeleteConversationConfirm(false);
+      setConversationActionTarget(null);
+    } else if (showConversationHistory) {
+      setShowConversationHistory(false);
+    } else {
+      setShowNewConversationConfirm(false);
+    }
+    return true;
+  });
 
   const scrollToBottom = () => {
     atBottomRef.current = true;
@@ -527,32 +240,21 @@ const RiaChatModalComponent: React.FC<RiaChatModalProps> = ({ onOpenBYOKSetup })
     }, 50);
   };
 
-  const handleStopGenerating = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    // An unfinished card block would show as raw JSON, so keep only the prose
-    const partialText = streamingText.replace(RIA_ACTION_BLOCK, '').trim();
-    if (partialText) {
-      const partialMsg: ChatMessage = {
-        id: newId('ria'),
-        sender: 'ria',
-        text: partialText + ' [stopped]',
-        timestamp: messageTimestamp(),
-      };
-      setMessages(prev => {
-        const next = [...prev, partialMsg];
-        AIService.saveChatHistory(next, currentUser?.id);
-        return next;
-      });
-    }
-    setIsStreaming(false);
-    setStreamingText('');
+  const handleSendMessage = async (textToSend?: string) => {
+    const text = (textToSend || inputQuery).trim();
+    const outcome = await chat.sendMessage(text, {
+      onAccepted: () => {
+        setInputQuery('');
+        scrollToBottom();
+      },
+      onSettled: scrollToBottom,
+    });
+    // The connect screen takes over; put the text back so it isn't lost
+    if (outcome === 'no_key') setInputQuery(text);
   };
 
   const handleNewConversation = () => {
-    const hasUserMessages = messages.some(message => message.sender === 'user');
-    if (!hasUserMessages) {
+    if (!chatHasUserMessages(messages)) {
       setInputQuery('');
       scrollViewRef.current?.scrollTo({ y: 0, animated: true });
       return;
@@ -561,448 +263,52 @@ const RiaChatModalComponent: React.FC<RiaChatModalProps> = ({ onOpenBYOKSetup })
     setShowNewConversationConfirm(true);
   };
 
-  // Saves the open chat to history. A chat reopened from history keeps its record,
-  // so it isn't stored twice.
-  const saveCurrentConversation = async () => {
-    const now = messageTimestamp();
-    const currentId = firstUserMessageId(messages);
-    const existing = currentId
-      ? conversations.find(c => firstUserMessageId(c.messages) === currentId)
-      : undefined;
-    await AIService.saveConversation(
-      {
-        id: existing?.id ?? newId('conversation'),
-        title: existing?.title ?? conversationTitle(messages),
-        createdAt: existing?.createdAt ?? (messages[0]?.timestamp || now),
-        updatedAt: messages[messages.length - 1]?.timestamp || now,
-        messages,
-      },
-      currentUser?.id
-    );
-    await loadConversationHistory();
-  };
-
-  // A reply still streaming would land in the next chat, so drop it when switching
-  const cancelStream = () => {
-    abortControllerRef.current?.abort();
-    setIsStreaming(false);
-    setStreamingText('');
-  };
-
   const confirmNewConversation = async () => {
-    cancelStream();
-    await saveCurrentConversation();
-    await AIService.clearChatHistory(currentUser?.id);
-    setShowNewConversationConfirm(false);
-    await loadHistory();
+    await chat.startNewConversation(() => setShowNewConversationConfirm(false));
     setInputQuery('');
     scrollViewRef.current?.scrollTo({ y: 0, animated: false });
   };
 
   const openConversation = async (conversation: ConversationRecord) => {
-    // Already open: keep the live messages (they may be newer than the saved copy)
-    const currentId = firstUserMessageId(messages);
-    if (currentId && currentId === firstUserMessageId(conversation.messages)) {
-      setShowConversationHistory(false);
-      return;
-    }
-    cancelStream();
-    if (messages.some(message => message.sender === 'user')) {
-      await saveCurrentConversation();
-    }
-
-    // The memory summary belongs to the chat being left; keeping it would mix chats in the prompt
-    await AIService.clearChatHistory(currentUser?.id);
-    await AIService.saveChatHistory(conversation.messages, currentUser?.id);
-    setMessages(conversation.messages);
-    setInputQuery('');
+    const switched = await chat.openConversation(conversation);
     setShowConversationHistory(false);
+    if (!switched) return;
+    setInputQuery('');
     atBottomRef.current = true;
     setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: false }), 60);
   };
 
-  const archiveConversation = async () => {
-    if (!conversationActionTarget) return;
-    await AIService.archiveConversation(conversationActionTarget.id, currentUser?.id);
+  const closeConversationActions = () => {
     setShowDeleteConversationConfirm(false);
     setConversationActionTarget(null);
-    await loadConversationHistory();
+  };
+
+  const archiveConversation = async () => {
+    if (!conversationActionTarget) return;
+    await chat.archiveConversation(conversationActionTarget.id);
+    closeConversationActions();
   };
 
   const restoreConversation = async () => {
     if (!conversationActionTarget) return;
-    await AIService.restoreConversation(conversationActionTarget.id, currentUser?.id);
-    setShowDeleteConversationConfirm(false);
-    setConversationActionTarget(null);
-    await loadConversationHistory();
+    await chat.restoreConversation(conversationActionTarget.id);
+    closeConversationActions();
   };
 
   const deleteConversation = async () => {
     if (!conversationActionTarget) return;
-    await AIService.deleteConversation(conversationActionTarget.id, currentUser?.id);
-    setShowDeleteConversationConfirm(false);
-    setConversationActionTarget(null);
-    await loadConversationHistory();
+    await chat.deleteConversation(conversationActionTarget.id);
+    closeConversationActions();
   };
 
   const requestDeleteConversation = () => {
     setShowDeleteConversationConfirm(true);
   };
 
-  // Card state is saved with the chat, so coming back to the tab can't offer "Log" again
-  const updateMessage = (messageId: string, update: (message: ChatMessage) => ChatMessage) => {
-    const next = messages.map(m => (m.id === messageId ? update(m) : m));
-    setMessages(next);
-    AIService.saveChatHistory(next, currentUser?.id);
-  };
-
-  const handleConfirmMeal = (messageId: string, cardData: MealCardData) => {
-    const entryIds: string[] = [];
-    const targetSlot: MealType = cardData.slot === 'snack' ? 'snacks' : (cardData.slot as MealType);
-
-    for (const item of cardData.items) {
-      const foodItem: FoodItem = {
-        id: item.id || `food_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: item.name,
-        category: 'snacks',
-        categoryLabel: 'Logged Meal',
-        servingUnit: `${item.qty} ${item.unit || 'portion'}`,
-        defaultServingSize: 1,
-        calories: item.kcal,
-        carbs: item.carbs,
-        protein: item.protein,
-        fat: item.fat,
-        fiber: 0,
-        icon: '🍱',
-      };
-      // item.kcal and macros are totals for item.qty, so log one serving of that total (TD-H1)
-      const logged = addMealItem(targetSlot, foodItem, 1);
-      if (logged?.id) entryIds.push(logged.id);
-    }
-
-    const loggedAt = Date.now();
-    updateMessage(messageId, m =>
-      m.card?.type === 'meal'
-        ? {
-            ...m,
-            card: {
-              ...m.card,
-              data: {
-                ...m.card.data,
-                state: 'logged',
-                loggedAt,
-                undoUntil: loggedAt + 10000,
-                entryIds,
-              },
-            },
-          }
-        : m
-    );
-  };
-
-  const handleUndoMeal = (messageId: string, cardData: MealCardData) => {
-    if (cardData.entryIds) {
-      for (const id of cardData.entryIds) {
-        removeMealItem(id);
-      }
-    }
-
-    updateMessage(messageId, m =>
-      m.card?.type === 'meal'
-        ? {
-            ...m,
-            card: {
-              ...m.card,
-              data: {
-                ...m.card.data,
-                state: 'proposed',
-                loggedAt: undefined,
-                undoUntil: undefined,
-                entryIds: undefined,
-              },
-            },
-          }
-        : m
-    );
-  };
-
-  const handleConfirmWater = (messageId: string, amountMl: number) => {
-    addWater(amountMl);
-    const loggedAt = Date.now();
-    // Undo removes the newest water entry, so it is only safe right after logging
-    const undoUntil = loggedAt + 10000;
-    updateMessage(messageId, m =>
-      m.card?.type === 'water'
-        ? {
-            ...m,
-            card: { ...m.card, data: { ...m.card.data, state: 'logged', loggedAt, undoUntil } },
-          }
-        : m
-    );
-  };
-
-  const handleDismissCard = (messageId: string) => {
-    updateMessage(messageId, m =>
-      m.card?.type === 'meal' || m.card?.type === 'weight' || m.card?.type === 'plan_change'
-        ? ({ ...m, card: { ...m.card, data: { ...m.card.data, state: 'dismissed' } } } as typeof m)
-        : m
-    );
-  };
-
-  // A negative addWater removes the newest water entries, i.e. the one this card logged
-  const handleUndoWater = (messageId: string, cardData: WaterCardData) => {
-    addWater(-cardData.amountMl);
-    updateMessage(messageId, m =>
-      m.card?.type === 'water'
-        ? {
-            ...m,
-            card: {
-              ...m.card,
-              data: {
-                ...m.card.data,
-                state: 'proposed',
-                loggedAt: undefined,
-                undoUntil: undefined,
-              },
-            },
-          }
-        : m
-    );
-  };
-
-  const handleConfirmWeight = (messageId: string, cardData: WeightCardData) => {
-    logWeight(cardData.weightKg);
-    updateGoals({ currentWeightKg: cardData.weightKg });
-    const loggedAt = Date.now();
-    updateMessage(messageId, m =>
-      m.card?.type === 'weight'
-        ? { ...m, card: { ...m.card, data: { ...m.card.data, state: 'logged', loggedAt } } }
-        : m
-    );
-  };
-
-  const handleApplyPlanChange = (messageId: string, cardData: PlanChangeCardData) => {
-    updateGoals({
-      dailyCalorieBudget: cardData.calories,
-      targetProtein: cardData.protein,
-      targetCarbs: cardData.carbs,
-      targetFat: cardData.fat,
-    });
-    updateMessage(messageId, m =>
-      m.card?.type === 'plan_change'
-        ? { ...m, card: { ...m.card, data: { ...m.card.data, state: 'applied' } } }
-        : m
-    );
-  };
-
-  const handleLogSuggestionOption = (messageId: string, option: SuggestionOption) => {
-    const foodItem: FoodItem = {
-      id: `opt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name: option.name,
-      category: 'snacks',
-      categoryLabel: 'Suggestion',
-      servingUnit: option.portion || 'portion',
-      defaultServingSize: 1,
-      calories: option.kcal,
-      carbs: option.carbs,
-      protein: option.protein,
-      fat: option.fat,
-      fiber: 0,
-      icon: '🍱',
-    };
-    // Same rule the card uses to name the meal
-    const cardSlot = resolveContextualMealSlot();
-    const slot: MealType = cardSlot === 'snack' ? 'snacks' : cardSlot;
-    addMealItem(slot, foodItem, 1);
-    updateMessage(messageId, m =>
-      m.card?.type === 'suggestion'
-        ? {
-            ...m,
-            card: {
-              ...m.card,
-              data: {
-                ...m.card.data,
-                loggedOptions: [...(m.card.data.loggedOptions ?? []), option.name],
-              },
-            },
-          }
-        : m
-    );
-  };
-
-  // Memoized rows keep these across renders, so they forward to the newest closures (fresh state)
-  const latestHandlersRef = useRef<CardHandlers>({});
-  useLayoutEffect(() => {
-    latestHandlersRef.current = {
-      onConfirmMeal: handleConfirmMeal,
-      onUndoMeal: handleUndoMeal,
-      onDismissMeal: handleDismissCard,
-      onConfirmWater: handleConfirmWater,
-      onUndoWater: handleUndoWater,
-      onConfirmWeight: handleConfirmWeight,
-      onDismissWeight: handleDismissCard,
-      onLogSuggestionOption: handleLogSuggestionOption,
-      onApplyPlanChange: handleApplyPlanChange,
-      onDismissPlanChange: handleDismissCard,
-    };
-  });
-  const lastTapRef = useRef({ key: '', at: 0 });
-  const cardHandlers = useMemo<CardHandlers>(() => {
-    const h = latestHandlersRef;
-    // A double tap lands before the card re-renders as logged, which would log twice
-    // shortcut: drops a repeat of the same action within 600 ms; move to per-card pending state if it misfires
-    const once = (key: string, run: () => void) => {
-      const now = Date.now();
-      if (lastTapRef.current.key === key && now - lastTapRef.current.at < 600) return;
-      lastTapRef.current = { key, at: now };
-      run();
-    };
-    return {
-      onConfirmMeal: (id, data) => once(`meal:${id}`, () => h.current.onConfirmMeal?.(id, data)),
-      onUndoMeal: (id, data) => once(`undo:${id}`, () => h.current.onUndoMeal?.(id, data)),
-      onDismissMeal: (id, data) => h.current.onDismissMeal?.(id, data),
-      onConfirmWater: (id, ml, data) =>
-        once(`water:${id}`, () => h.current.onConfirmWater?.(id, ml, data)),
-      onUndoWater: (id, data) => once(`undo:${id}`, () => h.current.onUndoWater?.(id, data)),
-      onConfirmWeight: (id, data) =>
-        once(`weight:${id}`, () => h.current.onConfirmWeight?.(id, data)),
-      onDismissWeight: (id, data) => h.current.onDismissWeight?.(id, data),
-      onLogSuggestionOption: (id, opt) =>
-        once(`opt:${id}:${opt.name}`, () => h.current.onLogSuggestionOption?.(id, opt)),
-      onApplyPlanChange: (id, data) =>
-        once(`plan:${id}`, () => h.current.onApplyPlanChange?.(id, data)),
-      onDismissPlanChange: (id, data) => h.current.onDismissPlanChange?.(id, data),
-    };
-  }, []);
   const minute = currentMinute();
 
-  const handleSendMessage = async (textToSend?: string) => {
-    const text = (textToSend || inputQuery).trim();
-    if (!text || isStreaming || sendingRef.current) return;
-    sendingRef.current = true;
-    try {
-      await sendMessage(text);
-    } finally {
-      sendingRef.current = false;
-    }
-  };
-
-  const sendMessage = async (text: string) => {
-    const userMsg: ChatMessage = {
-      id: newId('user'),
-      sender: 'user',
-      text,
-      timestamp: messageTimestamp(),
-    };
-
-    const newMessages = [...messages, userMsg];
-    setMessages(newMessages);
-    setInputQuery('');
-    scrollToBottom();
-
-    // Check if BYOK Gemini Key is available
-    const keyAvailable = await AIService.isKeyConfigured();
-    setHasApiKey(keyAvailable);
-
-    if (keyAvailable) {
-      AIService.saveChatHistory(newMessages, currentUser?.id);
-      // 1. LIVE GEMINI 3.5 FLASH STREAMING
-      setIsStreaming(true);
-      setStreamingText('');
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
-
-      const recentLogs = Object.values(dailyLogs || {});
-      const metabolicInsight = MetabolicAdaptiveEngine.analyzeMetabolism(recentLogs, userGoals);
-
-      const telemetryContext: UserNutritionContext = {
-        name: firstName,
-        riaTone: userGoals.riaTone || 'supportive',
-        dailyCalorieBudget: userGoals.dailyCalorieBudget,
-        remainingCalories,
-        consumedCalories: totalConsumed,
-        targetProtein: userGoals.targetProtein,
-        consumedProtein: totalProtein,
-        targetCarbs: userGoals.targetCarbs,
-        consumedCarbs: totalCarbs,
-        targetFat: userGoals.targetFat,
-        consumedFat: totalFat,
-        targetWaterMl: userGoals.waterGoalMl,
-        consumedWaterMl: currentLog.waterMl,
-        stepGoal: userGoals.stepGoal,
-        currentSteps: currentLog.steps,
-        currentWeightKg: userGoals.currentWeightKg,
-        targetWeightKg: userGoals.targetWeightKg,
-        heightCm: userGoals.heightCm,
-        age: userGoals.age,
-        gender: userGoals.gender,
-        metabolicInsight,
-        loggedMealsToday: currentLog.meals.map(m => ({
-          name: m.name,
-          mealType: m.mealType,
-          calories: m.calories,
-          protein: m.protein,
-        })),
-      };
-
-      try {
-        const fullResponse = await AIService.streamChat(
-          text,
-          messages,
-          telemetryContext,
-          // Following the reply is handled by onContentSizeChange, which respects scroll-up
-          setStreamingText,
-          controller.signal,
-          currentUser?.id
-        );
-
-        const parsed = RiaCardParser.parseMessage(fullResponse, currentLog, userGoals);
-
-        const riaMsg: ChatMessage = {
-          id: newId('ria'),
-          sender: 'ria',
-          text: parsed.cleanText || fullResponse,
-          card: parsed.card,
-          timestamp: messageTimestamp(),
-        };
-
-        setMessages(prev => {
-          const updated = [...prev, riaMsg];
-          AIService.saveChatHistory(updated, currentUser?.id);
-          return updated;
-        });
-      } catch (err: any) {
-        if (err.name === 'AbortError' || controller.signal.aborted) {
-          // Handled in handleStopGenerating
-          return;
-        }
-
-        const errorMsg: ChatMessage = {
-          id: newId('ria_err'),
-          sender: 'ria',
-          text:
-            err?.userMessage ||
-            err?.message ||
-            'Sorry, I had trouble generating a response. Please check your Gemini connection.',
-          timestamp: messageTimestamp(),
-          isError: true,
-        };
-
-        setMessages(prev => [...prev, errorMsg]);
-      } finally {
-        setIsStreaming(false);
-        setStreamingText('');
-        scrollToBottom();
-      }
-    } else {
-      // The connect screen takes over; put the text back so it isn't lost
-      setMessages(messages);
-      setInputQuery(text);
-    }
-  };
-
   const canSend = inputQuery.trim().length > 0 && !isStreaming;
-  const hasUserMessages = messages.some(message => message.sender === 'user');
+  const hasUserMessages = chatHasUserMessages(messages);
   const isNewChat = !hasUserMessages && !isStreaming;
   // Chats saved before the Ria tab start with a canned welcome bubble; the new-chat view replaces it
   const timeline = messages.filter(message => message.id !== 'welcome_msg');
@@ -1074,7 +380,6 @@ const RiaChatModalComponent: React.FC<RiaChatModalProps> = ({ onOpenBYOKSetup })
       {/* 'padding' on Android too: with edge-to-edge the window may not resize for the keyboard,
           and KeyboardAvoidingView adds no padding when it already has */}
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        {/* Header */}
         <View style={styles.header}>
           <Image source={RIA_AVATAR} style={styles.headerAvatar} contentFit="contain" />
           <View style={styles.headerTextGroup}>
@@ -1109,7 +414,6 @@ const RiaChatModalComponent: React.FC<RiaChatModalProps> = ({ onOpenBYOKSetup })
           </Pressable>
         </View>
 
-        {/* What Ria knows about today */}
         {hasUserMessages ? (
           <View
             style={styles.todayStrip}
@@ -1129,7 +433,6 @@ const RiaChatModalComponent: React.FC<RiaChatModalProps> = ({ onOpenBYOKSetup })
           </View>
         ) : null}
 
-        {/* Conversation timeline, or the new-chat screen */}
         <View style={styles.timelineShell}>
           <ScrollView
             ref={scrollViewRef}
@@ -1249,12 +552,11 @@ const RiaChatModalComponent: React.FC<RiaChatModalProps> = ({ onOpenBYOKSetup })
                   <MessageRow key={msg.id} msg={msg} handlers={cardHandlers} minute={minute} />
                 ))}
 
-                {/* Live streaming reply */}
                 {isStreaming ? (
                   <View style={styles.riaMessage}>
                     {streamingText ? (
                       <MarkdownText
-                        content={streamingText.replace(RIA_ACTION_BLOCK, '').trim() || 'Thinking…'}
+                        content={stripActionBlock(streamingText) || 'Thinking…'}
                         isUser={false}
                         baseStyle={[styles.messageText, styles.messageTextRia]}
                       />
@@ -1285,12 +587,11 @@ const RiaChatModalComponent: React.FC<RiaChatModalProps> = ({ onOpenBYOKSetup })
           ) : null}
         </View>
 
-        {/* Stop generating */}
         {isStreaming ? (
           <View style={styles.stopGeneratingRow}>
             <Pressable
               style={({ pressed }) => [styles.stopBtn, pressed ? styles.pressedCloseBtn : null]}
-              onPress={handleStopGenerating}
+              onPress={chat.stopGenerating}
               accessibilityRole="button"
               accessibilityLabel="Stop Nomzo's reply"
             >
@@ -1326,7 +627,6 @@ const RiaChatModalComponent: React.FC<RiaChatModalProps> = ({ onOpenBYOKSetup })
           </ScrollView>
         ) : null}
 
-        {/* Composer */}
         <View style={[styles.inputBar, keyboardHeight > 0 ? styles.inputBarKeyboard : null]}>
           <View
             style={[styles.composerSurface, isInputFocused ? styles.composerSurfaceFocused : null]}
@@ -1626,7 +926,6 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-  // --- No key: connect screen ---
   connectContent: {
     flexGrow: 1,
     paddingHorizontal: 20,
@@ -1741,7 +1040,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  // --- Header ---
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1817,7 +1115,6 @@ const styles = StyleSheet.create({
     height: 14,
     backgroundColor: Colors.borderSubtle,
   },
-  // --- Timeline / new chat ---
   timelineShell: {
     flex: 1,
     position: 'relative',
@@ -2065,7 +1362,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  // --- Suggestions + composer ---
   quickChipsWrapper: {
     flexGrow: 0,
     flexShrink: 0,

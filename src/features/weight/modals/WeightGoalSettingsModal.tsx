@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { resolveGoals } from '@/services/domain/goals';
+import { WEIGHT_KG_RANGE } from '@/services/domain/plan';
 import { View, Text, StyleSheet, Pressable, Modal, Platform, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useGoals } from '@/context/HealthContext';
+import { useGoals } from '@/context';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { displayToKg, kgToDisplay } from '@/utils/units';
 
 export interface WeightGoalSettingsModalProps {
   visible: boolean;
@@ -25,16 +28,14 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
   const { userGoals, updateGoals } = useGoals();
 
   const [unit, setUnit] = useState<'kg' | 'lbs'>(userGoals.weightUnit || 'kg');
-  const [startKg, setStartKg] = useState<number>(
-    userGoals.startWeightKg ?? userGoals.currentWeightKg ?? 68.0
-  );
-  const [goalKg, setGoalKg] = useState<number>(userGoals.targetWeightKg ?? 65.0);
+  const [startKg, setStartKg] = useState<number>(resolveGoals(userGoals).startWeightKg);
+  const [goalKg, setGoalKg] = useState<number>(resolveGoals(userGoals).targetWeightKg);
 
   useEffect(() => {
     if (visible) {
       setUnit(userGoals.weightUnit || 'kg');
-      setStartKg(userGoals.startWeightKg ?? userGoals.currentWeightKg ?? 68.0);
-      setGoalKg(userGoals.targetWeightKg ?? 65.0);
+      setStartKg(resolveGoals(userGoals).startWeightKg);
+      setGoalKg(resolveGoals(userGoals).targetWeightKg);
     }
   }, [
     visible,
@@ -44,32 +45,37 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
     userGoals.targetWeightKg,
   ]);
 
-  const toDisplay = (valKg: number) =>
-    unit === 'kg' ? valKg : Math.round(valKg * 2.20462 * 10) / 10;
+  const toDisplay = (valKg: number) => kgToDisplay(valKg, unit);
 
   const handleStepStart = (deltaCurrentUnit: number) => {
     if (unit === 'kg') {
       setStartKg(prev =>
-        Math.max(30, Math.min(300, Math.round((prev + deltaCurrentUnit) * 10) / 10))
+        Math.max(
+          WEIGHT_KG_RANGE.min,
+          Math.min(WEIGHT_KG_RANGE.max, Math.round((prev + deltaCurrentUnit) * 10) / 10)
+        )
       );
     } else {
-      const currentLbs = startKg * 2.20462;
+      const currentLbs = kgToDisplay(startKg, 'lbs');
       const nextLbs = Math.max(66, Math.min(660, currentLbs + deltaCurrentUnit));
       // 2-decimal kg precision ensures +/- 0.1 lbs changes register cleanly
-      setStartKg(Math.round((nextLbs / 2.20462) * 100) / 100);
+      setStartKg(displayToKg(nextLbs, 'lbs'));
     }
   };
 
   const handleStepGoal = (deltaCurrentUnit: number) => {
     if (unit === 'kg') {
       setGoalKg(prev =>
-        Math.max(30, Math.min(300, Math.round((prev + deltaCurrentUnit) * 10) / 10))
+        Math.max(
+          WEIGHT_KG_RANGE.min,
+          Math.min(WEIGHT_KG_RANGE.max, Math.round((prev + deltaCurrentUnit) * 10) / 10)
+        )
       );
     } else {
-      const currentLbs = goalKg * 2.20462;
+      const currentLbs = kgToDisplay(goalKg, 'lbs');
       const nextLbs = Math.max(66, Math.min(660, currentLbs + deltaCurrentUnit));
       // 2-decimal kg precision ensures +/- 0.1 lbs changes register cleanly
-      setGoalKg(Math.round((nextLbs / 2.20462) * 100) / 100);
+      setGoalKg(displayToKg(nextLbs, 'lbs'));
     }
   };
 
@@ -95,7 +101,6 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 24) }]}>
-          {/* Header */}
           <View style={styles.modalHeader}>
             <View>
               <Text style={styles.modalTitle}>Weight Settings</Text>
@@ -116,7 +121,6 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollBody}
           >
-            {/* Preferred Unit Toggle */}
             <Text style={styles.fieldLabel}>Preferred Unit</Text>
             <View style={styles.unitPillContainer}>
               <Pressable
@@ -143,7 +147,6 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
               </Pressable>
             </View>
 
-            {/* Starting Weight Stepper Card */}
             <Text style={styles.fieldLabel}>Starting Weight</Text>
             <View style={styles.stepperCard}>
               <View style={styles.stepperRow}>
@@ -188,7 +191,6 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
               </View>
             </View>
 
-            {/* Target Goal Weight Stepper Card */}
             <Text style={styles.fieldLabel}>Target Goal Weight</Text>
             <View style={styles.stepperCard}>
               <View style={styles.stepperRow}>
@@ -233,7 +235,6 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
               </View>
             </View>
 
-            {/* Journey Summary Chip */}
             <View style={styles.summaryBox}>
               <Ionicons
                 name={isLoss ? 'trending-down-outline' : 'trending-up-outline'}
@@ -249,7 +250,6 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
               </Text>
             </View>
 
-            {/* Save Button */}
             <Pressable
               style={({ pressed }) => [styles.saveBtn, pressed && styles.saveBtnPressed]}
               onPress={handleSave}

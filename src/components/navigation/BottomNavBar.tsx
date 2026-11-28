@@ -47,7 +47,6 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
       ]}
     >
       <View testID="bar-content" style={styles.barContent}>
-        {/* Tab 1: Today */}
         <Pressable
           style={({ pressed }) => [styles.tabButton, pressed ? styles.pressedTab : null]}
           onPress={() => handleTabPress('today')}
@@ -65,7 +64,6 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
           </Text>
         </Pressable>
 
-        {/* Tab 2: Ria AI coach */}
         <Pressable
           style={({ pressed }) => [styles.tabButton, pressed ? styles.pressedTab : null]}
           onPress={() => handleTabPress('ria')}
@@ -83,7 +81,6 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
           </Text>
         </Pressable>
 
-        {/* Center Floating Action Button: AI Camera Snap (52x52, #CDE26D Lime Accent) */}
         <View style={styles.centerFabAnchor}>
           <Pressable
             testID="center-scan-fab"
@@ -96,7 +93,6 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
           </Pressable>
         </View>
 
-        {/* Tab 3: Analytics / Insights */}
         <Pressable
           style={({ pressed }) => [styles.tabButton, pressed ? styles.pressedTab : null]}
           onPress={() => handleTabPress('analytics')}
@@ -116,7 +112,6 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
           </Text>
         </Pressable>
 
-        {/* Tab 4: User Profile */}
         <Pressable
           style={({ pressed }) => [styles.tabButton, pressed ? styles.pressedTab : null]}
           onPress={() => handleTabPress('profile')}
@@ -139,7 +134,6 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
 };
 
 const styles = StyleSheet.create({
-  // Persistent Navigation Shell: 64px base height (+ hardware safe area inset)
   barContainer: {
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
@@ -185,7 +179,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 501,
   },
-  // Primary Food Vision Scan FAB: 52x52px, #CDE26D Lime Accent, 3px white halo, restrained neutral elevation
   centerFab: {
     width: 52,
     height: 52,

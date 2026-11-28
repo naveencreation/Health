@@ -8,15 +8,8 @@ import Svg, { Circle } from 'react-native-svg';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { PlateDistributionCardData } from '@/services/ai/types/ai.types';
-import {
-  CardHeader,
-  CardNote,
-  CardShell,
-  Divider,
-  fmt,
-  slotLabel,
-  CardText as Text,
-} from './RiaCardUI';
+import { CardHeader, CardNote, CardShell, Divider, slotLabel, CardText as Text } from './RiaCardUI';
+import { fmtInt } from '@/utils/format';
 
 export interface RiaPlateDistributionCardViewProps {
   data: PlateDistributionCardData;
@@ -52,7 +45,7 @@ export const RiaPlateDistributionCardView: React.FC<RiaPlateDistributionCardView
     return arc;
   });
   const score = scoreLabel(data.balanceScore);
-  const subtitle = [data.slot ? slotLabel(data.slot) : null, `${fmt(data.totalKcal)} kcal`]
+  const subtitle = [data.slot ? slotLabel(data.slot) : null, `${fmtInt(data.totalKcal)} kcal`]
     .filter(Boolean)
     .join(' · ');
 

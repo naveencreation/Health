@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { resolveGoals } from '@/services/domain/goals';
+import { WATER_GOAL_RANGE_ML } from '@/services/domain/goalsForm';
 import { View, Text, StyleSheet, Pressable, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useGoals } from '@/context/HealthContext';
+import { useGoals } from '@/context';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 
+const [MIN_WATER_GOAL_ML, MAX_WATER_GOAL_ML] = WATER_GOAL_RANGE_ML;
 const GOAL_PRESETS = [1500, 2000, 2500, 3000, 3500];
 
 export interface DailyWaterGoalModalProps {
@@ -21,18 +24,18 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
   onSave,
 }) => {
   const { userGoals, updateGoals } = useGoals();
-  const currentGoal = initialGoal ?? userGoals.waterGoalMl ?? 2500;
+  const currentGoal = initialGoal ?? resolveGoals(userGoals).waterGoalMl;
 
   const [editingGoal, setEditingGoal] = useState(currentGoal);
 
   useEffect(() => {
     if (visible) {
-      setEditingGoal(initialGoal ?? userGoals.waterGoalMl ?? 2500);
+      setEditingGoal(initialGoal ?? resolveGoals(userGoals).waterGoalMl);
     }
   }, [visible, initialGoal, userGoals.waterGoalMl]);
 
   const handleStepGoal = (delta: number) => {
-    setEditingGoal(prev => Math.min(6000, Math.max(500, prev + delta)));
+    setEditingGoal(prev => Math.min(MAX_WATER_GOAL_ML, Math.max(MIN_WATER_GOAL_ML, prev + delta)));
   };
 
   const handleSave = () => {
@@ -45,7 +48,6 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
     <Modal visible={visible} transparent={true} animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.modalOverlay} onPress={onClose}>
         <Pressable style={styles.modalContent} onPress={e => e.stopPropagation()}>
-          {/* Header */}
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Daily Water Goal</Text>
             <Pressable
@@ -63,23 +65,22 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
             Set your target daily hydration intake for healthy energy and metabolic balance.
           </Text>
 
-          {/* Stepper Display */}
           <View style={styles.stepperContainer}>
             <Pressable
               style={({ pressed }) => [
                 styles.stepperBtn,
                 pressed && styles.btnPressed,
-                editingGoal <= 500 && styles.stepperBtnDisabled,
+                editingGoal <= MIN_WATER_GOAL_ML && styles.stepperBtnDisabled,
               ]}
               onPress={() => handleStepGoal(-100)}
-              disabled={editingGoal <= 500}
+              disabled={editingGoal <= MIN_WATER_GOAL_ML}
               accessibilityRole="button"
               accessibilityLabel="Decrease water goal by 100 mL"
             >
               <Ionicons
                 name="remove"
                 size={22}
-                color={editingGoal <= 500 ? '#CBD5E1' : Colors.water}
+                color={editingGoal <= MIN_WATER_GOAL_ML ? '#CBD5E1' : Colors.water}
               />
             </Pressable>
 
@@ -92,22 +93,21 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
               style={({ pressed }) => [
                 styles.stepperBtn,
                 pressed && styles.btnPressed,
-                editingGoal >= 6000 && styles.stepperBtnDisabled,
+                editingGoal >= MAX_WATER_GOAL_ML && styles.stepperBtnDisabled,
               ]}
               onPress={() => handleStepGoal(100)}
-              disabled={editingGoal >= 6000}
+              disabled={editingGoal >= MAX_WATER_GOAL_ML}
               accessibilityRole="button"
               accessibilityLabel="Increase water goal by 100 mL"
             >
               <Ionicons
                 name="add"
                 size={22}
-                color={editingGoal >= 6000 ? '#CBD5E1' : Colors.water}
+                color={editingGoal >= MAX_WATER_GOAL_ML ? '#CBD5E1' : Colors.water}
               />
             </Pressable>
           </View>
 
-          {/* Quick Preset Pills */}
           <Text style={styles.presetsLabel}>Quick Presets</Text>
           <View style={styles.presetsRow}>
             {GOAL_PRESETS.map(preset => {
@@ -128,7 +128,6 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
             })}
           </View>
 
-          {/* Save Button */}
           <Pressable
             style={({ pressed }) => [styles.saveGoalBtn, pressed && styles.btnPressed]}
             onPress={handleSave}

@@ -7,6 +7,7 @@ import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { haptics } from '@/utils/haptics';
 import { DEFAULT_NOTIFICATION_SETTINGS } from '@/services/notifications/defaults';
+import { REMINDERS } from '@/services/notifications/registry';
 import { OnboardingHeader } from '../components/OnboardingHeader';
 
 export interface RemindersStepScreenProps {
@@ -22,9 +23,9 @@ export interface RemindersStepScreenProps {
   sectionProgress?: number;
 }
 
-// Fixed fire times; the planner hardcodes them (engine/planner.ts, steps and streak sections).
-const STEPS_TIME = '17:30';
-const STREAK_TIME = '21:00';
+// Fixed fire times, from the reminder registry the planner also reads.
+const STEPS_TIME = REMINDERS.steps.fixedTime;
+const STREAK_TIME = REMINDERS.streak.fixedTime;
 
 /** 'HH:mm' -> '1:00 pm'; withMinutes=false drops ':00' ('10 pm'). */
 const to12h = (hhmm: string, withMinutes = true): string => {

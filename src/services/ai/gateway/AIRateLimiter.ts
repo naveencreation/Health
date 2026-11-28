@@ -2,12 +2,32 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AIRateLimitStatus } from '../types/ai.types';
 import { AI_CONFIG } from '../config/AIConfig';
 import { toDateString } from '@/utils/dateUtils';
+import { fmtInt } from '@/utils/format';
+import { auth } from '@/services/firebase';
+import { ScopedStorage } from '@/services/storage/scopedStorage';
+import { LegacyKeys, ScopedBases } from '@/services/storage/keys';
 
 class AIRateLimiterService {
   private lastRequestTimestamp = 0;
   private recentRequestTimestamps: number[] = [];
   private cachedDailyDate = '';
+  private cachedDailyUid: string | undefined;
   private cachedDailyCount = 0;
+
+  /** Points the cached daily count at this day and user, reading it from storage on a change. */
+  private async syncDailyCount(today: string, uid: string | undefined): Promise<void> {
+    if (this.cachedDailyDate === today && this.cachedDailyUid === uid) return;
+    this.cachedDailyDate = today;
+    this.cachedDailyUid = uid;
+    // Per user (each account has its own Gemini key); the old device-global count for today is
+    // copied into the first user's key that reads it
+    const stored = await ScopedStorage.getRawWithLegacy(
+      ScopedBases.aiDailyUsage(today),
+      uid,
+      LegacyKeys.aiDailyUsage(today)
+    );
+    this.cachedDailyCount = stored ? parseInt(stored, 10) || 0 : 0;
+  }
 
   /**
    * Checks if an outbound AI request is permitted under rate limits.
@@ -47,11 +67,8 @@ class AIRateLimiterService {
 
     // 3. Daily Usage Tracker (Google AI Studio 1,500 RPD free ceiling)
     const today = toDateString();
-    if (this.cachedDailyDate !== today) {
-      this.cachedDailyDate = today;
-      const stored = await AsyncStorage.getItem(`@calori_ai_daily_usage_${today}`);
-      this.cachedDailyCount = stored ? parseInt(stored, 10) || 0 : 0;
-    }
+    const uid = auth.currentUser?.uid;
+    await this.syncDailyCount(today, uid);
 
     const isDailyWarning =
       this.cachedDailyCount >= AI_CONFIG.RATE_LIMIT.DAILY_QUOTA_WARNING_THRESHOLD;
@@ -59,8 +76,7 @@ class AIRateLimiterService {
     if (this.cachedDailyCount >= AI_CONFIG.RATE_LIMIT.DAILY_QUOTA_SAFETY_LIMIT) {
       return {
         allowed: false,
-        reason:
-          'Daily BYOK request limit reached (1,200 calls). Quota resets at midnight Pacific Time.',
+        reason: `Daily request limit reached (${fmtInt(AI_CONFIG.RATE_LIMIT.DAILY_QUOTA_SAFETY_LIMIT)} requests).`,
         waitMs: 60000,
         dailyUsageCount: this.cachedDailyCount,
         isDailyWarning: true,
@@ -83,11 +99,13 @@ class AIRateLimiterService {
     this.lastRequestTimestamp = now;
     this.recentRequestTimestamps.push(now);
 
+    // One date key per call: a count cached before midnight must not land in today's key
     const today = toDateString();
+    await this.syncDailyCount(today, auth.currentUser?.uid);
     this.cachedDailyCount += 1;
     try {
       await AsyncStorage.setItem(
-        `@calori_ai_daily_usage_${today}`,
+        ScopedStorage.getKey(ScopedBases.aiDailyUsage(today), this.cachedDailyUid),
         this.cachedDailyCount.toString()
       );
     } catch {

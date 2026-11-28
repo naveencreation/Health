@@ -146,7 +146,7 @@ export const Colors = {
   weightDark: '#BE123C', // Deep rose
   weightContainer: '#FFE4E6',
   onWeightContainer: '#BE123C',
-  weightLoss: '#10B981', // Emerald for weight loss delta per DESIGN.md line 224
+  weightLoss: '#10B981', // Emerald for weight loss delta per DESIGN.md
   weightGain: '#F43F5E', // Rose Coral for weight gain delta
 
   // Insights hero gradient (light coral -> primary -> deep coral)

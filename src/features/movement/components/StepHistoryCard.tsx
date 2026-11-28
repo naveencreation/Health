@@ -4,11 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { StepLogEntry, DailyLog } from '@/types';
-import {
-  formatHistoryDateHeader,
-  mapHealthConnectRecordsToStepEntries,
-  synthesizeSessionsFromTotal,
-} from '@/utils/stepHistoryUtils';
+import { isDeletableStepEntry, stepRowsForDay } from '../services/stepHistory';
 import {
   FootstepsOutlineSvg,
   ClockOutlineSvg,
@@ -16,31 +12,23 @@ import {
   LocationPinOutlineSvg,
   EmptyShoesOutlineSvg,
 } from './StepOutlineIcons';
-import { StepEntryActionPopover } from './StepEntryActionPopover';
+import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
 import { StepHistoryModal } from './StepHistoryModal';
+import { formatDayHeader } from '@/utils/format';
 
 export interface StepHistoryCardProps {
   dateStr: string;
-  totalSteps: number;
-  rawHealthRecords?: any[];
-  customEntries?: StepLogEntry[];
-  dailyLogs?: Record<string, DailyLog>;
+  dailyLogs: Record<string, DailyLog>;
   onDeleteEntry?: (entry: StepLogEntry, dateStr?: string) => void;
-  onOpenReport?: () => void;
   style?: StyleProp<ViewStyle>;
 }
 
 export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
   dateStr,
-  totalSteps,
-  rawHealthRecords = [],
-  customEntries,
   dailyLogs,
   onDeleteEntry,
-  onOpenReport,
   style,
 }) => {
-  // Popover state
   const [popoverState, setPopoverState] = useState<{
     visible: boolean;
     entry: StepLogEntry | null;
@@ -52,31 +40,12 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
     positionY: 300,
   });
 
-  // View All modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Derive display entries
-  const displayEntries: StepLogEntry[] = useMemo(() => {
-    // 1. If custom/manual entries passed, use them
-    if (customEntries && customEntries.length > 0) {
-      return customEntries;
-    }
-
-    // 2. If raw Health Connect records exist, map them
-    if (rawHealthRecords && rawHealthRecords.length > 0) {
-      const mapped = mapHealthConnectRecordsToStepEntries(rawHealthRecords);
-      if (mapped.length > 0) {
-        return mapped;
-      }
-    }
-
-    // 3. Fallback: If totalSteps > 0, synthesize realistic sessions
-    if (totalSteps > 0) {
-      return synthesizeSessionsFromTotal(totalSteps, dateStr);
-    }
-
-    return [];
-  }, [customEntries, rawHealthRecords, totalSteps, dateStr]);
+  const displayEntries = useMemo(
+    () => stepRowsForDay(dateStr, dailyLogs[dateStr]),
+    [dailyLogs, dateStr]
+  );
 
   const previewEntries = displayEntries.slice(0, 4);
   const hasEntries = displayEntries.length > 0;
@@ -104,7 +73,6 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
 
   return (
     <View style={[styles.wrapper, style]}>
-      {/* 1. Header: History (left) and View All → (right) */}
       <View style={styles.headerRow}>
         <Text style={styles.headerTitle}>History</Text>
 
@@ -120,10 +88,8 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
         </Pressable>
       </View>
 
-      {/* 2. Date Context Sub-header matching sample (e.g. Yesterday, Dec 21, 2024) */}
-      <Text style={styles.dateSubtitle}>{formatHistoryDateHeader(dateStr)}</Text>
+      <Text style={styles.dateSubtitle}>{formatDayHeader(dateStr, { weekday: true })}</Text>
 
-      {/* 3. Main White Card Container */}
       <View style={styles.cardContainer}>
         {!hasEntries ? (
           <View style={styles.emptyContainer}>
@@ -143,7 +109,6 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
                   key={entry.id || `step_row_${index}`}
                   style={[styles.row, !isLast && styles.rowBorderBottom]}
                 >
-                  {/* Column 1: Steps (Orange Outline) */}
                   <View style={[styles.col, styles.colSteps]}>
                     <View style={styles.iconCell}>
                       <FootstepsOutlineSvg size={20} color="#F97316" />
@@ -153,7 +118,6 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
                     </Text>
                   </View>
 
-                  {/* Column 2: Time Duration (Green Outline) */}
                   <View style={[styles.col, styles.colTime]}>
                     <View style={styles.iconCell}>
                       <ClockOutlineSvg size={20} color="#22C55E" />
@@ -163,7 +127,6 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
                     </Text>
                   </View>
 
-                  {/* Column 3: Calories Burned (Red Outline with double-peak cleft) */}
                   <View style={[styles.col, styles.colCalories]}>
                     <View style={styles.iconCell}>
                       <FlameOutlineSvg size={20} color="#EF4444" />
@@ -173,7 +136,6 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
                     </Text>
                   </View>
 
-                  {/* Column 4: Distance in KM (Blue Outline) */}
                   <View style={[styles.col, styles.colDistance]}>
                     <View style={styles.iconCell}>
                       <LocationPinOutlineSvg size={20} color="#0EA5E9" />
@@ -183,7 +145,6 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
                     </Text>
                   </View>
 
-                  {/* Column 5: 3-Dots Kebab Menu */}
                   <Pressable
                     style={({ pressed }) => [styles.kebabBtn, pressed && styles.btnPressed]}
                     onPress={e => handleOpenMenu(entry, e)}
@@ -200,26 +161,28 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
         )}
       </View>
 
-      {/* Floating 3-Dots Action Popover */}
-      <StepEntryActionPopover
-        visible={popoverState.visible}
+      <EntryActionPopover
+        look={ENTRY_POPOVER_LOOKS.step}
+        visible={popoverState.visible && !!popoverState.entry}
         positionY={popoverState.positionY}
         positionX={popoverState.positionX}
-        entry={popoverState.entry}
-        onDelete={handleDelete}
+        deleteDisabledNote={
+          popoverState.entry && !isDeletableStepEntry(popoverState.entry)
+            ? 'Synced from Health Connect'
+            : undefined
+        }
+        onDelete={() => {
+          if (popoverState.entry) handleDelete(popoverState.entry);
+        }}
         onClose={handleClosePopover}
       />
 
-      {/* Full "View All" Modal */}
       <StepHistoryModal
         visible={isModalOpen}
         dateStr={dateStr}
-        entries={displayEntries}
-        totalSteps={totalSteps}
         dailyLogs={dailyLogs}
         onClose={() => setIsModalOpen(false)}
         onDeleteEntry={onDeleteEntry}
-        onOpenReport={onOpenReport}
       />
     </View>
   );

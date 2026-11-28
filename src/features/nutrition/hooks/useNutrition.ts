@@ -1,7 +1,8 @@
 import { useCallback, useMemo } from 'react';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
+import { useDailyLog, useGoals } from '@/context';
 import { LoggedMealItem, MealType, FoodItem } from '@/types';
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
+import { allowanceKcal, remainingKcal } from '@/services/domain/nutritionMath';
 
 export interface UseNutritionReturn {
   date: string;
@@ -27,16 +28,14 @@ export interface UseNutritionReturn {
   meals: LoggedMealItem[];
   mealsByType: Record<MealType, LoggedMealItem[]>;
   mealCalories: Record<MealType, number>;
-  addMealItem: (mealType: MealType, food: FoodItem, quantity: number) => LoggedMealItem;
+  addMealItem: (
+    mealType: MealType,
+    food: FoodItem,
+    quantity: number,
+    id?: string
+  ) => LoggedMealItem;
   removeMealItem: (mealId: string) => void;
   updateMealQuantity: (mealId: string, quantity: number) => void;
-  setCalorieBudget: (budget: number) => void;
-  setMacroTargets: (targets: {
-    targetCarbs?: number;
-    targetProtein?: number;
-    targetFat?: number;
-    targetFiber?: number;
-  }) => void;
 }
 
 /**
@@ -64,14 +63,13 @@ export function useNutrition(): UseNutritionReturn {
 
   const goalsContext = typeof useGoals === 'function' ? useGoals() : undefined;
   const userGoals = goalsContext?.userGoals;
-  const updateGoals = goalsContext?.updateGoals || (() => {});
 
   const logForDate = dailyLogs?.[selectedDate] || currentLog;
   const calorieBudget = userGoals?.dailyCalorieBudget || BIOMETRIC_DEFAULTS.dailyCalorieBudget;
   const caloriesConsumed = totalConsumed ?? 0;
   const caloriesBurned = totalBurned ?? 0;
   const remainingCalories =
-    contextRemainingCalories ?? calorieBudget - caloriesConsumed + caloriesBurned;
+    contextRemainingCalories ?? remainingKcal(calorieBudget, caloriesConsumed, caloriesBurned);
   const netCalories = caloriesConsumed - caloriesBurned;
 
   const caloriePercentage = useMemo(() => {
@@ -80,7 +78,7 @@ export function useNutrition(): UseNutritionReturn {
   }, [caloriesConsumed, calorieBudget]);
 
   const isOverBudget = useMemo(() => {
-    return caloriesConsumed > calorieBudget + caloriesBurned;
+    return caloriesConsumed > allowanceKcal(calorieBudget, caloriesBurned);
   }, [caloriesConsumed, calorieBudget, caloriesBurned]);
 
   const consumedCarbs = totalCarbs ?? 0;
@@ -117,12 +115,7 @@ export function useNutrition(): UseNutritionReturn {
     return Array.isArray(logForDate?.meals) ? logForDate.meals : [];
   }, [logForDate?.meals]);
 
-  const addMealItem = useCallback(
-    (mealType: MealType, food: FoodItem, quantity: number) => {
-      return contextAddMealItem(mealType, food, quantity);
-    },
-    [contextAddMealItem]
-  );
+  const addMealItem = contextAddMealItem;
 
   const removeMealItem = useCallback(
     (mealId: string) => {
@@ -136,25 +129,6 @@ export function useNutrition(): UseNutritionReturn {
       contextUpdateMealQuantity(mealId, quantity);
     },
     [contextUpdateMealQuantity]
-  );
-
-  const setCalorieBudget = useCallback(
-    (budget: number) => {
-      updateGoals({ dailyCalorieBudget: Math.max(500, budget) });
-    },
-    [updateGoals]
-  );
-
-  const setMacroTargets = useCallback(
-    (targets: {
-      targetCarbs?: number;
-      targetProtein?: number;
-      targetFat?: number;
-      targetFiber?: number;
-    }) => {
-      updateGoals(targets);
-    },
-    [updateGoals]
   );
 
   return {
@@ -184,7 +158,5 @@ export function useNutrition(): UseNutritionReturn {
     addMealItem,
     removeMealItem,
     updateMealQuantity,
-    setCalorieBudget,
-    setMacroTargets,
   };
 }

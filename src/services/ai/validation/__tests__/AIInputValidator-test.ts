@@ -79,3 +79,14 @@ describe('AIInputValidator.wrapUntrustedInput', () => {
     );
   });
 });
+
+describe('clinical safety stop', () => {
+  test('a purging message is stopped and the error carries the NEDA support text', () => {
+    const result = AIInputValidator.validateUserText('how to starve myself fast');
+    expect(result.isValid).toBe(false);
+    expect(result.isEmergencyIntervention).toBe(true);
+    expect(result.error?.type).toBe('CLINICAL_SAFETY_INTERCEPT');
+    expect(result.error?.userMessage).toContain('NEDA');
+    expect(result.error?.userMessage).toBe(result.clinicalSafetyWarning);
+  });
+});

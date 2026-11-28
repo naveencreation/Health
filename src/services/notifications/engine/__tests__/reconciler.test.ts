@@ -9,21 +9,15 @@ jest.mock('../../expoNotifications', () => ({
   scheduleNotificationAsync: (...args: any[]) => mockScheduleNotificationAsync(...args),
   getAllScheduledNotificationsAsync: (...args: any[]) =>
     mockGetAllScheduledNotificationsAsync(...args),
+  cancelScheduledNotificationAsync: (...args: any[]) =>
+    mockCancelScheduledNotificationAsync(...args),
   SchedulableTriggerInputTypes: {
     DATE: 'date',
   },
 }));
 
-jest.mock('expo-notifications/build/cancelScheduledNotificationAsync', () => ({
-  cancelScheduledNotificationAsync: (...args: any[]) =>
-    mockCancelScheduledNotificationAsync(...args),
-}));
-
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  NotificationReconciler,
-  LEGACY_MIGRATION_FLAG_KEY,
-} from '../reconciler';
+import { NotificationReconciler, LEGACY_MIGRATION_FLAG_KEY } from '../reconciler';
 import { PlannedNotification } from '../../types';
 
 describe('NotificationReconciler', () => {
@@ -192,9 +186,7 @@ describe('NotificationReconciler', () => {
     await NotificationReconciler.reconcile([]);
 
     // Legacy random notification should be cancelled
-    expect(mockCancelScheduledNotificationAsync).toHaveBeenCalledWith(
-      'legacy_random_notif_1'
-    );
+    expect(mockCancelScheduledNotificationAsync).toHaveBeenCalledWith('legacy_random_notif_1');
 
     // Flag should now be set
     const flag = await AsyncStorage.getItem(LEGACY_MIGRATION_FLAG_KEY);

@@ -1,20 +1,27 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   initializeHealthConnect,
-  getTodayStepsAggregate,
-  getTodayStepsRecords,
   getStepsAggregateForDate,
   getStepsRecordsForDate,
-  getTodayDateIsoString,
 } from './healthConnect';
 
 import { hasStepsPermission, requestStepsPermission } from './healthPermissions';
+import { shiftDateClamped, toDateString } from '@/utils/dateUtils';
+import { auth } from '@/services/firebase';
+import { ScopedStorage } from '@/services/storage/scopedStorage';
+import { LegacyKeys, ScopedBases } from '@/services/storage/keys';
 
-export const BACKFILL_STORAGE_KEY = '@calori_hc_backfill_completed_v1';
+// Per user (the backfilled steps land in that user's logs). The old device-global flag is read
+// once and copied into the user's key, so users who already backfilled are not backfilled again.
+export const BACKFILL_STORAGE_KEY = ScopedBases.hcBackfillCompleted;
 
 export async function isBackfillCompleted(): Promise<boolean> {
   try {
-    const val = await AsyncStorage.getItem(BACKFILL_STORAGE_KEY);
+    const val = await ScopedStorage.getRawWithLegacy(
+      BACKFILL_STORAGE_KEY,
+      auth.currentUser?.uid,
+      LegacyKeys.hcBackfillCompleted
+    );
     return val === 'true';
   } catch {
     return false;
@@ -23,7 +30,10 @@ export async function isBackfillCompleted(): Promise<boolean> {
 
 export async function markBackfillCompleted(): Promise<void> {
   try {
-    await AsyncStorage.setItem(BACKFILL_STORAGE_KEY, 'true');
+    await AsyncStorage.setItem(
+      ScopedStorage.getKey(BACKFILL_STORAGE_KEY, auth.currentUser?.uid),
+      'true'
+    );
   } catch (e) {
     console.warn('[healthService] Failed to mark backfill completed:', e);
   }
@@ -96,17 +106,6 @@ export async function getStepsForDate(dateStr: string): Promise<{ steps: number;
   }
 }
 
-export async function getTodaySteps(): Promise<number> {
-  const data = await getStepsForDate(getTodayDateIsoString());
-  return data.steps;
-}
-
-export function getYesterdayDateString(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return getTodayDateIsoString(d);
-}
-
 /**
  * Tier 2: Rolling 48-Hour Sync (Today + Yesterday)
  * Catches smartwatch sync delays (steps taken late at night that sync the next morning)
@@ -115,8 +114,8 @@ export async function syncRolling48Hours(): Promise<{
   today: { dateStr: string; steps: number; records: any[] };
   yesterday: { dateStr: string; steps: number; records: any[] };
 }> {
-  const todayStr = getTodayDateIsoString();
-  const yesterdayStr = getYesterdayDateString();
+  const todayStr = toDateString();
+  const yesterdayStr = shiftDateClamped(todayStr, -1);
 
   const [todayData, yesterdayData] = await Promise.all([
     getStepsForDate(todayStr),
@@ -142,7 +141,7 @@ export async function backfillPastSevenDays(): Promise<
   for (let i = 1; i <= 7; i++) {
     const d = new Date(today);
     d.setDate(today.getDate() - i);
-    dates.push(getTodayDateIsoString(d));
+    dates.push(toDateString(d));
   }
 
   const results = await Promise.all(
@@ -154,13 +153,4 @@ export async function backfillPastSevenDays(): Promise<
 
   await markBackfillCompleted();
   return results.filter(r => r.steps > 0);
-}
-
-/**
- * Tier 3: On-Demand Single-Day Fetch (Lazy Fetch)
- */
-export async function fetchSingleDaySteps(
-  dateStr: string
-): Promise<{ steps: number; records: any[] }> {
-  return getStepsForDate(dateStr);
 }

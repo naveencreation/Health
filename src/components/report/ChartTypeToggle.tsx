@@ -29,7 +29,6 @@ export const ChartTypeToggle: React.FC<ChartTypeToggleProps> = ({
 
   return (
     <View style={styles.toggleContainer}>
-      {/* 1. Bar Chart Option */}
       <Pressable
         style={({ pressed }) => [
           styles.toggleBtn,
@@ -70,7 +69,6 @@ export const ChartTypeToggle: React.FC<ChartTypeToggleProps> = ({
         </Svg>
       </Pressable>
 
-      {/* 2. Line Chart Option */}
       <Pressable
         style={({ pressed }) => [
           styles.toggleBtn,

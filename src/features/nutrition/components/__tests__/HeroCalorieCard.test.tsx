@@ -6,13 +6,11 @@ import { toDateString, parseDateString, SHORT_DAY_NAMES } from '@/utils/dateUtil
 const mockSetSelectedDate = jest.fn();
 const mockUseDailyLog = jest.fn();
 const mockUseGoals = jest.fn();
-const mockUseAnalytics = jest.fn();
 const mockUseAuth = jest.fn();
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: () => mockUseDailyLog(),
   useGoals: () => mockUseGoals(),
-  useAnalytics: () => mockUseAnalytics(),
   useAuth: () => mockUseAuth(),
 }));
 
@@ -41,9 +39,6 @@ describe('HeroCalorieCard (Rolling 7-Day Synchronization)', () => {
         targetFat: 60,
         goal: 'maintain',
       },
-    });
-    mockUseAnalytics.mockReturnValue({
-      weeklyLogs: [],
     });
     mockUseAuth.mockReturnValue({
       currentUser: { id: 'test_uid', isGuest: false },

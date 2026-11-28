@@ -1,7 +1,8 @@
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
-import { ActivityLevelScreen, activityReply } from '../ActivityLevelScreen';
-import { STEP_GOALS, ActivityLevel } from '../../services/onboardingCalculator';
+import { ActivityLevelScreen } from '../ActivityLevelScreen';
+import { activityReply } from '../../services/onboardingCopy';
+import { STEP_GOALS, ActivityLevel } from '@/services/domain/plan';
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',

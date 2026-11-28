@@ -36,8 +36,6 @@ export interface FoodImageProps {
 }
 
 /**
- * FoodImage
- * ─────────
  * The canonical rendering primitive for all food images in Calorify.
  *
  * It decouples HOW the image is presented (aspectRatio, contentFit)
@@ -72,12 +70,10 @@ export const FoodImage: React.FC<FoodImageProps> = React.memo(
       overflow: 'hidden',
     };
 
-    // Show fallback when: no source provided, or image failed to load
     if (!source || imgError) {
       if (fallback) {
         return <View style={[containerStyle, styles.fallbackWrapper, style]}>{fallback}</View>;
       }
-      // Default placeholder: empty colored box with same shape
       return <View style={[containerStyle, style]} />;
     }
 

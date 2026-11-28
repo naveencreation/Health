@@ -1,23 +1,33 @@
 import { DailyLog, UserGoals } from '@/types';
 import { MetabolicInsight } from '../types/ai.types';
+import { resolveGoals } from '@/services/domain/goals';
+import {
+  calculateBmr,
+  calculateTdee,
+  calorieFloor,
+  KCAL_PER_KG,
+  WEIGHT_KG_RANGE,
+} from '@/services/domain/plan';
+import { sumMeals } from '@/services/domain/nutritionMath';
+import { parseDateString, toDateString } from '@/utils/dateUtils';
+
+/** Days of history the empirical analysis reads. */
+const WINDOW_DAYS = 14;
 
 export class MetabolicAdaptiveEngineService {
   /**
-   * Calculates baseline standard TDEE using Mifflin-St Jeor formula with activity multiplier.
+   * Baseline TDEE from the plan engine: Mifflin-St Jeor BMR times the user's activity level
+   * (moderately active when unset). Missing biometrics fall back to BIOMETRIC_DEFAULTS.
    */
   calculateStandardTdee(goals?: Partial<UserGoals>): number {
-    const weight = goals?.currentWeightKg || 70;
-    const height = goals?.heightCm || 170;
-    const age = goals?.age || 28;
-    const isFemale = goals?.gender?.toLowerCase() === 'female';
-
-    // Mifflin-St Jeor BMR
-    const bmr = isFemale
-      ? 10 * weight + 6.25 * height - 5 * age - 161
-      : 10 * weight + 6.25 * height - 5 * age + 5;
-
-    // Default moderate activity factor (1.35)
-    return Math.round(bmr * 1.35);
+    const g = resolveGoals(goals);
+    const bmr = calculateBmr({
+      weightKg: g.currentWeightKg,
+      heightCm: g.heightCm,
+      age: g.age,
+      gender: g.gender,
+    });
+    return calculateTdee(bmr, g.activityLevel);
   }
 
   /**
@@ -25,21 +35,26 @@ export class MetabolicAdaptiveEngineService {
    * and detect metabolic plateaus, rapid loss, or healthy adaptation.
    */
   analyzeMetabolism(
-    dailyLogs: DailyLog[],
-    userGoals?: Partial<UserGoals>
+    allLogs: DailyLog[],
+    userGoals?: Partial<UserGoals>,
+    today: string = toDateString()
   ): MetabolicInsight {
     const standardTdee = this.calculateStandardTdee(userGoals);
     const currentCalorieTarget = userGoals?.dailyCalorieBudget || standardTdee;
-    const isFemale = userGoals?.gender?.toLowerCase() === 'female';
-    const clinicalFloor = isFemale ? 1200 : 1500;
+    // AI advice treats any non-female profile with the stricter male floor (same as RiaCardParser).
+    const clinicalFloor = calorieFloor(
+      userGoals?.gender === 'female' ? 'female' : 'male',
+      userGoals?.age
+    );
 
-    // Filter to valid logged days in the last 14 days
-    const validDays = dailyLogs.filter(d => {
-      const dayKcal = d.meals?.reduce((sum, m) => sum + (m.calories || 0), 0) || 0;
-      return dayKcal >= 500;
-    });
+    // Only the last 14 days (today included) count
+    const windowStart = parseDateString(today);
+    windowStart.setDate(windowStart.getDate() - (WINDOW_DAYS - 1));
+    const firstDay = toDateString(windowStart);
+    const dailyLogs = allLogs.filter(d => d.date >= firstDay && d.date <= today);
 
-    // If insufficient data logged (< 4 days), return preliminary estimate
+    const validDays = dailyLogs.filter(d => sumMeals(d.meals).calories >= 500);
+
     if (validDays.length < 4) {
       return {
         observedTdee: standardTdee,
@@ -54,17 +69,12 @@ export class MetabolicAdaptiveEngineService {
       };
     }
 
-    // Compute average intake over valid days
-    const totalLoggedKcal = validDays.reduce((sum, d) => {
-      const dayKcal = d.meals?.reduce((mSum, m) => mSum + (m.calories || 0), 0) || 0;
-      return sum + dayKcal;
-    }, 0);
+    const totalLoggedKcal = validDays.reduce((sum, d) => sum + sumMeals(d.meals).calories, 0);
     const avgIntake = Math.round(totalLoggedKcal / validDays.length);
 
-    // Extract weight points
     const weightPoints: Array<{ date: string; weightKg: number }> = [];
     for (const d of dailyLogs) {
-      if (d.weightKg && d.weightKg > 30 && d.weightKg < 300) {
+      if (d.weightKg && d.weightKg > WEIGHT_KG_RANGE.min && d.weightKg < WEIGHT_KG_RANGE.max) {
         weightPoints.push({ date: d.date, weightKg: d.weightKg });
       } else if (d.weightEntries && d.weightEntries.length > 0) {
         const lastEntry = d.weightEntries[d.weightEntries.length - 1];
@@ -74,7 +84,6 @@ export class MetabolicAdaptiveEngineService {
       }
     }
 
-    // Sort weight points by date
     weightPoints.sort((a, b) => a.date.localeCompare(b.date));
 
     // If fewer than 2 distinct weight logs across the window, assume intake-based estimate
@@ -96,13 +105,12 @@ export class MetabolicAdaptiveEngineService {
     const endWeight = weightPoints[weightPoints.length - 1].weightKg;
     const weightDeltaKg = startWeight - endWeight; // Positive if lost weight, negative if gained
 
-    // Days span between first and last weight
     const startDate = new Date(weightPoints[0].date).getTime();
     const endDate = new Date(weightPoints[weightPoints.length - 1].date).getTime();
-    const daysSpan = Math.max(1, Math.round((endDate - startDate) / (1000 * 60 * 60 * 24))) || validDays.length;
+    const daysSpan =
+      Math.max(1, Math.round((endDate - startDate) / (1000 * 60 * 60 * 24))) || validDays.length;
 
-    // Energy equivalence of 1 kg human adipose tissue / body mass is ~7700 kcal
-    const totalEnergyDelta = weightDeltaKg * 7700;
+    const totalEnergyDelta = weightDeltaKg * KCAL_PER_KG;
     const dailyEnergyDelta = totalEnergyDelta / daysSpan;
 
     // Observed TDEE = Average daily calorie intake + daily energy deficit
@@ -110,14 +118,15 @@ export class MetabolicAdaptiveEngineService {
     const diffKcal = observedTdee - standardTdee;
     const adaptationRatePct = Math.round((diffKcal / standardTdee) * 100);
 
-    const confidence: 'moderate' | 'high' = validDays.length >= 8 && daysSpan >= 7 ? 'high' : 'moderate';
+    const confidence: 'moderate' | 'high' =
+      validDays.length >= 8 && daysSpan >= 7 ? 'high' : 'moderate';
 
-    // Body weight loss percentage per week
     const currentWeight = userGoals?.currentWeightKg || endWeight;
     const weeklyLossKg = (weightDeltaKg / daysSpan) * 7;
     const weeklyLossPct = currentWeight > 0 ? (weeklyLossKg / currentWeight) * 100 : 0;
 
-    let status: 'plateau' | 'healthy_progress' | 'rapid_loss' | 'surplus_gain' | 'maintenance' = 'healthy_progress';
+    let status: 'plateau' | 'healthy_progress' | 'rapid_loss' | 'surplus_gain' | 'maintenance' =
+      'healthy_progress';
     let recommendedBudget = currentCalorieTarget;
     let recommendationReason = '';
 
@@ -140,8 +149,7 @@ export class MetabolicAdaptiveEngineService {
     } else if (weeklyLossPct >= 0.3 && weeklyLossPct <= 1.2) {
       status = 'healthy_progress';
       recommendedBudget = currentCalorieTarget;
-      recommendationReason =
-        `Healthy steady progress: losing ~${weeklyLossKg.toFixed(2)} kg/week (${weeklyLossPct.toFixed(1)}% body mass). Current target is optimized.`;
+      recommendationReason = `Healthy steady progress: losing ~${weeklyLossKg.toFixed(2)} kg/week (${weeklyLossPct.toFixed(1)}% body mass). Current target is optimized.`;
     } else if (weightDeltaKg < -0.3) {
       status = 'surplus_gain';
       const proposed = Math.max(clinicalFloor, Math.round(currentCalorieTarget - 150));

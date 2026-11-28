@@ -4,16 +4,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts, Typography, ArchitecturalSurfaces } from '@/theme/typography';
 import { IconSizes } from '@/theme/icons';
-import { useGoals } from '@/context/HealthContext';
 import { useHydration } from '@/features/hydration/hooks/useHydration';
 import { useWeight } from '@/features/weight/hooks/useWeight';
 import { useMovement } from '@/features/movement/hooks/useMovement';
-import {
-  BMI_SPECTRUM_CATEGORIES,
-  getTodayBMICategory,
-} from '@/features/weight/utils/bmiCalculator';
 import { AnimatedProgressBar } from '../common/AnimatedProgressBar';
 import { SneakerIcon, DropIcon, ScaleIcon, BodyIcon } from './MetricIcons';
+import { BMI_BAR_MAX, BMI_CATEGORIES, BMI_SCALE_MIN } from '@/services/domain/bmi';
 
 interface TodayMetricGridProps {
   onOpenWater?: () => void;
@@ -78,10 +74,10 @@ const Tile: React.FC<TileProps> = ({
 );
 
 // BMI colour bar over 15–40: underweight / normal / overweight / obese
-const BMI_MIN = 15;
-const BMI_MAX = 40;
+const BMI_MIN = BMI_SCALE_MIN;
+const BMI_MAX = BMI_BAR_MAX;
 const BMI_SEGMENTS = (['underweight', 'normal', 'overweight', 'obese_1'] as const).map(id => {
-  const c = BMI_SPECTRUM_CATEGORIES.find(cat => cat.id === id)!;
+  const c = BMI_CATEGORIES.find(cat => cat.id === id)!;
   const from = id === 'underweight' ? BMI_MIN : c.minBMI;
   const to = id === 'obese_1' ? BMI_MAX : c.maxBMI;
   return { id, flex: to - from, color: c.color };
@@ -114,7 +110,6 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
   onOpenSteps,
   onEditGoal,
 }) => {
-  const { userGoals } = useGoals();
   const { currentWaterMl, targetWaterMl, percentage } = useHydration();
   const {
     unit,
@@ -125,13 +120,13 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
     isGain,
     progressPercent,
     bmi,
+    bmiCategory,
   } = useWeight();
   const { steps, stepGoal, barPercent } = useMovement();
 
-  // useWeight falls back to a default height; don't show a made-up BMI
-  const hasHeight = !!userGoals.heightCm && userGoals.heightCm > 0;
-  const bmiCategory = getTodayBMICategory(bmi);
-  const bmiColor = hasHeight ? bmiCategory.color : Colors.textMuted;
+  // bmi is null until a height is on file
+  const hasHeight = bmi !== null && bmiCategory !== null;
+  const bmiColor = bmiCategory ? bmiCategory.color : Colors.textMuted;
   const unitWord = unit === 'kg' ? 'kilograms' : 'pounds';
   const goalText = `Goal ${displayTargetWeight} ${unit}`;
   const hasDelta = isLoss || isGain;
@@ -210,7 +205,7 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
           tint={`${bmiColor}1A`}
           value={hasHeight ? bmi.toFixed(1) : '—'}
           context={hasHeight ? bmiCategory.name : 'Add your height'}
-          bar={<BmiBar bmi={hasHeight ? bmi : null} />}
+          bar={<BmiBar bmi={bmi} />}
           onPress={hasHeight ? onOpenWeight : (onEditGoal ?? onOpenWeight)}
           a11yLabel={
             hasHeight

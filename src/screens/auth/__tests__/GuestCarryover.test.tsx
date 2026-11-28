@@ -1,7 +1,6 @@
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { SignInScreen } from '../SignInScreen';
-import { SignUpScreen } from '../SignUpScreen';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('react-native-safe-area-context', () => {
@@ -20,7 +19,7 @@ const mockLogin = jest.fn().mockResolvedValue({ success: true });
 let mockIsGuest = true;
 let mockLogs: Record<string, any> = {};
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useAuth: () => ({
     login: mockLogin,
     loginDemo: jest.fn(),
@@ -90,30 +89,5 @@ describe('SignInScreen guest warning', () => {
     await fill(utils);
     await fireEvent.press(utils.getByTestId('btn-signin-submit'));
     await waitFor(() => expect(mockLogin).toHaveBeenCalled());
-  });
-});
-
-describe('SignUpScreen guest note', () => {
-  beforeEach(() => {
-    mockIsGuest = true;
-    withLogs(1);
-  });
-
-  it('shows the carry-over note for a guest with logs', async () => {
-    const { getByTestId, getByText } = await render(<SignUpScreen onBack={jest.fn()} />);
-    expect(getByTestId('guest-carryover-note')).toBeTruthy();
-    expect(getByText('Your 1 day of logs come with you')).toBeTruthy();
-  });
-
-  it('hides it for non-guests and empty guests', async () => {
-    mockIsGuest = false;
-    expect(
-      (await render(<SignUpScreen onBack={jest.fn()} />)).queryByTestId('guest-carryover-note')
-    ).toBeNull();
-    mockIsGuest = true;
-    withLogs(0);
-    expect(
-      (await render(<SignUpScreen onBack={jest.fn()} />)).queryByTestId('guest-carryover-note')
-    ).toBeNull();
   });
 });

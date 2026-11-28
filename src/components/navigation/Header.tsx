@@ -4,10 +4,11 @@ import Animated, { useAnimatedStyle, interpolate, SharedValue } from 'react-nati
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { useAuth, useGoals, useDailyLog } from '@/context/HealthContext';
+import { useAuth, useGoals, useDailyLog } from '@/context';
 import { usePro } from '@/features/subscription';
 import { DEFAULT_AVATAR_URL } from '@/data/avatars';
 import { UserAvatar } from '@/components/common/UserAvatar';
+import { FULL_DAY_NAMES, SHORT_MONTHS, parseDateString } from '@/utils/dateUtils';
 
 interface HeaderProps {
   onSearchPress?: () => void;
@@ -17,22 +18,6 @@ interface HeaderProps {
   scrollY?: SharedValue<number>;
   isScrolled?: boolean;
 }
-
-const SHORT_DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const SHORT_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
 
 const HIT_SLOP_6 = { top: 6, bottom: 6, left: 6, right: 6 };
 const HIT_SLOP_8 = { top: 8, bottom: 8, left: 8, right: 8 };
@@ -54,21 +39,11 @@ const HeaderComponent: React.FC<HeaderProps> = ({
 
   const formattedDate = useMemo(() => {
     if (!selectedDate) return 'Today';
-    const parts = selectedDate.split('-');
-    if (parts.length === 3) {
-      const d = new Date(
-        parseInt(parts[0], 10),
-        parseInt(parts[1], 10) - 1,
-        parseInt(parts[2], 10)
-      );
-      const dayName = SHORT_DAY_NAMES[d.getDay()];
-      const monthName = SHORT_MONTHS[d.getMonth()];
-      const dayNum = d.getDate();
-      return isViewingToday
-        ? `Today • ${dayNum} ${monthName}`
-        : `${dayName}, ${dayNum} ${monthName}`;
-    }
-    return selectedDate;
+    const d = parseDateString(selectedDate);
+    const dayName = FULL_DAY_NAMES[d.getDay()].slice(0, 3);
+    const monthName = SHORT_MONTHS[d.getMonth()];
+    const dayNum = d.getDate();
+    return isViewingToday ? `Today • ${dayNum} ${monthName}` : `${dayName}, ${dayNum} ${monthName}`;
   }, [selectedDate, isViewingToday]);
 
   const calLeft = remainingCalories ?? 0;
@@ -96,7 +71,6 @@ const HeaderComponent: React.FC<HeaderProps> = ({
   return (
     <View style={styles.headerWrapper}>
       <View style={styles.topBar}>
-        {/* Left: Avatar + Morphing Text (Welcome Naveen -> Today & Calorie HUD) */}
         <View style={styles.userSection}>
           <Animated.View style={avatarStyle}>
             <Pressable
@@ -113,9 +87,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
             </Pressable>
           </Animated.View>
 
-          {/* Morphing Center Zone */}
           <View style={styles.textMorphZone}>
-            {/* 1. Welcome Stack (Visible at rest, fades out on scroll) */}
             <Animated.View
               style={[
                 styles.welcomeStack,
@@ -129,7 +101,12 @@ const HeaderComponent: React.FC<HeaderProps> = ({
                 </Text>
                 {isPro && !isEarlyAccess ? (
                   <View style={styles.proTag} accessibilityLabel="Nomzo Pro Member">
-                    <Ionicons name="sparkles" size={10} color={Colors.warningDark} style={styles.proTagIcon} />
+                    <Ionicons
+                      name="sparkles"
+                      size={10}
+                      color={Colors.warningDark}
+                      style={styles.proTagIcon}
+                    />
                     <Text style={styles.proTagText}>PRO ✦</Text>
                   </View>
                 ) : currentUser?.isGuest ? (
@@ -139,11 +116,12 @@ const HeaderComponent: React.FC<HeaderProps> = ({
                 ) : null}
               </View>
               <Text style={styles.userNameText} numberOfLines={1} maxFontSizeMultiplier={1.15}>
-                {currentUser?.name || userGoals.name || (currentUser?.isGuest ? 'Guest Explorer' : 'User')}
+                {currentUser?.name ||
+                  userGoals.name ||
+                  (currentUser?.isGuest ? 'Guest Explorer' : 'User')}
               </Text>
             </Animated.View>
 
-            {/* 2. Collapsed HUD (Fades in on scroll in the exact same spot) */}
             {scrollY ? (
               <Animated.View
                 style={[
@@ -184,7 +162,6 @@ const HeaderComponent: React.FC<HeaderProps> = ({
           </View>
         </View>
 
-        {/* Right: Search and Notification Buttons (Rock solid, zero movement!) */}
         <View style={styles.actionButtonsRow}>
           <Pressable
             style={({ pressed }) => [
@@ -214,7 +191,6 @@ const HeaderComponent: React.FC<HeaderProps> = ({
         </View>
       </View>
 
-      {/* Guest Banner if exploring without registered account */}
       {currentUser?.isGuest && onSignInPress ? (
         <Pressable
           style={({ pressed }) => [styles.guestBanner, pressed ? styles.guestBannerPressed : null]}

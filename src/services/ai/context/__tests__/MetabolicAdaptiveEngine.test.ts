@@ -1,6 +1,8 @@
 import { MetabolicAdaptiveEngine } from '../MetabolicAdaptiveEngine';
 import { DailyLog, UserGoals } from '@/types';
 
+const TODAY = '2026-10-09';
+
 describe('MetabolicAdaptiveEngine (Slow-Loop Empirical Energy Balance)', () => {
   const mockUserGoals: Partial<UserGoals> = {
     dailyCalorieBudget: 1800,
@@ -11,25 +13,44 @@ describe('MetabolicAdaptiveEngine (Slow-Loop Empirical Energy Balance)', () => {
   };
 
   it('calculates standard Mifflin-St Jeor TDEE with activity multiplier', () => {
-    // Male: 10*80 + 6.25*175 - 5*30 + 5 = 800 + 1093.75 - 150 + 5 = 1748.75 BMR
-    // Moderate activity (1.35x): 1748.75 * 1.35 = ~2361 kcal
-    const tdee = MetabolicAdaptiveEngine.calculateStandardTdee(mockUserGoals);
-    expect(tdee).toBeGreaterThanOrEqual(2300);
-    expect(tdee).toBeLessThanOrEqual(2450);
+    // Male: 10*80 + 6.25*175 - 5*30 + 5 = 1749 BMR (rounded)
+    // Moderate activity when unset (1.55x, as the plan engine): 1749 * 1.55 = 2711 kcal
+    expect(MetabolicAdaptiveEngine.calculateStandardTdee(mockUserGoals)).toBe(2711);
+    expect(
+      MetabolicAdaptiveEngine.calculateStandardTdee({
+        ...mockUserGoals,
+        activityLevel: 'sedentary',
+      })
+    ).toBe(2099);
   });
 
   it('returns preliminary confidence when logged days are insufficient (< 4 days)', () => {
     const logs: DailyLog[] = [
       {
         date: '2026-10-01',
-        meals: [{ id: '1', foodId: 'f1', name: 'Meal', mealType: 'lunch', servingUnit: 'plate', quantity: 1, calories: 600, protein: 30, carbs: 50, fat: 15, fiber: 5, loggedAt: '2026-10-01T12:00:00Z' }],
+        meals: [
+          {
+            id: '1',
+            foodId: 'f1',
+            name: 'Meal',
+            mealType: 'lunch',
+            servingUnit: 'plate',
+            quantity: 1,
+            calories: 600,
+            protein: 30,
+            carbs: 50,
+            fat: 15,
+            fiber: 5,
+            loggedAt: '2026-10-01T12:00:00Z',
+          },
+        ],
         waterMl: 2000,
         steps: 8000,
         activities: [],
       },
     ];
 
-    const result = MetabolicAdaptiveEngine.analyzeMetabolism(logs, mockUserGoals);
+    const result = MetabolicAdaptiveEngine.analyzeMetabolism(logs, mockUserGoals, TODAY);
     expect(result.confidence).toBe('preliminary');
     expect(result.status).toBe('maintenance');
   });
@@ -45,7 +66,20 @@ describe('MetabolicAdaptiveEngine (Slow-Loop Empirical Energy Balance)', () => {
       logs.push({
         date: dayStr,
         meals: [
-          { id: `m_${i}`, foodId: 'f1', name: 'Meal', mealType: 'lunch', servingUnit: 'plate', quantity: 1, calories: 1800, protein: 120, carbs: 180, fat: 50, fiber: 25, loggedAt: `${dayStr}T12:00:00Z` },
+          {
+            id: `m_${i}`,
+            foodId: 'f1',
+            name: 'Meal',
+            mealType: 'lunch',
+            servingUnit: 'plate',
+            quantity: 1,
+            calories: 1800,
+            protein: 120,
+            carbs: 180,
+            fat: 50,
+            fiber: 25,
+            loggedAt: `${dayStr}T12:00:00Z`,
+          },
         ],
         waterMl: 2500,
         steps: 8000,
@@ -54,7 +88,7 @@ describe('MetabolicAdaptiveEngine (Slow-Loop Empirical Energy Balance)', () => {
       });
     }
 
-    const result = MetabolicAdaptiveEngine.analyzeMetabolism(logs, mockUserGoals);
+    const result = MetabolicAdaptiveEngine.analyzeMetabolism(logs, mockUserGoals, TODAY);
 
     expect(result.confidence).toBe('moderate');
     expect(result.observedTdee).toBeGreaterThanOrEqual(2300);
@@ -70,7 +104,20 @@ describe('MetabolicAdaptiveEngine (Slow-Loop Empirical Energy Balance)', () => {
       logs.push({
         date: dayStr,
         meals: [
-          { id: `m_${i}`, foodId: 'f1', name: 'Meal', mealType: 'lunch', servingUnit: 'plate', quantity: 1, calories: 1700, protein: 120, carbs: 160, fat: 50, fiber: 25, loggedAt: `${dayStr}T12:00:00Z` },
+          {
+            id: `m_${i}`,
+            foodId: 'f1',
+            name: 'Meal',
+            mealType: 'lunch',
+            servingUnit: 'plate',
+            quantity: 1,
+            calories: 1700,
+            protein: 120,
+            carbs: 160,
+            fat: 50,
+            fiber: 25,
+            loggedAt: `${dayStr}T12:00:00Z`,
+          },
         ],
         waterMl: 2500,
         steps: 7000,
@@ -79,7 +126,7 @@ describe('MetabolicAdaptiveEngine (Slow-Loop Empirical Energy Balance)', () => {
       });
     }
 
-    const result = MetabolicAdaptiveEngine.analyzeMetabolism(logs, mockUserGoals);
+    const result = MetabolicAdaptiveEngine.analyzeMetabolism(logs, mockUserGoals, TODAY);
 
     expect(result.status).toBe('plateau');
     expect(result.recommendedCalorieBudget).toBe(1800 - 120); // 1680 kcal
@@ -102,7 +149,20 @@ describe('MetabolicAdaptiveEngine (Slow-Loop Empirical Energy Balance)', () => {
       logs.push({
         date: dayStr,
         meals: [
-          { id: `m_${i}`, foodId: 'f1', name: 'Meal', mealType: 'lunch', servingUnit: 'plate', quantity: 1, calories: 1250, protein: 90, carbs: 120, fat: 35, fiber: 20, loggedAt: `${dayStr}T12:00:00Z` },
+          {
+            id: `m_${i}`,
+            foodId: 'f1',
+            name: 'Meal',
+            mealType: 'lunch',
+            servingUnit: 'plate',
+            quantity: 1,
+            calories: 1250,
+            protein: 90,
+            carbs: 120,
+            fat: 35,
+            fiber: 20,
+            loggedAt: `${dayStr}T12:00:00Z`,
+          },
         ],
         waterMl: 2000,
         steps: 10000,
@@ -111,7 +171,7 @@ describe('MetabolicAdaptiveEngine (Slow-Loop Empirical Energy Balance)', () => {
       });
     }
 
-    const result = MetabolicAdaptiveEngine.analyzeMetabolism(logs, femaleGoals);
+    const result = MetabolicAdaptiveEngine.analyzeMetabolism(logs, femaleGoals, TODAY);
 
     expect(result.status).toBe('rapid_loss');
     expect(result.recommendedCalorieBudget).toBe(1400 + 180); // 1580 kcal
@@ -133,7 +193,20 @@ describe('MetabolicAdaptiveEngine (Slow-Loop Empirical Energy Balance)', () => {
       logs.push({
         date: dayStr,
         meals: [
-          { id: `m_${i}`, foodId: 'f1', name: 'Meal', mealType: 'lunch', servingUnit: 'plate', quantity: 1, calories: 1250, protein: 80, carbs: 120, fat: 30, fiber: 20, loggedAt: `${dayStr}T12:00:00Z` },
+          {
+            id: `m_${i}`,
+            foodId: 'f1',
+            name: 'Meal',
+            mealType: 'lunch',
+            servingUnit: 'plate',
+            quantity: 1,
+            calories: 1250,
+            protein: 80,
+            carbs: 120,
+            fat: 30,
+            fiber: 20,
+            loggedAt: `${dayStr}T12:00:00Z`,
+          },
         ],
         waterMl: 2000,
         steps: 6000,
@@ -142,11 +215,43 @@ describe('MetabolicAdaptiveEngine (Slow-Loop Empirical Energy Balance)', () => {
       });
     }
 
-    const result = MetabolicAdaptiveEngine.analyzeMetabolism(logs, femaleFloorGoals);
+    const result = MetabolicAdaptiveEngine.analyzeMetabolism(logs, femaleFloorGoals, TODAY);
 
     expect(result.status).toBe('plateau');
     // Math.max(1200, 1250 - 120) = Math.max(1200, 1130) = 1200 kcal floor!
     expect(result.recommendedCalorieBudget).toBe(1200);
     expect(result.recommendationReason).toContain('clinical safety floor (1200 kcal)');
+  });
+
+  it('ignores logs older than 14 days', () => {
+    const logs: DailyLog[] = [];
+    for (let i = 1; i <= 8; i++) {
+      const dayStr = `2026-09-0${i}`;
+      logs.push({
+        date: dayStr,
+        meals: [
+          {
+            id: `m_${i}`,
+            foodId: 'f1',
+            name: 'Meal',
+            mealType: 'lunch',
+            servingUnit: 'plate',
+            quantity: 1,
+            calories: 1700,
+            protein: 120,
+            carbs: 160,
+            fat: 50,
+            fiber: 25,
+            loggedAt: `${dayStr}T12:00:00Z`,
+          },
+        ],
+        waterMl: 2500,
+        steps: 7000,
+        activities: [],
+        weightKg: 80.0,
+      });
+    }
+    const result = MetabolicAdaptiveEngine.analyzeMetabolism(logs, mockUserGoals, TODAY);
+    expect(result.confidence).toBe('preliminary');
   });
 });

@@ -31,8 +31,9 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: any) => children,
 }));
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: () => ({
+    todayStr: '2026-10-02',
     dailyLogs: {
       '2026-10-02': { steps: 5200 },
       '2026-10-01': { steps: 4800 },

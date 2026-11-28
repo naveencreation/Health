@@ -10,6 +10,7 @@ const mockSetSelectedDate = jest.fn();
 const mockAddMealItem = jest.fn(() => ({ id: 'meal_entry_1' }));
 const mockAddWater = jest.fn();
 const mockDailyLog = {
+  dailyLogs: {},
   totalConsumed: 800,
   remainingCalories: 1200,
   totalProtein: 40,
@@ -25,14 +26,16 @@ const mockDailyLog = {
   todayStr: '2026-11-11',
 };
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useDailyLog: () => mockDailyLog,
   useGoals: () => ({ userGoals: { name: 'Asha', targetProtein: 90 }, updateGoals: jest.fn() }),
   useAuth: () => ({ currentUser: { id: 'test_user_123', name: 'Asha' } }),
-  useAnalytics: () => ({ dailyLogs: {} }),
 }));
 
-jest.mock('@/navigation/OverlayContext', () => ({ useOptionalOverlay: () => null }));
+jest.mock('@/navigation/OverlayContext', () => ({
+  ...jest.requireActual('@/navigation/OverlayContext'),
+  useOptionalOverlay: () => null,
+}));
 
 jest.mock('@/services/ai', () => ({
   AIService: {
@@ -49,7 +52,6 @@ jest.mock('@/services/ai', () => ({
 const mockAI = jest.requireMock('@/services/ai').AIService as Record<string, jest.Mock>;
 jest.mock('@/services/ai/cards/RiaCardParser', () => ({
   RiaCardParser: { parseMessage: jest.fn() },
-  resolveContextualMealSlot: () => 'snack',
 }));
 
 // Stub card: buttons that call the chat's real handlers
@@ -206,11 +208,14 @@ describe('RiaChatModal (Nomzo tab)', () => {
   });
 
   it('remembers which suggestion options were logged', async () => {
+    // 17:00 is the snacks window
+    const hours = jest.spyOn(Date.prototype, 'getHours').mockReturnValue(17);
     const screen = await render(<RiaChatModal />);
     await fireEvent.press(await screen.findByTestId('log-option'));
 
     expect(mockAddMealItem).toHaveBeenCalledWith('snacks', expect.anything(), 1);
     expect(card(lastSaved(), 'ria_snack').loggedOptions).toEqual(['Greek yogurt']);
+    hours.mockRestore();
   });
 
   it('opening another chat updates the current chat record instead of adding a copy', async () => {

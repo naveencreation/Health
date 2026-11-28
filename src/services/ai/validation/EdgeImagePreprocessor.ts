@@ -50,7 +50,6 @@ export class EdgeImagePreprocessor {
       }
     }
 
-    // 2. Strip whitespace and line breaks from base64
     clean = clean.replace(/[\r\n\s]+/g, '');
 
     // 3. Estimate decoded byte size: (base64 length * 3/4) - padding

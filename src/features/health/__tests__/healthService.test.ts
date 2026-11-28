@@ -7,8 +7,6 @@ jest.mock('../healthConnect', () => {
     ...actual,
     initializeHealthConnect: jest.fn(),
     isHealthConnectAvailable: jest.fn(),
-    getTodayStepsAggregate: jest.fn(),
-    getTodayStepsRecords: jest.fn(),
     getStepsAggregateForDate: jest.fn(),
     getStepsRecordsForDate: jest.fn(),
   };
@@ -17,13 +15,10 @@ jest.mock('../healthPermissions');
 
 import {
   connectHealth,
-  getTodaySteps,
   getStepsForDate,
   syncRolling48Hours,
   backfillPastSevenDays,
   isBackfillCompleted,
-  markBackfillCompleted,
-  fetchSingleDaySteps,
 } from '../healthService';
 import * as healthConnect from '../healthConnect';
 import * as healthPermissions from '../healthPermissions';
@@ -85,7 +80,7 @@ describe('healthService', () => {
     });
   });
 
-  describe('getStepsForDate & getTodaySteps', () => {
+  describe('getStepsForDate', () => {
     test('returns aggregate steps when aggregate COUNT_TOTAL is present', async () => {
       jest.spyOn(healthConnect, 'getStepsAggregateForDate').mockResolvedValue({
         COUNT_TOTAL: 7842,
@@ -95,9 +90,6 @@ describe('healthService', () => {
 
       const result = await getStepsForDate('2026-10-02');
       expect(result.steps).toBe(7842);
-
-      const todaySteps = await getTodaySteps();
-      expect(todaySteps).toBe(7842);
     });
 
     test('falls back to summing raw records when aggregate result is 0 or null', async () => {
@@ -167,16 +159,6 @@ describe('healthService', () => {
 
       const isCompleted = await isBackfillCompleted();
       expect(isCompleted).toBe(true);
-    });
-
-    test('Tier 3: fetchSingleDaySteps delegates to getStepsForDate', async () => {
-      jest.spyOn(healthConnect, 'getStepsAggregateForDate').mockResolvedValue({
-        COUNT_TOTAL: 9100,
-      } as any);
-      jest.spyOn(healthConnect, 'getStepsRecordsForDate').mockResolvedValue([]);
-
-      const res = await fetchSingleDaySteps('2026-09-15');
-      expect(res.steps).toBe(9100);
     });
   });
 });

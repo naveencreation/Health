@@ -1,4 +1,5 @@
 import { DailyLog, UserGoals } from '@/types';
+import { sumMeals } from '@/services/domain/nutritionMath';
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
 import { toDateString } from '@/utils/dateUtils';
 
@@ -39,7 +40,6 @@ export const TIER_COLORS: Record<BadgeTier, { primary: string; bg: string; borde
 };
 
 export const ACHIEVEMENTS: AchievementDefinition[] = [
-  // 1. Consistency: First Log
   {
     id: 'first_meal_log',
     title: 'First Step',
@@ -59,7 +59,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     },
   },
 
-  // 2. Consistency: 3-Day Streak
   {
     id: 'streak_3_days',
     title: '3-Day Ignition',
@@ -77,7 +76,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     },
   },
 
-  // 3. Consistency: 7-Day Streak
   {
     id: 'streak_7_days',
     title: 'Week of Dedication',
@@ -95,7 +93,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     },
   },
 
-  // 4. Consistency: 30-Day Streak
   {
     id: 'streak_30_days',
     title: 'Habit Master',
@@ -113,7 +110,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     },
   },
 
-  // 5. Hydration: Daily Water Target
   {
     id: 'water_target_reached',
     title: 'Hydro Pioneer',
@@ -134,7 +130,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     },
   },
 
-  // 6. Hydration: 3-Day Hydration Streak
   {
     id: 'water_master_3',
     title: 'Hydro Flow',
@@ -155,7 +150,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     },
   },
 
-  // 7. Movement: 10,000 Steps in One Day
   {
     id: 'steps_10k_daily',
     title: '10K Milestone',
@@ -178,7 +172,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     },
   },
 
-  // 8. Movement: First Workout Logged
   {
     id: 'first_workout_logged',
     title: 'Active Spark',
@@ -198,7 +191,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     },
   },
 
-  // 9. Nutrition: Balanced Calorie Day
   {
     id: 'calorie_budget_balanced',
     title: 'Precision Eater',
@@ -216,7 +208,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
       const today = toDateString();
       const hitTarget = Object.entries(dailyLogs).some(([date, l]) => {
         if (date >= today) return false;
-        const cals = (l.meals || []).reduce((acc, m) => acc + (m.calories || 0), 0);
+        const cals = sumMeals(l.meals).calories;
         return cals >= lower && cals <= upper;
       });
 
@@ -227,7 +219,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     },
   },
 
-  // 10. Nutrition: Protein Power (Hit daily protein target)
   {
     id: 'protein_goal_met',
     title: 'Protein Power',
@@ -242,7 +233,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
       if (currentLog) allLogs.push(currentLog);
 
       const hitProtein = allLogs.some(l => {
-        const protein = (l.meals || []).reduce((acc, m) => acc + (m.protein || 0), 0);
+        const protein = sumMeals(l.meals).protein;
         return protein >= targetProtein;
       });
 
@@ -253,7 +244,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     },
   },
 
-  // 11. Consistency: Diamond Century Club
   {
     id: 'streak_100_days',
     title: 'Century Club',

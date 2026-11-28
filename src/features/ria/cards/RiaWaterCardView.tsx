@@ -4,13 +4,13 @@
 
 import React, { useState } from 'react';
 import { WaterCardData } from '@/services/ai/types/ai.types';
-import { CardHeader, CardShell, CollapsedCard, SmallButton, UndoCountdown, fmt } from './RiaCardUI';
+import { CardHeader, CardShell, CollapsedCard, SmallButton, UndoCountdown } from './RiaCardUI';
+import { fmtInt } from '@/utils/format';
 
 export interface RiaWaterCardViewProps {
   data: WaterCardData;
   onConfirm?: (amountMl: number) => void;
   onUndo?: () => void;
-  onDismiss?: () => void;
   testID?: string;
 }
 
@@ -21,7 +21,7 @@ export const RiaWaterCardView: React.FC<RiaWaterCardViewProps> = ({
   testID = 'ria-water-card',
 }) => {
   const [shown, setShown] = useState(false);
-  const amount = `${fmt(data.amountMl)} mL water`;
+  const amount = `${fmtInt(data.amountMl)} mL water`;
 
   if (data.state === 'dismissed' && !shown) {
     return (

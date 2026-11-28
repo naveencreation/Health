@@ -5,7 +5,7 @@ import { NotificationStorage, NotificationScheduler } from '@/services/notificat
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useAuth: () => ({ currentUser: { id: 'u1' } }),
   useGoals: () => ({ userGoals: {} }),
   useDailyLog: () => ({ dailyLogs: {}, todayStr: '2026-11-12' }),
@@ -15,7 +15,13 @@ const settings = {
   version: 2,
   enabled: true,
   quietHours: { start: '22:00', end: '07:00' },
-  meals: { enabled: true, breakfast: '08:30', lunch: '13:00', dinner: '22:30', skipsBreakfast: false },
+  meals: {
+    enabled: true,
+    breakfast: '08:30',
+    lunch: '13:00',
+    dinner: '22:30',
+    skipsBreakfast: false,
+  },
   water: { enabled: true, intervalMinutes: 120 },
   steps: { enabled: true },
   streak: { enabled: false },
@@ -23,8 +29,8 @@ const settings = {
 };
 
 jest.mock('@/services/notifications', () => ({
-  NotificationStorage: { loadSettings: jest.fn(), updateSettings: jest.fn() },
-  NotificationScheduler: { syncSchedules: jest.fn() },
+  NotificationStorage: { loadSettings: jest.fn() },
+  NotificationScheduler: { updateSettings: jest.fn() },
   NotificationService: {
     requestPermission: jest.fn().mockResolvedValue(true),
     getPermissionStatus: jest.fn().mockResolvedValue(true),
@@ -32,14 +38,13 @@ jest.mock('@/services/notifications', () => ({
   },
   // Real overnight-window check isn't needed; 22:30 counts as quiet, everything else doesn't
   isInsideQuietHours: (d: Date) => d.getHours() >= 22,
-  buildSyncOptions: () => ({}),
 }));
 
 describe('RemindersScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (NotificationStorage.loadSettings as jest.Mock).mockResolvedValue(settings);
-    (NotificationStorage.updateSettings as jest.Mock).mockResolvedValue(settings);
+    (NotificationScheduler.updateSettings as jest.Mock).mockResolvedValue(settings);
   });
 
   it('loads settings, flags a meal time inside quiet hours, and saves a toggle', async () => {
@@ -51,12 +56,14 @@ describe('RemindersScreen', () => {
     await act(async () => {
       fireEvent(screen.getByLabelText('Water reminders'), 'valueChange', false);
     });
-    expect(NotificationStorage.updateSettings).toHaveBeenCalledWith({ waterReminder: false }, 'u1');
-    expect(NotificationScheduler.syncSchedules).toHaveBeenCalled();
+    expect(NotificationScheduler.updateSettings).toHaveBeenCalledWith(
+      { water: { enabled: false } },
+      'u1'
+    );
   });
 
   it('reloads the stored state and shows an error when a save fails', async () => {
-    (NotificationStorage.updateSettings as jest.Mock).mockRejectedValueOnce(new Error('disk'));
+    (NotificationScheduler.updateSettings as jest.Mock).mockRejectedValueOnce(new Error('disk'));
     const screen = await render(<RemindersScreen onBack={jest.fn()} />);
     await screen.findByText('Quiet hours');
 

@@ -3,14 +3,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   scheduleNotificationAsync,
   getAllScheduledNotificationsAsync,
+  cancelScheduledNotificationAsync,
   SchedulableTriggerInputTypes,
   NotificationRequest,
 } from '../expoNotifications';
-import { cancelScheduledNotificationAsync } from 'expo-notifications/build/cancelScheduledNotificationAsync';
 import { PlannedNotification } from '../types';
+import { isReminderId } from '../registry';
 import { Monitoring } from '@/services/monitoring';
+import { GlobalKeys } from '@/services/storage/keys';
 
-export const LEGACY_MIGRATION_FLAG_KEY = '@calori_notif_migrated_v2';
+export const LEGACY_MIGRATION_FLAG_KEY = GlobalKeys.notifMigratedFlag;
 
 export interface ReconcileResult {
   added: number;
@@ -44,15 +46,11 @@ export class NotificationReconciler {
   private static mutex = new AsyncMutex();
 
   /**
-   * Reconciles the desired planned notifications with currently pending OS notifications.
-   * Execution is sequentialized via an async mutex to prevent concurrent queue mutations.
+   * Diffs the planned notifications against the pending OS ones and applies the difference.
+   * Runs one at a time (async mutex) so concurrent syncs cannot interleave queue changes.
    */
   public static async reconcile(planned: PlannedNotification[]): Promise<ReconcileResult> {
     return this.mutex.runExclusive(async () => {
-      if (Platform.OS === 'web') {
-        return { added: 0, removed: 0, updated: 0, untouched: 0 };
-      }
-
       await this.runLegacyMigrationIfNeeded();
 
       let existingRequests: NotificationRequest[] = [];
@@ -63,7 +61,6 @@ export class NotificationReconciler {
         return { added: 0, removed: 0, updated: 0, untouched: 0 };
       }
 
-      // Map existing calori_ notifications
       const existingMap = new Map<
         string,
         { identifier: string; fireAt?: number; request: NotificationRequest }
@@ -73,7 +70,7 @@ export class NotificationReconciler {
         const customId = req.content?.data?.id as string | undefined;
         const effectiveId = (customId || req.identifier || '').trim();
 
-        if (effectiveId.startsWith('calori_')) {
+        if (isReminderId(effectiveId)) {
           const rawFireAt = req.content?.data?.fireAt;
           const triggerDate = (req.trigger as any)?.date ?? (req.trigger as any)?.value;
           const fireAt =
@@ -99,7 +96,6 @@ export class NotificationReconciler {
       const toUpdate: PlannedNotification[] = [];
       let untouchedCount = 0;
 
-      // 1. Determine cancellations and updates
       for (const [id, existingItem] of existingMap.entries()) {
         const plannedItem = plannedMap.get(id);
         if (!plannedItem) {
@@ -110,7 +106,7 @@ export class NotificationReconciler {
               ? Math.abs(plannedItem.fireAt - existingItem.fireAt)
               : 0;
 
-          // If difference is >= 60 seconds, cancel and reschedule
+          // Shifts under a minute are ignored; larger ones cancel and reschedule
           if (diffMs >= 60 * 1000) {
             toCancel.push({ id, identifier: existingItem.identifier });
             toUpdate.push(plannedItem);
@@ -120,7 +116,6 @@ export class NotificationReconciler {
         }
       }
 
-      // 2. Determine additions
       const toSchedule: PlannedNotification[] = [];
       for (const p of planned) {
         if (!existingMap.has(p.id)) {
@@ -128,7 +123,6 @@ export class NotificationReconciler {
         }
       }
 
-      // 3. Execute cancellations
       for (const item of toCancel) {
         try {
           await cancelScheduledNotificationAsync(item.identifier);
@@ -137,14 +131,14 @@ export class NotificationReconciler {
         }
       }
 
-      // 4. Execute additions & updates
       const scheduleItems = [...toSchedule, ...toUpdate];
       let successfullyAdded = 0;
       let successfullyUpdated = 0;
 
       for (const item of scheduleItems) {
         try {
-          await scheduleNotificationAsync({
+          // null: the adapter skipped it (web), so nothing was scheduled
+          const scheduledId = await scheduleNotificationAsync({
             identifier: item.id,
             content: {
               title: item.title,
@@ -155,18 +149,16 @@ export class NotificationReconciler {
                 id: item.id,
                 fireAt: item.fireAt,
               },
-              ...(Platform.OS === 'android' && item.channelId
-                ? { channelId: item.channelId }
-                : {}),
+              ...(Platform.OS === 'android' && item.channelId ? { channelId: item.channelId } : {}),
             },
             trigger: {
               type: SchedulableTriggerInputTypes.DATE,
               date: item.fireAt,
-              ...(Platform.OS === 'android' && item.channelId
-                ? { channelId: item.channelId }
-                : {}),
+              ...(Platform.OS === 'android' && item.channelId ? { channelId: item.channelId } : {}),
             },
           });
+
+          if (scheduledId === null) continue;
 
           if (toSchedule.includes(item)) {
             successfullyAdded++;
@@ -185,14 +177,13 @@ export class NotificationReconciler {
         untouched: untouchedCount,
       };
 
-      try {
-        Monitoring.logEvent('notif_reconcile_complete', {
-          added: result.added,
-          removed: result.removed,
-          updated: result.updated,
-          untouched: result.untouched,
-        }).catch(() => {});
-      } catch {}
+      // logEvent never rejects (it swallows analytics failures)
+      void Monitoring.logEvent('notif_reconcile_complete', {
+        added: result.added,
+        removed: result.removed,
+        updated: result.updated,
+        untouched: result.untouched,
+      });
 
       return result;
     });
@@ -210,7 +201,7 @@ export class NotificationReconciler {
       for (const req of existing) {
         const customId = req.content?.data?.id as string | undefined;
         const effectiveId = (customId || req.identifier || '').trim();
-        if (!effectiveId.startsWith('calori_')) {
+        if (!isReminderId(effectiveId)) {
           await cancelScheduledNotificationAsync(req.identifier);
         }
       }
@@ -219,12 +210,5 @@ export class NotificationReconciler {
     } catch (err) {
       console.warn('[NotificationReconciler] Legacy migration error:', err);
     }
-  }
-
-  /**
-   * Resets the legacy migration flag (useful for testing or full resets).
-   */
-  public static async resetLegacyMigrationFlag(): Promise<void> {
-    await AsyncStorage.removeItem(LEGACY_MIGRATION_FLAG_KEY);
   }
 }

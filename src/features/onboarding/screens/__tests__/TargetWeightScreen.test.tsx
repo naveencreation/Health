@@ -1,11 +1,8 @@
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
-import {
-  TargetWeightScreen,
-  targetRange,
-  healthyRange,
-  riaTargetMessage,
-} from '../TargetWeightScreen';
+import { TargetWeightScreen } from '../TargetWeightScreen';
+import { riaTargetMessage } from '../../services/onboardingCopy';
+import { targetRange, healthyRange } from '../../services/targetWeight';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('@/utils/haptics', () => ({ haptics: { selection: jest.fn() } }));

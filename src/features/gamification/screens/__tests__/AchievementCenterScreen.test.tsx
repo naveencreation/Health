@@ -31,7 +31,7 @@ const mockUserGoals = {
   streakDays: 4,
 };
 
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useAuth: () => ({ currentUser: { id: 'test_user_123' } }),
   useDailyLog: () => ({
     dailyLogs: mockDailyLogs,

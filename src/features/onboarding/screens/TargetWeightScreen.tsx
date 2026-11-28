@@ -1,27 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
+import { RiaReplyBubble } from '../components/RiaReplyBubble';
 import { WheelPicker } from '../components/WheelPicker';
-import { LBS_PER_KG } from '../services/goalsForm';
-import { GoalType, minSafeTargetKg } from '../services/onboardingCalculator';
-
-const RIA_AVATAR = require('../../../../assets/ria_avatar.webp');
-
-type Unit = 'kg' | 'lbs';
+import { GoalType, minSafeTargetKg } from '@/services/domain/plan';
+import { type WeightUnit } from '@/utils/units';
+import { riaTargetMessage } from '../services/onboardingCopy';
+import { healthyRange, targetRange, toKg, toUnit } from '../services/targetWeight';
 
 interface TargetWeightScreenProps {
   onBack?: () => void;
@@ -31,82 +22,11 @@ interface TargetWeightScreenProps {
   heightCm: number;
   goal: GoalType;
   initialTargetWeightKg?: number;
-  weightUnit?: Unit;
+  weightUnit?: WeightUnit;
   sectionIndex?: number;
   totalSections?: number;
   sectionProgress?: number;
 }
-
-const toUnit = (kg: number, unit: Unit) => (unit === 'kg' ? kg : kg * LBS_PER_KG);
-const toKg = (v: number, unit: Unit) => Math.round((unit === 'kg' ? v : v / LBS_PER_KG) * 10) / 10;
-
-/** Whole-number drum range in the display unit, or null when no lower goal is safe. */
-export const targetRange = (
-  currentKg: number,
-  heightCm: number,
-  goal: GoalType,
-  unit: Unit
-): { min: number; max: number } | null => {
-  if (goal === 'lose_weight') {
-    const min = Math.ceil(toUnit(minSafeTargetKg(heightCm), unit));
-    const max = Math.ceil(toUnit(currentKg, unit)) - 1;
-    return max < min ? null : { min, max };
-  }
-  return {
-    min: Math.floor(toUnit(currentKg, unit)) + 1,
-    max: Math.floor(toUnit(currentKg + 20, unit)),
-  };
-};
-
-/** Whole-number BMI 18.5-24.9 weights in the display unit. */
-export const healthyRange = (heightCm: number, unit: Unit) => {
-  const h = heightCm / 100;
-  return {
-    lo: Math.ceil(toUnit(18.5 * h * h, unit)),
-    hi: Math.floor(toUnit(24.9 * h * h, unit)),
-  };
-};
-
-export const riaTargetMessage = (goal: GoalType, currentKg: number, targetKg: number) => {
-  if (goal === 'gain_muscle') {
-    return 'Slow and steady works best for muscle. I’ll pair this with a protein target.';
-  }
-  return (currentKg - targetKg) / currentKg <= 0.1
-    ? 'A realistic goal. Even 5% can make a real difference to how you feel.'
-    : 'A big goal, and you can get there. We’ll take it a week at a time.';
-};
-
-const RiaBubble: React.FC<{ text: string; testID: string }> = ({ text, testID }) => {
-  const reduceMotion = useReducedMotion();
-  const reply = useSharedValue(reduceMotion ? 1 : 0);
-
-  // Re-runs only when the message changes, so the live region fires once per category.
-  useEffect(() => {
-    if (reduceMotion) {
-      reply.value = 1;
-      return;
-    }
-    reply.value = 0;
-    reply.value = withTiming(1, {
-      duration: MotionDurations.sheet,
-      easing: MotionCurves.decelerate,
-    });
-  }, [text, reduceMotion, reply]);
-
-  const replyStyle = useAnimatedStyle(() => ({
-    opacity: reply.value,
-    transform: [{ translateY: (1 - reply.value) * 8 }],
-  }));
-
-  return (
-    <Animated.View style={[styles.replyRow, replyStyle]}>
-      <Image source={RIA_AVATAR} style={styles.avatarSmall} contentFit="contain" />
-      <View style={styles.bubble} accessibilityLiveRegion="polite" testID={testID}>
-        <Text style={styles.bubbleText}>{text}</Text>
-      </View>
-    </Animated.View>
-  );
-};
 
 export const TargetWeightScreen: React.FC<TargetWeightScreenProps> = ({
   onBack,
@@ -202,7 +122,7 @@ export const TargetWeightScreen: React.FC<TargetWeightScreenProps> = ({
                 {`Healthy range for your height: ${healthy.lo}–${healthy.hi} ${unitLabel}`}
               </Text>
 
-              <RiaBubble text={message} testID="target-weight-ria-reply" />
+              <RiaReplyBubble testID="target-weight-ria-reply">{message}</RiaReplyBubble>
             </>
           ) : (
             <>
@@ -211,10 +131,9 @@ export const TargetWeightScreen: React.FC<TargetWeightScreenProps> = ({
                   {`You’re already at the lowest healthy weight for your height (${Math.round(toUnit(minSafe, unit))} ${unitLabel}), so I won’t set a lower goal.`}
                 </Text>
               </View>
-              <RiaBubble
-                text={`Let’s keep you at ${Math.round(currentDisplay)} ${unitLabel} and focus on eating well. You can change this later in Goals.`}
-                testID="target-weight-ria-reply"
-              />
+              <RiaReplyBubble testID="target-weight-ria-reply">
+                {`Let’s keep you at ${Math.round(currentDisplay)} ${unitLabel} and focus on eating well. You can change this later in Goals.`}
+              </RiaReplyBubble>
             </>
           )}
         </ScrollView>
@@ -301,32 +220,6 @@ const styles = StyleSheet.create({
   leanText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 14.5,
-    lineHeight: 21,
-    color: Colors.textPrimary,
-  },
-  replyRow: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  avatarSmall: {
-    width: 30,
-    height: 30,
-  },
-  bubble: {
-    flexShrink: 1,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 15,
     lineHeight: 21,
     color: Colors.textPrimary,
   },

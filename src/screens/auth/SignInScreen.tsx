@@ -8,7 +8,6 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
   Modal,
 } from 'react-native';
 import Animated, {
@@ -21,11 +20,13 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useAuth, useDailyLog } from '@/context/HealthContext';
+import { useAuth, useDailyLog } from '@/context';
 import { ProfileButton, sheetStyles, sheetSurface } from '@/components/profile/ProfileUI';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { countGuestLoggedDays } from '@/utils/guestData';
-import { BouncingDotsLoader, OnboardingHeader } from '@/components';
+import { hasPasswordInput, MISSING_CREDENTIALS_MESSAGE } from '@/services/domain/passwordPolicy';
+import { BouncingDotsLoader } from '@/components/common/BouncingDotsLoader';
+import { OnboardingHeader } from '@/features/onboarding/components/OnboardingHeader';
 
 interface SignInScreenProps {
   onBack: () => void;
@@ -88,8 +89,8 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
   }));
 
   const handleLogin = async (confirmedReplace = false) => {
-    if (!email.trim() || !password) {
-      setErrorMessage('Please enter both email and password.');
+    if (!email.trim() || !hasPasswordInput(password)) {
+      setErrorMessage(MISSING_CREDENTIALS_MESSAGE);
       return;
     }
     if (guestDays > 0 && confirmedReplace !== true) {
@@ -115,10 +116,8 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.phoneFrame}>
-        {/* Top Header Navigation */}
         <OnboardingHeader onBack={onBack} testID="btn-signin-back" />
 
-        {/* Keyboard Avoiding Container */}
         <KeyboardAvoidingView
           style={styles.flexOne}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -131,7 +130,6 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
           >
-            {/* Title Section */}
             <View style={styles.titleSection}>
               <Text style={styles.titleText}>Welcome Back</Text>
               <Text style={styles.subtitleText}>
@@ -139,7 +137,6 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               </Text>
             </View>
 
-            {/* Error Banner */}
             {errorMessage ? (
               <View style={styles.errorAlert}>
                 <Ionicons name="alert-circle" size={18} color="#DC2626" />
@@ -147,7 +144,6 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               </View>
             ) : null}
 
-            {/* Email Field */}
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Email</Text>
               <View
@@ -198,7 +194,6 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               </View>
             </View>
 
-            {/* Password Field */}
             <View style={styles.inputGroup}>
               <View style={styles.labelRow}>
                 <Text style={styles.inputLabel}>Password</Text>
@@ -270,7 +265,6 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               </View>
             </View>
 
-            {/* Sign In CTA Button */}
             <Pressable
               style={({ pressed }) => [
                 styles.submitButton,
@@ -290,7 +284,6 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               )}
             </Pressable>
 
-            {/* Switch to Register */}
             {onSwitchToRegister ? (
               <View style={styles.footerRow}>
                 <Text style={styles.footerText}>{"Don't have an account? "}</Text>

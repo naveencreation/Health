@@ -34,7 +34,6 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({ achievement,
         isUnlocked ? 'Unlocked' : `${progressPercent}% complete`
       }`}
     >
-      {/* Left Icon Disc */}
       <View
         style={[
           styles.iconDisc,
@@ -56,7 +55,6 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({ achievement,
         )}
       </View>
 
-      {/* Middle Content */}
       <View style={styles.contentWrap}>
         <View style={styles.topRow}>
           <Text
@@ -66,7 +64,6 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({ achievement,
             {definition.title}
           </Text>
 
-          {/* Tier Pill */}
           <View
             style={[
               styles.tierPill,
@@ -86,7 +83,6 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({ achievement,
           {definition.description}
         </Text>
 
-        {/* Progress Bar & Label */}
         <View style={styles.progressContainer}>
           <View style={styles.progressBarTrack}>
             <View

@@ -18,17 +18,16 @@ import {
   DoneBar,
   MacroBars,
   UndoCountdown,
-  fmt,
   slotLabel,
   ui,
   CardText as Text,
 } from './RiaCardUI';
+import { fmtInt } from '@/utils/format';
 
 export interface RiaMealCardViewProps {
   data: MealCardData;
   onConfirm?: () => void;
   onUndo?: () => void;
-  onEdit?: () => void;
   onDismiss?: () => void;
   testID?: string;
 }
@@ -49,7 +48,7 @@ export const RiaMealCardView: React.FC<RiaMealCardViewProps> = ({
   if (data.state === 'dismissed' && !shown) {
     return (
       <CollapsedCard
-        text={`${meal} · ${fmt(kcal)} kcal not logged`}
+        text={`${meal} · ${fmtInt(kcal)} kcal not logged`}
         onShow={onConfirm ? () => setShown(true) : undefined}
         testID={testID}
       />
@@ -60,7 +59,7 @@ export const RiaMealCardView: React.FC<RiaMealCardViewProps> = ({
   return (
     <CardShell
       testID={testID}
-      accessibilityLabel={`${logged ? 'Logged' : 'Proposed'} ${meal}, ${fmt(kcal)} kcal`}
+      accessibilityLabel={`${logged ? 'Logged' : 'Proposed'} ${meal}, ${fmtInt(kcal)} kcal`}
     >
       <CardHeader
         icon="restaurant-outline"
@@ -68,7 +67,7 @@ export const RiaMealCardView: React.FC<RiaMealCardViewProps> = ({
         title={meal}
         subtitle={data.photoThumbUri ? 'From your photo' : undefined}
         thumbUri={data.photoThumbUri}
-        right={<BigValue value={fmt(kcal)} unit="kcal" />}
+        right={<BigValue value={fmtInt(kcal)} unit="kcal" />}
       />
 
       {data.duplicateWarning && !logged ? (
@@ -91,7 +90,7 @@ export const RiaMealCardView: React.FC<RiaMealCardViewProps> = ({
               </View>
               <Text style={ui.subtitle}>{`${item.qty} ${item.unit}`}</Text>
             </View>
-            <Text style={styles.kcal}>{fmt(item.kcal)} kcal</Text>
+            <Text style={styles.kcal}>{fmtInt(item.kcal)} kcal</Text>
           </View>
         ))}
       </View>
@@ -119,7 +118,7 @@ export const RiaMealCardView: React.FC<RiaMealCardViewProps> = ({
                 label={data.duplicateWarning ? 'Log again' : `Log to ${meal}`}
                 variant="primary"
                 onPress={onConfirm}
-                accessibilityLabel={`${data.duplicateWarning ? 'Log again' : 'Log'} to ${meal}, ${fmt(kcal)} calories`}
+                accessibilityLabel={`${data.duplicateWarning ? 'Log again' : 'Log'} to ${meal}, ${fmtInt(kcal)} calories`}
                 style={ui.mainButton}
               />
               {onDismiss ? <ProfileButton label="Not now" onPress={onDismiss} /> : null}

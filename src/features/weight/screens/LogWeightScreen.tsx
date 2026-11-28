@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { resolveGoals } from '@/services/domain/goals';
 import {
   StyleSheet,
   View,
@@ -15,8 +16,15 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { IconSizes, ActionIcons } from '@/theme/icons';
-import { useDailyLog, useGoals } from '@/context/HealthContext';
-import { parseDateString, toDateString } from '@/utils/dateUtils';
+import { useDailyLog, useGoals } from '@/context';
+import {
+  MONTH_NAMES,
+  WEEKDAY_INITIALS,
+  dateKey,
+  parseDateString,
+  toDateString,
+} from '@/utils/dateUtils';
+import { displayToKg, kgToDisplay } from '@/utils/units';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 
@@ -26,43 +34,9 @@ export interface LogWeightScreenProps {
   targetDate?: string;
   targetEntryId?: string;
   onClose: () => void;
-  onSave?: (savedWeightKg: number) => void;
-  onDelete?: () => void;
 }
 
 const QUICK_TAGS = ['Morning fasted', 'Post workout', 'Pre meal', 'Evening'];
-
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-const SHORT_MONTH_NAMES = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-const WEEKDAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
   initialWeight,
@@ -70,8 +44,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
   targetDate,
   targetEntryId,
   onClose,
-  onSave,
-  onDelete,
 }) => {
   const insets = useSafeAreaInsets();
   const {
@@ -99,7 +71,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
 
   const [unit, setUnit] = useState<'kg' | 'lbs'>(userGoals.weightUnit || 'kg');
   const [weightKg, setWeightKg] = useState<number>(() => {
-    return initialWeight ?? currentLog?.weightKg ?? userGoals.currentWeightKg ?? 68.0;
+    return initialWeight ?? currentLog?.weightKg ?? resolveGoals(userGoals).currentWeightKg;
   });
 
   const [selectedTag, setSelectedTag] = useState<string>('');
@@ -108,7 +80,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
   const [manualText, setManualText] = useState<string>('');
   const [isKeyboardOpen, setIsKeyboardOpen] = useState<boolean>(false);
 
-  // Monitor keyboard visibility for responsive viewport adaptation
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
@@ -149,7 +120,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
             setCustomNote('');
           }
         } else {
-          const fallbackKg = currentLog?.weightKg ?? userGoals.currentWeightKg ?? 68.0;
+          const fallbackKg = currentLog?.weightKg ?? resolveGoals(userGoals).currentWeightKg;
           setWeightKg(fallbackKg);
           setSelectedTag('');
           setCustomNote('');
@@ -161,20 +132,18 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     [targetEntryId, dailyLogs, currentLog?.weightKg, userGoals.currentWeightKg]
   );
 
-  // Initialize and synchronize state when screen mounts
   useEffect(() => {
-    const startingKg = initialWeight ?? currentLog?.weightKg ?? userGoals.currentWeightKg ?? 68.0;
+    const startingKg =
+      initialWeight ?? currentLog?.weightKg ?? resolveGoals(userGoals).currentWeightKg;
     setWeightKg(startingKg);
     setUnit(userGoals.weightUnit || 'kg');
 
     const initialDate = targetDate || selectedDate;
     setActiveDate(initialDate);
 
-    const [y, m] = initialDate.split('-').map(Number);
-    if (y && m) {
-      setCalendarYear(y);
-      setCalendarMonth(m - 1);
-    }
+    const initial = parseDateString(initialDate);
+    setCalendarYear(initial.getFullYear());
+    setCalendarMonth(initial.getMonth());
 
     if (initialNote) {
       const matchingTag = QUICK_TAGS.find(tag => initialNote.startsWith(tag));
@@ -206,7 +175,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     userGoals.weightUnit,
   ]);
 
-  // Calendar month navigation
   const prevMonth = () => {
     if (calendarMonth === 0) {
       setCalendarMonth(11);
@@ -234,7 +202,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     }
   };
 
-  // Build calendar grid cells
   const monthGrid = useMemo(() => {
     const firstDayOfWeek = new Date(calendarYear, calendarMonth, 1).getDay();
     const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
@@ -259,7 +226,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     }
 
     for (let d = 1; d <= daysInMonth; d++) {
-      const dStr = `${calendarYear}-${String(calendarMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const dStr = dateKey(calendarYear, calendarMonth, d);
       const log = dailyLogs[dStr];
       const hasLoggedWeight = Boolean(
         (log && typeof log.weightKg === 'number' && log.weightKg > 0) ||
@@ -277,7 +244,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
       });
     }
 
-    // Trailing empty cells to ensure a full 7-column grid on the last row
     const remainder = cells.length % 7;
     if (remainder !== 0) {
       const trailingCount = 7 - remainder;
@@ -296,8 +262,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     return cells;
   }, [calendarYear, calendarMonth, todayStr, activeDate, dailyLogs]);
 
-  // Display value in chosen unit
-  const displayWeight = unit === 'kg' ? weightKg : weightKg * 2.20462;
+  const displayWeight = kgToDisplay(weightKg, unit);
   const formattedDisplay = displayWeight.toFixed(1);
 
   const handleStep = useCallback(
@@ -313,11 +278,10 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
         });
       } else {
         setWeightKg(prev => {
-          const currentLbs = prev * 2.20462;
+          const currentLbs = kgToDisplay(prev, 'lbs');
           const nextLbs = Math.max(44, Math.min(660, currentLbs + deltaInCurrentUnit));
-          // Use 2-decimal kg precision so that +/- 0.1 lbs (~0.045 kg) increments cleanly without quantization lock
-          const nextKg = Math.round((nextLbs / 2.20462) * 100) / 100;
-          return nextKg;
+          // 2-decimal kg precision so that +/- 0.1 lbs (~0.045 kg) increments cleanly without quantization lock
+          return displayToKg(nextLbs, 'lbs');
         });
       }
     },
@@ -338,8 +302,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
       if (unit === 'kg') {
         setWeightKg(Math.min(300, Math.max(20, Math.round(parsed * 10) / 10)));
       } else {
-        const inKg = parsed / 2.20462;
-        setWeightKg(Math.min(300, Math.max(20, Math.round(inKg * 100) / 100)));
+        setWeightKg(Math.min(300, Math.max(20, displayToKg(parsed, 'lbs'))));
       }
     }
   };
@@ -357,7 +320,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
         : selectedTag
       : customNote;
 
-    // Retain 2-decimal precision for lbs so displaying in lbs never drifts or loses 0.1 increments
     const roundedKg =
       unit === 'lbs' ? Math.round(weightKg * 100) / 100 : Math.round(weightKg * 10) / 10;
 
@@ -371,7 +333,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     } else {
       logWeight(roundedKg, activeDate, finalNote || undefined);
     }
-    onSave?.(roundedKg);
     onClose();
   };
 
@@ -379,20 +340,17 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     Keyboard.dismiss();
     if (targetEntryId) {
       deleteWeightEntry(targetEntryId, targetDate);
-      onDelete?.();
       onClose();
     }
   };
 
-  // Date Label for Header & Chips
   const dateLabel = useMemo(() => {
     if (!activeDate) return 'Today';
     if (activeDate === todayStr) return 'Today';
     if (activeDate === yesterdayStr) return 'Yesterday';
 
     try {
-      const [y, m, d] = activeDate.split('-').map(Number);
-      const dateObj = new Date(y, m - 1, d);
+      const dateObj = parseDateString(activeDate);
       return dateObj.toLocaleDateString('en-US', {
         weekday: 'short',
         month: 'short',
@@ -407,8 +365,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
   const customDateChipLabel = useMemo(() => {
     if (!isCustomDate) return 'Pick Date';
     try {
-      const [y, m, d] = activeDate.split('-').map(Number);
-      const dateObj = new Date(y, m - 1, d);
+      const dateObj = parseDateString(activeDate);
       return dateObj.toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
@@ -418,7 +375,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     }
   }, [activeDate, isCustomDate]);
 
-  // Target comparison hint (supports both weight loss and weight gain goals)
   const goalDiffHint = useMemo(() => {
     if (!userGoals.targetWeightKg) return null;
     const target = userGoals.targetWeightKg;
@@ -431,12 +387,12 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     if (isGain) {
       if (weightKg >= target) return 'Goal reached! 🎉';
       const remainingKg = Math.round((target - weightKg) * 10) / 10;
-      const display = unit === 'kg' ? remainingKg.toFixed(1) : (remainingKg * 2.20462).toFixed(1);
+      const display = kgToDisplay(remainingKg, unit).toFixed(1);
       return `${display} ${unit} to goal`;
     } else {
       if (weightKg <= target) return 'Goal reached! 🎉';
       const remainingKg = Math.round((weightKg - target) * 10) / 10;
-      const display = unit === 'kg' ? remainingKg.toFixed(1) : (remainingKg * 2.20462).toFixed(1);
+      const display = kgToDisplay(remainingKg, unit).toFixed(1);
       return `${display} ${unit} to goal`;
     }
   }, [weightKg, userGoals.targetWeightKg, userGoals.startWeightKg, unit]);
@@ -454,7 +410,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
         >
-          {/* 1. Header Toolbar */}
           <View style={styles.headerBar}>
             <Pressable
               style={({ pressed }) => [styles.headerCircleBtn, pressed && styles.btnPressed]}
@@ -463,7 +418,11 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Cancel"
             >
-              <Ionicons name={ActionIcons.close} size={IconSizes.standard} color={Colors.textPrimary} />
+              <Ionicons
+                name={ActionIcons.close}
+                size={IconSizes.standard}
+                color={Colors.textPrimary}
+              />
             </Pressable>
 
             <View style={styles.headerTitleCenter}>
@@ -493,233 +452,250 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-          {/* 2. Date Quick Ribbon */}
-          <View style={[styles.dateRibbonRow, isKeyboardOpen && styles.dateRibbonRowCompact]}>
-            {/* Today Chip */}
-            <Pressable
-              style={[styles.dateChip, activeDate === todayStr && styles.dateChipActive]}
-              onPress={() => handleDateSelect(todayStr)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activeDate === todayStr }}
-            >
-              <Text
-                style={[styles.dateChipText, activeDate === todayStr && styles.dateChipTextActive]}
-              >
-                Today
-              </Text>
-            </Pressable>
-
-            {/* Yesterday Chip */}
-            <Pressable
-              style={[styles.dateChip, activeDate === yesterdayStr && styles.dateChipActive]}
-              onPress={() => handleDateSelect(yesterdayStr)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activeDate === yesterdayStr }}
-            >
-              <Text
-                style={[
-                  styles.dateChipText,
-                  activeDate === yesterdayStr && styles.dateChipTextActive,
-                ]}
-              >
-                Yesterday
-              </Text>
-            </Pressable>
-
-            {/* Other Date / Calendar Trigger */}
-            <Pressable
-              style={[styles.dateChip, isCustomDate && styles.dateChipActive]}
-              onPress={() => setIsDatePickerOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Pick another date, ${customDateChipLabel}`}
-              accessibilityState={{ selected: isCustomDate }}
-            >
-              <Ionicons name={ActionIcons.calendar} size={IconSizes.compact} color={isCustomDate ? Colors.weight : Colors.textSecondary} style={{ marginRight: 5 }} />
-              <Text style={[styles.dateChipText, isCustomDate && styles.dateChipTextActive]}>
-                {customDateChipLabel}
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* 3. Central Hero Display Card (Non-Scroll, Perfectly Centered) */}
-          <View style={[styles.heroCard, isKeyboardOpen && styles.heroCardCompact]}>
-            {/* Unit Toggle Pill */}
-            <View
-              style={[styles.unitPillContainer, isKeyboardOpen && styles.unitPillContainerCompact]}
-            >
+            <View style={[styles.dateRibbonRow, isKeyboardOpen && styles.dateRibbonRowCompact]}>
               <Pressable
-                style={[styles.unitTab, unit === 'kg' && styles.unitTabActive]}
-                onPress={() => handleToggleUnit('kg')}
-                accessibilityRole="tab"
-                accessibilityLabel="Kilograms"
-                accessibilityState={{ selected: unit === 'kg' }}
-              >
-                <Text style={[styles.unitTabText, unit === 'kg' && styles.unitTabTextActive]}>
-                  kg
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[styles.unitTab, unit === 'lbs' && styles.unitTabActive]}
-                onPress={() => handleToggleUnit('lbs')}
-                accessibilityRole="tab"
-                accessibilityLabel="Pounds"
-                accessibilityState={{ selected: unit === 'lbs' }}
-              >
-                <Text style={[styles.unitTabText, unit === 'lbs' && styles.unitTabTextActive]}>
-                  lbs
-                </Text>
-              </Pressable>
-            </View>
-
-            {/* Digital Weight Number */}
-            {isManualInput ? (
-              <View style={styles.manualInputRow}>
-                <TextInput
-                  style={[styles.manualInput, isKeyboardOpen && styles.manualInputCompact]}
-                  accessibilityLabel={`Weight in ${unit}`}
-                  value={manualText}
-                  onChangeText={handleManualTextChange}
-                  keyboardType="decimal-pad"
-                  autoFocus
-                  placeholder={formattedDisplay}
-                  placeholderTextColor={Colors.textMuted}
-                  selectTextOnFocus
-                />
-                <Text style={[styles.heroUnitLabel, isKeyboardOpen && styles.heroUnitLabelCompact]}>
-                  {unit}
-                </Text>
-                <Pressable
-                  style={styles.manualDoneBtn}
-                  onPress={() => {
-                    setIsManualInput(false);
-                    Keyboard.dismiss();
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Done typing weight"
-                >
-                  <Ionicons name="checkmark" size={18} color={Colors.onPrimary} />
-                </Pressable>
-              </View>
-            ) : (
-              <Pressable
-                style={styles.heroDisplayRow}
-                onPress={() => {
-                  setManualText(formattedDisplay);
-                  setIsManualInput(true);
-                }}
+                style={[styles.dateChip, activeDate === todayStr && styles.dateChipActive]}
+                onPress={() => handleDateSelect(todayStr)}
                 accessibilityRole="button"
-                accessibilityLabel="Tap to type weight numerically"
+                accessibilityState={{ selected: activeDate === todayStr }}
               >
                 <Text
-                  style={[styles.heroNumberText, isKeyboardOpen && styles.heroNumberTextCompact]}
+                  style={[
+                    styles.dateChipText,
+                    activeDate === todayStr && styles.dateChipTextActive,
+                  ]}
                 >
-                  {formattedDisplay}
+                  Today
                 </Text>
-                <Text style={[styles.heroUnitLabel, isKeyboardOpen && styles.heroUnitLabelCompact]}>
-                  {unit}
-                </Text>
-                <View style={styles.editPencilBadge}>
-                  <Ionicons name={ActionIcons.edit} size={IconSizes.compact} color={Colors.textMuted} />
-                </View>
               </Pressable>
-            )}
 
-            {/* Goal Diff Hint */}
-            {goalDiffHint && (
-              <View style={styles.goalHintContainer}>
-                <Ionicons name="flag-outline" size={IconSizes.compact} color={Colors.weightDark} style={{ marginRight: 4 }} />
-                <Text style={styles.goalHintText}>{goalDiffHint}</Text>
-              </View>
-            )}
+              <Pressable
+                style={[styles.dateChip, activeDate === yesterdayStr && styles.dateChipActive]}
+                onPress={() => handleDateSelect(yesterdayStr)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: activeDate === yesterdayStr }}
+              >
+                <Text
+                  style={[
+                    styles.dateChipText,
+                    activeDate === yesterdayStr && styles.dateChipTextActive,
+                  ]}
+                >
+                  Yesterday
+                </Text>
+              </Pressable>
 
-            {/* Micro Steppers Bar (Hidden when keyboard is active to prevent squishing) */}
-            {!isKeyboardOpen && (
-              <View style={styles.steppersContainer}>
-                <View style={styles.stepperGroup}>
-                  <Pressable
-                    style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                    onPress={() => handleStep(-1.0)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Decrease by 1 ${unit}`}
-                  >
-                    <Text style={styles.stepperBtnLabel}>-1.0</Text>
-                  </Pressable>
-                  <Pressable
-                    style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                    onPress={() => handleStep(-0.1)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Decrease by 0.1 ${unit}`}
-                  >
-                    <Text style={styles.stepperBtnLabel}>-0.1</Text>
-                  </Pressable>
-                </View>
-
-                <View style={styles.stepperDivider} />
-
-                <View style={styles.stepperGroup}>
-                  <Pressable
-                    style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                    onPress={() => handleStep(0.1)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Increase by 0.1 ${unit}`}
-                  >
-                    <Text style={styles.stepperBtnLabel}>+0.1</Text>
-                  </Pressable>
-                  <Pressable
-                    style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                    onPress={() => handleStep(1.0)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Increase by 1 ${unit}`}
-                  >
-                    <Text style={styles.stepperBtnLabel}>+1.0</Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-          </View>
-
-          {/* 4. Context & Note Card */}
-          <View style={[styles.contextCard, isKeyboardOpen && styles.contextCardCompact]}>
-            <Text style={styles.contextLabel}>CONTEXT (OPTIONAL)</Text>
-            <View style={[styles.tagsGrid, isKeyboardOpen && styles.tagsGridCompact]}>
-              {QUICK_TAGS.map(tag => {
-                const isSelected = selectedTag === tag;
-                return (
-                  <Pressable
-                    key={tag}
-                    style={[styles.tagPill, isSelected && styles.tagPillActive]}
-                    onPress={() => setSelectedTag(isSelected ? '' : tag)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    <Text style={[styles.tagPillText, isSelected && styles.tagPillTextActive]}>
-                      {tag}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              <Pressable
+                style={[styles.dateChip, isCustomDate && styles.dateChipActive]}
+                onPress={() => setIsDatePickerOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Pick another date, ${customDateChipLabel}`}
+                accessibilityState={{ selected: isCustomDate }}
+              >
+                <Ionicons
+                  name={ActionIcons.calendar}
+                  size={IconSizes.compact}
+                  color={isCustomDate ? Colors.weight : Colors.textSecondary}
+                  style={{ marginRight: 5 }}
+                />
+                <Text style={[styles.dateChipText, isCustomDate && styles.dateChipTextActive]}>
+                  {customDateChipLabel}
+                </Text>
+              </Pressable>
             </View>
 
-            {/* Note Input */}
-            <View style={styles.noteInputRow}>
-              <Ionicons name={ActionIcons.edit} size={IconSizes.secondary} color={Colors.textMuted} style={{ marginRight: 8 }} />
-              <TextInput
-                style={styles.noteTextInput}
-                accessibilityLabel="Personal note"
-                placeholder="Add personal note (e.g. after morning run)..."
-                placeholderTextColor={Colors.textMuted}
-                value={customNote}
-                onChangeText={setCustomNote}
-                maxLength={100}
-                returnKeyType="done"
-                onSubmitEditing={Keyboard.dismiss}
-              />
-            </View>
-          </View>
+            <View style={[styles.heroCard, isKeyboardOpen && styles.heroCardCompact]}>
+              <View
+                style={[
+                  styles.unitPillContainer,
+                  isKeyboardOpen && styles.unitPillContainerCompact,
+                ]}
+              >
+                <Pressable
+                  style={[styles.unitTab, unit === 'kg' && styles.unitTabActive]}
+                  onPress={() => handleToggleUnit('kg')}
+                  accessibilityRole="tab"
+                  accessibilityLabel="Kilograms"
+                  accessibilityState={{ selected: unit === 'kg' }}
+                >
+                  <Text style={[styles.unitTabText, unit === 'kg' && styles.unitTabTextActive]}>
+                    kg
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.unitTab, unit === 'lbs' && styles.unitTabActive]}
+                  onPress={() => handleToggleUnit('lbs')}
+                  accessibilityRole="tab"
+                  accessibilityLabel="Pounds"
+                  accessibilityState={{ selected: unit === 'lbs' }}
+                >
+                  <Text style={[styles.unitTabText, unit === 'lbs' && styles.unitTabTextActive]}>
+                    lbs
+                  </Text>
+                </Pressable>
+              </View>
 
+              {isManualInput ? (
+                <View style={styles.manualInputRow}>
+                  <TextInput
+                    style={[styles.manualInput, isKeyboardOpen && styles.manualInputCompact]}
+                    accessibilityLabel={`Weight in ${unit}`}
+                    value={manualText}
+                    onChangeText={handleManualTextChange}
+                    keyboardType="decimal-pad"
+                    autoFocus
+                    placeholder={formattedDisplay}
+                    placeholderTextColor={Colors.textMuted}
+                    selectTextOnFocus
+                  />
+                  <Text
+                    style={[styles.heroUnitLabel, isKeyboardOpen && styles.heroUnitLabelCompact]}
+                  >
+                    {unit}
+                  </Text>
+                  <Pressable
+                    style={styles.manualDoneBtn}
+                    onPress={() => {
+                      setIsManualInput(false);
+                      Keyboard.dismiss();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Done typing weight"
+                  >
+                    <Ionicons name="checkmark" size={18} color={Colors.onPrimary} />
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  style={styles.heroDisplayRow}
+                  onPress={() => {
+                    setManualText(formattedDisplay);
+                    setIsManualInput(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tap to type weight numerically"
+                >
+                  <Text
+                    style={[styles.heroNumberText, isKeyboardOpen && styles.heroNumberTextCompact]}
+                  >
+                    {formattedDisplay}
+                  </Text>
+                  <Text
+                    style={[styles.heroUnitLabel, isKeyboardOpen && styles.heroUnitLabelCompact]}
+                  >
+                    {unit}
+                  </Text>
+                  <View style={styles.editPencilBadge}>
+                    <Ionicons
+                      name={ActionIcons.edit}
+                      size={IconSizes.compact}
+                      color={Colors.textMuted}
+                    />
+                  </View>
+                </Pressable>
+              )}
+
+              {goalDiffHint && (
+                <View style={styles.goalHintContainer}>
+                  <Ionicons
+                    name="flag-outline"
+                    size={IconSizes.compact}
+                    color={Colors.weightDark}
+                    style={{ marginRight: 4 }}
+                  />
+                  <Text style={styles.goalHintText}>{goalDiffHint}</Text>
+                </View>
+              )}
+
+              {/* Micro Steppers Bar (Hidden when keyboard is active to prevent squishing) */}
+              {!isKeyboardOpen && (
+                <View style={styles.steppersContainer}>
+                  <View style={styles.stepperGroup}>
+                    <Pressable
+                      style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                      onPress={() => handleStep(-1.0)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Decrease by 1 ${unit}`}
+                    >
+                      <Text style={styles.stepperBtnLabel}>-1.0</Text>
+                    </Pressable>
+                    <Pressable
+                      style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                      onPress={() => handleStep(-0.1)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Decrease by 0.1 ${unit}`}
+                    >
+                      <Text style={styles.stepperBtnLabel}>-0.1</Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.stepperDivider} />
+
+                  <View style={styles.stepperGroup}>
+                    <Pressable
+                      style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                      onPress={() => handleStep(0.1)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Increase by 0.1 ${unit}`}
+                    >
+                      <Text style={styles.stepperBtnLabel}>+0.1</Text>
+                    </Pressable>
+                    <Pressable
+                      style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                      onPress={() => handleStep(1.0)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Increase by 1 ${unit}`}
+                    >
+                      <Text style={styles.stepperBtnLabel}>+1.0</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+            </View>
+
+            <View style={[styles.contextCard, isKeyboardOpen && styles.contextCardCompact]}>
+              <Text style={styles.contextLabel}>CONTEXT (OPTIONAL)</Text>
+              <View style={[styles.tagsGrid, isKeyboardOpen && styles.tagsGridCompact]}>
+                {QUICK_TAGS.map(tag => {
+                  const isSelected = selectedTag === tag;
+                  return (
+                    <Pressable
+                      key={tag}
+                      style={[styles.tagPill, isSelected && styles.tagPillActive]}
+                      onPress={() => setSelectedTag(isSelected ? '' : tag)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                    >
+                      <Text style={[styles.tagPillText, isSelected && styles.tagPillTextActive]}>
+                        {tag}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <View style={styles.noteInputRow}>
+                <Ionicons
+                  name={ActionIcons.edit}
+                  size={IconSizes.secondary}
+                  color={Colors.textMuted}
+                  style={{ marginRight: 8 }}
+                />
+                <TextInput
+                  style={styles.noteTextInput}
+                  accessibilityLabel="Personal note"
+                  placeholder="Add personal note (e.g. after morning run)..."
+                  placeholderTextColor={Colors.textMuted}
+                  value={customNote}
+                  onChangeText={setCustomNote}
+                  maxLength={100}
+                  returnKeyType="done"
+                  onSubmitEditing={Keyboard.dismiss}
+                />
+              </View>
+            </View>
           </ScrollView>
 
-          {/* 5. Fixed Pinned Bottom CTA (Always visible, zero scroll) */}
           <View
             style={[styles.bottomCtaContainer, isKeyboardOpen && styles.bottomCtaContainerCompact]}
           >
@@ -740,7 +716,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
           </View>
         </KeyboardAvoidingView>
 
-        {/* 6. Overlaid Date Picker Modal */}
         <Modal
           visible={isDatePickerOpen}
           transparent={true}
@@ -749,7 +724,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
         >
           <Pressable style={styles.pickerOverlay} onPress={() => setIsDatePickerOpen(false)}>
             <Pressable style={styles.pickerCard} onPress={e => e.stopPropagation()}>
-              {/* Picker Header */}
               <View style={styles.pickerHeader}>
                 <Pressable
                   style={({ pressed }) => [styles.pickerNavBtn, pressed && styles.btnPressed]}
@@ -784,7 +758,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
                 </Pressable>
               </View>
 
-              {/* Weekday Initials */}
               <View style={styles.pickerWeekdaysRow}>
                 {WEEKDAY_INITIALS.map((init, i) => (
                   <Text key={i} style={styles.pickerWeekdayText}>
@@ -793,7 +766,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
                 ))}
               </View>
 
-              {/* Day Cells Grid */}
               <View style={styles.pickerGrid}>
                 {monthGrid.map((cell, idx) => {
                   if (!cell.dayNum || !cell.dateStr) {
@@ -838,7 +810,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
                 })}
               </View>
 
-              {/* Cancel Button */}
               <Pressable
                 style={styles.pickerCloseBtn}
                 onPress={() => setIsDatePickerOpen(false)}
@@ -857,7 +828,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
 const styles = StyleSheet.create({
   rootContainer: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: Colors.background,
   },
   keyboardContainer: {
     flex: 1,
@@ -867,7 +838,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
 
-  // 1. Header Toolbar
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -920,7 +890,6 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.97 }],
   },
 
-  // 2. Date Quick Ribbon
   dateRibbonRow: {
     flexDirection: 'row',
     gap: 10,
@@ -953,7 +922,6 @@ const styles = StyleSheet.create({
     color: Colors.weight,
   },
 
-  // 3. Central Hero Display Card
   heroCard: {
     backgroundColor: Colors.card,
     borderRadius: 10,
@@ -1091,7 +1059,6 @@ const styles = StyleSheet.create({
     color: Colors.textSlate700,
   },
 
-  // 4. Context & Note Card
   contextCard: {
     backgroundColor: Colors.card,
     borderRadius: 10,
@@ -1161,7 +1128,6 @@ const styles = StyleSheet.create({
     minHeight: 12,
   },
 
-  // 5. Fixed Pinned Bottom CTA
   bottomCtaContainer: {
     width: '100%',
     paddingTop: 6,
@@ -1185,7 +1151,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
 
-  // Responsive Compact Viewport Styles (Active when Keyboard is open)
   dateRibbonRowCompact: {
     marginBottom: 8,
   },
@@ -1221,7 +1186,6 @@ const styles = StyleSheet.create({
     height: 44,
   },
 
-  // 6. Overlaid Date Picker Modal
   pickerOverlay: {
     flex: 1,
     backgroundColor: Colors.overlayScrim,

@@ -4,7 +4,6 @@ import { FastLoopMemoryExtractor } from './memory/FastLoopMemoryExtractor';
 import { GeminiProvider } from './providers/GeminiProvider';
 import { AIErrorMapper } from './errors/AIErrorMapper';
 import { AI_CONFIG } from './config/AIConfig';
-import { AIObservability } from './observability/AIObservability';
 import {
   ChatMessage,
   ConversationRecord,
@@ -14,33 +13,15 @@ import {
 } from './types/ai.types';
 
 class AIServiceFacade {
-  private cachedInsights = new Map<string, { text: string; timestamp: number }>();
-
-  /**
-   * Checks if user has a valid stored Gemini key.
-   */
   async isKeyConfigured(): Promise<boolean> {
     return SecureKeyStorage.hasApiKey();
   }
 
-  /**
-   * Retrieves the raw key securely (internal use only).
-   */
-  async getApiKey(): Promise<string | null> {
-    return SecureKeyStorage.getApiKey();
-  }
-
-  /**
-   * Retrieves the masked key for display in settings UI.
-   */
   async getMaskedKey(): Promise<string> {
     const key = await SecureKeyStorage.getApiKey();
     return SecureKeyStorage.getMaskedKey(key);
   }
 
-  /**
-   * Sanitizes user key input by stripping quotes, env prefixes, and whitespace.
-   */
   sanitizeKey(rawKey: string): string {
     return GeminiProvider.sanitizeKey(rawKey);
   }
@@ -58,11 +39,21 @@ class AIServiceFacade {
   }
 
   /**
-   * Removes key from hardware storage and invalidates cache.
+   * Re-checks the stored key with a live test call. Never saves or changes the key.
    */
+  async testStoredKey(): Promise<ValidationResult> {
+    const storedKey = await SecureKeyStorage.getApiKey();
+    if (!storedKey) {
+      return {
+        isValid: false,
+        error: AIErrorMapper.createError('NO_KEY_CONFIGURED', 'No key currently stored.'),
+      };
+    }
+    return GeminiProvider.validateKey(storedKey);
+  }
+
   async disconnectKey(): Promise<void> {
     await SecureKeyStorage.removeApiKey();
-    this.cachedInsights.clear();
   }
 
   /**
@@ -84,7 +75,6 @@ class AIServiceFacade {
       );
     }
 
-    // Fast-Loop Memory Extractor: Detect dietary preferences/allergies and enrich context in real-time
     // Loaded together: each may wait on a Firestore read before the first token
     const [activeFacts, activeSummary] = await Promise.all([
       context.userFacts ?? FastLoopMemoryExtractor.loadFacts(userId),
@@ -152,37 +142,6 @@ class AIServiceFacade {
     return GeminiProvider.analyzeFoodImage(apiKey, rawBase64Data, mimeType);
   }
 
-  /**
-   * Generates or returns cached daily insight for RiaCoachCard.
-   */
-  async getDailyInsight(
-    context: UserNutritionContext,
-    cacheKey = 'default'
-  ): Promise<string | null> {
-    const apiKey = await SecureKeyStorage.getApiKey();
-    if (!apiKey) return null;
-
-    const now = Date.now();
-    // Cache insight for 4 hours to preserve user quota and prevent flickering
-    const cachedInsight = this.cachedInsights.get(cacheKey);
-    if (cachedInsight && now - cachedInsight.timestamp < 4 * 60 * 60 * 1000) {
-      return cachedInsight.text;
-    }
-
-    try {
-      const insight = await GeminiProvider.generateDailyInsight(apiKey, context);
-      if (insight) {
-        this.cachedInsights.set(cacheKey, { text: insight, timestamp: now });
-        return insight;
-      }
-    } catch {
-      // Gracefully return null to let UI use local rule fallback
-    }
-
-    return null;
-  }
-
-  // Conversation history persistence delegates
   async loadChatHistory(userId?: string): Promise<ChatMessage[]> {
     return ConversationMemoryManager.loadHistory(userId);
   }
@@ -193,10 +152,6 @@ class AIServiceFacade {
 
   async clearChatHistory(userId?: string): Promise<void> {
     return ConversationMemoryManager.clearAll(userId);
-  }
-
-  async loadConversations(userId?: string): Promise<ConversationRecord[]> {
-    return ConversationMemoryManager.loadConversations(userId);
   }
 
   async loadAllConversations(userId?: string): Promise<ConversationRecord[]> {
@@ -220,13 +175,6 @@ class AIServiceFacade {
   }
 
   /**
-   * Returns current client-side observability metrics.
-   */
-  getObservabilityMetrics() {
-    return AIObservability.getSummary();
-  }
-
-  /**
    * Background task to condense older messages into a summary without blocking UI.
    */
   private async triggerBackgroundSummarization(
@@ -237,8 +185,7 @@ class AIServiceFacade {
     userId?: string
   ): Promise<void> {
     try {
-      const SUMMARY_BATCH = 6;
-      const oldestTurns = history.slice(fromIndex, fromIndex + SUMMARY_BATCH);
+      const oldestTurns = history.slice(fromIndex, fromIndex + AI_CONFIG.MEMORY.SUMMARY_BATCH);
       const newSummary = await GeminiProvider.generateConversationSummary(
         apiKey,
         oldestTurns,
@@ -249,7 +196,7 @@ class AIServiceFacade {
         await ConversationMemoryManager.saveSummary(
           {
             text: newSummary,
-            lastSummarizedIndex: fromIndex + SUMMARY_BATCH,
+            lastSummarizedIndex: fromIndex + AI_CONFIG.MEMORY.SUMMARY_BATCH,
             updatedAt: new Date().toISOString(),
           },
           userId

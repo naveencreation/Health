@@ -9,8 +9,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { SuggestionCardData, SuggestionOption } from '@/services/ai/types/ai.types';
-import { resolveContextualMealSlot } from '@/services/ai/cards/RiaCardParser';
-import { CardHeader, CardShell, SmallButton, fmt, slotLabel, CardText as Text } from './RiaCardUI';
+import { mealForHour } from '@/services/domain/meals';
+import { CardHeader, CardShell, SmallButton, slotLabel, CardText as Text } from './RiaCardUI';
+import { fmtInt } from '@/utils/format';
 
 export interface RiaSuggestionCardViewProps {
   data: SuggestionCardData;
@@ -23,7 +24,7 @@ export const RiaSuggestionCardView: React.FC<RiaSuggestionCardViewProps> = ({
   onLogOption,
   testID = 'ria-suggestion-card',
 }) => {
-  const meal = slotLabel(resolveContextualMealSlot());
+  const meal = slotLabel(mealForHour(new Date().getHours()));
   return (
     <CardShell testID={testID}>
       <CardHeader
@@ -43,7 +44,7 @@ export const RiaSuggestionCardView: React.FC<RiaSuggestionCardViewProps> = ({
                   {opt.tag ? <Text style={styles.tag}>{`  ${opt.tag}  `}</Text> : null}
                 </Text>
                 <Text style={styles.meta}>
-                  {`${fmt(opt.kcal)} kcal · ${Math.round(opt.protein)} g protein${opt.portion ? ` · ${opt.portion}` : ''}`}
+                  {`${fmtInt(opt.kcal)} kcal · ${Math.round(opt.protein)} g protein${opt.portion ? ` · ${opt.portion}` : ''}`}
                 </Text>
               </View>
               {logged ? (

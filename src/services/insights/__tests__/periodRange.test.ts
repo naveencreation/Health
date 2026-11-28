@@ -1,4 +1,10 @@
-import { buildPeriodRange, defaultSelectedIndex } from '../periodRange';
+import {
+  buildPeriodRange,
+  defaultSelectedIndex,
+  formatReportRangeLabel,
+  resolveSelectedIndex,
+  toReportBuckets,
+} from '../periodRange';
 
 describe('buildPeriodRange', () => {
   it('builds a Mon-Sun week', () => {
@@ -83,5 +89,58 @@ describe('buildPeriodRange', () => {
   it('selects the last day of a past week', () => {
     const r = buildPeriodRange('weekly', -1, '2026-11-18', {});
     expect(defaultSelectedIndex(r, '2026-11-18')).toBe(6);
+  });
+});
+
+describe('report buckets', () => {
+  it('keeps the week as seven days', () => {
+    const r = buildPeriodRange('weekly', 0, '2026-11-18', {});
+    expect(toReportBuckets(r)).toBe(r.days);
+    expect(formatReportRangeLabel(r)).toBe('Nov 16 – 22, 2026');
+  });
+
+  it('labels a week that crosses months and years', () => {
+    expect(formatReportRangeLabel(buildPeriodRange('weekly', 0, '2026-09-30', {}))).toBe(
+      'Sep 28 – Oct 4, 2026'
+    );
+    expect(formatReportRangeLabel(buildPeriodRange('weekly', 0, '2027-01-01', {}))).toBe(
+      'Dec 28 – Jan 3, 2027'
+    );
+  });
+
+  it('groups a 30-day month into days 1-7 ... 29-30', () => {
+    const r = buildPeriodRange('monthly', 0, '2026-11-18', {});
+    const b = toReportBuckets(r);
+    expect(b.map(x => x.reportAxis)).toEqual(['W1', 'W2', 'W3', 'W4', 'W5']);
+    expect(b[0].dayName).toBe('Week 1, days 1-7');
+    expect(b[4].dayName).toBe('Week 5, days 29-30');
+    expect(b[4].monthDates).toEqual(['2026-11-29', '2026-11-30']);
+    expect(b[1].dateStr).toBe('2026-11-08');
+    expect(b.every(x => !('log' in x))).toBe(true);
+  });
+
+  it('uses four blocks for February of a common year', () => {
+    const b = toReportBuckets(buildPeriodRange('monthly', 0, '2027-02-10', {}));
+    expect(b).toHaveLength(4);
+    expect(b[3].monthDates).toHaveLength(7);
+  });
+
+  it('labels the months of a year Jan-Dec', () => {
+    const b = toReportBuckets(buildPeriodRange('yearly', 0, '2026-11-18', {}));
+    expect(b.map(x => x.reportAxis).join(',')).toBe(
+      'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec'
+    );
+    expect(b[1].monthDates).toHaveLength(28);
+  });
+
+  it('picks the default selection inside a grouped period', () => {
+    const r = buildPeriodRange('monthly', 0, '2026-11-18', {});
+    expect(defaultSelectedIndex({ ...r, days: toReportBuckets(r) }, '2026-11-18')).toBe(2);
+  });
+
+  it('keeps a selection inside the buckets', () => {
+    expect(resolveSelectedIndex(null, 3, 7)).toBe(3);
+    expect(resolveSelectedIndex(9, 3, 4)).toBe(3);
+    expect(resolveSelectedIndex(2, 3, 0)).toBe(0);
   });
 });

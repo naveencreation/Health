@@ -1,6 +1,10 @@
-import { computeHydrationAnalytics } from '../hydrationAnalytics';
+import { computeHydrationAnalytics, splitWaterByDay } from '../hydrationAnalytics';
+import { buildPeriodRange, toReportBuckets } from '@/services/insights/periodRange';
 import { DailyLog } from '@/types';
-import { DayBucketItem } from '@/features/nutrition/services/nutritionAnalytics';
+import { PeriodDay } from '@/services/insights/periodRange';
+
+// Test buckets only spell out the fields the analytics read
+type DayBucketItem = Partial<PeriodDay>;
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',
@@ -25,7 +29,7 @@ describe('hydrationAnalytics', () => {
       },
     ];
 
-    const res = computeHydrationAnalytics(days, {}, 2500);
+    const res = computeHydrationAnalytics(days as PeriodDay[], {}, 2500);
     expect(res.waterCompletionDays).toHaveLength(1);
     expect(res.waterCompletionDays[0].intakeMl).toBe(2000);
     expect(res.waterCompletionDays[0].goalMl).toBe(2500);
@@ -52,11 +56,11 @@ describe('hydrationAnalytics', () => {
         dateStr: '2026-03-01',
         dayNum: 1,
         dayName: 'W1',
-        bucketDates: ['2026-03-01', '2026-03-02'],
+        monthDates: ['2026-03-01', '2026-03-02'],
       },
     ];
 
-    const res = computeHydrationAnalytics(days, dailyLogs, 2500);
+    const res = computeHydrationAnalytics(days as PeriodDay[], dailyLogs, 2500);
     expect(res.waterCompletionDays[0].intakeMl).toBe(2500);
     expect(res.waterCompletionDays[0].completionPct).toBe(100);
     // Logs without entries still show up as water, not as an empty donut
@@ -64,5 +68,75 @@ describe('hydrationAnalytics', () => {
     expect(res.drinkTypesBreakdown).toEqual([
       expect.objectContaining({ id: 'water', amountMl: 5000, pct: 100 }),
     ]);
+  });
+});
+
+describe('hydrationAnalytics on report buckets', () => {
+  const logs = {
+    '2026-11-01': { date: '2026-11-01', waterMl: 2000 },
+    '2026-11-02': {
+      date: '2026-11-02',
+      waterMl: 1000,
+      waterEntries: [
+        { id: 'a', amountMl: 600, beverageType: 'water', timestamp: '09:00' },
+        { id: 'b', amountMl: 300, beverageType: 'tea', timestamp: '10:00' },
+        { id: 'c', amountMl: 100, beverageType: 'coffee', timestamp: '11:00' },
+      ],
+    },
+  } as unknown as Record<string, DailyLog>;
+  const buckets = toReportBuckets(buildPeriodRange('monthly', 0, '2026-11-10', logs));
+
+  it('averages a block over its logged days and labels it W1', () => {
+    const res = computeHydrationAnalytics(buckets, logs, 2000);
+    expect(res.waterCompletionDays[0].intakeMl).toBe(1500);
+    expect(res.waterCompletionDays[0].completionPct).toBe(75);
+    expect(res.waterCompletionDays[0].dayNum).toBe('W1');
+    expect(res.waterCompletionDays[1].intakeMl).toBe(0);
+    expect(res.hydrateDays[0].intakeMl).toBe(1500);
+  });
+
+  it('averages the period completion over buckets with intake only', () => {
+    expect(computeHydrationAnalytics(buckets, logs, 2000).avgCompletionPct).toBe(75);
+    expect(computeHydrationAnalytics(buckets, {}, 2000).avgCompletionPct).toBe(100);
+  });
+
+  it('splits drinks across the whole period and sums to 100%', () => {
+    const res = computeHydrationAnalytics(buckets, logs, 2000);
+    expect(res.totalDrinkVolume).toBe(3000);
+    expect(res.drinkTypesBreakdown[0].id).toBe('water');
+    expect(res.drinkTypesBreakdown.reduce((s, d) => s + d.pct, 0)).toBe(100);
+  });
+});
+
+describe('splitWaterByDay', () => {
+  const day = (log?: Partial<DailyLog>): PeriodDay =>
+    ({ dateStr: '2026-03-30', dayNum: 30, dayName: 'Mon', log }) as unknown as PeriodDay;
+
+  it('splits plain water from other drinks, untyped entries count as water', () => {
+    const [res] = splitWaterByDay([
+      day({
+        waterMl: 1000,
+        waterEntries: [
+          { id: '1', amountMl: 300, beverageType: '', loggedAt: '09:00' },
+          { id: '2', amountMl: 200, beverageType: 'water', loggedAt: '10:00' },
+          { id: '3', amountMl: 500, beverageType: 'tea', loggedAt: '11:00' },
+        ],
+      }),
+    ]);
+    expect(res).toEqual({ waterMl: 500, otherMl: 500 });
+  });
+
+  it('adds water not covered by entries to plain water', () => {
+    const [res] = splitWaterByDay([
+      day({
+        waterMl: 900,
+        waterEntries: [{ id: '1', amountMl: 400, beverageType: 'tea', loggedAt: '09:00' }],
+      }),
+    ]);
+    expect(res).toEqual({ waterMl: 500, otherMl: 400 });
+  });
+
+  it('is null without entries', () => {
+    expect(splitWaterByDay([day({ waterMl: 500 }), day()])).toEqual([null, null]);
   });
 });

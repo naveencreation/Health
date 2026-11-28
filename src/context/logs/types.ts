@@ -5,8 +5,12 @@ import {
   MealType,
   WaterLogEntry,
   WeightLogEntry,
-  WeeklyTrendItem,
+  WorkoutActivity,
 } from '@/types';
+
+export type WorkoutUpdates = Partial<
+  Pick<WorkoutActivity, 'name' | 'durationMinutes' | 'caloriesBurned'>
+>;
 
 export interface DailyLogContextValue {
   /** Local YYYY-MM-DD for the real today; updates at midnight and on app resume. */
@@ -25,7 +29,12 @@ export interface DailyLogContextValue {
   totalFiber: number;
   mealsByType: Record<MealType, LoggedMealItem[]>;
   mealCalories: Record<MealType, number>;
-  addMealItem: (mealType: MealType, food: FoodItem, quantity: number) => LoggedMealItem;
+  addMealItem: (
+    mealType: MealType,
+    food: FoodItem,
+    quantity: number,
+    id?: string
+  ) => LoggedMealItem;
   removeMealItem: (mealId: string) => void;
   updateMealQuantity: (mealId: string, quantity: number) => void;
   addWater: (ml: number, beverageType?: string, date?: string) => void;
@@ -33,6 +42,7 @@ export interface DailyLogContextValue {
   updateWaterEntry: (id: string, updates: Partial<WaterLogEntry>, date?: string) => void;
   resetWater: () => void;
   addWorkout: (name: string, durationMinutes: number, caloriesBurned: number) => void;
+  updateWorkout: (id: string, updates: WorkoutUpdates) => void;
   removeWorkout: (id: string) => void;
   addSteps: (stepsCount: number) => void;
   removeStepEntry: (id: string, date?: string) => void;
@@ -53,9 +63,4 @@ export interface DailyLogContextValue {
     newDate?: string
   ) => void;
   deleteWeightEntry: (id: string, date?: string) => void;
-}
-
-export interface AnalyticsContextValue {
-  weeklyLogs: WeeklyTrendItem[];
-  dailyLogs: Record<string, DailyLog>;
 }

@@ -1,20 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { db, auth } from '@/services/firebase';
 import { RiaUserFacts } from '../types/ai.types';
+import { riaUserFactsKey } from '@/services/storage/keys';
 
 export class FastLoopMemoryExtractorService {
   private getStorageKey(userId?: string): string {
-    return `@calori_ria_user_facts_${userId || 'guest'}`;
-  }
-
-  private getAuthenticatedUid(userId?: string): string | null {
-    const authUser = auth.currentUser;
-    if (!authUser || !authUser.uid) return null;
-    const uid = userId || authUser.uid;
-    if (!uid || uid === 'guest' || uid.startsWith('demo_')) return null;
-    if (authUser.uid !== uid) return null;
-    return uid;
+    return riaUserFactsKey(userId);
   }
 
   /**
@@ -34,10 +24,9 @@ export class FastLoopMemoryExtractorService {
     };
     const newlyDiscovered: string[] = [];
 
-    // 1. Dietary Pattern
     if (
       /(?:i am|i'm|eat strictly|strictly)\s+(?:a\s+)?vegan/i.test(normalized) ||
-      /\bvegan\b/i.test(normalized) && /(?:diet|lifestyle|food)/i.test(normalized)
+      (/\bvegan\b/i.test(normalized) && /(?:diet|lifestyle|food)/i.test(normalized))
     ) {
       if (updated.dietaryPattern !== 'vegan') {
         updated.dietaryPattern = 'vegan';
@@ -84,13 +73,19 @@ export class FastLoopMemoryExtractorService {
       }
     }
 
-    // 2. Allergies & Intolerances
     const allergyKeywords: Array<{ label: string; pattern: RegExp }> = [
-      { label: 'lactose', pattern: /lactose(?:\s+intoleran(?:t|ce))?|dairy\s+allergy|can't digest milk/i },
+      {
+        label: 'lactose',
+        pattern: /lactose(?:\s+intoleran(?:t|ce))?|dairy\s+allergy|can't digest milk/i,
+      },
       { label: 'gluten', pattern: /gluten(?:\s+free|\s+intoleran(?:t|ce)|\s+allergy)?|celiac/i },
       { label: 'peanuts', pattern: /peanut\s+allerg(?:y|ic)|allergic to peanuts/i },
       { label: 'tree nuts', pattern: /(?:tree\s+)?nut\s+allerg(?:y|ic)|allergic to nuts/i },
-      { label: 'shellfish', pattern: /shellfish\s+allerg(?:y|ic)|allergic to shellfish|allergic to prawns|allergic to shrimp/i },
+      {
+        label: 'shellfish',
+        pattern:
+          /shellfish\s+allerg(?:y|ic)|allergic to shellfish|allergic to prawns|allergic to shrimp/i,
+      },
       { label: 'soy', pattern: /soy\s+allerg(?:y|ic)|allergic to soy/i },
       { label: 'eggs', pattern: /egg\s+allerg(?:y|ic)|allergic to egg/i },
     ];
@@ -105,14 +100,17 @@ export class FastLoopMemoryExtractorService {
     }
 
     // Dynamic allergy extraction: "allergic to [xyz]" or "severe allergy to [xyz]"
-    const dynamicAllergyRegex = /(?:allergic to|allergy to|can't eat|cannot eat|severe allergy to)\s+([a-z\s]+?)(?=\s+(?:and|or|but|because|so|with|in|since)|[,\.!\?]|\s*$)/gi;
+    const dynamicAllergyRegex =
+      /(?:allergic to|allergy to|can't eat|cannot eat|severe allergy to)\s+([a-z\s]+?)(?=\s+(?:and|or|but|because|so|with|in|since)|[,\.!\?]|\s*$)/gi;
     let allergyMatch;
     while ((allergyMatch = dynamicAllergyRegex.exec(normalized)) !== null) {
       if (allergyMatch[1]) {
         const candidate = allergyMatch[1].trim();
         if (
           candidate.length >= 3 &&
-          !['meat', 'chicken', 'fish', 'anything', 'any', 'that', 'this', 'food'].includes(candidate)
+          !['meat', 'chicken', 'fish', 'anything', 'any', 'that', 'this', 'food'].includes(
+            candidate
+          )
         ) {
           if (!updated.allergies!.includes(candidate)) {
             updated.allergies!.push(candidate);
@@ -122,12 +120,15 @@ export class FastLoopMemoryExtractorService {
       }
     }
 
-    // 3. Disliked Foods
-    const dislikeRegex = /(?:hate|dislike|can't stand|don't like|dont like)\s+([a-z\s]+?)(?=\s+(?:and|or|but|because|so|since|i\s+dislike|i\s+hate)|[,\.!\?]|\s*$)/gi;
+    const dislikeRegex =
+      /(?:hate|dislike|can't stand|don't like|dont like)\s+([a-z\s]+?)(?=\s+(?:and|or|but|because|so|since|i\s+dislike|i\s+hate)|[,\.!\?]|\s*$)/gi;
     let dislikeMatch;
     while ((dislikeMatch = dislikeRegex.exec(normalized)) !== null) {
       if (dislikeMatch[1]) {
-        const item = dislikeMatch[1].trim().replace(/(?:at all|very much|in general)$/, '').trim();
+        const item = dislikeMatch[1]
+          .trim()
+          .replace(/(?:at all|very much|in general)$/, '')
+          .trim();
         if (
           item.length >= 3 &&
           !updated.dislikes!.includes(item) &&
@@ -139,7 +140,6 @@ export class FastLoopMemoryExtractorService {
       }
     }
 
-    // 4. Intermittent Fasting Schedule
     if (/(?:intermittent fasting|16:8|16\/8)/i.test(normalized)) {
       const windowMatch = normalized.match(/fast(?:ing)?\s+until\s+(\d+(?::\d+)?\s*(?:am|pm)?)/i);
       const start = windowMatch ? windowMatch[1].trim().toUpperCase() : '12:00 PM';
@@ -158,13 +158,20 @@ export class FastLoopMemoryExtractorService {
       newlyDiscovered.push('Fasting: OMAD (One Meal A Day)');
     }
 
-    // 5. Workout Timing
-    if (/(?:morning gym|morning workout|work out in the morning|run in the morning|run at \d+\s*am)/i.test(normalized)) {
+    if (
+      /(?:morning gym|morning workout|work out in the morning|run in the morning|run at \d+\s*am)/i.test(
+        normalized
+      )
+    ) {
       if (updated.workoutTiming !== 'morning') {
         updated.workoutTiming = 'morning';
         newlyDiscovered.push('Workout timing: Morning');
       }
-    } else if (/(?:evening gym|evening workout|work out in the evening|gym in the evening|gym at \d+\s*pm)/i.test(normalized)) {
+    } else if (
+      /(?:evening gym|evening workout|work out in the evening|gym in the evening|gym at \d+\s*pm)/i.test(
+        normalized
+      )
+    ) {
       if (updated.workoutTiming !== 'evening') {
         updated.workoutTiming = 'evening';
         newlyDiscovered.push('Workout timing: Evening');
@@ -176,64 +183,25 @@ export class FastLoopMemoryExtractorService {
   }
 
   /**
-   * Loads persisted user facts from device storage (with Firestore fallback).
+   * Loads the user's facts from this device. They are not synced: there is no Firestore rule for
+   * them, so a cloud copy could never be written.
    */
   async loadFacts(userId?: string): Promise<RiaUserFacts> {
     try {
       const raw = await AsyncStorage.getItem(this.getStorageKey(userId));
-      if (raw) {
-        return JSON.parse(raw);
-      }
-
-      const syncUid = this.getAuthenticatedUid(userId);
-      if (syncUid) {
-        const snap = await getDoc(doc(db, 'users', syncUid, 'riaMemory', 'facts'));
-        if (snap.exists()) {
-          const data = snap.data() as RiaUserFacts;
-          await AsyncStorage.setItem(this.getStorageKey(syncUid), JSON.stringify(data)).catch(() => {});
-          return data;
-        }
-      }
-
-      return {};
+      return raw ? JSON.parse(raw) : {};
     } catch (err) {
       console.warn('FastLoopMemoryExtractor: Failed to load facts', err);
       return {};
     }
   }
 
-  /**
-   * Persists extracted facts to device storage and syncs with Firestore.
-   */
   async saveFacts(facts: RiaUserFacts, userId?: string): Promise<void> {
     try {
       await AsyncStorage.setItem(this.getStorageKey(userId), JSON.stringify(facts));
-
-      const syncUid = this.getAuthenticatedUid(userId);
-      if (syncUid) {
-        setDoc(doc(db, 'users', syncUid, 'riaMemory', 'facts'), facts, { merge: true }).catch(() => {});
-      }
     } catch (err) {
       console.warn('FastLoopMemoryExtractor: Failed to save facts', err);
     }
-  }
-
-  /**
-   * Main turn processor for fast-loop memory.
-   * Analyzes user text, updates facts, saves if new entities discovered, and returns results.
-   */
-  async processTurn(
-    userText: string,
-    userId?: string
-  ): Promise<{ facts: RiaUserFacts; newlyDiscovered: string[] }> {
-    const existing = await this.loadFacts(userId);
-    const { updatedFacts, newlyDiscovered } = this.extractFactsFromText(userText, existing);
-
-    if (newlyDiscovered.length > 0) {
-      await this.saveFacts(updatedFacts, userId);
-    }
-
-    return { facts: updatedFacts, newlyDiscovered };
   }
 }
 

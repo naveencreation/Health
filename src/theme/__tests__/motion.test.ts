@@ -1,5 +1,3 @@
-import { AccessibilityInfo } from 'react-native';
-
 jest.mock('react-native-reanimated', () => ({
   Easing: {
     out: (fn: (t: number) => number) => (t: number) => 1 - fn(1 - t),
@@ -13,7 +11,7 @@ jest.mock('react-native-reanimated', () => ({
   },
 }));
 
-import { MotionDurations, MotionCurves, SpringPresets, checkReducedMotion } from '../motion';
+import { MotionDurations, MotionCurves } from '../motion';
 
 describe('motion design tokens and easing curves', () => {
   it('defines positive MotionDurations constants', () => {
@@ -23,15 +21,6 @@ describe('motion design tokens and easing curves', () => {
     expect(MotionDurations.emphasized).toBeGreaterThan(0);
     expect(MotionDurations.screen).toBeGreaterThan(0);
     expect(MotionDurations.sheet).toBeGreaterThan(0);
-  });
-
-  it('defines SpringPresets with positive damping and stiffness', () => {
-    expect(SpringPresets.gentle.damping).toBeGreaterThan(0);
-    expect(SpringPresets.gentle.stiffness).toBeGreaterThan(0);
-    expect(SpringPresets.gauge.damping).toBeGreaterThan(0);
-    expect(SpringPresets.gauge.stiffness).toBeGreaterThan(0);
-    expect(SpringPresets.slosh.damping).toBeGreaterThan(0);
-    expect(SpringPresets.slosh.stiffness).toBeGreaterThan(0);
   });
 
   it('provides worklet-compatible MotionCurves functions or easing factories', () => {
@@ -61,11 +50,5 @@ describe('motion design tokens and easing curves', () => {
         expect(typeof fn(1)).toBe('number');
       }
     }
-  });
-
-  it('checks reduced motion status safely', async () => {
-    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
-    const result = await checkReducedMotion();
-    expect(result).toBe(false);
   });
 });

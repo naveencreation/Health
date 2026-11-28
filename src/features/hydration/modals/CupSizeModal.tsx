@@ -10,12 +10,18 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BEVERAGE_DEFINITIONS } from '../services/beverages';
+import {
+  CUP_PRESETS_ML,
+  CUSTOM_CUP_MAX_ML,
+  CUSTOM_CUP_MIN_ML,
+  isValidCustomCup,
+} from '../services/hydrationPrefs';
 
 export interface CupSizeOption {
   ml: number;
@@ -23,78 +29,7 @@ export interface CupSizeOption {
   isCustom?: boolean;
 }
 
-export interface BeverageOption {
-  id: string;
-  name: string;
-  iconName: any;
-  iconFamily: 'ionicons' | 'mci' | 'svg';
-  color: string;
-}
-
-const CUP_PRESETS: CupSizeOption[] = [
-  { ml: 100, label: '100 mL' },
-  { ml: 125, label: '125 mL' },
-  { ml: 150, label: '150 mL' },
-  { ml: 200, label: '200 mL' },
-  { ml: 250, label: '250 mL' },
-  { ml: 300, label: '300 mL' },
-  { ml: 350, label: '350 mL' },
-  { ml: 400, label: '400 mL' },
-  { ml: 500, label: '500 mL' },
-  { ml: 600, label: '600 mL' },
-];
-
-const BEVERAGE_TYPES: BeverageOption[] = [
-  { id: 'water', name: 'Water', iconName: 'water', iconFamily: 'svg', color: '#0284C7' },
-  {
-    id: 'coffee',
-    name: 'Coffee',
-    iconName: 'cafe-outline',
-    iconFamily: 'ionicons',
-    color: '#854D0E',
-  },
-  { id: 'tea', name: 'Tea', iconName: 'tea', iconFamily: 'mci', color: '#15803D' },
-  { id: 'juice', name: 'Juice', iconName: 'cup-water', iconFamily: 'mci', color: '#EA580C' },
-  {
-    id: 'sport',
-    name: 'Sport Drink',
-    iconName: 'bottle-tonic-outline',
-    iconFamily: 'mci',
-    color: '#0284C7',
-  },
-  {
-    id: 'coconut',
-    name: 'Coconut Water',
-    iconName: 'leaf-outline',
-    iconFamily: 'ionicons',
-    color: '#16A34A',
-  },
-  {
-    id: 'smoothie',
-    name: 'Smoothie',
-    iconName: 'blender-outline',
-    iconFamily: 'mci',
-    color: '#9333EA',
-  },
-  { id: 'chocolate', name: 'Chocolate', iconName: 'coffee', iconFamily: 'mci', color: '#78350F' },
-  {
-    id: 'carbonated',
-    name: 'Carbonated',
-    iconName: 'glass-cocktail',
-    iconFamily: 'mci',
-    color: '#F97316',
-  },
-  { id: 'soda', name: 'Soda', iconName: 'glass-flute', iconFamily: 'mci', color: '#E11D48' },
-  { id: 'wine', name: 'Wine', iconName: 'wine-outline', iconFamily: 'ionicons', color: '#9F1239' },
-  { id: 'beer', name: 'Beer', iconName: 'beer-outline', iconFamily: 'ionicons', color: '#D97706' },
-  {
-    id: 'liquor',
-    name: 'Liquor',
-    iconName: 'bottle-tonic-plus-outline',
-    iconFamily: 'mci',
-    color: Colors.textSlate600,
-  },
-];
+const CUP_PRESETS: CupSizeOption[] = CUP_PRESETS_ML.map(ml => ({ ml, label: `${ml} mL` }));
 
 // Mini SVG glass vector for presets & water option
 const MiniGlassSvg: React.FC<{ fillPercent?: number }> = ({ fillPercent = 0.65 }) => (
@@ -118,6 +53,9 @@ export interface CupSizeModalProps {
   visible: boolean;
   currentCupSize: number;
   currentBeverage?: string;
+  /** Sizes the user saved earlier */
+  customPresets: number[];
+  onAddCustomPreset: (ml: number) => void;
   onClose: () => void;
   onSelect: (sizeMl: number, beverageType: string) => void;
 }
@@ -126,6 +64,8 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
   visible,
   currentCupSize,
   currentBeverage = 'water',
+  customPresets,
+  onAddCustomPreset,
   onClose,
   onSelect,
 }) => {
@@ -135,27 +75,7 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
   const [isCustomMode, setIsCustomMode] = useState<boolean>(false);
   const [customMlInput, setCustomMlInput] = useState<string>('');
   const [customError, setCustomError] = useState<string | null>(null);
-  const [customPresets, setCustomPresets] = useState<number[]>([]);
 
-  // Load persistent custom cup presets
-  useEffect(() => {
-    AsyncStorage.getItem('@calori_custom_cup_presets')
-      .then(val => {
-        if (val) {
-          try {
-            const parsed = JSON.parse(val);
-            if (Array.isArray(parsed)) {
-              setCustomPresets(
-                parsed.filter((n: any) => typeof n === 'number' && n >= 50 && n <= 3000)
-              );
-            }
-          } catch (e) {}
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  // Sync state whenever modal opens
   useEffect(() => {
     if (visible) {
       setSelectedSize(currentCupSize);
@@ -166,7 +86,6 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
     }
   }, [visible, currentCupSize, currentBeverage]);
 
-  // Combine default presets with user custom presets
   const allPresets = useMemo(() => {
     const customList: CupSizeOption[] = customPresets
       .filter(ml => !CUP_PRESETS.some(p => p.ml === ml))
@@ -192,8 +111,10 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
 
   const handleApplyCustomMl = () => {
     const parsed = parseInt(customMlInput.trim(), 10);
-    if (isNaN(parsed) || parsed < 50 || parsed > 3000) {
-      setCustomError('Please enter an amount between 50 and 3,000 mL');
+    if (!isValidCustomCup(parsed)) {
+      setCustomError(
+        `Please enter an amount between ${CUSTOM_CUP_MIN_ML} and ${CUSTOM_CUP_MAX_ML.toLocaleString()} mL`
+      );
       return;
     }
     setSelectedSize(parsed);
@@ -201,13 +122,7 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
     setIsCustomMode(false);
     setCustomMlInput('');
 
-    // Save as persistent preset if not already present
-    const isBase = CUP_PRESETS.some(p => p.ml === parsed);
-    if (!isBase && !customPresets.includes(parsed)) {
-      const updated = [...customPresets, parsed].sort((a, b) => a - b);
-      setCustomPresets(updated);
-      AsyncStorage.setItem('@calori_custom_cup_presets', JSON.stringify(updated)).catch(() => {});
-    }
+    onAddCustomPreset(parsed);
   };
 
   const handleConfirm = () => {
@@ -215,7 +130,8 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
     onClose();
   };
 
-  const activeBeverage = BEVERAGE_TYPES.find(b => b.id === selectedBeverage) || BEVERAGE_TYPES[0];
+  const activeBeverage =
+    BEVERAGE_DEFINITIONS.find(b => b.id === selectedBeverage) || BEVERAGE_DEFINITIONS[0];
 
   return (
     <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
@@ -226,7 +142,6 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
         <Pressable style={styles.backdrop} onPress={onClose} />
 
         <View style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-          {/* Header */}
           <View style={styles.headerRow}>
             <Pressable
               style={({ pressed }) => [styles.closeBtn, pressed && styles.btnPressed]}
@@ -249,7 +164,6 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-            {/* 1. Section: Container Size */}
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Container Size</Text>
               <Text style={styles.sectionSubtitle}>Tap to choose volume</Text>
@@ -295,7 +209,6 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
                 );
               })}
 
-              {/* Add Custom New Volume Button */}
               <Pressable
                 style={({ pressed }) => [styles.gridItem, pressed && styles.btnPressed]}
                 onPress={() => {
@@ -320,7 +233,6 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
               </Pressable>
             </View>
 
-            {/* Custom Input Inline Box */}
             {isCustomMode && (
               <View style={styles.customInputContainer}>
                 <View style={styles.customInputHeader}>
@@ -361,14 +273,13 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
               </View>
             )}
 
-            {/* 2. Section: Beverage Type */}
             <View style={[styles.sectionHeaderRow, { marginTop: 20 }]}>
               <Text style={styles.sectionTitle}>Beverage Type</Text>
               <Text style={styles.sectionSubtitle}>{"Select what you're drinking"}</Text>
             </View>
 
             <View style={styles.gridContainer}>
-              {BEVERAGE_TYPES.map(bev => {
+              {BEVERAGE_DEFINITIONS.map(bev => {
                 const isSelected = selectedBeverage === bev.id;
                 return (
                   <Pressable
@@ -415,7 +326,6 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
             </View>
           </ScrollView>
 
-          {/* Sticky Bottom Confirmation Button */}
           <View style={styles.footerContainer}>
             <Pressable
               style={({ pressed }) => [styles.confirmBtn, pressed && styles.btnPressed]}
@@ -585,7 +495,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.semiBold,
     color: Colors.water,
   },
-  // Custom Input Box
   customInputContainer: {
     backgroundColor: Colors.surfaceLow,
     borderRadius: 10,
@@ -651,7 +560,6 @@ const styles = StyleSheet.create({
     color: Colors.danger,
     marginTop: 6,
   },
-  // Sticky Bottom Confirmation Footer
   footerContainer: {
     paddingHorizontal: 20,
     paddingTop: 12,

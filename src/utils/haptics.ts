@@ -3,23 +3,14 @@ import * as ExpoHaptics from 'expo-haptics';
 
 let hapticsEnabled = true;
 
-/**
- * Checks if the current runtime environment supports native haptic vibration.
- */
 function isSupported(): boolean {
   return Platform.OS === 'ios' || Platform.OS === 'android';
 }
 
-/**
- * Enables or disables haptic feedback globally (e.g. user toggles in settings).
- */
 export function setHapticsEnabled(enabled: boolean): void {
   hapticsEnabled = enabled;
 }
 
-/**
- * Returns whether haptic feedback is currently enabled.
- */
 export function isHapticsEnabled(): boolean {
   return hapticsEnabled;
 }
@@ -32,7 +23,7 @@ export async function selection(): Promise<void> {
   try {
     await ExpoHaptics.selectionAsync();
   } catch {
-    // Graceful fallback for simulators / unsupported devices
+    // Unsupported device or simulator: no haptic
   }
 }
 
@@ -44,7 +35,7 @@ export async function impactLight(): Promise<void> {
   try {
     await ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Light);
   } catch {
-    // Graceful fallback
+    // Unsupported device or simulator: no haptic
   }
 }
 
@@ -56,7 +47,7 @@ export async function impactMedium(): Promise<void> {
   try {
     await ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Medium);
   } catch {
-    // Graceful fallback
+    // Unsupported device or simulator: no haptic
   }
 }
 
@@ -68,7 +59,7 @@ export async function impactHeavy(): Promise<void> {
   try {
     await ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Heavy);
   } catch {
-    // Graceful fallback
+    // Unsupported device or simulator: no haptic
   }
 }
 
@@ -80,7 +71,7 @@ export async function impactRigid(): Promise<void> {
   try {
     await ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Rigid);
   } catch {
-    // Graceful fallback
+    // Unsupported device or simulator: no haptic
   }
 }
 
@@ -92,7 +83,7 @@ export async function impactSoft(): Promise<void> {
   try {
     await ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Soft);
   } catch {
-    // Graceful fallback
+    // Unsupported device or simulator: no haptic
   }
 }
 
@@ -104,7 +95,7 @@ export async function success(): Promise<void> {
   try {
     await ExpoHaptics.notificationAsync(ExpoHaptics.NotificationFeedbackType.Success);
   } catch {
-    // Graceful fallback
+    // Unsupported device or simulator: no haptic
   }
 }
 
@@ -116,7 +107,7 @@ export async function warning(): Promise<void> {
   try {
     await ExpoHaptics.notificationAsync(ExpoHaptics.NotificationFeedbackType.Warning);
   } catch {
-    // Graceful fallback
+    // Unsupported device or simulator: no haptic
   }
 }
 
@@ -128,13 +119,10 @@ export async function error(): Promise<void> {
   try {
     await ExpoHaptics.notificationAsync(ExpoHaptics.NotificationFeedbackType.Error);
   } catch {
-    // Graceful fallback
+    // Unsupported device or simulator: no haptic
   }
 }
 
-/**
- * Unified Haptics Engine facade.
- */
 export const haptics = {
   selection,
   impactLight,

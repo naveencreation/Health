@@ -22,7 +22,7 @@ jest.mock('@/utils/haptics', () => ({
 }));
 
 let mockUser: { id: string; isGuest?: boolean } | null = { id: 'real_uid' };
-jest.mock('@/context/HealthContext', () => ({
+jest.mock('@/context', () => ({
   useAuth: () => ({ currentUser: mockUser }),
 }));
 
