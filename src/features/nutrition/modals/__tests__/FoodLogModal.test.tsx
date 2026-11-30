@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, act } from '@testing-library/react-native';
 import { FoodLogModal } from '../FoodLogModal';
 import type { FoodItem } from '@/types';
 
@@ -7,6 +7,7 @@ jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('expo-image', () => ({ Image: () => null }));
 jest.mock('expo-image-picker', () => ({}));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+jest.mock('@/hooks/useMotionPreference', () => ({ useMotionPreference: () => false }));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: any) => children,
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -89,6 +90,16 @@ describe('FoodLogModal', () => {
     expect(mockAddMealItem).toHaveBeenCalledWith('lunch', roti, 1);
     await fireEvent.press(screen.getByLabelText('Undo food log'));
     expect(mockRemoveMealItem).toHaveBeenCalledWith('entry_roti');
+  });
+
+  it('keeps a newer undo toast when an earlier dismissal is pending', async () => {
+    const screen = await renderModal('lunch');
+    await fireEvent.changeText(screen.getByLabelText('Search foods'), 'roti');
+    await fireEvent.press(screen.getByLabelText('Quick add 1 serving of Roti'));
+    await fireEvent.press(screen.getByLabelText('Undo food log'));
+    await fireEvent.press(screen.getByLabelText('Quick add 1 serving of Roti'));
+    await act(() => { jest.advanceTimersByTime(200); });
+    expect(screen.getByLabelText('Undo food log')).toBeTruthy();
   });
 
   it('saves a custom food under the category chip being browsed and logs it', async () => {

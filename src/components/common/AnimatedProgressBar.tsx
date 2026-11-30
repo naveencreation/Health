@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, StyleProp, ViewStyle, AccessibilityInfo } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -29,16 +30,10 @@ export const AnimatedProgressBar: React.FC<AnimatedProgressBarProps> = ({
 }) => {
   const clamped = Math.max(0, Math.min(1, progress));
   const animatedProgress = useSharedValue(clamped);
-  const isReducedMotion = useRef(false);
+  const isReducedMotion = useMotionPreference();
 
   useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
-      isReducedMotion.current = enabled;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (isReducedMotion.current) {
+    if (isReducedMotion) {
       animatedProgress.value = clamped;
       return;
     }
@@ -47,7 +42,7 @@ export const AnimatedProgressBar: React.FC<AnimatedProgressBarProps> = ({
       duration,
       easing: Easing.out(Easing.cubic),
     });
-  }, [clamped, duration, animatedProgress]);
+  }, [clamped, duration, animatedProgress, isReducedMotion]);
 
   const fillAnimatedStyle = useAnimatedStyle(() => ({
     width: `${interpolate(animatedProgress.value, [0, 1], [0, 100])}%`,

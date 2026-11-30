@@ -8,7 +8,6 @@ import {
   ScrollView,
   Alert,
   Switch,
-  AccessibilityInfo,
   Platform,
 } from 'react-native';
 import Animated, {
@@ -51,6 +50,7 @@ import {
 import { allowanceKcal } from '@/services/domain/nutritionMath';
 import { DEFAULT_MEAL, mealForHour, mealLabel, mealTarget } from '@/services/domain/meals';
 import { capitalize } from '@/utils/format';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 import {
   MacroSummary,
   MealBudgetBar,
@@ -88,21 +88,17 @@ const ScanningPhoto: React.FC<{ uri: string; scanning: boolean; dimmed?: boolean
 }) => {
   const progress = useSharedValue(0);
   const [height, setHeight] = useState(0);
+  const reducedMotion = useMotionPreference();
 
   useEffect(() => {
     if (!scanning) return;
-    let cancelled = false;
-    AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
-      if (cancelled) return;
-      progress.value = reduced
-        ? 0.5
-        : withRepeat(withTiming(1, { duration: 1800, easing: MotionCurves.easeInOut }), -1, true);
-    });
+    progress.value = reducedMotion
+      ? 0.5
+      : withRepeat(withTiming(1, { duration: 1800, easing: MotionCurves.easeInOut }), -1, true);
     return () => {
-      cancelled = true;
       cancelAnimation(progress);
     };
-  }, [scanning, progress]);
+  }, [scanning, progress, reducedMotion]);
 
   const lineStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: progress.value * Math.max(0, height - 2) }],
@@ -125,6 +121,7 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
   onOpenManualSearch,
   onOpenBarcodeScanner,
 }) => {
+  const reducedMotion = useMotionPreference();
   const insets = useSafeAreaInsets();
   const { addCustomFood } = useFoodData();
   const { selectedDate } = useDailyLog();
@@ -640,7 +637,7 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType={reducedMotion ? 'none' : 'slide'}
       presentationStyle="fullScreen"
       onRequestClose={onClose}
       statusBarTranslucent

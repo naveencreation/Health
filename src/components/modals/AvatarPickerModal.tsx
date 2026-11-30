@@ -6,6 +6,7 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { AVATAR_PRESETS, DEFAULT_AVATAR_URL } from '@/data/avatars';
 import { UserAvatar } from '@/components/common/UserAvatar';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 import {
   ProfileButton,
   SheetHeader,
@@ -30,6 +31,7 @@ export const AvatarPickerModal: React.FC<AvatarPickerModalProps> = ({
   onSelectAvatar,
 }) => {
   const insets = useSafeAreaInsets();
+  const reducedMotion = useMotionPreference();
   const [selectedAvatarUrl, setSelectedAvatarUrl] = useState(sanitizeUrl(currentAvatarUrl));
 
   // Start from the saved avatar every time the sheet opens
@@ -43,7 +45,7 @@ export const AvatarPickerModal: React.FC<AvatarPickerModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType={reducedMotion ? 'none' : 'slide'} transparent onRequestClose={onClose}>
       <View style={sheetStyles.scrim}>
         <Pressable
           style={sheetStyles.backdrop}

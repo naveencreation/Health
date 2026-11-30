@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import React, { useEffect } from 'react';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 import Svg, { Circle } from 'react-native-svg';
 import Animated, {
   useSharedValue,
@@ -33,16 +33,10 @@ export const AnimatedSvgRing: React.FC<AnimatedSvgRingProps> = ({
   const targetOffset = circumference * (1 - clampedProgress);
 
   const animatedOffset = useSharedValue(targetOffset);
-  const isReducedMotion = useRef(false);
+  const isReducedMotion = useMotionPreference();
 
   useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
-      isReducedMotion.current = enabled;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (isReducedMotion.current) {
+    if (isReducedMotion) {
       animatedOffset.value = targetOffset;
       return;
     }
@@ -51,7 +45,7 @@ export const AnimatedSvgRing: React.FC<AnimatedSvgRingProps> = ({
       duration,
       easing: Easing.out(Easing.cubic),
     });
-  }, [targetOffset, duration, animatedOffset]);
+  }, [targetOffset, duration, animatedOffset, isReducedMotion]);
 
   const animatedProps = useAnimatedProps(() => ({
     strokeDashoffset: animatedOffset.value,

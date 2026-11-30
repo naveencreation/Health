@@ -9,6 +9,7 @@ import { usePro } from '@/features/subscription';
 import { DEFAULT_AVATAR_URL } from '@/data/avatars';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { FULL_DAY_NAMES, SHORT_MONTHS, parseDateString } from '@/utils/dateUtils';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 
 interface HeaderProps {
   onSearchPress?: () => void;
@@ -34,6 +35,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
   const { currentUser } = useAuth();
   const { isPro, isEarlyAccess } = usePro();
   const { todayStr, selectedDate, remainingCalories } = useDailyLog();
+  const reducedMotion = useMotionPreference();
 
   const isViewingToday = selectedDate === todayStr;
 
@@ -51,20 +53,20 @@ const HeaderComponent: React.FC<HeaderProps> = ({
 
   // 60fps UI-thread driven morphing styles
   const avatarStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scrollY ? interpolate(scrollY.value, [0, 45], [1, 0.72], 'clamp') : 1 }],
+    transform: [{ scale: reducedMotion ? 1 : scrollY ? interpolate(scrollY.value, [0, 45], [1, 0.72], 'clamp') : 1 }],
   }));
 
   const welcomeStyle = useAnimatedStyle(() => ({
-    opacity: scrollY ? interpolate(scrollY.value, [0, 25], [1, 0], 'clamp') : 1,
+    opacity: reducedMotion ? (isScrolled ? 0 : 1) : scrollY ? interpolate(scrollY.value, [0, 25], [1, 0], 'clamp') : 1,
     transform: [
-      { translateY: scrollY ? interpolate(scrollY.value, [0, 25], [0, -6], 'clamp') : 0 },
+      { translateY: !reducedMotion && scrollY ? interpolate(scrollY.value, [0, 25], [0, -6], 'clamp') : 0 },
     ],
   }));
 
   const collapsedStyle = useAnimatedStyle(() => ({
-    opacity: scrollY ? interpolate(scrollY.value, [20, 45], [0, 1], 'clamp') : 0,
+    opacity: reducedMotion ? (isScrolled ? 1 : 0) : scrollY ? interpolate(scrollY.value, [20, 45], [0, 1], 'clamp') : 0,
     transform: [
-      { translateY: scrollY ? interpolate(scrollY.value, [20, 45], [6, 0], 'clamp') : 0 },
+      { translateY: !reducedMotion && scrollY ? interpolate(scrollY.value, [20, 45], [6, 0], 'clamp') : 0 },
     ],
   }));
 

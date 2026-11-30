@@ -56,7 +56,7 @@ export const MealSection = React.memo(MealSectionComponent);
 const styles = StyleSheet.create({
   container: {
     marginTop: 0,
-    marginBottom: 8,
+    marginBottom: 12,
   },
   sectionTitle: {
     fontFamily: Fonts.urbanist.bold,

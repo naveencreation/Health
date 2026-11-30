@@ -1,6 +1,9 @@
-import React, { useMemo, useState, useRef, useCallback } from 'react';
+import React, { useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import { allowanceKcal, sumMeals } from '@/services/domain/nutritionMath';
-import { View, Text, StyleSheet, Pressable, Modal, GestureResponderEvent } from 'react-native';
+import { View, Text, StyleSheet, Pressable, GestureResponderEvent, AccessibilityInfo, findNodeHandle } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, interpolate, Extrapolation } from 'react-native-reanimated';
+import { MotionDurations, MotionCurves } from '@/theme/motion';
+import { useBackHandler } from '@/navigation/OverlayContext';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
 import { useDailyLog, useGoals } from '@/context';
@@ -14,7 +17,6 @@ import {
   formatRangeMonthTitle,
   SHORT_DAY_NAMES,
   MONTH_NAMES,
-  WEEKDAY_INITIALS,
   dateKey,
   pad2,
 } from '@/utils/dateUtils';
@@ -44,6 +46,44 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
   const { todayStr, selectedDate, setSelectedDate, shiftDate, dailyLogs } = useDailyLog();
   const { userGoals } = useGoals();
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(true);
+  const selectorRef = useRef<View>(null);
+  const [weekHeight, setWeekHeight] = useState(76);
+  const [monthHeight, setMonthHeight] = useState(330);
+  const expansion = useSharedValue(0);
+  useEffect(() => {
+    expansion.value = reducedMotion
+      ? (isCalendarOpen ? 1 : 0)
+      : withTiming(isCalendarOpen ? 1 : 0, { duration: MotionDurations.screen, easing: MotionCurves.easeOut });
+  }, [isCalendarOpen, reducedMotion, expansion]);
+  const expansionStyle = useAnimatedStyle(() => ({ height: weekHeight + (monthHeight - weekHeight) * expansion.value }));
+  const weekStyle = useAnimatedStyle(() => ({ opacity: interpolate(expansion.value, [0, 0.4], [1, 0], Extrapolation.CLAMP) }));
+  const monthStyle = useAnimatedStyle(() => ({ opacity: interpolate(expansion.value, [0.4, 1], [0, 1], Extrapolation.CLAMP) }));
+
+  useEffect(() => {
+    let mounted = true;
+    let changed = false;
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
+      changed = true;
+      setReducedMotion(value);
+    });
+    AccessibilityInfo.isReduceMotionEnabled().then(value => {
+      if (mounted && !changed) setReducedMotion(value);
+    }).catch(() => {});
+    return () => { mounted = false; subscription.remove(); };
+  }, []);
+
+  const dismissCalendar = useCallback(() => {
+    setIsCalendarOpen(false);
+    requestAnimationFrame(() => {
+      const node = findNodeHandle(selectorRef.current);
+      if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+    });
+  }, []);
+  useBackHandler(isCalendarOpen, () => {
+    dismissCalendar();
+    return true;
+  });
 
   const isViewingToday = selectedDate === todayStr;
 
@@ -65,6 +105,13 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
     : isSteps
       ? Colors.surfaceInset
       : Colors.borderInset;
+
+  const progressForDate = useCallback((dateStr: string) => {
+    const log = dailyLogs[dateStr];
+    const value = isWater ? (log?.waterMl ?? 0) : isSteps ? (log?.steps ?? 0) : sumMeals(log?.meals).calories;
+    const goal = isWater ? waterGoal : isSteps ? stepGoal : allowanceKcal(budget, dayBurnKcal(log));
+    return goal > 0 ? Math.min(1, Math.max(0, value / goal)) : 0;
+  }, [dailyLogs, isWater, isSteps, waterGoal, stepGoal, budget]);
 
   // The visible week is derived from selectedDate (same page as HeroCalorieCard), so the
   // week arrows move the selected day by 7 to keep the strip and the page on the same day.
@@ -115,18 +162,7 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
       const dayName = SHORT_DAY_NAMES[dayOfWeek];
 
       const log = dailyLogs[dateStr];
-      let progress = 0;
-      if (isWater) {
-        const waterMl = log && typeof log.waterMl === 'number' ? log.waterMl : 0;
-        progress = Math.min(1, Math.max(0, waterMl / waterGoal));
-      } else if (isSteps) {
-        const steps = log && typeof log.steps === 'number' ? log.steps : 0;
-        progress = Math.min(1, Math.max(0, steps / stepGoal));
-      } else {
-        const cals = sumMeals(log?.meals).calories;
-        // Same allowance as the hero dial: budget + workouts + step burn
-        progress = Math.min(1, Math.max(0, cals / allowanceKcal(budget, dayBurnKcal(log))));
-      }
+      const progress = progressForDate(dateStr);
 
       const hasData = Boolean(
         (log && Array.isArray(log.meals) && log.meals.length > 0) ||
@@ -150,14 +186,18 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
     const title = formatRangeMonthTitle(rollingDates[0], rollingDates[rollingDates.length - 1]);
 
     return { weekDays: days, monthHeaderTitle: title };
-  }, [windowEnd, todayStr, selectedDate, dailyLogs, budget, isWater, isSteps, waterGoal, stepGoal]);
+  }, [windowEnd, todayStr, selectedDate, dailyLogs, progressForDate]);
 
   const handleOpenCalendar = useCallback(() => {
+    if (isCalendarOpen) {
+      dismissCalendar();
+      return;
+    }
     const d = parseDateString(selectedDate);
     setCalendarYear(d.getFullYear());
     setCalendarMonth(d.getMonth());
     setIsCalendarOpen(true);
-  }, [selectedDate]);
+  }, [isCalendarOpen, selectedDate, dismissCalendar]);
 
   const todayDate = useMemo(() => parseDateString(todayStr), [todayStr]);
   const canGoNextMonth = useMemo(() => {
@@ -196,62 +236,46 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
   }, [canGoNextMonth, calendarMonth, calendarYear]);
 
   const monthGrid = useMemo(() => {
-    const firstDayOfWeek = new Date(calendarYear, calendarMonth, 1).getDay(); // 0 is Sun
+    const firstWeekday = new Date(calendarYear, calendarMonth, 1).getDay();
     const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+    const cellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
 
-    const cells: Array<{
-      dayNum: number | null;
-      dateStr: string | null;
-      isCurrentMonth: boolean;
-      isToday: boolean;
-      isSelected: boolean;
-      isFuture: boolean;
-      hasMeals: boolean;
-    }> = [];
-
-    for (let i = 0; i < firstDayOfWeek; i++) {
-      cells.push({
-        dayNum: null,
-        dateStr: null,
-        isCurrentMonth: false,
-        isToday: false,
-        isSelected: false,
-        isFuture: false,
-        hasMeals: false,
-      });
-    }
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const dateStr = dateKey(calendarYear, calendarMonth, d);
-      const isFuture = dateStr > todayStr;
+    return Array.from({ length: cellCount }, (_, index) => {
+      const date = new Date(calendarYear, calendarMonth, index - firstWeekday + 1);
+      const dateStr = dateKey(date.getFullYear(), date.getMonth(), date.getDate());
       const log = dailyLogs[dateStr];
-      const hasMeals = isWater
+      const hasActivity = isWater
         ? Boolean(log && typeof log.waterMl === 'number' && log.waterMl > 0)
-        : Boolean(log && Array.isArray(log.meals) && log.meals.length > 0);
-
-      cells.push({
-        dayNum: d,
+        : isSteps
+          ? Boolean(log && typeof log.steps === 'number' && log.steps > 0)
+          : Boolean(log && Array.isArray(log.meals) && log.meals.length > 0);
+      return {
+        dayNum: date.getDate(),
         dateStr,
-        isCurrentMonth: true,
+        month: date.getMonth(),
+        year: date.getFullYear(),
+        isCurrentMonth: date.getMonth() === calendarMonth,
         isToday: dateStr === todayStr,
         isSelected: dateStr === selectedDate,
-        isFuture,
-        hasMeals,
-      });
-    }
-
-    return cells;
-  }, [calendarYear, calendarMonth, dailyLogs, todayStr, selectedDate, isWater]);
+        isFuture: dateStr > todayStr,
+        isBeforeHistory: dateStr.slice(0, 7) < earliestMonth,
+        hasActivity,
+        progress: progressForDate(dateStr),
+      };
+    });
+  }, [calendarYear, calendarMonth, dailyLogs, todayStr, selectedDate, isWater, isSteps, earliestMonth, progressForDate]);
 
   return (
     <View style={[styles.container, style]}>
       <View style={styles.headerToolbar}>
         <Pressable
+          ref={selectorRef}
           style={({ pressed }) => [styles.monthSelector, pressed ? styles.btnPressed : null]}
           onPress={handleOpenCalendar}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole="button"
-          accessibilityLabel={`Change month, currently ${monthHeaderTitle}`}
+          accessibilityLabel={`Change month, currently ${isCalendarOpen ? `${MONTH_NAMES[calendarMonth]} ${calendarYear}` : monthHeaderTitle}`}
+          accessibilityState={{ expanded: isCalendarOpen }}
         >
           <Ionicons
             name="calendar-outline"
@@ -259,9 +283,9 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
             color={Colors.textSlate600}
             style={styles.monthIcon}
           />
-          <Text style={styles.monthTitleText}>{monthHeaderTitle}</Text>
+          <Text style={styles.monthTitleText}>{isCalendarOpen ? `${MONTH_NAMES[calendarMonth]} ${calendarYear}` : monthHeaderTitle}</Text>
           <Ionicons
-            name="chevron-down"
+            name={isCalendarOpen ? "chevron-up" : "chevron-down"}
             size={13}
             color={Colors.textSecondary}
             style={styles.chevronDown}
@@ -269,10 +293,13 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
         </Pressable>
 
         <View style={styles.rightActionGroup}>
-          {!isViewingToday && (
+          {(!isViewingToday || (isCalendarOpen && (calendarMonth !== todayDate.getMonth() || calendarYear !== todayDate.getFullYear()))) && (
             <Pressable
               style={({ pressed }) => [styles.todayPill, pressed ? styles.btnPressed : null]}
-              onPress={handleJumpToToday}
+              onPress={() => {
+                handleJumpToToday();
+                if (isCalendarOpen) dismissCalendar();
+              }}
               accessibilityRole="button"
               accessibilityLabel="Return to today"
             >
@@ -288,6 +315,13 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
           )}
 
           <View style={styles.weekArrowsContainer}>
+            {isCalendarOpen ? (
+              <>
+                <Pressable style={[styles.arrowCircle, !canGoPrevMonth && styles.arrowCircleDisabled]} onPress={prevMonth} disabled={!canGoPrevMonth} accessibilityRole="button" accessibilityLabel="Previous month" accessibilityState={{ disabled: !canGoPrevMonth }}><Ionicons name="chevron-back" size={15} color={Colors.textSlate700} /></Pressable>
+                <Pressable style={[styles.arrowCircle, !canGoNextMonth && styles.arrowCircleDisabled]} onPress={nextMonth} disabled={!canGoNextMonth} accessibilityRole="button" accessibilityLabel="Next month" accessibilityState={{ disabled: !canGoNextMonth }}><Ionicons name="chevron-forward" size={15} color={Colors.textSlate700} /></Pressable>
+              </>
+            ) : (
+              <>
             <Pressable
               style={({ pressed }) => [styles.arrowCircle, pressed ? styles.btnPressed : null]}
               onPress={handlePrevWeek}
@@ -317,10 +351,14 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
                 color={canGoForward ? Colors.textSlate700 : Colors.textMuted}
               />
             </Pressable>
+              </>
+            )}
           </View>
         </View>
       </View>
 
+      <Animated.View style={[styles.expansionViewport, expansionStyle]}>
+      <Animated.View style={[styles.expansionLayer, weekStyle]} pointerEvents={isCalendarOpen ? 'none' : 'auto'} accessibilityElementsHidden={isCalendarOpen} importantForAccessibility={isCalendarOpen ? 'no-hide-descendants' : 'auto'} onLayout={event => setWeekHeight(event.nativeEvent.layout.height)}>
       <View style={styles.stripRow} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {weekDays.map(item => {
           if (item.isSelected) {
@@ -439,67 +477,10 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
           );
         })}
       </View>
-
-      <Modal
-        visible={isCalendarOpen}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsCalendarOpen(false)}
-      >
-        <Pressable style={styles.modalOverlay} onPress={() => setIsCalendarOpen(false)}>
-          <Pressable style={styles.modalCard} onPress={e => e.stopPropagation()}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalNavRow}>
-                <Pressable
-                  style={[styles.modalArrowBtn, !canGoPrevMonth && styles.modalArrowBtnDisabled]}
-                  onPress={prevMonth}
-                  disabled={!canGoPrevMonth}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Previous month"
-                  accessibilityState={{ disabled: !canGoPrevMonth }}
-                >
-                  <Ionicons
-                    name="chevron-back"
-                    size={20}
-                    color={canGoPrevMonth ? Colors.textPrimary : Colors.textMuted}
-                  />
-                </Pressable>
-
-                <Text style={styles.modalMonthTitle}>
-                  {MONTH_NAMES[calendarMonth]} {calendarYear}
-                </Text>
-
-                <Pressable
-                  style={[styles.modalArrowBtn, !canGoNextMonth && styles.modalArrowBtnDisabled]}
-                  onPress={nextMonth}
-                  disabled={!canGoNextMonth}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Next month"
-                  accessibilityState={{ disabled: !canGoNextMonth }}
-                >
-                  <Ionicons
-                    name="chevron-forward"
-                    size={20}
-                    color={canGoNextMonth ? Colors.textPrimary : Colors.textMuted}
-                  />
-                </Pressable>
-              </View>
-
-              <Pressable
-                style={styles.modalCloseBtn}
-                onPress={() => setIsCalendarOpen(false)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityRole="button"
-                accessibilityLabel="Close calendar"
-              >
-                <Ionicons name="close" size={20} color={Colors.textSecondary} />
-              </Pressable>
-            </View>
-
+      </Animated.View>
+      <Animated.View testID="calendar-panel" style={[styles.expansionLayer, styles.inlineCalendar, monthStyle]} pointerEvents={isCalendarOpen ? 'auto' : 'none'} accessibilityElementsHidden={!isCalendarOpen} importantForAccessibility={!isCalendarOpen ? 'no-hide-descendants' : 'auto'} onLayout={event => setMonthHeight(event.nativeEvent.layout.height)}>
             <View style={styles.modalWeekdaysRow}>
-              {WEEKDAY_INITIALS.map((initial, index) => (
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((initial, index) => (
                 <Text key={index} style={styles.modalWeekdayText}>
                   {initial}
                 </Text>
@@ -507,69 +488,49 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
             </View>
 
             <View style={styles.modalGrid}>
-              {monthGrid.map((cell, idx) => {
-                if (!cell.dayNum || !cell.dateStr) {
-                  return <View key={`empty-${idx}`} style={styles.modalEmptyCell} />;
-                }
-
+              {monthGrid.map(cell => {
+                const disabled = cell.isFuture || cell.isBeforeHistory;
                 return (
-                  <Pressable
-                    key={cell.dateStr}
-                    style={[
-                      styles.modalDayCell,
-                      cell.isSelected ? styles.modalDayCellSelected : null,
-                      cell.isToday && !cell.isSelected ? styles.modalDayCellToday : null,
-                      cell.isFuture ? styles.modalDayCellFuture : null,
-                    ]}
-                    disabled={cell.isFuture}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${cell.dayNum} ${MONTH_NAMES[calendarMonth]} ${calendarYear}${cell.isFuture ? ', future date' : ''}${cell.hasMeals ? ', has entries' : ''}`}
-                    accessibilityState={{ disabled: cell.isFuture, selected: cell.isSelected }}
-                    onPress={() => {
-                      if (cell.dateStr && !cell.isFuture) {
-                        setSelectedDate(cell.dateStr);
-                        setIsCalendarOpen(false);
-                      }
-                    }}
-                  >
-                    <Text
+                  <View key={cell.dateStr} style={styles.modalDaySlot}>
+                    <Pressable
                       style={[
-                        styles.modalDayText,
-                        cell.isSelected ? styles.modalDayTextSelected : null,
-                        cell.isToday && !cell.isSelected ? styles.modalDayTextToday : null,
-                        cell.isFuture ? styles.modalDayTextFuture : null,
+                        styles.modalDayCell,
+                        cell.isSelected && styles.modalDayCellSelected,
+                        !cell.isCurrentMonth && styles.modalAdjacentDay,
+                        disabled && styles.modalDayCellFuture,
                       ]}
+                      disabled={disabled}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${cell.dayNum} ${MONTH_NAMES[cell.month]} ${cell.year}${cell.isToday ? ', today' : ''}${cell.isFuture ? ', future date' : ''}${cell.isBeforeHistory ? ', before available history' : ''}${!disabled ? `, ${Math.round(cell.progress * 100)} percent of ${metric} goal` : ''}${cell.hasActivity ? ', has entries' : ''}`}
+                      accessibilityState={{ disabled, selected: cell.isSelected }}
+                      onPress={() => {
+                        setSelectedDate(cell.dateStr);
+                        dismissCalendar();
+                      }}
                     >
-                      {cell.dayNum}
-                    </Text>
-
-                    {cell.hasMeals && !cell.isSelected && !cell.isFuture && (
-                      <View style={styles.modalMealDot} />
-                    )}
-                  </Pressable>
+                      {!disabled && cell.progress > 0 && (
+                        <Svg width={42} height={42} style={styles.modalProgressRing} pointerEvents="none">
+                          <Circle cx={21} cy={21} r={19.5} fill="none" stroke={cell.isSelected ? 'rgba(255,255,255,0.25)' : trackColor} strokeWidth={2.5} />
+                          <Circle cx={21} cy={21} r={19.5} fill="none" stroke={cell.isSelected ? Colors.onPrimary : progressColor} strokeWidth={2.5} strokeLinecap="round" strokeDasharray={`${2 * Math.PI * 19.5} ${2 * Math.PI * 19.5}`} strokeDashoffset={2 * Math.PI * 19.5 * (1 - cell.progress)} transform="rotate(-90 21 21)" />
+                        </Svg>
+                      )}
+                      <Text style={[
+                        styles.modalDayText,
+                        cell.isSelected && styles.modalDayTextSelected,
+                        cell.isToday && !cell.isSelected && styles.modalDayTextToday,
+                        disabled && styles.modalDayTextFuture,
+                      ]}>
+                        {cell.dayNum}
+                      </Text>
+                      {cell.isToday && !cell.isSelected && <View style={styles.modalTodayDot} />}
+                    </Pressable>
+                  </View>
                 );
               })}
             </View>
 
-            <View style={styles.modalFooter}>
-              <Pressable
-                style={styles.modalTodayBtn}
-                onPress={() => {
-                  handleJumpToToday();
-                  setIsCalendarOpen(false);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Jump to today"
-              >
-                <Ionicons name="today-outline" size={16} color={progressColor} />
-                <Text style={[styles.modalTodayBtnText, { color: progressColor }]}>
-                  Jump to Today
-                </Text>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      </Animated.View>
+      </Animated.View>
     </View>
   );
 };
@@ -755,147 +716,46 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.97 }],
   },
 
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: Colors.overlayScrim,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 350,
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    padding: 20,
-    shadowColor: Colors.shadowColor,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    elevation: 10,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  modalNavRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  modalArrowBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surfaceLow,
-  },
-  modalArrowBtnDisabled: {
-    opacity: 0.35,
-  },
-  modalMonthTitle: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 15,
-    color: Colors.textPrimary,
-  },
-  modalCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surfaceInset,
+  expansionViewport: { overflow: 'hidden' },
+  expansionLayer: { position: 'absolute', left: 0, right: 0, top: 0 },
+  inlineCalendar: {
+    paddingTop: 8,
+    paddingBottom: 8,
   },
   modalWeekdaysRow: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: 8,
+    marginBottom: 4,
   },
   modalWeekdayText: {
-    width: 36,
+    width: '14.2857%',
     textAlign: 'center',
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 12,
-    color: Colors.textMuted,
+    color: Colors.textSecondary,
   },
-  modalGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-around',
-  },
-  modalEmptyCell: {
-    width: 38,
-    height: 38,
-    marginVertical: 2,
-  },
-  modalDayCell: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  modalGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  modalDaySlot: {
+    width: '14.2857%',
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 2,
-    position: 'relative',
+    minHeight: 46,
   },
-  modalDayCellSelected: {
-    backgroundColor: Colors.inverseSurface,
-  },
-  modalDayCellToday: {
-    borderWidth: 1.5,
-    borderColor: Colors.primary,
-    backgroundColor: Colors.fatLight,
-  },
-  modalDayCellFuture: {
-    opacity: 0.35,
-  },
-  modalDayText: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 13,
-    color: Colors.textSlate800,
-  },
-  modalDayTextSelected: {
-    color: Colors.onPrimary,
-    fontFamily: Fonts.urbanist.bold,
-  },
-  modalDayTextToday: {
-    color: Colors.primaryDark,
-    fontFamily: Fonts.urbanist.bold,
-  },
-  modalDayTextFuture: {
-    color: Colors.textMuted,
-  },
-  modalMealDot: {
-    position: 'absolute',
-    bottom: 3,
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.protein,
-  },
-  modalFooter: {
-    marginTop: 16,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: Colors.surfaceInset,
+  modalDayCell: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    borderColor: Colors.borderInset,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  modalTodayBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    backgroundColor: Colors.fatLight,
-  },
-  modalTodayBtnText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
-    color: Colors.primaryDark,
-  },
+  modalProgressRing: { position: 'absolute', top: -1, left: -1 },
+  modalDayCellSelected: { backgroundColor: Colors.inverseSurface, borderColor: Colors.inverseSurface },
+  modalAdjacentDay: { opacity: 0.55 },
+  modalDayCellFuture: { opacity: 0.3 },
+  modalDayText: { fontFamily: Fonts.urbanist.medium, fontSize: 14, color: Colors.textSlate800 },
+  modalDayTextSelected: { color: Colors.onPrimary, fontFamily: Fonts.urbanist.bold },
+  modalDayTextToday: { fontFamily: Fonts.urbanist.bold },
+  modalDayTextFuture: { color: Colors.textMuted },
+  modalTodayDot: { position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: Colors.textPrimary },
 });

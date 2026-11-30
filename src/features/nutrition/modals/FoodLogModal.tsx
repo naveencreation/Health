@@ -10,7 +10,6 @@ import {
   FlatList,
   Platform,
   KeyboardAvoidingView,
-  AccessibilityInfo,
   Alert,
 } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
@@ -24,6 +23,7 @@ import { Fonts } from '@/theme/typography';
 import { FoodItem, MealType, LoggedMealItem } from '@/types';
 import { useFoodData, useDailyLog } from '@/context';
 import { useUndoToast } from '@/hooks/useUndoToast';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FoodIconBadge } from '@/components/common/FoodIconBadge';
 import { getFoodDescription } from '@/data/foodDatabase';
@@ -226,6 +226,13 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   }, [prefillBarcode]);
 
   const { toast, show: showUndoToast, dismiss: clearToast } = useUndoToast<Toast>();
+  const isReducedMotion = useMotionPreference();
+  const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearDismissTimer = useCallback(() => {
+    if (dismissTimer.current !== null) clearTimeout(dismissTimer.current);
+    dismissTimer.current = null;
+  }, []);
+  useEffect(() => clearDismissTimer, [clearDismissTimer]);
 
   const toastSlideAnim = useSharedValue(20);
   const toastFadeAnim = useSharedValue(0);
@@ -234,34 +241,30 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
     transform: [{ translateY: toastSlideAnim.value }],
   }));
 
-  const isReducedMotion = useRef(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
-      isReducedMotion.current = enabled;
-    });
-  }, []);
-
   useEffect(() => {
     if (!toast) return;
-    if (isReducedMotion.current) {
+    clearDismissTimer();
+    if (isReducedMotion) {
       toastSlideAnim.value = 0;
       toastFadeAnim.value = 1;
       return;
     }
-    toastSlideAnim.value = 20;
-    toastFadeAnim.value = 0;
     toastFadeAnim.value = withTiming(1, { duration: MotionDurations.standard });
     toastSlideAnim.value = withTiming(0, { duration: MotionDurations.standard });
-  }, [toast, toastSlideAnim, toastFadeAnim]);
+  }, [toast, toastSlideAnim, toastFadeAnim, isReducedMotion, clearDismissTimer]);
 
   const handleDismissToast = useCallback(() => {
-    if (isReducedMotion.current) {
+    clearDismissTimer();
+    if (isReducedMotion) {
       clearToast();
       return;
     }
     toastFadeAnim.value = withTiming(0, { duration: MotionDurations.micro });
-    setTimeout(clearToast, MotionDurations.micro);
-  }, [toastFadeAnim, clearToast]);
+    dismissTimer.current = setTimeout(() => {
+      dismissTimer.current = null;
+      clearToast();
+    }, MotionDurations.micro);
+  }, [toastFadeAnim, clearToast, clearDismissTimer, isReducedMotion]);
 
   // Meal target: this meal's share of the day's allowance (budget + burned)
   const mealTarget = mealTargetKcal(allowanceKcal(calorieBudget, caloriesBurned), selectedMealType);
@@ -274,9 +277,10 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
         left >= 0
           ? `${left} left for ${selectedMealType}`
           : `${-left} over for ${selectedMealType}`;
+      clearDismissTimer();
       showUndoToast({ title, detail: `+${addedCals} kcal · ${tail}`, items });
     },
-    [mealTarget, currentMealLogged, selectedMealType, showUndoToast]
+    [mealTarget, currentMealLogged, selectedMealType, showUndoToast, clearDismissTimer]
   );
 
   const handlePickCustomPhoto = async () => {
@@ -887,7 +891,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType={isReducedMotion ? 'none' : 'slide'}
       presentationStyle="fullScreen"
       onRequestClose={selectedFood ? handleBackFromDetail : isCustomMode ? closeCustom : onClose}
       statusBarTranslucent={true}

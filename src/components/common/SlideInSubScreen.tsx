@@ -74,10 +74,15 @@ export const SlideInSubScreen: React.FC<SlideInSubScreenProps> = ({
       // Re-opened while closing: slide back in
       if (wasClosingRef.current) {
         wasClosingRef.current = false;
-        translateX.value = withTiming(0, {
-          duration: MotionDurations.screen,
-          easing: MotionCurves.easeOut,
-        });
+        const runId = ++closeRunRef.current;
+        const resume = (reduced: boolean) => {
+          if (isClosingRef.current || runId !== closeRunRef.current) return;
+          translateX.value = reduced ? 0 : withTiming(0, {
+            duration: MotionDurations.screen,
+            easing: MotionCurves.easeOut,
+          });
+        };
+        AccessibilityInfo.isReduceMotionEnabled().then(resume).catch(() => resume(true));
       }
       return;
     }

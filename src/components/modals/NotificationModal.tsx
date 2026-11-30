@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { useGoals, useAuth, useDailyLog } from '@/context';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 
 interface NotificationItem {
   id: string;
@@ -24,6 +25,7 @@ interface NotificationModalProps {
 }
 
 const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible, onClose }) => {
+  const reducedMotion = useMotionPreference();
   const insets = useSafeAreaInsets();
   const { userGoals } = useGoals();
   const { currentUser } = useAuth();
@@ -168,7 +170,7 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
+    <Modal visible={visible} animationType={reducedMotion ? 'none' : 'slide'} transparent={true} onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
         <Pressable
           style={styles.backdropDismiss}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { sumMeals } from '@/services/domain/nutritionMath';
-import { View, Text, StyleSheet, Pressable, AccessibilityInfo } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -16,6 +16,7 @@ import { LoggedMealItem, MealType } from '@/types';
 import { useNutrition } from '../hooks/useNutrition';
 import { AnimatedProgressBar } from '@/components/common/AnimatedProgressBar';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 
 interface MealCardProps {
   mealType: MealType;
@@ -45,30 +46,21 @@ const MealCardComponent: React.FC<MealCardProps> = ({
   const [imgError, setImgError] = useState(false);
   const [contentHeight, setContentHeight] = useState<number>(0);
   const expandAnim = useSharedValue(1);
+  const reducedMotion = useMotionPreference();
 
   const resolvedImageSource = imageSource ?? null;
 
   const handleToggleExpand = () => {
-    const nextVal = isExpanded ? 0 : 1;
-    setIsExpanded(!isExpanded);
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(reduced => {
-        if (reduced) {
-          expandAnim.value = nextVal;
-        } else {
-          expandAnim.value = withTiming(nextVal, {
-            duration: MotionDurations.emphasized,
-            easing: MotionCurves.accordion,
-          });
-        }
-      })
-      .catch(() => {
-        expandAnim.value = withTiming(nextVal, {
-          duration: MotionDurations.emphasized,
-          easing: MotionCurves.accordion,
-        });
-      });
+    setIsExpanded(previous => !previous);
   };
+
+  useEffect(() => {
+    const target = isExpanded ? 1 : 0;
+    expandAnim.value = reducedMotion ? target : withTiming(target, {
+      duration: MotionDurations.emphasized,
+      easing: MotionCurves.accordion,
+    });
+  }, [isExpanded, reducedMotion, expandAnim]);
 
   useEffect(() => {
     expandAnim.value = 1;

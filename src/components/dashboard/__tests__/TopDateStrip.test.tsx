@@ -17,17 +17,6 @@ jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',
 }));
 
-jest.mock('react-native/Libraries/Modal/Modal', () => {
-  const React = require('react');
-  const { View } = require('react-native');
-  const MockModal = ({ visible, children, ...props }: any) => {
-    return visible ? React.createElement(View, props, children) : null;
-  };
-  MockModal.default = MockModal;
-  MockModal.displayName = 'Modal';
-  return MockModal;
-});
-
 describe('TopDateStrip (Option C: Controlled Rolling Window)', () => {
   const realToday = toDateString(new Date());
 
@@ -149,18 +138,48 @@ describe('TopDateStrip (Option C: Controlled Rolling Window)', () => {
 
     // Open calendar modal
     const changeMonthBtn = getByLabelText(/Change month/);
-    fireEvent.press(changeMonthBtn);
+    await fireEvent.press(changeMonthBtn);
 
-    // Close calendar button should be present
-    expect(await findByLabelText('Close calendar')).toBeTruthy();
+    expect(getByLabelText(/Change month/).props.accessibilityState.expanded).toBe(true);
 
     // Next month button must be disabled since we are currently viewing the current month
     const nextMonthBtn = await findByLabelText('Next month');
     expect(nextMonthBtn.props.accessibilityState).toEqual({ disabled: true });
 
-    // Jump to today button in modal
-    const modalTodayBtn = await findByLabelText('Jump to today');
-    fireEvent.press(modalTodayBtn);
-    expect(mockSetSelectedDate).toHaveBeenCalledWith(realToday);
+    expect(() => getByLabelText('Return to today')).toThrow();
+  });
+
+  test('return to today collapses the expanded calendar from a past date', async () => {
+    mockUseDailyLog.mockReturnValue({ selectedDate: '2026-11-20', todayStr: '2026-11-30', setSelectedDate: mockSetSelectedDate, shiftDate: mockShiftDate, dailyLogs: {} });
+    const { getByLabelText, queryByTestId } = await render(<TopDateStrip />);
+    await fireEvent.press(getByLabelText(/Change month/));
+    await fireEvent.press(getByLabelText('Return to today'));
+    expect(mockSetSelectedDate).toHaveBeenCalledWith('2026-11-30');
+    expect(queryByTestId('calendar-panel')).toBeNull();
+  });
+
+  test.each([
+    ['water', '50', { waterMl: 1000 }],
+    ['steps', '25', { steps: 2500 }],
+  ] as const)('calendar announces %s goal progress for logged days', async (metric, percent, log) => {
+    mockUseDailyLog.mockReturnValue({
+      selectedDate: '2026-11-20',
+      todayStr: '2026-11-30',
+      setSelectedDate: mockSetSelectedDate,
+      shiftDate: mockShiftDate,
+      dailyLogs: { '2026-11-15': log },
+    });
+    const { getByLabelText } = await render(<TopDateStrip metric={metric} />);
+    await fireEvent.press(getByLabelText(/Change month/));
+    expect(getByLabelText(`15 November 2026, ${percent} percent of ${metric} goal, has entries`)).toBeTruthy();
+  });
+
+  test('tapping the month control again collapses the calendar', async () => {
+    mockUseDailyLog.mockReturnValue({ selectedDate: realToday, todayStr: realToday, setSelectedDate: mockSetSelectedDate, shiftDate: mockShiftDate, dailyLogs: {} });
+    const { getByLabelText, queryByTestId } = await render(<TopDateStrip />);
+    await fireEvent.press(getByLabelText(/Change month/));
+    expect(queryByTestId('calendar-panel')).toBeTruthy();
+    await fireEvent.press(getByLabelText(/Change month/));
+    expect(queryByTestId('calendar-panel')).toBeNull();
   });
 });
