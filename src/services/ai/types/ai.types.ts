@@ -199,6 +199,7 @@ export interface MealCardData {
   loggedAt?: number;
   undoUntil?: number; // loggedAt + 10s (10000 ms)
   entryIds?: string[]; // IDs created in daily log
+  entryDate?: string;
   duplicateWarning?: string; // "You logged this 4m ago. Add again?"
   photoThumbUri?: string; // local photo thumbnail for photo-scanned meals
 }
@@ -220,10 +221,11 @@ export interface SuggestionCardData {
 
 export interface WaterCardData {
   amountMl: number;
+  entryId?: string;
+  entryDate?: string;
   state: ActionCardState;
   loggedAt?: number;
   undoUntil?: number;
-  entryId?: string;
 }
 
 export interface WeightCardData {

@@ -829,13 +829,14 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const addMealItem = useCallback(
-    (mealType: MealType, food: FoodItem, quantity: number, id?: string) => {
+    (mealType: MealType, food: FoodItem, quantity: number, id?: string, date?: string) => {
       const today = toDateString();
+      const targetDate = date || selectedDate;
       const item = buildMealItem(
-        { mealType, food, quantity, date: clampToToday(selectedDate, today), id },
+        { mealType, food, quantity, date: clampToToday(targetDate, today), id },
         today
       );
-      commitLogs(logs => addMeal(logs, { date: selectedDate, item }, today));
+      commitLogs(logs => addMeal(logs, { date: targetDate, item }, today));
       Monitoring.logEvent('meal_logged', {
         meal_type: mealType,
         calories: Math.round(item.calories),
@@ -846,12 +847,13 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const removeMealItem = useCallback(
-    (mealId: string) => {
-      const removedImageUrl = dailyLogsRef.current[selectedDate]?.meals?.find(
+    (mealId: string, date?: string) => {
+      const targetDate = date || selectedDate;
+      const removedImageUrl = dailyLogsRef.current[targetDate]?.meals?.find(
         m => m.id === mealId
       )?.imageUrl;
       const nextLogs = commitLogs(logs =>
-        removeMeal(logs, { date: selectedDate, id: mealId }, toDateString())
+        removeMeal(logs, { date: targetDate, id: mealId }, toDateString())
       );
       // Free the local and remote photo, unless a custom food or another meal shares it
       const photoShared = isMealPhotoStillUsed(removedImageUrl, {
@@ -884,9 +886,9 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const addWater = useCallback(
-    (ml: number, beverageType: string = 'water', date?: string) => {
+    (ml: number, beverageType: string = 'water', date?: string, id?: string) => {
       commitLogs(logs =>
-        addWaterTo(logs, { ml, beverageType, date: date || selectedDate }, toDateString())
+        addWaterTo(logs, { ml, beverageType, date: date || selectedDate, id }, toDateString())
       );
       Monitoring.logEvent('water_logged', { amount_ml: ml });
     },

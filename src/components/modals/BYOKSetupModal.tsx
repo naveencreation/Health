@@ -29,6 +29,7 @@ import {
   sheetSurface,
 } from '@/components/profile/ProfileUI';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 
 interface BYOKSetupModalProps {
   visible: boolean;
@@ -45,6 +46,7 @@ export const BYOKSetupModal: React.FC<BYOKSetupModalProps> = ({
   onTakePhoto,
 }) => {
   const insets = useSafeAreaInsets();
+  const reducedMotion = useMotionPreference();
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [isValidating, setIsValidating] = useState(false);
@@ -72,13 +74,13 @@ export const BYOKSetupModal: React.FC<BYOKSetupModalProps> = ({
   }, [visible]);
 
   const checkCurrentStatus = async () => {
-    const configured = await AIService.isKeyConfigured();
-    setIsConnected(configured);
-    if (configured) {
-      const masked = await AIService.getMaskedKey();
+    try {
+      const configured = await AIService.isKeyConfigured();
+      const masked = configured ? await AIService.getMaskedKey() : '';
+      setIsConnected(configured);
       setMaskedKey(masked);
-    } else {
-      setMaskedKey('');
+    } catch {
+      setValidationError('Could not check the Gemini key. Please close and reopen this screen.');
     }
   };
 
@@ -178,7 +180,7 @@ export const BYOKSetupModal: React.FC<BYOKSetupModalProps> = ({
   const showDisconnect = isConnected && !typed;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
+    <Modal visible={visible} animationType={reducedMotion ? 'none' : 'slide'} transparent onRequestClose={handleClose}>
       <View style={sheetStyles.scrim}>
         <Pressable
           style={sheetStyles.backdrop}

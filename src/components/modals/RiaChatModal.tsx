@@ -24,6 +24,7 @@ import { RiaActionCard } from '@/features/ria/cards/RiaActionCard';
 import { useRiaChat, CardHandlers } from '@/features/ria/hooks/useRiaChat';
 import { FALLBACK_ACTIONS, getContextualActions } from '@/features/ria/services/contextualActions';
 import { hasUserMessages as chatHasUserMessages } from '@/features/ria/services/conversations';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 
 // Rendered as the Ria tab (App mounts it only while that tab is active)
 
@@ -103,7 +104,7 @@ const MessageRow = React.memo(function MessageRow({
   return (
     <View style={isRia ? styles.riaMessage : styles.userBubble}>
       {msg.isError ? (
-        <Text style={[styles.messageText, styles.errorMsgText]}>{msg.text}</Text>
+        <Text accessibilityLiveRegion="polite" style={[styles.messageText, styles.errorMsgText]}>{msg.text}</Text>
       ) : isRia ? (
         <>
           {msg.text ? (
@@ -132,14 +133,17 @@ const MessageRow = React.memo(function MessageRow({
 const currentMinute = () => Math.floor(Date.now() / 60_000);
 
 const RiaChatModalComponent: React.FC = () => {
-  const { remainingCalories, totalProtein } = useDailyLog();
+  const reducedMotion = useMotionPreference();
+  const selectedTotals = useDailyLog();
   const { userGoals } = useGoals();
   const chat = useRiaChat();
+  const { remainingCalories, totalProtein } = chat.todayTotals ?? selectedTotals;
   const {
     messages,
     isStreaming,
     streamingText,
     hasApiKey,
+    keyCheckError,
     conversations,
     cardHandlers,
     firstName,
@@ -149,6 +153,20 @@ const RiaChatModalComponent: React.FC = () => {
   const scrollViewRef = useRef<ScrollView>(null);
   // Follow new content only while the user is at the bottom, so reading back isn't yanked down
   const atBottomRef = useRef(true);
+  const conversationGeneration = useRef(0);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const followFrame = useRef<number | null>(null);
+  const clearScrollTimer = useCallback(() => {
+    if (scrollTimer.current !== null) clearTimeout(scrollTimer.current);
+    scrollTimer.current = null;
+  }, []);
+  const scheduleFollow = useCallback((delay: number, animated = true) => {
+    clearScrollTimer();
+    scrollTimer.current = setTimeout(() => {
+      scrollTimer.current = null;
+      if (atBottomRef.current) scrollViewRef.current?.scrollToEnd({ animated: animated && !reducedMotion });
+    }, delay);
+  }, [clearScrollTimer, reducedMotion]);
 
   const [inputQuery, setInputQuery] = useState('');
   const [showScrollToLatest, setShowScrollToLatest] = useState(false);
@@ -191,12 +209,7 @@ const RiaChatModalComponent: React.FC = () => {
     const showSub = Keyboard.addListener(showEvent, e => {
       const height = e?.endCoordinates?.height || 0;
       setKeyboardHeight(height);
-      setTimeout(
-        () => {
-          scrollViewRef.current?.scrollToEnd({ animated: true });
-        },
-        Platform.OS === 'ios' ? 50 : 100
-      );
+      scheduleFollow(Platform.OS === 'ios' ? 50 : 100);
     });
 
     const hideSub = Keyboard.addListener(hideEvent, () => {
@@ -206,8 +219,10 @@ const RiaChatModalComponent: React.FC = () => {
     return () => {
       showSub.remove();
       hideSub.remove();
+      clearScrollTimer();
+      if (followFrame.current !== null) cancelAnimationFrame(followFrame.current);
     };
-  }, []);
+  }, [scheduleFollow, clearScrollTimer]);
 
   // Re-check the key whenever no overlay is open, e.g. after the Gemini setup sheet closes
   const overlay = useOptionalOverlay();
@@ -235,28 +250,29 @@ const RiaChatModalComponent: React.FC = () => {
   const scrollToBottom = () => {
     atBottomRef.current = true;
     setShowScrollToLatest(false);
-    setTimeout(() => {
-      scrollViewRef.current?.scrollToEnd({ animated: true });
-    }, 50);
+    scheduleFollow(50);
   };
 
   const handleSendMessage = async (textToSend?: string) => {
     const text = (textToSend || inputQuery).trim();
+    const generation = conversationGeneration.current;
     const outcome = await chat.sendMessage(text, {
       onAccepted: () => {
+        if (generation !== conversationGeneration.current) return;
         setInputQuery('');
         scrollToBottom();
       },
-      onSettled: scrollToBottom,
+      onSettled: () => { if (generation === conversationGeneration.current && atBottomRef.current) scheduleFollow(50); },
     });
     // The connect screen takes over; put the text back so it isn't lost
-    if (outcome === 'no_key') setInputQuery(text);
+    if (outcome === 'no_key' && generation === conversationGeneration.current) setInputQuery(text);
   };
 
   const handleNewConversation = () => {
     if (!chatHasUserMessages(messages)) {
       setInputQuery('');
-      scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+      clearScrollTimer();
+      scrollViewRef.current?.scrollTo({ y: 0, animated: !reducedMotion });
       return;
     }
 
@@ -264,18 +280,22 @@ const RiaChatModalComponent: React.FC = () => {
   };
 
   const confirmNewConversation = async () => {
+    conversationGeneration.current += 1;
+    clearScrollTimer();
     await chat.startNewConversation(() => setShowNewConversationConfirm(false));
     setInputQuery('');
     scrollViewRef.current?.scrollTo({ y: 0, animated: false });
   };
 
   const openConversation = async (conversation: ConversationRecord) => {
+    conversationGeneration.current += 1;
+    clearScrollTimer();
     const switched = await chat.openConversation(conversation);
     setShowConversationHistory(false);
     if (!switched) return;
     setInputQuery('');
     atBottomRef.current = true;
-    setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: false }), 60);
+    scheduleFollow(60, false);
   };
 
   const closeConversationActions = () => {
@@ -320,7 +340,18 @@ const RiaChatModalComponent: React.FC = () => {
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   // Key check still running: render nothing rather than flash the chat before the connect screen
-  if (hasApiKey === null) return <View style={styles.screen} />;
+  if (hasApiKey === null) return (
+    <View style={[styles.screen, styles.connectContent]}>
+      {keyCheckError ? (
+        <>
+          <Text accessibilityLiveRegion="polite" style={styles.connectBody}>Could not check your connection. Please try again.</Text>
+          <Pressable accessibilityRole="button" onPress={refreshKeyStatus} style={styles.primaryBtn}>
+            <Text>Try again</Text>
+          </Pressable>
+        </>
+      ) : <Text accessibilityRole="progressbar" accessibilityLabel="Checking Nomzo connection" style={styles.connectBody}>Checking connection…</Text>}
+    </View>
+  );
 
   // No Gemini key yet: explain Ria and offer setup instead of a chat that can't answer
   if (hasApiKey === false) {
@@ -451,7 +482,12 @@ const RiaChatModalComponent: React.FC = () => {
             }}
             onContentSizeChange={() => {
               if (!isNewChat && atBottomRef.current) {
-                scrollViewRef.current?.scrollToEnd({ animated: !isStreaming });
+                if (followFrame.current === null) {
+                  followFrame.current = requestAnimationFrame(() => {
+                    followFrame.current = null;
+                    if (atBottomRef.current) scrollViewRef.current?.scrollToEnd({ animated: !isStreaming && !reducedMotion });
+                  });
+                }
               }
             }}
           >
@@ -561,7 +597,7 @@ const RiaChatModalComponent: React.FC = () => {
                         baseStyle={[styles.messageText, styles.messageTextRia]}
                       />
                     ) : null}
-                    <View style={styles.streamingIndicatorRow}>
+                    <View style={styles.streamingIndicatorRow} accessibilityLiveRegion="polite">
                       <View style={styles.streamingStatusDot} />
                       <Text style={styles.streamingLabel}>
                         {streamingText ? 'Nomzo is writing…' : 'Nomzo is thinking…'}
@@ -648,9 +684,7 @@ const RiaChatModalComponent: React.FC = () => {
               accessibilityLabel="Message Nomzo"
               onFocus={() => {
                 setIsInputFocused(true);
-                setTimeout(() => {
-                  scrollViewRef.current?.scrollToEnd({ animated: true });
-                }, 80);
+                scheduleFollow(80);
               }}
               onBlur={() => setIsInputFocused(false)}
             />
@@ -682,7 +716,7 @@ const RiaChatModalComponent: React.FC = () => {
             onPress={() => setShowNewConversationConfirm(false)}
             accessibilityLabel="Dismiss new conversation confirmation"
           />
-          <View style={styles.confirmCard}>
+          <View style={styles.confirmCard} accessibilityViewIsModal>
             <Text style={styles.confirmEyebrow}>NEW CONVERSATION</Text>
             <Text style={styles.confirmTitle}>Start fresh with Nomzo?</Text>
             <Text style={styles.confirmBody}>
@@ -715,10 +749,10 @@ const RiaChatModalComponent: React.FC = () => {
             onPress={() => setShowConversationHistory(false)}
             accessibilityLabel="Dismiss conversation history"
           />
-          <View style={styles.historyCard}>
+          <View style={styles.historyCard} accessibilityViewIsModal>
             <View style={styles.historyHeader}>
               <View>
-                <Text style={styles.confirmEyebrow}>RIA AI COACH</Text>
+                <Text style={styles.confirmEyebrow}>NOMZO AI COACH</Text>
                 <Text style={styles.historyTitle}>Recent conversations</Text>
               </View>
               <Pressable
@@ -737,6 +771,8 @@ const RiaChatModalComponent: React.FC = () => {
                   historyTab === 'recent' ? styles.historyTabActive : null,
                 ]}
                 onPress={() => setHistoryTab('recent')}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: historyTab === 'recent' }}
               >
                 <Text
                   style={[
@@ -753,6 +789,8 @@ const RiaChatModalComponent: React.FC = () => {
                   historyTab === 'archived' ? styles.historyTabActive : null,
                 ]}
                 onPress={() => setHistoryTab('archived')}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: historyTab === 'archived' }}
               >
                 <Text
                   style={[
@@ -771,6 +809,7 @@ const RiaChatModalComponent: React.FC = () => {
                 value={historySearch}
                 onChangeText={setHistorySearch}
                 placeholder="Search conversations"
+                accessibilityLabel="Search conversations"
                 placeholderTextColor={Colors.textMuted}
                 returnKeyType="search"
               />
@@ -853,7 +892,7 @@ const RiaChatModalComponent: React.FC = () => {
             }}
             accessibilityLabel="Dismiss conversation actions"
           />
-          <View style={styles.historyActionCard}>
+          <View style={styles.historyActionCard} accessibilityViewIsModal>
             <Text style={styles.confirmEyebrow}>CONVERSATION</Text>
             <Text style={styles.historyActionTitle} numberOfLines={1}>
               {conversationActionTarget.title}

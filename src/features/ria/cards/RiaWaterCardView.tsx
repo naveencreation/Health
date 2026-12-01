@@ -44,7 +44,7 @@ export const RiaWaterCardView: React.FC<RiaWaterCardViewProps> = ({
         subtitleDone={logged}
         right={
           logged ? (
-            onUndo && data.undoUntil ? (
+            onUndo && data.undoUntil && data.entryId && data.entryDate ? (
               <UndoCountdown
                 key={data.undoUntil}
                 undoUntil={data.undoUntil}

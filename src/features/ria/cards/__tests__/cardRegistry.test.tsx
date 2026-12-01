@@ -131,6 +131,17 @@ describe('action block extraction', () => {
     expect(RiaCardParser.parseMessage(partial)).toEqual({ cleanText: 'Working on it' });
   });
 
+  it('hides a partially streamed action fence, including the plain json fallback', () => {
+    expect(stripActionBlock('Working\n```r')).toBe('Working');
+    expect(stripActionBlock('Working\n```json\n{"type":"propose_wa')).toBe('Working');
+    expect(stripActionBlock(`Working\n\`\`\`json\n${json}\n\`\`\``)).toBe('Working');
+  });
+
+  it('retains complete unrelated json blocks', () => {
+    const ordinary = 'Example\n```json\n{"type":"example"}\n```';
+    expect(stripActionBlock(ordinary)).toBe(ordinary);
+  });
+
   it('returns null for text without a block', () => {
     expect(extractActionBlock('Just a chat reply')).toBeNull();
   });

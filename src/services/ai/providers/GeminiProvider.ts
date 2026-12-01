@@ -310,6 +310,7 @@ export class GeminiProvider {
     const forwardAbort = () => requestCtrl.abort();
     signal?.addEventListener('abort', forwardAbort);
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    let flushTimer: ReturnType<typeof setTimeout> | undefined;
     const resetIdle = () => {
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => requestCtrl.abort(), AI_CONFIG.TIMEOUT.TOTAL_REQUEST_TIMEOUT_MS);
@@ -343,12 +344,21 @@ export class GeminiProvider {
 
       let accumulatedText = '';
       let lastFlushTime = 0;
+      const flush = () => {
+        flushTimer = undefined;
+        if (!requestCtrl.signal.aborted) {
+          onChunk(accumulatedText);
+          lastFlushTime = Date.now();
+        }
+      };
       const parser = createSseTextParser(piece => {
         accumulatedText += piece;
-        const now = Date.now();
-        if (now - lastFlushTime > STREAM_FLUSH_INTERVAL_MS) {
-          onChunk(accumulatedText);
-          lastFlushTime = now;
+        const remaining = STREAM_FLUSH_INTERVAL_MS - (Date.now() - lastFlushTime);
+        if (remaining <= 0) {
+          clearTimeout(flushTimer);
+          flush();
+        } else if (!flushTimer) {
+          flushTimer = setTimeout(flush, remaining);
         }
       });
 
@@ -383,12 +393,14 @@ export class GeminiProvider {
       const finalText =
         outputResult.isValid && outputResult.data ? outputResult.data : accumulatedText;
 
+      clearTimeout(flushTimer);
       onChunk(finalText);
       return finalText;
     } catch (err) {
       throw AIErrorMapper.fromRawError(err);
     } finally {
       clearTimeout(idleTimer);
+      clearTimeout(flushTimer);
       signal?.removeEventListener('abort', forwardAbort);
     }
   }

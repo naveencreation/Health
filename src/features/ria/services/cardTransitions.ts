@@ -7,9 +7,9 @@ import type { RiaCard } from '@/services/ai/types/ai.types';
 import { AI_CONFIG } from '@/services/ai/config/AIConfig';
 
 export type CardEvent =
-  | { type: 'mealLogged'; entryIds: string[]; at: number }
+  | { type: 'mealLogged'; entryIds: string[]; entryDate?: string; at: number }
   | { type: 'mealUndone' }
-  | { type: 'waterLogged'; at: number }
+  | { type: 'waterLogged'; at: number; entryId?: string; entryDate?: string }
   | { type: 'waterUndone' }
   | { type: 'weightLogged'; at: number }
   | { type: 'planApplied' }
@@ -29,6 +29,7 @@ export function applyCardEvent(card: RiaCard, event: CardEvent): RiaCard {
               loggedAt: event.at,
               undoUntil: event.at + AI_CONFIG.CARDS.UNDO_WINDOW_MS,
               entryIds: event.entryIds,
+              entryDate: event.entryDate,
             },
           }
         : card;
@@ -43,12 +44,12 @@ export function applyCardEvent(card: RiaCard, event: CardEvent): RiaCard {
               loggedAt: undefined,
               undoUntil: undefined,
               entryIds: undefined,
+              entryDate: undefined,
             },
           }
         : card;
 
     case 'waterLogged':
-      // Undo removes the newest water entry, so it is only safe right after logging
       return card.type === 'water'
         ? {
             type: 'water',
@@ -56,6 +57,8 @@ export function applyCardEvent(card: RiaCard, event: CardEvent): RiaCard {
               ...card.data,
               state: 'logged',
               loggedAt: event.at,
+              entryId: event.entryId,
+              entryDate: event.entryDate,
               undoUntil: event.at + AI_CONFIG.CARDS.UNDO_WINDOW_MS,
             },
           }
@@ -65,7 +68,7 @@ export function applyCardEvent(card: RiaCard, event: CardEvent): RiaCard {
       return card.type === 'water'
         ? {
             type: 'water',
-            data: { ...card.data, state: 'proposed', loggedAt: undefined, undoUntil: undefined },
+            data: { ...card.data, state: 'proposed', loggedAt: undefined, undoUntil: undefined, entryId: undefined, entryDate: undefined },
           }
         : card;
 

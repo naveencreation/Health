@@ -33,11 +33,12 @@ export interface DailyLogContextValue {
     mealType: MealType,
     food: FoodItem,
     quantity: number,
-    id?: string
+    id?: string,
+    date?: string
   ) => LoggedMealItem;
-  removeMealItem: (mealId: string) => void;
+  removeMealItem: (mealId: string, date?: string) => void;
   updateMealQuantity: (mealId: string, quantity: number) => void;
-  addWater: (ml: number, beverageType?: string, date?: string) => void;
+  addWater: (ml: number, beverageType?: string, date?: string, id?: string) => void;
   removeWaterEntry: (id: string, date?: string) => void;
   updateWaterEntry: (id: string, updates: Partial<WaterLogEntry>, date?: string) => void;
   resetWater: () => void;

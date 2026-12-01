@@ -176,5 +176,21 @@ export function extractActionBlock(rawText: string): ExtractedAction | null {
 
 /** For live streaming text: hides a (possibly unfinished) action block. */
 export function stripActionBlock(text: string): string {
-  return text.replace(ACTION_FENCE, '').trim();
+  const cleaned = text.replace(ACTION_FENCE, '').replace(FALLBACK_FENCE, '');
+  // Hold an unfinished fence while its language and JSON action are still arriving.
+  // A completed, unrelated code block remains visible as ordinary message content.
+  const fence = cleaned.lastIndexOf('```');
+  if (fence >= 0) {
+    const fenceCount = (cleaned.match(/```/g) || []).length;
+    if (fenceCount % 2 === 1) {
+      const tail = cleaned.slice(fence + 3);
+      const header = tail.split(/\s/, 1)[0].toLowerCase();
+      const possibleActionHeader = ['ria_action', 'json:ria_action', 'json'].some(name => name.startsWith(header));
+      if (possibleActionHeader || (header === 'json' && !/```/.test(tail))) {
+        return cleaned.slice(0, fence).trim();
+      }
+    }
+  }
+  // Do not flash a partial opening fence between streamed chunks.
+  return (cleaned.endsWith('```') ? cleaned : cleaned.replace(/`{1,2}$/, '')).trim();
 }

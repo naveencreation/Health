@@ -115,7 +115,7 @@ describe('RiaChatModal with the real action cards', () => {
     await fireEvent.press(await screen.findByLabelText('Log 250 millilitres of water'));
 
     expect(mockAddWater).toHaveBeenCalledTimes(1);
-    expect(mockAddWater).toHaveBeenCalledWith(250);
+    expect(mockAddWater).toHaveBeenCalledWith(250, 'water', '2026-11-11', expect.stringMatching(/^water_ria_/));
   });
 
   it('confirming a weight card logs that weight once', async () => {
@@ -136,7 +136,7 @@ describe('RiaChatModal with the real action cards', () => {
     await fireEvent.press(await screen.findByLabelText('Save weigh-in, 72.4 kilograms'));
 
     expect(mockLogWeight).toHaveBeenCalledTimes(1);
-    expect(mockLogWeight).toHaveBeenCalledWith(72.4);
+    expect(mockLogWeight).toHaveBeenCalledWith(72.4, '2026-11-11');
   });
 
   it('a meal card with a duplicate warning shows it and still logs on Log again', async () => {

@@ -12,6 +12,10 @@ import { applyCardEvent, type CardEvent } from '../services/cardTransitions';
 import { mealCardItemToFoodItem, suggestionToFoodItem } from '../services/cardFoodItems';
 import { conversationTitle, firstUserMessageId, hasUserMessages } from '../services/conversations';
 import { buildNutritionContext } from '../services/nutritionContext';
+import { sumMeals, remainingKcal } from '@/services/domain/nutritionMath';
+import { dayBurnKcal } from '@/services/domain/stepMetrics';
+import { resolveGoals } from '@/services/domain/goals';
+import { emptyDailyLog } from '@/services/logs/logMutations';
 
 export type CardHandlers = Omit<RiaActionCardProps, 'card' | 'messageId' | 'testID'>;
 
@@ -54,21 +58,38 @@ export function useRiaChat() {
     addMealItem,
     removeMealItem,
     addWater,
+    removeWaterEntry,
     logWeight,
     selectedDate,
-    setSelectedDate,
     todayStr,
     dailyLogs,
   } = useDailyLog();
   const { userGoals, updateGoals } = useGoals();
+  const todayRaw = dailyLogs?.[todayStr];
+  const todayLog = selectedDate === todayStr || !todayStr ? currentLog : {
+    ...emptyDailyLog(todayStr),
+    ...todayRaw,
+    meals: Array.isArray(todayRaw?.meals) ? todayRaw.meals : [],
+    activities: Array.isArray(todayRaw?.activities) ? todayRaw.activities : [],
+    waterMl: todayRaw?.waterMl ?? 0,
+    steps: todayRaw?.steps ?? 0,
+  };
+  const todayTotals = selectedDate === todayStr || !todayStr
+    ? { totalConsumed, remainingCalories, totalProtein, totalCarbs, totalFat }
+    : (() => {
+        const totals = sumMeals(todayLog.meals);
+        return { totalConsumed: totals.calories, remainingCalories: remainingKcal(resolveGoals(userGoals).dailyCalorieBudget, totals.calories, dayBurnKcal(todayLog)), totalProtein: totals.protein, totalCarbs: totals.carbs, totalFat: totals.fat };
+      })();
   const { currentUser } = useAuth();
   const userId = currentUser?.id;
 
   const abortControllerRef = useRef<AbortController | null>(null);
   // Set synchronously, so a double tap can't start two replies before isStreaming renders
   const sendingRef = useRef(false);
+  const streamingTextRef = useRef('');
 
   const [hasApiKey, setHasApiKey] = useState<boolean | null>(null);
+  const [keyCheckError, setKeyCheckError] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingText, setStreamingText] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -102,7 +123,12 @@ export function useRiaChat() {
   }, [userId]);
 
   const refreshKeyStatus = useCallback(async () => {
-    setHasApiKey(await AIService.isKeyConfigured());
+    try {
+      setKeyCheckError(false);
+      setHasApiKey(await AIService.isKeyConfigured());
+    } catch {
+      setKeyCheckError(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -110,57 +136,46 @@ export function useRiaChat() {
     loadConversations();
   }, [loadHistory, loadConversations]);
 
+  // Preserve the visible prose whenever a reply is interrupted, including when the tab unmounts.
+  const interruptStream = useCallback((reason: 'stopped' | 'interrupted', updateScreen = true) => {
+    const controller = abortControllerRef.current;
+    if (!controller) return;
+    abortControllerRef.current = null;
+    controller.abort();
+    const partialText = stripActionBlock(streamingTextRef.current);
+    streamingTextRef.current = '';
+    if (partialText) {
+      const next: ChatMessage[] = [...messagesRef.current, {
+        id: newId('ria'), sender: 'ria', text: `${partialText} [${reason}]`,
+        timestamp: messageTimestamp(),
+      }];
+      messagesRef.current = next;
+      if (updateScreen) setMessages(next);
+      AIService.saveChatHistory(next, userId);
+    }
+    if (updateScreen) {
+      setIsStreaming(false);
+      setStreamingText('');
+    }
+  }, [userId]);
+
   useEffect(() => {
     const subscription = AppState.addEventListener('change', nextAppState => {
-      if (nextAppState.match(/inactive|background/) && abortControllerRef.current) {
-        abortControllerRef.current.abort();
-        setIsStreaming(false);
-        setStreamingText('');
-      }
+      if (nextAppState.match(/inactive|background/)) interruptStream('interrupted');
     });
-
     return () => {
       subscription.remove();
-      // Leaving the tab unmounts the chat; stop a reply that is still streaming
-      abortControllerRef.current?.abort();
+      interruptStream('interrupted', false);
     };
-  }, []);
+  }, [interruptStream]);
 
-  // Ria has no date strip: her numbers and the cards she logs are always for today,
-  // even if the Today tab was left on another day
-  useEffect(() => {
-    if (selectedDate !== todayStr) setSelectedDate(todayStr);
-  }, [selectedDate, todayStr, setSelectedDate]);
-
-  const stopGenerating = () => {
-    abortControllerRef.current?.abort();
-    // An unfinished card block would show as raw JSON, so keep only the prose
-    const partialText = stripActionBlock(streamingText);
-    if (partialText) {
-      commitMessages([
-        ...messagesRef.current,
-        {
-          id: newId('ria'),
-          sender: 'ria',
-          text: partialText + ' [stopped]',
-          timestamp: messageTimestamp(),
-        },
-      ]);
-    }
-    setIsStreaming(false);
-    setStreamingText('');
-  };
-
-  // A reply still streaming would land in the next chat, so drop it when switching
-  const cancelStream = () => {
-    abortControllerRef.current?.abort();
-    setIsStreaming(false);
-    setStreamingText('');
-  };
+  const stopGenerating = () => interruptStream('stopped');
+  const cancelStream = () => interruptStream('interrupted');
 
   const streamReply = async (text: string, history: ChatMessage[]) => {
     setIsStreaming(true);
     setStreamingText('');
+    streamingTextRef.current = '';
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
@@ -171,13 +186,13 @@ export function useRiaChat() {
     const context = buildNutritionContext({
       firstName,
       goals: userGoals,
-      currentLog,
+      currentLog: todayLog,
       totals: {
-        consumedCalories: totalConsumed,
-        remainingCalories,
-        protein: totalProtein,
-        carbs: totalCarbs,
-        fat: totalFat,
+        consumedCalories: todayTotals.totalConsumed,
+        remainingCalories: todayTotals.remainingCalories,
+        protein: todayTotals.totalProtein,
+        carbs: todayTotals.totalCarbs,
+        fat: todayTotals.totalFat,
       },
       metabolicInsight,
     });
@@ -188,18 +203,23 @@ export function useRiaChat() {
         history,
         context,
         // Following the reply is handled by the screen's onContentSizeChange, which respects scroll-up
-        setStreamingText,
+        chunk => {
+          if (controller.signal.aborted) return;
+          streamingTextRef.current = chunk;
+          setStreamingText(chunk);
+        },
         controller.signal,
         userId
       );
 
-      const parsed = RiaCardParser.parseMessage(fullResponse, currentLog, userGoals);
+      if (controller.signal.aborted) return;
+      const parsed = RiaCardParser.parseMessage(fullResponse, todayLog, userGoals);
       commitMessages([
         ...messagesRef.current,
         {
           id: newId('ria'),
           sender: 'ria',
-          text: parsed.cleanText || fullResponse,
+          text: parsed.card ? parsed.cleanText : parsed.cleanText || fullResponse,
           card: parsed.card,
           timestamp: messageTimestamp(),
         },
@@ -221,8 +241,12 @@ export function useRiaChat() {
         },
       ]);
     } finally {
-      setIsStreaming(false);
-      setStreamingText('');
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        streamingTextRef.current = '';
+        setIsStreaming(false);
+        setStreamingText('');
+      }
     }
   };
 
@@ -344,34 +368,35 @@ export function useRiaChat() {
       const slot = toMealType(data.slot);
       for (const item of data.items) {
         // item.kcal and macros are totals for item.qty, so log one serving of that total (TD-H1)
-        const logged = addMealItem(slot, mealCardItemToFoodItem(item), 1);
+        const logged = addMealItem(slot, mealCardItemToFoodItem(item), 1, undefined, todayStr);
         if (logged?.id) entryIds.push(logged.id);
       }
-      updateCard(messageId, { type: 'mealLogged', entryIds, at: Date.now() });
+      updateCard(messageId, { type: 'mealLogged', entryIds, entryDate: todayStr, at: Date.now() });
     },
     onUndoMeal: (messageId, data) => {
-      for (const id of data.entryIds ?? []) removeMealItem(id);
+      for (const id of data.entryIds ?? []) removeMealItem(id, data.entryDate || todayStr);
       updateCard(messageId, { type: 'mealUndone' });
     },
     onDismissMeal: messageId => updateCard(messageId, { type: 'dismissed' }),
     onConfirmWater: (messageId, amountMl) => {
-      addWater(amountMl);
-      updateCard(messageId, { type: 'waterLogged', at: Date.now() });
+      const entryId = `water_ria_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+      addWater(amountMl, 'water', todayStr, entryId);
+      updateCard(messageId, { type: 'waterLogged', at: Date.now(), entryId, entryDate: todayStr });
     },
-    // A negative addWater removes the newest water entries, i.e. the one this card logged
     onUndoWater: (messageId, data) => {
-      addWater(-data.amountMl);
+      if (!data.entryId || !data.entryDate) return;
+      removeWaterEntry(data.entryId, data.entryDate);
       updateCard(messageId, { type: 'waterUndone' });
     },
     onConfirmWeight: (messageId, data) => {
       // logWeight moves currentWeightKg only when this is the newest weigh-in
-      logWeight(data.weightKg);
+      logWeight(data.weightKg, todayStr);
       updateCard(messageId, { type: 'weightLogged', at: Date.now() });
     },
     onDismissWeight: messageId => updateCard(messageId, { type: 'dismissed' }),
     onLogSuggestionOption: (messageId, option) => {
       // Same rule the card uses to name the meal
-      addMealItem(mealForHour(new Date().getHours()), suggestionToFoodItem(option), 1);
+      addMealItem(mealForHour(new Date().getHours()), suggestionToFoodItem(option), 1, undefined, todayStr);
       updateCard(messageId, { type: 'optionLogged', name: option.name });
     },
     onApplyPlanChange: (messageId, data) => {
@@ -435,7 +460,9 @@ export function useRiaChat() {
 
   return {
     firstName,
+    todayTotals,
     hasApiKey,
+    keyCheckError,
     refreshKeyStatus,
     messages,
     isStreaming,

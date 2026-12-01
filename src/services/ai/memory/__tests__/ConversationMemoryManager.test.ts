@@ -83,4 +83,13 @@ describe('ConversationMemoryManager', () => {
     expect(active.map(c => c.id)).not.toContain('c1');
     expect(all.find(c => c.id === 'c1')?.archived).toBe(true);
   });
+
+  it('retains archived conversations beyond fifty records', async () => {
+    for (let n = 1; n <= 55; n++) {
+      await ConversationMemoryManager.saveConversation(conversation(`history_${n}`), UID);
+    }
+    const all = await ConversationMemoryManager.loadAllConversations(UID);
+    expect(all).toHaveLength(55);
+    expect(all.some(c => c.id === 'history_1')).toBe(true);
+  });
 });

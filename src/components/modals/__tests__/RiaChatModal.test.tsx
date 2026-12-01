@@ -9,6 +9,7 @@ const TS = '2026-11-11T09:00:00.000Z';
 const mockSetSelectedDate = jest.fn();
 const mockAddMealItem = jest.fn(() => ({ id: 'meal_entry_1' }));
 const mockAddWater = jest.fn();
+const mockRemoveWaterEntry = jest.fn();
 const mockDailyLog = {
   dailyLogs: {},
   totalConsumed: 800,
@@ -20,6 +21,7 @@ const mockDailyLog = {
   addMealItem: mockAddMealItem,
   removeMealItem: jest.fn(),
   addWater: mockAddWater,
+  removeWaterEntry: mockRemoveWaterEntry,
   logWeight: jest.fn(),
   selectedDate: '2026-11-09',
   setSelectedDate: mockSetSelectedDate,
@@ -126,7 +128,7 @@ const chat: ChatMessage[] = [
     sender: 'ria',
     text: 'Water logged',
     timestamp: TS,
-    card: { type: 'water', data: { amountMl: 250, state: 'logged', loggedAt: 1 } },
+    card: { type: 'water', data: { amountMl: 250, state: 'logged', loggedAt: 1, entryId: 'water_original', entryDate: '2026-11-11' } },
   },
   {
     id: 'ria_snack',
@@ -169,10 +171,10 @@ describe('RiaChatModal (Nomzo tab)', () => {
     ]);
   });
 
-  it('switches the selected date to today, so Nomzo reads and logs today', async () => {
+  it('preserves the selected date while Nomzo uses today', async () => {
     const screen = await render(<RiaChatModal />);
     await screen.findByTestId('log-meal');
-    expect(mockSetSelectedDate).toHaveBeenCalledWith('2026-11-11');
+    expect(mockSetSelectedDate).not.toHaveBeenCalled();
   });
 
   it('saves the logged meal state with the chat', async () => {
@@ -184,7 +186,9 @@ describe('RiaChatModal (Nomzo tab)', () => {
     expect(mockAddMealItem).toHaveBeenCalledWith(
       'lunch',
       expect.objectContaining({ calories: 150, servingUnit: '1 katori' }),
-      1
+      1,
+      undefined,
+      '2026-11-11'
     );
     const saved = card(lastSaved(), 'ria_meal');
     expect(saved.state).toBe('logged');
@@ -203,7 +207,8 @@ describe('RiaChatModal (Nomzo tab)', () => {
     const screen = await render(<RiaChatModal />);
     await fireEvent.press(await screen.findByTestId('undo-water'));
 
-    expect(mockAddWater).toHaveBeenCalledWith(-250);
+    expect(mockRemoveWaterEntry).toHaveBeenCalledWith('water_original', '2026-11-11');
+    expect(mockAddWater).not.toHaveBeenCalled();
     expect(card(lastSaved(), 'ria_water').state).toBe('proposed');
   });
 
@@ -213,7 +218,7 @@ describe('RiaChatModal (Nomzo tab)', () => {
     const screen = await render(<RiaChatModal />);
     await fireEvent.press(await screen.findByTestId('log-option'));
 
-    expect(mockAddMealItem).toHaveBeenCalledWith('snacks', expect.anything(), 1);
+    expect(mockAddMealItem).toHaveBeenCalledWith('snacks', expect.anything(), 1, undefined, '2026-11-11');
     expect(card(lastSaved(), 'ria_snack').loggedOptions).toEqual(['Greek yogurt']);
     hours.mockRestore();
   });
