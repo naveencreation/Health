@@ -30,6 +30,18 @@ describe('HealthConnectSyncCard', () => {
     expect(mockConnect).toHaveBeenCalledTimes(1);
   });
 
+  test('shows sync errors even when a previous count exists', async () => {
+    const { getByText } = await render(
+      <HealthConnectSyncCard
+        isConnected
+        syncedCount={1269}
+        feedbackMessage="Sync failed"
+        onConnect={jest.fn()}
+      />
+    );
+    expect(getByText('Sync failed')).toBeTruthy();
+  });
+
   test('renders minimal status bar when connected with synced steps', async () => {
     const mockConnect = jest.fn();
     const mockOpenSettings = jest.fn();

@@ -180,6 +180,7 @@ export interface AddWaterArgs {
   beverageType?: string;
   date: string;
   id?: string;
+  loggedAt?: string;
   now?: Date;
 }
 
@@ -191,17 +192,19 @@ export function addWater(logs: DailyLogs, args: AddWaterArgs, today: string): Da
   let entries = existing.waterEntries ? [...existing.waterEntries] : [];
 
   if (ml > 0) {
+    if (args.id && entries.some(entry => entry.id === args.id)) return logs;
     const loggedAt =
-      date === today
+      args.loggedAt ??
+      (date === today
         ? now.toISOString()
-        : new Date(`${date}T${now.toTimeString().split(' ')[0]}`).toISOString();
+        : new Date(`${date}T${now.toTimeString().split(' ')[0]}`).toISOString());
     const entry: WaterLogEntry = {
       id: args.id ?? `water_${now.getTime()}_${randomSuffix(4)}`,
       amountMl: ml,
       beverageType,
       loggedAt,
     };
-    entries = [entry, ...entries];
+    entries = [entry, ...entries].sort((a, b) => b.loggedAt.localeCompare(a.loggedAt));
   } else if (ml < 0 && entries.length > 0) {
     let remainingToDeduct = Math.abs(ml);
     const targetType = (beverageType || 'water').toLowerCase();
@@ -377,11 +380,11 @@ export function addSteps(
   const { count, now = new Date() } = args;
   const date = clampToToday(args.date, today);
   const existing = logs[date] || emptyDailyLog(date);
-  const steps = Math.max(0, existing.steps + count);
   // Manual steps live in one 'manual' entry so a Health Connect sync can keep them
   const entries = existing.stepEntries || [];
   const prevManual = entries.find(e => e.source === 'manual')?.steps ?? 0;
-  const manualSteps = Math.min(steps, Math.max(0, prevManual + count));
+  const manualSteps = Math.max(0, prevManual + count);
+  const steps = Math.max(0, existing.steps + manualSteps - prevManual);
   const m = calculateStepMetrics(manualSteps);
   const manual: StepLogEntry[] =
     manualSteps > 0

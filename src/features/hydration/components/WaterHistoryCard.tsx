@@ -237,7 +237,7 @@ export const WaterHistoryCard: React.FC<WaterHistoryCardProps> = ({ onViewAll, s
               </View>
               <Text style={styles.deleteConfirmTitle}>Delete Hydration Entry?</Text>
               <Text style={styles.deleteConfirmSubtitle}>
-                This will remove {entryToDelete?.amountMl} mL from today’s logged total.
+                This will remove {entryToDelete?.amountMl} mL from the selected day’s logged total.
               </Text>
             </View>
 

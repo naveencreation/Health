@@ -128,7 +128,16 @@ const chat: ChatMessage[] = [
     sender: 'ria',
     text: 'Water logged',
     timestamp: TS,
-    card: { type: 'water', data: { amountMl: 250, state: 'logged', loggedAt: 1, entryId: 'water_original', entryDate: '2026-11-11' } },
+    card: {
+      type: 'water',
+      data: {
+        amountMl: 250,
+        state: 'logged',
+        loggedAt: 1,
+        entryId: 'water_original',
+        entryDate: '2026-11-11',
+      },
+    },
   },
   {
     id: 'ria_snack',
@@ -169,6 +178,16 @@ describe('RiaChatModal (Nomzo tab)', () => {
       conversation('conv_current', chat.slice(0, 1)),
       conversation('conv_other', otherChat),
     ]);
+  });
+
+  it('reports composer focus so navigation can make room for the keyboard', async () => {
+    const onComposerFocusChange = jest.fn();
+    const screen = await render(<RiaChatModal onComposerFocusChange={onComposerFocusChange} />);
+    const input = await screen.findByLabelText('Message Nomzo');
+    await fireEvent(input, 'focus');
+    expect(onComposerFocusChange).toHaveBeenLastCalledWith(true);
+    await fireEvent(input, 'blur');
+    expect(onComposerFocusChange).toHaveBeenLastCalledWith(false);
   });
 
   it('preserves the selected date while Nomzo uses today', async () => {
@@ -218,7 +237,13 @@ describe('RiaChatModal (Nomzo tab)', () => {
     const screen = await render(<RiaChatModal />);
     await fireEvent.press(await screen.findByTestId('log-option'));
 
-    expect(mockAddMealItem).toHaveBeenCalledWith('snacks', expect.anything(), 1, undefined, '2026-11-11');
+    expect(mockAddMealItem).toHaveBeenCalledWith(
+      'snacks',
+      expect.anything(),
+      1,
+      undefined,
+      '2026-11-11'
+    );
     expect(card(lastSaved(), 'ria_snack').loggedOptions).toEqual(['Greek yogurt']);
     hours.mockRestore();
   });

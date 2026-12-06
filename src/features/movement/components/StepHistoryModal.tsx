@@ -29,6 +29,7 @@ import {
 import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
 import { formatDayHeader } from '@/utils/format';
 import { toDateString } from '@/utils/dateUtils';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 
 export interface StepHistoryModalProps {
   visible: boolean;
@@ -47,6 +48,7 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
   onDeleteEntry,
 }) => {
   const insets = useSafeAreaInsets();
+  const reducedMotion = useMotionPreference();
   const { width: screenWidth } = useWindowDimensions();
 
   const [isReportVisible, setIsReportVisible] = useState(false);
@@ -76,13 +78,16 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
     positionY: 200,
   });
 
-  const toggleDateExpanded = useCallback((date: string) => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setExpandedDates(prev => ({
-      ...prev,
-      [date]: !prev[date],
-    }));
-  }, []);
+  const toggleDateExpanded = useCallback(
+    (date: string) => {
+      if (!reducedMotion) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setExpandedDates(prev => ({
+        ...prev,
+        [date]: !prev[date],
+      }));
+    },
+    [reducedMotion]
+  );
 
   const handleOpenPopover = useCallback((entry: StepLogEntry, date: string, event: any) => {
     const pageY = event.nativeEvent.pageY || 200;
@@ -114,7 +119,7 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
   return (
     <Modal
       visible={true}
-      animationType="slide"
+      animationType={reducedMotion ? 'none' : 'slide'}
       presentationStyle="fullScreen"
       onRequestClose={onClose}
       statusBarTranslucent={true}
@@ -197,6 +202,12 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                         </View>
                       ) : (
                         <>
+                          {entries.some(entry => entry.source === 'synthetic') ? (
+                            <Text style={styles.estimateNote} accessibilityRole="text">
+                              ~ marks an estimated breakdown of the daily total, not recorded
+                              sessions.
+                            </Text>
+                          ) : null}
                           {visibleEntries.map((entry, index) => {
                             const isLastInList = index === visibleEntries.length - 1;
 
@@ -212,7 +223,12 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                                   <View style={styles.iconCell}>
                                     <FootstepsOutlineSvg size={20} color={Colors.steps} />
                                   </View>
-                                  <Text style={styles.valueText} numberOfLines={1}>
+                                  <Text
+                                    style={styles.valueText}
+                                    numberOfLines={1}
+                                    accessibilityLabel={`${entry.steps.toLocaleString()} steps${entry.source === 'synthetic' ? ' (estimated breakdown)' : ''}`}
+                                  >
+                                    {entry.source === 'synthetic' ? '~' : ''}
                                     {entry.steps.toLocaleString()}
                                   </Text>
                                 </View>
@@ -477,6 +493,14 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
     elevation: 0,
     overflow: 'hidden',
+  },
+  estimateNote: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.textSecondary,
+    paddingHorizontal: 16,
+    paddingTop: 10,
   },
   sessionRow: {
     flexDirection: 'row',

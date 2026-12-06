@@ -3,6 +3,7 @@ import { useBackHandler } from '@/navigation/OverlayContext';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { Ionicons } from '@expo/vector-icons';
 import { IconSizes, ActionIcons } from '@/theme/icons';
 import Svg, { Rect, Circle, Path } from 'react-native-svg';
@@ -76,6 +77,7 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
   onOpenReport,
 }) => {
   const insets = useSafeAreaInsets();
+  const reducedMotion = useMotionPreference();
   const { dailyLogs, logWeight, deleteWeightEntry } = useDailyLog();
   const { userGoals } = useGoals();
   const unit = userGoals.weightUnit || 'kg';
@@ -214,7 +216,7 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
                   const isZero = Math.abs(entry.deltaKg) < 0.05;
                   const isLoss = !isZero && entry.deltaKg < 0;
                   const isGain = !isZero && entry.deltaKg > 0;
-                  const timeString = formatTime12h(entry.loggedAt, '08:00 AM');
+                  const timeString = formatTime12h(entry.loggedAt);
 
                   return (
                     <View
@@ -234,7 +236,7 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
                           <Text style={styles.weightText}>
                             {displayWeight} {unit}
                           </Text>
-                          <Text style={styles.timeText}>• {timeString}</Text>
+                          {timeString ? <Text style={styles.timeText}>• {timeString}</Text> : null}
                         </View>
                         {entry.note ? (
                           <View style={styles.tagPill}>
@@ -316,6 +318,10 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
           initialNote={editingEntry.note}
           targetDate={editingEntry.date}
           targetEntryId={editingEntry.id}
+          onDelete={() => {
+            deleteWeightEntry(editingEntry.id, editingEntry.date);
+            undo.show({ entry: editingEntry });
+          }}
           onClose={() => setEditingEntry(null)}
         />
       )}
@@ -332,13 +338,13 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
           ]}
         >
           <Animated.View
-            entering={FadeInDown.duration(200)}
-            exiting={FadeOutDown.duration(180)}
+            entering={reducedMotion ? undefined : FadeInDown.duration(200)}
+            exiting={reducedMotion ? undefined : FadeOutDown.duration(180)}
             style={styles.undoToastCard}
           >
             <View style={styles.undoToastInfo}>
               <Ionicons name="trash-outline" size={16} color={Colors.danger} />
-              <Text style={styles.undoToastText} numberOfLines={1}>
+              <Text accessibilityLiveRegion="polite" style={styles.undoToastText} numberOfLines={1}>
                 Deleted {toDisplay(undoToast.entry.weightKg).toFixed(1)} {unit} entry
               </Text>
             </View>

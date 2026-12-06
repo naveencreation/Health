@@ -2,6 +2,7 @@ import React, { useState, useCallback } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -27,6 +28,7 @@ export interface WeightTrackerScreenProps {
 
 export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack }) => {
   const insets = useSafeAreaInsets();
+  const reducedMotion = useMotionPreference();
   const { width: screenWidth } = useWindowDimensions();
   const { logWeight, deleteWeightEntry } = useDailyLog();
   const { userGoals } = useGoals();
@@ -163,14 +165,14 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
 
       {undoToast && (
         <Animated.View
-          entering={FadeInDown.duration(200)}
-          exiting={FadeOutDown.duration(200)}
+          entering={reducedMotion ? undefined : FadeInDown.duration(200)}
+          exiting={reducedMotion ? undefined : FadeOutDown.duration(200)}
           style={[styles.toastContainer, { bottom: insets.bottom + 20 }]}
         >
           <View style={styles.toastCard}>
             <View style={styles.toastLeft}>
               <Ionicons name="trash-outline" size={18} color="#94A3B8" />
-              <Text style={styles.toastText}>
+              <Text accessibilityLiveRegion="polite" style={styles.toastText}>
                 Deleted {kgToDisplay(undoToast.entry.weightKg, isLbs ? 'lbs' : 'kg').toFixed(1)}{' '}
                 {isLbs ? 'lbs' : 'kg'} entry
               </Text>
@@ -194,6 +196,7 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
         initialNote={editingItem ? editingItem.note : undefined}
         targetDate={editingItem ? editingItem.date : undefined}
         targetEntryId={editingItem ? editingItem.id : undefined}
+        onDelete={editingItem ? () => handleDeleteEntry(editingItem) : undefined}
         onClose={() => {
           setIsLogModalVisible(false);
           setEditingItem(null);

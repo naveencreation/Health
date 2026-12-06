@@ -36,6 +36,7 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
   const uid = currentUser?.id;
   const [reminderInterval, setReminderInterval] = useState<60 | 120 | 180>(120);
   const [isReminderOn, setIsReminderOn] = useState(true);
+  const [reminderError, setReminderError] = useState('');
 
   useEffect(() => {
     NotificationStorage.loadSettings(uid)
@@ -59,17 +60,19 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
   };
 
   const handleToggleReminder = async (val: boolean) => {
-    if (val) {
-      await NotificationService.requestPermission();
-    }
-    setIsReminderOn(val);
+    setReminderError('');
     try {
+      if (val && !(await NotificationService.requestPermission())) {
+        setReminderError('Allow notifications in your device settings to enable reminders.');
+        return;
+      }
       await NotificationScheduler.updateSettings(
         { water: { enabled: val, intervalMinutes: reminderInterval } },
         uid
       );
-    } catch (error) {
-      console.warn('[HydrationSettings] Could not update the water reminder:', error);
+      setIsReminderOn(val);
+    } catch {
+      setReminderError('Could not update reminders. Please try again.');
     }
   };
 
@@ -145,12 +148,21 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
                 </View>
                 <Switch
                   value={isReminderOn}
+                  accessibilityLabel="Drink reminders"
                   onValueChange={handleToggleReminder}
                   trackColor={{ false: Colors.borderInset, true: Colors.waterBorder }}
                   thumbColor={isReminderOn ? Colors.water : Colors.textMuted}
                 />
               </View>
 
+              {reminderError ? (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{ color: Colors.danger, marginTop: 8 }}
+                >
+                  {reminderError}
+                </Text>
+              ) : null}
               {isReminderOn && (
                 <View style={styles.reminderIntervalSection}>
                   <Text style={styles.subSectionTitle}>Reminder Interval</Text>
@@ -164,6 +176,7 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
                           onPress={() => handleSelectInterval(opt.minutes)}
                           accessibilityRole="button"
                           accessibilityLabel={`Remind every ${opt.label}`}
+                          accessibilityState={{ selected: isSelected }}
                         >
                           <Text
                             style={[

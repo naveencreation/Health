@@ -174,6 +174,9 @@ describe('Insight charts', () => {
       />
     );
     expect(screen.getByLabelText(/Week balance: Calories 92%/)).toBeTruthy();
+    expect(screen.getByTestId('radar-chart-canvas').props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ width: '100%', maxWidth: 306 })])
+    );
     expect(drawn(screen, '62%')).toBe(true);
     expect(drawn(screen, 'Weigh-ins')).toBe(true);
   });

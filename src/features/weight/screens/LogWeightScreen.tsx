@@ -33,6 +33,7 @@ export interface LogWeightScreenProps {
   initialNote?: string;
   targetDate?: string;
   targetEntryId?: string;
+  onDelete?: () => void;
   onClose: () => void;
 }
 
@@ -43,6 +44,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
   initialNote,
   targetDate,
   targetEntryId,
+  onDelete,
   onClose,
 }) => {
   const insets = useSafeAreaInsets();
@@ -78,6 +80,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
   const [customNote, setCustomNote] = useState<string>('');
   const [isManualInput, setIsManualInput] = useState<boolean>(false);
   const [manualText, setManualText] = useState<string>('');
+  const [weightError, setWeightError] = useState('');
   const [isKeyboardOpen, setIsKeyboardOpen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -172,7 +175,6 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     selectedDate,
     currentLog?.weightKg,
     userGoals.currentWeightKg,
-    userGoals.weightUnit,
   ]);
 
   const prevMonth = () => {
@@ -290,21 +292,39 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
 
   const handleToggleUnit = (newUnit: 'kg' | 'lbs') => {
     if (newUnit === unit) return;
+    if (isManualInput && !finishManualInput()) return;
     setUnit(newUnit);
     setIsManualInput(false);
     updateGoals({ weightUnit: newUnit });
   };
 
+  const validManualWeight = (text: string): number | null => {
+    if (!/^\d+(?:\.\d)?$/.test(text.trim())) return null;
+    const value = Number(text);
+    const kg = unit === 'kg' ? value : displayToKg(value, 'lbs');
+    return kg >= 20 && kg <= 300 ? kg : null;
+  };
+
   const handleManualTextChange = (text: string) => {
     setManualText(text);
-    const parsed = parseFloat(text);
-    if (!isNaN(parsed) && parsed > 0) {
-      if (unit === 'kg') {
-        setWeightKg(Math.min(300, Math.max(20, Math.round(parsed * 10) / 10)));
-      } else {
-        setWeightKg(Math.min(300, Math.max(20, displayToKg(parsed, 'lbs'))));
-      }
+    setWeightError('');
+    const kg = validManualWeight(text);
+    if (kg !== null) setWeightKg(kg);
+  };
+
+  const finishManualInput = () => {
+    if (validManualWeight(manualText) === null) {
+      setWeightError(
+        unit === 'kg'
+          ? 'Enter a weight between 20 and 300 kg.'
+          : 'Enter a weight between 44.1 and 661.4 lbs.'
+      );
+      return false;
     }
+    setWeightError('');
+    setIsManualInput(false);
+    Keyboard.dismiss();
+    return true;
   };
 
   const handleClose = () => {
@@ -313,6 +333,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
   };
 
   const handleSave = () => {
+    if (isManualInput && !finishManualInput()) return;
     Keyboard.dismiss();
     const finalNote = selectedTag
       ? customNote
@@ -339,7 +360,8 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
   const handleDeleteEntry = () => {
     Keyboard.dismiss();
     if (targetEntryId) {
-      deleteWeightEntry(targetEntryId, targetDate);
+      if (onDelete) onDelete();
+      else deleteWeightEntry(targetEntryId, targetDate);
       onClose();
     }
   };
@@ -555,10 +577,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
                   </Text>
                   <Pressable
                     style={styles.manualDoneBtn}
-                    onPress={() => {
-                      setIsManualInput(false);
-                      Keyboard.dismiss();
-                    }}
+                    onPress={finishManualInput}
                     accessibilityRole="button"
                     accessibilityLabel="Done typing weight"
                   >
@@ -696,6 +715,14 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
             </View>
           </ScrollView>
 
+          {weightError ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ color: Colors.danger, textAlign: 'center' }}
+            >
+              {weightError}
+            </Text>
+          ) : null}
           <View
             style={[styles.bottomCtaContainer, isKeyboardOpen && styles.bottomCtaContainerCompact]}
           >

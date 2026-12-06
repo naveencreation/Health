@@ -1,17 +1,10 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  StyleProp,
-  ViewStyle,
-  AccessibilityInfo,
-} from 'react-native';
+import React, { useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet, Pressable, StyleProp, ViewStyle } from 'react-native';
 import Svg, { Circle, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
 import Animated, { useSharedValue, useAnimatedProps, withSpring } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '@/theme/typography';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -75,21 +68,13 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
 }) => {
   const targetProgress = Math.min(1, Math.max(0, value / Math.max(1, max)));
   const animatedProgress = useSharedValue(targetProgress);
-  const isReducedMotion = useRef(false);
+  const isReducedMotion = useMotionPreference();
 
   useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
-      isReducedMotion.current = enabled;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (isReducedMotion.current) {
-      animatedProgress.value = targetProgress;
-      return;
-    }
-    animatedProgress.value = withSpring(targetProgress, { damping: 18, stiffness: 85 });
-  }, [targetProgress, animatedProgress]);
+    animatedProgress.value = isReducedMotion
+      ? targetProgress
+      : withSpring(targetProgress, { damping: 18, stiffness: 85 });
+  }, [targetProgress, animatedProgress, isReducedMotion]);
 
   const animatedArcProps = useAnimatedProps(() => {
     'worklet';
@@ -211,8 +196,9 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
         <Pressable
           style={({ pressed }) => [styles.goalSubtitleRow, pressed && styles.goalSubtitlePressed]}
           onPress={onPressGoal}
+          disabled={!onPressGoal}
           hitSlop={{ top: 8, bottom: 8, left: 14, right: 14 }}
-          accessibilityRole="button"
+          accessibilityRole={onPressGoal ? 'button' : 'text'}
           accessibilityLabel={readout.goalAccessibilityLabel}
         >
           <Text

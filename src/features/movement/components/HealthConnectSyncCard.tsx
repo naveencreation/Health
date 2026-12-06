@@ -90,8 +90,10 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
         </Pressable>
 
         {/* Only show feedback text below if 0 steps or if it's an alert */}
-        {feedbackMessage && syncedCount === 0 && !feedbackMessage.startsWith('✓') ? (
-          <Text style={styles.feedbackText}>{feedbackMessage}</Text>
+        {feedbackMessage && !feedbackMessage.startsWith('✓') ? (
+          <Text accessibilityLiveRegion="polite" style={styles.feedbackText}>
+            {feedbackMessage}
+          </Text>
         ) : null}
       </View>
     );

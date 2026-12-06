@@ -176,6 +176,7 @@ export const WaterEntryEditSheet: React.FC<WaterEntryEditSheetProps> = ({
                   onPress={() => setBeverage(bev.id)}
                   accessibilityRole="button"
                   accessibilityLabel={`${bev.name} beverage`}
+                  accessibilityState={{ selected: isSelected }}
                 >
                   {renderBeverageIconElement(bev.id, 16)}
                   <Text

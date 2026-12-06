@@ -11,6 +11,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import * as SplashScreen from 'expo-splash-screen';
 
 import { useSharedValue, withTiming, runOnJS } from 'react-native-reanimated';
@@ -59,6 +60,10 @@ function MainApp() {
   }, [activeTab]);
 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const [isComposerFocused, setIsComposerFocused] = useState(false);
+  useEffect(() => {
+    if (activeTab !== 'ria') setIsComposerFocused(false);
+  }, [activeTab]);
   useEffect(() => {
     const showSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
@@ -66,7 +71,10 @@ function MainApp() {
     );
     const hideSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-      () => setIsKeyboardVisible(false)
+      () => {
+        setIsKeyboardVisible(false);
+        setIsComposerFocused(false);
+      }
     );
     return () => {
       showSub.remove();
@@ -448,7 +456,7 @@ function MainApp() {
               />
             )}
 
-            {activeTab === 'ria' && <RiaChatModal />}
+            {activeTab === 'ria' && <RiaChatModal onComposerFocusChange={setIsComposerFocused} />}
 
             {activeTab === 'analytics' && (
               <AnalyticsScreen
@@ -472,7 +480,7 @@ function MainApp() {
           </View>
 
           {/* Bottom Navigation: hidden while typing to Ria so the composer sits on the keyboard */}
-          {activeTab === 'ria' && isKeyboardVisible ? null : (
+          {activeTab === 'ria' && (isKeyboardVisible || isComposerFocused) ? null : (
             <BottomNavBar
               activeTab={activeTab}
               onTabChange={handleTabChange}
@@ -499,13 +507,15 @@ export default function App() {
   return (
     <ErrorBoundary>
       <SafeAreaProvider>
-        <HealthProvider>
-          <OverlayProvider>
-            <StatusBar style="dark" />
-            <NavigationBar style="dark" />
-            <MainApp />
-          </OverlayProvider>
-        </HealthProvider>
+        <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
+          <HealthProvider>
+            <OverlayProvider>
+              <StatusBar style="dark" />
+              <NavigationBar style="dark" />
+              <MainApp />
+            </OverlayProvider>
+          </HealthProvider>
+        </KeyboardProvider>
       </SafeAreaProvider>
     </ErrorBoundary>
   );

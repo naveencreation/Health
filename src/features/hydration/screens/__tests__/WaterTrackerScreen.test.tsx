@@ -5,13 +5,18 @@ import { WaterTrackerScreen } from '../WaterTrackerScreen';
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 
 const mockAddWater = jest.fn();
+const mockRemoveWaterEntry = jest.fn();
 let mockDaily = {
   selectedDate: '2026-11-10',
   todayStr: '2026-11-10',
   dailyLogs: { '2026-11-10': { waterMl: 500 } } as Record<string, { waterMl: number }>,
 };
 jest.mock('@/context', () => ({
-  useDailyLog: () => ({ ...mockDaily, addWater: mockAddWater }),
+  useDailyLog: () => ({
+    ...mockDaily,
+    addWater: mockAddWater,
+    removeWaterEntry: mockRemoveWaterEntry,
+  }),
 }));
 
 jest.mock('@/navigation/useSubScreenStack', () => ({
@@ -72,11 +77,12 @@ describe('WaterTrackerScreen', () => {
     const screen = await render(<WaterTrackerScreen onBack={jest.fn()} />);
     await fireEvent.press(screen.getByTestId('drink'));
 
-    expect(mockAddWater).toHaveBeenCalledWith(250, 'water');
+    expect(mockAddWater).toHaveBeenCalledWith(250, 'water', '2026-11-10', expect.any(String));
+    const entryId = mockAddWater.mock.calls[0][3];
     expect(screen.getByText('Added 250 mL Water')).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText('Undo adding 250 mL Water'));
-    expect(mockAddWater).toHaveBeenLastCalledWith(-250, 'water', '2026-11-10');
+    expect(mockRemoveWaterEntry).toHaveBeenCalledWith(entryId, '2026-11-10');
     expect(screen.queryByText('Added 250 mL Water')).toBeNull();
   });
 

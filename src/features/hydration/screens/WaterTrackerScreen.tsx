@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { isFutureDate } from '@/utils/dateUtils';
 import { StyleSheet, View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -27,15 +28,16 @@ export interface WaterTrackerScreenProps {
 }
 
 export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({ onBack }) => {
+  const reducedMotion = useMotionPreference();
   const { width: screenWidth } = useWindowDimensions();
-  const { selectedDate, dailyLogs, addWater, todayStr } = useDailyLog();
+  const { selectedDate, dailyLogs, addWater, removeWaterEntry, todayStr } = useDailyLog();
 
   const currentWater = dailyLogs[selectedDate]?.waterMl ?? 0;
 
   const [isGoalModalVisible, setIsGoalModalVisible] = useState(false);
   const [isCupModalVisible, setIsCupModalVisible] = useState(false);
   const [isSettingsModalVisible, setIsSettingsModalVisible] = useState(false);
-  const undo = useUndoToast<{ amount: number; beverage: string; date: string }>();
+  const undo = useUndoToast<{ amount: number; beverage: string; date: string; id: string }>();
   const undoToast = undo.toast;
 
   const {
@@ -53,13 +55,14 @@ export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({ onBack }
 
   const handleDrink = (amount: number, beverage: string) => {
     if (isFuture) return;
-    addWater(amount, beverage);
-    undo.show({ amount, beverage, date: selectedDate });
+    const id = `water_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    addWater(amount, beverage, selectedDate, id);
+    undo.show({ amount, beverage, date: selectedDate, id });
   };
 
   const handleUndo = () => {
     if (!undoToast) return;
-    addWater(-undoToast.amount, undoToast.beverage, undoToast.date);
+    removeWaterEntry(undoToast.id, undoToast.date);
     undo.dismiss();
   };
 
@@ -175,8 +178,8 @@ export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({ onBack }
       {undoToast && (
         <View style={[styles.undoToastWrapper, { pointerEvents: 'box-none' as any }]}>
           <Animated.View
-            entering={FadeInDown.duration(200)}
-            exiting={FadeOutDown.duration(180)}
+            entering={reducedMotion ? undefined : FadeInDown.duration(200)}
+            exiting={reducedMotion ? undefined : FadeOutDown.duration(180)}
             style={styles.undoToastCard}
           >
             <View style={styles.undoToastInfo}>

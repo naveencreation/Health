@@ -179,6 +179,7 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
                     onPress={() => handleSelectCup(preset.ml)}
                     accessibilityRole="button"
                     accessibilityLabel={`${preset.label} container size`}
+                    accessibilityState={{ selected: isSelected }}
                   >
                     <View style={[styles.iconCircle, isSelected && styles.iconCircleSelected]}>
                       {preset.ml <= 150 ? (
@@ -251,6 +252,7 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
                 <View style={styles.customInputRow}>
                   <TextInput
                     style={[styles.customInput, customError ? styles.customInputError : null]}
+                    accessibilityLabel="Custom container size in millilitres"
                     placeholder="e.g. 750"
                     placeholderTextColor={Colors.textMuted}
                     keyboardType="number-pad"
@@ -288,6 +290,7 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
                     onPress={() => handleSelectBeverage(bev.id)}
                     accessibilityRole="button"
                     accessibilityLabel={`${bev.name} beverage`}
+                    accessibilityState={{ selected: isSelected }}
                   >
                     <View
                       style={[

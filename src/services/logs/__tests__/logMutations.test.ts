@@ -159,6 +159,27 @@ describe('water', () => {
     expect(logs[TODAY].waterEntries).toEqual([]);
   });
 
+  test('restoring water preserves identity and time without duplicating an entry', () => {
+    const original = addWater(
+      {},
+      { date: TODAY, ml: 250, id: 'drink_1', loggedAt: '2026-11-10T08:00:00.000Z' },
+      TODAY
+    );
+    const deleted = removeWaterEntry(original, { date: TODAY, id: 'drink_1' });
+    const restored = addWater(
+      deleted,
+      { date: TODAY, ml: 250, id: 'drink_1', loggedAt: '2026-11-10T08:00:00.000Z' },
+      TODAY
+    );
+    expect(restored[TODAY].waterEntries?.[0]).toMatchObject({
+      id: 'drink_1',
+      loggedAt: '2026-11-10T08:00:00.000Z',
+    });
+    expect(addWater(restored, { date: TODAY, ml: 250, id: 'drink_1' }, TODAY)[TODAY].waterMl).toBe(
+      250
+    );
+  });
+
   test('removeWaterEntry does not clamp, and the day-total row clears the day', () => {
     const logs = addWater({}, { ml: 250, date: TODAY, now: NOW, id: 'w1' }, TODAY);
     expect(removeWaterEntry(logs, { date: TODAY, id: 'w1' })[TODAY].waterMl).toBe(0);
@@ -307,6 +328,13 @@ describe('steps', () => {
     const next = removeStepEntry(logs, { date: TODAY, id: `manual_${TODAY}` });
     expect(next[TODAY].steps).toBe(0);
     expect(removeStepEntry(logs, { date: PAST, id: 'x' })).toBe(logs);
+  });
+
+  test('subtracting manual steps cannot reduce synced steps', () => {
+    const synced = batchUpdateDailySteps({}, [{ dateStr: TODAY, steps: 5000 }]);
+    const withManual = addSteps(synced, { date: TODAY, count: 200, now: NOW }, TODAY);
+    const result = addSteps(withManual, { date: TODAY, count: -1000, now: NOW }, TODAY);
+    expect(result[TODAY].steps).toBe(5000);
   });
 
   test('batchUpdateDailySteps keeps manual steps on top of the synced total', () => {

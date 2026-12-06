@@ -9,6 +9,7 @@ const mockRemoveWorkout = jest.fn();
 
 const mockCreateLog = (steps = 6420) => ({
   steps,
+  stepEntries: steps ? [{ id: 'manual', steps, source: 'manual' }] : [],
   activities: [
     {
       id: 'act-1',
@@ -108,6 +109,25 @@ describe('MovementTrackerCard', () => {
     expect(mockAddSteps).toHaveBeenCalledWith(-1000);
   });
 
+  test('disables subtraction when steps are synced rather than manual', async () => {
+    mockCurrentLogState = { ...mockCreateLog(), stepEntries: [] };
+    const { getByLabelText } = await render(<MovementTrackerCard />);
+    expect(getByLabelText('Decrease steps by 1,000').props.accessibilityState?.disabled).toBe(true);
+  });
+
+  test('a preset in edit mode updates the draft without adding a second workout', async () => {
+    const { getByLabelText } = await render(<MovementTrackerCard />);
+    await fireEvent.press(getByLabelText('Edit workout Brisk Walk'));
+    await fireEvent.press(getByLabelText('Select Gym / Weights workout'));
+    expect(mockAddWorkout).not.toHaveBeenCalled();
+    await fireEvent.press(getByLabelText('Save custom workout'));
+    expect(mockUpdateWorkout).toHaveBeenCalledWith('act-1', {
+      name: 'Gym / Weights',
+      durationMinutes: 45,
+      caloriesBurned: 220,
+    });
+  });
+
   test('disables minus button when steps are 0', async () => {
     mockCurrentLogState = mockCreateLog(0);
     const { getByLabelText } = await render(<MovementTrackerCard />);
@@ -119,7 +139,7 @@ describe('MovementTrackerCard', () => {
   test('displays logged workouts and allows removing an activity', async () => {
     const { getByText, getByLabelText } = await render(<MovementTrackerCard />);
 
-    expect(getByText("Today's Workouts (1)")).toBeTruthy();
+    expect(getByText('Workouts (1)')).toBeTruthy();
     expect(getByText('+130 kcal total')).toBeTruthy();
     expect(getByText('Brisk Walk')).toBeTruthy();
 

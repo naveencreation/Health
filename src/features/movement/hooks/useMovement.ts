@@ -13,6 +13,7 @@ import {
 export interface UseMovementReturn {
   steps: number;
   stepGoal: number;
+  manualSteps: number;
   barPercent: number;
   actualStepPercent: number;
   isGoalReached: boolean;
@@ -62,6 +63,9 @@ export function useMovement(): UseMovementReturn {
 
   return {
     steps,
+    manualSteps: (logForDate?.stepEntries || [])
+      .filter(entry => entry.source === 'manual')
+      .reduce((sum, entry) => sum + entry.steps, 0),
     stepGoal,
     barPercent,
     actualStepPercent,

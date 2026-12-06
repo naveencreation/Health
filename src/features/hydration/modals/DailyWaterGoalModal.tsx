@@ -119,6 +119,7 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
                   onPress={() => setEditingGoal(preset)}
                   accessibilityRole="button"
                   accessibilityLabel={`Set goal to ${preset} mL`}
+                  accessibilityState={{ selected: isSelected }}
                 >
                   <Text style={[styles.presetChipText, isSelected && styles.presetChipTextActive]}>
                     {preset} mL

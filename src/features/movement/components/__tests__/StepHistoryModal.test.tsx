@@ -74,6 +74,19 @@ describe('StepHistoryModal', () => {
     expect(getByLabelText('View Step Report')).toBeTruthy();
   });
 
+  test('identifies derived rows as estimates in full history', async () => {
+    const { getByText, getAllByLabelText } = await render(
+      <StepHistoryModal
+        visible
+        dateStr="2024-12-22"
+        dailyLogs={logsFor([], 1000)}
+        onClose={jest.fn()}
+      />
+    );
+    expect(getByText(/not recorded sessions/)).toBeTruthy();
+    expect(getAllByLabelText(/estimated breakdown/).length).toBeGreaterThan(0);
+  });
+
   test('calls onClose when back button is pressed', async () => {
     const handleClose = jest.fn();
     const { getByLabelText } = await render(

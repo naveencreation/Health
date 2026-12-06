@@ -49,6 +49,33 @@ describe('LogWeightScreen', () => {
     expect(mockUpdateGoals).not.toHaveBeenCalled();
   });
 
+  it('rejects out-of-range manual input instead of saving a different value', async () => {
+    const screen = await render(<LogWeightScreen onClose={jest.fn()} />);
+    await fireEvent.press(screen.getByLabelText('Tap to type weight numerically'));
+    await fireEvent.changeText(screen.getByLabelText('Weight in kg'), '500');
+    await fireEvent.press(screen.getByLabelText('Save Weigh-In'));
+    expect(screen.getByText('Enter a weight between 20 and 300 kg.')).toBeTruthy();
+    expect(mockLogWeight).not.toHaveBeenCalled();
+  });
+
+  it('routes deletion through the parent so it can offer undo', async () => {
+    const onDelete = jest.fn();
+    const onClose = jest.fn();
+    const screen = await render(
+      <LogWeightScreen
+        targetEntryId="w1"
+        targetDate="2026-11-03"
+        initialWeight={69.5}
+        onDelete={onDelete}
+        onClose={onClose}
+      />
+    );
+    await fireEvent.press(screen.getByLabelText('Delete entry'));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(mockDeleteWeightEntry).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it('editing an entry updates it in place and Delete removes it', async () => {
     const onClose = jest.fn();
     const screen = await render(

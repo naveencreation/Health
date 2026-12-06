@@ -58,7 +58,7 @@ export const RadarChart: React.FC<{ axes: RadarAxis[]; entranceKey?: string }> =
       accessibilityRole="image"
       accessibilityLabel={`Week balance: ${summary}`}
     >
-      <Animated.View style={style}>
+      <Animated.View testID="radar-chart-canvas" style={[styles.chart, style]}>
         <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
           {[0.25, 0.5, 0.75, 1].map(r => (
             <Polygon
@@ -134,7 +134,12 @@ export const RadarChart: React.FC<{ axes: RadarAxis[]; entranceKey?: string }> =
 };
 
 const styles = StyleSheet.create({
+  chart: {
+    width: '100%',
+    maxWidth: W,
+  },
   wrap: {
+    width: '100%',
     alignItems: 'center',
   },
 });

@@ -5,9 +5,10 @@ import Animated, {
   useAnimatedStyle,
   withSequence,
   withTiming,
-  withSpring,
 } from 'react-native-reanimated';
 import { RadialGauge } from '@/components/common/RadialGauge';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { RunningShoeSvg } from './RunningShoeSvg';
 
@@ -30,12 +31,14 @@ const GRADIENT_END_COLOR = '#FB923C';
 export const StepGaugeVisualizer = forwardRef<StepGaugeVisualizerRef, StepGaugeVisualizerProps>(
   ({ currentSteps, maxSteps, activeColor = '#EA580C', onPressGoal, style }, ref) => {
     const shoeScale = useSharedValue(1);
+    const reducedMotion = useMotionPreference();
 
     const triggerSquish = () => {
-      shoeScale.value = withSequence(
-        withTiming(0.92, { duration: 80 }),
-        withSpring(1, { damping: 12, stiffness: 220 })
-      );
+      if (!reducedMotion)
+        shoeScale.value = withSequence(
+          withTiming(0.97, { duration: MotionDurations.instant, easing: MotionCurves.easeOut }),
+          withTiming(1, { duration: MotionDurations.instant, easing: MotionCurves.easeOut })
+        );
       haptics.impactLight();
     };
 
@@ -55,7 +58,7 @@ export const StepGaugeVisualizer = forwardRef<StepGaugeVisualizerRef, StepGaugeV
         readout={{
           value: currentSteps.toLocaleString(),
           goal: `/${maxSteps.toLocaleString()} steps`,
-          goalAccessibilityLabel: `Daily step goal ${maxSteps.toLocaleString()} steps, tap to edit`,
+          goalAccessibilityLabel: `Daily step goal ${maxSteps.toLocaleString()} steps${onPressGoal ? ', tap to edit' : ''}`,
           top: 184,
           valueFontSize: 38,
           valueLineHeight: 44,

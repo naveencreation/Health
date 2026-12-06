@@ -449,7 +449,8 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       hydratedUidRef.current = uid;
       // Re-run the goals effect now that uploads are allowed, for goals still waiting to upload
-      if (goalsPending || goalsEditedWhileHydratingRef.current.size > 0) setUserGoals(prev => ({ ...prev }));
+      if (goalsPending || goalsEditedWhileHydratingRef.current.size > 0)
+        setUserGoals(prev => ({ ...prev }));
     } catch (err) {
       console.error('fetchAndHydrateUserData error:', err);
     } finally {
@@ -886,9 +887,13 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const addWater = useCallback(
-    (ml: number, beverageType: string = 'water', date?: string, id?: string) => {
+    (ml: number, beverageType: string = 'water', date?: string, id?: string, loggedAt?: string) => {
       commitLogs(logs =>
-        addWaterTo(logs, { ml, beverageType, date: date || selectedDate, id }, toDateString())
+        addWaterTo(
+          logs,
+          { ml, beverageType, date: date || selectedDate, id, loggedAt },
+          toDateString()
+        )
       );
       Monitoring.logEvent('water_logged', { amount_ml: ml });
     },
@@ -1238,7 +1243,9 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       try {
         // Unsynced edits (forced logout) stay in the user's own logs key and pending queue, so the
         // next sign-in of this uid uploads them
-        const keysToClear = logoutKeys(uid).filter(key => synced || key !== getUserLogsKey(uid ?? ''));
+        const keysToClear = logoutKeys(uid).filter(
+          key => synced || key !== getUserLogsKey(uid ?? '')
+        );
         await AsyncStorage.multiRemove(keysToClear);
       } catch (storageErr) {
         console.warn('AsyncStorage clear error on logout:', storageErr);

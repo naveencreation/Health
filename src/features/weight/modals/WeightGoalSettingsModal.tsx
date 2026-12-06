@@ -94,6 +94,10 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
 
   const totalDeltaKg = Math.round((goalKg - startKg) * 10) / 10;
   const isLoss = totalDeltaKg < 0;
+  const atMin = (kg: number) =>
+    unit === 'kg' ? kg <= WEIGHT_KG_RANGE.min : kgToDisplay(kg, 'lbs') <= 66;
+  const atMax = (kg: number) =>
+    unit === 'kg' ? kg >= WEIGHT_KG_RANGE.max : kgToDisplay(kg, 'lbs') >= 660;
 
   return (
     <Modal visible={visible} transparent={true} animationType="fade" onRequestClose={onClose}>
@@ -152,7 +156,10 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
               <View style={styles.stepperRow}>
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
                   onPress={() => handleStepStart(-1.0)}
+                  disabled={atMin(startKg)}
+                  accessibilityState={{ disabled: atMin(startKg) }}
                   accessibilityRole="button"
                   accessibilityLabel={`Decrease starting weight by 1 ${unit}`}
                 >
@@ -160,7 +167,10 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                 </Pressable>
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
                   onPress={() => handleStepStart(-0.1)}
+                  disabled={atMin(startKg)}
+                  accessibilityState={{ disabled: atMin(startKg) }}
                   accessibilityRole="button"
                   accessibilityLabel={`Decrease starting weight by 0.1 ${unit}`}
                 >
@@ -174,7 +184,10 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
 
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
                   onPress={() => handleStepStart(0.1)}
+                  disabled={atMax(startKg)}
+                  accessibilityState={{ disabled: atMax(startKg) }}
                   accessibilityRole="button"
                   accessibilityLabel={`Increase starting weight by 0.1 ${unit}`}
                 >
@@ -182,7 +195,10 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                 </Pressable>
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
                   onPress={() => handleStepStart(1.0)}
+                  disabled={atMax(startKg)}
+                  accessibilityState={{ disabled: atMax(startKg) }}
                   accessibilityRole="button"
                   accessibilityLabel={`Increase starting weight by 1 ${unit}`}
                 >
@@ -196,7 +212,10 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
               <View style={styles.stepperRow}>
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
                   onPress={() => handleStepGoal(-1.0)}
+                  disabled={atMin(goalKg)}
+                  accessibilityState={{ disabled: atMin(goalKg) }}
                   accessibilityRole="button"
                   accessibilityLabel={`Decrease goal weight by 1 ${unit}`}
                 >
@@ -204,7 +223,10 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                 </Pressable>
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
                   onPress={() => handleStepGoal(-0.1)}
+                  disabled={atMin(goalKg)}
+                  accessibilityState={{ disabled: atMin(goalKg) }}
                   accessibilityRole="button"
                   accessibilityLabel={`Decrease goal weight by 0.1 ${unit}`}
                 >
@@ -218,7 +240,10 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
 
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
                   onPress={() => handleStepGoal(0.1)}
+                  disabled={atMax(goalKg)}
+                  accessibilityState={{ disabled: atMax(goalKg) }}
                   accessibilityRole="button"
                   accessibilityLabel={`Increase goal weight by 0.1 ${unit}`}
                 >
@@ -226,7 +251,10 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                 </Pressable>
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
                   onPress={() => handleStepGoal(1.0)}
+                  disabled={atMax(goalKg)}
+                  accessibilityState={{ disabled: atMax(goalKg) }}
                   accessibilityRole="button"
                   accessibilityLabel={`Increase goal weight by 1 ${unit}`}
                 >
@@ -242,7 +270,7 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                 color={isLoss ? '#10B981' : '#F43F5E'}
               />
               <Text style={styles.summaryText}>
-                Plan: {isLoss ? 'Lose' : 'Gain'}{' '}
+                Plan: {totalDeltaKg === 0 ? 'Maintain' : isLoss ? 'Lose' : 'Gain'}{' '}
                 <Text style={styles.summaryBold}>
                   {toDisplay(Math.abs(totalDeltaKg)).toFixed(1)} {unit}
                 </Text>{' '}

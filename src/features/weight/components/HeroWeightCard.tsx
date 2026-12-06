@@ -1,15 +1,12 @@
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, StyleProp, ViewStyle } from 'react-native';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  Easing,
-} from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useWeight } from '../hooks/useWeight';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
 
 export interface HeroWeightCardProps {
   onOpenUpdateModal?: () => void;
@@ -21,6 +18,7 @@ const MIN_VISIBLE_PROGRESS_PCT = 4;
 export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({ onOpenUpdateModal, style }) => {
   const {
     unit,
+    hasRecordedWeight,
     displayCurrentWeight: displayCurrent,
     displayStartWeight: displayStart,
     displayTargetWeight: displayGoal,
@@ -33,14 +31,17 @@ export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({ onOpenUpdateModa
   // A sliver stays visible once any progress has been made
   const progressPct = progressPercent > 0 ? Math.max(MIN_VISIBLE_PROGRESS_PCT, progressPercent) : 0;
 
+  const reducedMotion = useMotionPreference();
   const progressSV = useSharedValue(0);
 
   useEffect(() => {
-    progressSV.value = withTiming(progressPct, {
-      duration: 650,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [progressPct, progressSV]);
+    progressSV.value = reducedMotion
+      ? progressPct
+      : withTiming(progressPct, {
+          duration: MotionDurations.standard,
+          easing: MotionCurves.easeOut,
+        });
+  }, [progressPct, progressSV, reducedMotion]);
 
   const animatedBarStyle = useAnimatedStyle(() => ({
     width: `${progressSV.value}%`,
@@ -48,7 +49,9 @@ export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({ onOpenUpdateModa
 
   return (
     <View style={[styles.card, style]}>
-      <Text style={styles.cardTitle}>Current</Text>
+      <Text style={styles.cardTitle}>
+        {hasRecordedWeight ? 'Current' : 'Profile weight (no entry for this date)'}
+      </Text>
 
       <View style={styles.metricRow}>
         <View style={styles.weightTextGroup}>
@@ -92,7 +95,7 @@ export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({ onOpenUpdateModa
         style={styles.progressTrack}
         accessibilityRole="progressbar"
         accessibilityLabel="Progress to goal weight"
-        accessibilityValue={{ min: 0, max: 100, now: progressPct }}
+        accessibilityValue={{ min: 0, max: 100, now: progressPercent }}
       >
         <Animated.View style={[styles.progressFill, animatedBarStyle]} />
       </View>

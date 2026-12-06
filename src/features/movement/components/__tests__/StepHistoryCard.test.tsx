@@ -125,6 +125,7 @@ describe('StepHistoryCard', () => {
 
     expect(getByText('History')).toBeTruthy();
     expect(getByText('View All')).toBeTruthy();
+    expect(getByText(/not recorded sessions/)).toBeTruthy();
   });
 
   test('renders empty state when totalSteps is 0 and no entries', async () => {

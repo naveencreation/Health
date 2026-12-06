@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { Ionicons } from '@expo/vector-icons';
 import { IconSizes, ActionIcons } from '@/theme/icons';
 import Svg, { Path, Rect, G } from 'react-native-svg';
@@ -71,6 +72,7 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
   onBack,
   onOpenReport,
 }) => {
+  const reducedMotion = useMotionPreference();
   const { dailyLogs, selectedDate, removeWaterEntry, updateWaterEntry, addWater } = useDailyLog();
 
   const [activeMenu, setActiveMenu] = useState<{
@@ -113,7 +115,15 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
 
   const handleUndoDelete = () => {
     if (!undoToast) return;
-    addWater(undoToast.entry.amountMl, undoToast.entry.beverageType, undoToast.date);
+    addWater(
+      undoToast.entry.amountMl,
+      undoToast.entry.beverageType,
+      undoToast.date,
+      undoToast.entry.id.startsWith('synth_') || undoToast.entry.id === 'legacy_balance'
+        ? undefined
+        : undoToast.entry.id,
+      undoToast.entry.loggedAt
+    );
     undo.dismiss();
   };
 
@@ -254,8 +264,8 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
       {undoToast && (
         <View style={[styles.undoToastWrapper, { pointerEvents: 'box-none' as any }]}>
           <Animated.View
-            entering={FadeInDown.duration(200)}
-            exiting={FadeOutDown.duration(180)}
+            entering={reducedMotion ? undefined : FadeInDown.duration(200)}
+            exiting={reducedMotion ? undefined : FadeOutDown.duration(180)}
             style={styles.undoToastCard}
           >
             <View style={styles.undoToastInfo}>

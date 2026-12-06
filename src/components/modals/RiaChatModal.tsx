@@ -7,10 +7,11 @@ import {
   ScrollView,
   TextInput,
   Keyboard,
-  KeyboardAvoidingView,
+  KeyboardAvoidingView as NativeKeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { Image } from 'expo-image';
+import { KeyboardAvoidingView as ControlledKeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -104,7 +105,9 @@ const MessageRow = React.memo(function MessageRow({
   return (
     <View style={isRia ? styles.riaMessage : styles.userBubble}>
       {msg.isError ? (
-        <Text accessibilityLiveRegion="polite" style={[styles.messageText, styles.errorMsgText]}>{msg.text}</Text>
+        <Text accessibilityLiveRegion="polite" style={[styles.messageText, styles.errorMsgText]}>
+          {msg.text}
+        </Text>
       ) : isRia ? (
         <>
           {msg.text ? (
@@ -132,7 +135,12 @@ const MessageRow = React.memo(function MessageRow({
 
 const currentMinute = () => Math.floor(Date.now() / 60_000);
 
-const RiaChatModalComponent: React.FC = () => {
+const ChatKeyboardAvoidingView =
+  Platform.OS === 'android' ? ControlledKeyboardAvoidingView : NativeKeyboardAvoidingView;
+
+const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolean) => void }> = ({
+  onComposerFocusChange,
+}) => {
   const reducedMotion = useMotionPreference();
   const selectedTotals = useDailyLog();
   const { userGoals } = useGoals();
@@ -160,13 +168,17 @@ const RiaChatModalComponent: React.FC = () => {
     if (scrollTimer.current !== null) clearTimeout(scrollTimer.current);
     scrollTimer.current = null;
   }, []);
-  const scheduleFollow = useCallback((delay: number, animated = true) => {
-    clearScrollTimer();
-    scrollTimer.current = setTimeout(() => {
-      scrollTimer.current = null;
-      if (atBottomRef.current) scrollViewRef.current?.scrollToEnd({ animated: animated && !reducedMotion });
-    }, delay);
-  }, [clearScrollTimer, reducedMotion]);
+  const scheduleFollow = useCallback(
+    (delay: number, animated = true) => {
+      clearScrollTimer();
+      scrollTimer.current = setTimeout(() => {
+        scrollTimer.current = null;
+        if (atBottomRef.current)
+          scrollViewRef.current?.scrollToEnd({ animated: animated && !reducedMotion });
+      }, delay);
+    },
+    [clearScrollTimer, reducedMotion]
+  );
 
   const [inputQuery, setInputQuery] = useState('');
   const [showScrollToLatest, setShowScrollToLatest] = useState(false);
@@ -262,7 +274,10 @@ const RiaChatModalComponent: React.FC = () => {
         setInputQuery('');
         scrollToBottom();
       },
-      onSettled: () => { if (generation === conversationGeneration.current && atBottomRef.current) scheduleFollow(50); },
+      onSettled: () => {
+        if (generation === conversationGeneration.current && atBottomRef.current)
+          scheduleFollow(50);
+      },
     });
     // The connect screen takes over; put the text back so it isn't lost
     if (outcome === 'no_key' && generation === conversationGeneration.current) setInputQuery(text);
@@ -340,18 +355,33 @@ const RiaChatModalComponent: React.FC = () => {
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   // Key check still running: render nothing rather than flash the chat before the connect screen
-  if (hasApiKey === null) return (
-    <View style={[styles.screen, styles.connectContent]}>
-      {keyCheckError ? (
-        <>
-          <Text accessibilityLiveRegion="polite" style={styles.connectBody}>Could not check your connection. Please try again.</Text>
-          <Pressable accessibilityRole="button" onPress={refreshKeyStatus} style={styles.primaryBtn}>
-            <Text>Try again</Text>
-          </Pressable>
-        </>
-      ) : <Text accessibilityRole="progressbar" accessibilityLabel="Checking Nomzo connection" style={styles.connectBody}>Checking connection…</Text>}
-    </View>
-  );
+  if (hasApiKey === null)
+    return (
+      <View style={[styles.screen, styles.connectContent]}>
+        {keyCheckError ? (
+          <>
+            <Text accessibilityLiveRegion="polite" style={styles.connectBody}>
+              Could not check your connection. Please try again.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={refreshKeyStatus}
+              style={styles.primaryBtn}
+            >
+              <Text>Try again</Text>
+            </Pressable>
+          </>
+        ) : (
+          <Text
+            accessibilityRole="progressbar"
+            accessibilityLabel="Checking Nomzo connection"
+            style={styles.connectBody}
+          >
+            Checking connection…
+          </Text>
+        )}
+      </View>
+    );
 
   // No Gemini key yet: explain Ria and offer setup instead of a chat that can't answer
   if (hasApiKey === false) {
@@ -408,9 +438,11 @@ const RiaChatModalComponent: React.FC = () => {
 
   return (
     <View style={styles.screen}>
-      {/* 'padding' on Android too: with edge-to-edge the window may not resize for the keyboard,
-          and KeyboardAvoidingView adds no padding when it already has */}
-      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+      <ChatKeyboardAvoidingView
+        style={styles.flex}
+        behavior="padding"
+        {...(Platform.OS === 'android' ? { automaticOffset: true } : {})}
+      >
         <View style={styles.header}>
           <Image source={RIA_AVATAR} style={styles.headerAvatar} contentFit="contain" />
           <View style={styles.headerTextGroup}>
@@ -485,7 +517,10 @@ const RiaChatModalComponent: React.FC = () => {
                 if (followFrame.current === null) {
                   followFrame.current = requestAnimationFrame(() => {
                     followFrame.current = null;
-                    if (atBottomRef.current) scrollViewRef.current?.scrollToEnd({ animated: !isStreaming && !reducedMotion });
+                    if (atBottomRef.current)
+                      scrollViewRef.current?.scrollToEnd({
+                        animated: !isStreaming && !reducedMotion,
+                      });
                   });
                 }
               }
@@ -684,9 +719,13 @@ const RiaChatModalComponent: React.FC = () => {
               accessibilityLabel="Message Nomzo"
               onFocus={() => {
                 setIsInputFocused(true);
+                onComposerFocusChange?.(true);
                 scheduleFollow(80);
               }}
-              onBlur={() => setIsInputFocused(false)}
+              onBlur={() => {
+                setIsInputFocused(false);
+                onComposerFocusChange?.(false);
+              }}
             />
             <Pressable
               style={({ pressed }) => [
@@ -708,7 +747,7 @@ const RiaChatModalComponent: React.FC = () => {
             </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </ChatKeyboardAvoidingView>
       {showNewConversationConfirm ? (
         <View style={styles.confirmOverlay}>
           <Pressable

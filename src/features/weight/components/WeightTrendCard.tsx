@@ -356,6 +356,7 @@ export const WeightTrendCard: React.FC<WeightTrendCardProps> = ({
                 onPress={() => onSelectDay(idx)}
                 accessibilityRole="button"
                 accessibilityLabel={`Select ${day.dayName}`}
+                accessible={false}
               >
                 <Text style={[styles.dayNumText, isSelected && styles.dayNumTextSelected]}>
                   {day.dayNum}

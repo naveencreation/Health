@@ -36,7 +36,7 @@ function syncMessage(mode: StepSyncMode, outcome: StepSyncOutcome): string | nul
     case 'no_permission':
       return mode === 'connect' ? 'Steps permission was not granted.' : null;
     case 'error':
-      return mode === 'connect' ? 'Failed to read step records.' : null;
+      return 'Failed to read step records. Try syncing again.';
     case 'synced': {
       const { todaySteps, backfilledDays } = outcome;
       if (mode === 'resume') {
@@ -68,6 +68,7 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack }) 
   const [isConnected, setIsConnected] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string>('');
+  const [syncedSteps, setSyncedSteps] = useState(0);
 
   const fetchedDatesRef = useRef<Set<string>>(new Set());
   const initialCheckDoneRef = useRef(false);
@@ -81,8 +82,8 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack }) 
         applyUpdates: batchUpdateDailySteps,
       });
       setIsConnected(isConnectedAfter(outcome));
-      const text = syncMessage(mode, outcome);
-      if (text) setMessage(text);
+      if (outcome.status === 'synced') setSyncedSteps(outcome.todaySteps);
+      setMessage(syncMessage(mode, outcome) || '');
     },
     [batchUpdateDailySteps]
   );
@@ -113,8 +114,6 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack }) 
       setLoading(false);
     }
   }, [runSync]);
-
-  const syncedSteps = dailyLogs[selectedDate]?.steps ?? 0;
 
   return (
     <View style={styles.container}>

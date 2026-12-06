@@ -8,6 +8,7 @@ export interface UseWeightReturn {
   date: string;
   unit: 'kg' | 'lbs';
   currentWeightKg: number;
+  hasRecordedWeight: boolean;
   startWeightKg: number;
   targetWeightKg: number;
   displayCurrentWeight: string;
@@ -106,6 +107,7 @@ export function useWeight(): UseWeightReturn {
     date: selectedDate,
     unit,
     currentWeightKg,
+    hasRecordedWeight: typeof logForDate?.weightKg === 'number',
     startWeightKg,
     targetWeightKg,
     displayCurrentWeight,

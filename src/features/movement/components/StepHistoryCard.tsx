@@ -101,6 +101,11 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
           </View>
         ) : (
           <View style={styles.listArea}>
+            {displayEntries.some(entry => entry.source === 'synthetic') ? (
+              <Text style={styles.estimateNote} accessibilityRole="text">
+                ~ marks an estimated breakdown of the daily total, not recorded sessions.
+              </Text>
+            ) : null}
             {previewEntries.map((entry, index) => {
               const isLast = index === previewEntries.length - 1;
 
@@ -113,7 +118,12 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
                     <View style={styles.iconCell}>
                       <FootstepsOutlineSvg size={20} color="#F97316" />
                     </View>
-                    <Text style={styles.valueText} numberOfLines={1}>
+                    <Text
+                      style={styles.valueText}
+                      numberOfLines={1}
+                      accessibilityLabel={`${entry.steps.toLocaleString()} steps${entry.source === 'synthetic' ? ' (estimated breakdown)' : ''}`}
+                    >
+                      {entry.source === 'synthetic' ? '~' : ''}
                       {entry.steps.toLocaleString()}
                     </Text>
                   </View>
@@ -239,6 +249,14 @@ const styles = StyleSheet.create({
   },
   listArea: {
     paddingVertical: 4,
+  },
+  estimateNote: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.textSecondary,
+    paddingHorizontal: 16,
+    paddingTop: 10,
   },
   row: {
     flexDirection: 'row',

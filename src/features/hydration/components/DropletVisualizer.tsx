@@ -4,11 +4,11 @@ import Svg, { Path, Defs, ClipPath, G, LinearGradient, Stop } from 'react-native
 import Animated, {
   useSharedValue,
   useAnimatedProps,
-  withSpring,
   withTiming,
   withSequence,
-  Easing,
 } from 'react-native-reanimated';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
 
 const AnimatedG = Animated.createAnimatedComponent(G);
 
@@ -65,43 +65,26 @@ export const DropletVisualizer = forwardRef(function DropletVisualizer(
     return 112 - fraction * 98;
   };
 
+  const reducedMotion = useMotionPreference();
   const animatedWaterLevel = useSharedValue(calculateBaseY(currentWater));
   const fgTranslateX = useSharedValue(0);
   const bgTranslateX = useSharedValue(-40); // Resting pose: background crest peaks on the right
   const sloshBob = useSharedValue(0);
 
   const triggerSlosh = (direction: 'up' | 'down' | 'mount' = 'up') => {
-    const isUp = direction === 'up';
-    const sign = isUp ? 1 : -1;
-
+    if (reducedMotion || direction === 'mount') return;
+    const sign = direction === 'up' ? 1 : -1;
     fgTranslateX.value = withSequence(
-      withTiming(sign * 10, { duration: 250, easing: Easing.out(Easing.quad) }),
-      withTiming(-sign * 7, { duration: 380, easing: Easing.inOut(Easing.quad) }),
-      withTiming(sign * 3, { duration: 420, easing: Easing.inOut(Easing.quad) }),
-      withTiming(-sign * 1.5, { duration: 420, easing: Easing.inOut(Easing.quad) }),
-      withTiming(0, { duration: 450, easing: Easing.out(Easing.quad) })
+      withTiming(sign * 4, { duration: MotionDurations.instant, easing: MotionCurves.easeOut }),
+      withTiming(0, { duration: MotionDurations.standard, easing: MotionCurves.easeOut })
     );
-
     bgTranslateX.value = withSequence(
-      withTiming(-40 - sign * 8, { duration: 280, easing: Easing.out(Easing.quad) }),
-      withTiming(-40 + sign * 5, { duration: 400, easing: Easing.inOut(Easing.quad) }),
-      withTiming(-40 - sign * 2, { duration: 440, easing: Easing.inOut(Easing.quad) }),
-      withTiming(-40, { duration: 480, easing: Easing.out(Easing.quad) })
+      withTiming(-40 - sign * 3, {
+        duration: MotionDurations.instant,
+        easing: MotionCurves.easeOut,
+      }),
+      withTiming(-40, { duration: MotionDurations.standard, easing: MotionCurves.easeOut })
     );
-
-    if (direction === 'mount') {
-      sloshBob.value = withSequence(
-        withTiming(-1.2, { duration: 250, easing: Easing.out(Easing.quad) }),
-        withSpring(0, { damping: 15, stiffness: 85 })
-      );
-    } else {
-      sloshBob.value = withSequence(
-        withTiming(isUp ? -2.2 : 1.8, { duration: 220, easing: Easing.out(Easing.quad) }),
-        withTiming(isUp ? 1.4 : -1.1, { duration: 340, easing: Easing.inOut(Easing.quad) }),
-        withTiming(isUp ? -0.5 : 0.4, { duration: 380, easing: Easing.inOut(Easing.quad) }),
-        withSpring(0, { damping: 15, stiffness: 85 })
-      );
-    }
   };
 
   useImperativeHandle(ref, () => ({
@@ -121,13 +104,17 @@ export const DropletVisualizer = forwardRef(function DropletVisualizer(
     if (prevWaterRef.current !== currentWater) {
       const direction = currentWater > prevWaterRef.current ? 'up' : 'down';
       prevWaterRef.current = currentWater;
-      animatedWaterLevel.value = withSpring(calculateBaseY(currentWater), {
-        damping: 18,
-        stiffness: 85,
-      });
+      animatedWaterLevel.value = reducedMotion
+        ? calculateBaseY(currentWater)
+        : withTiming(calculateBaseY(currentWater), {
+            duration: MotionDurations.standard,
+            easing: MotionCurves.easeOut,
+          });
       triggerSlosh(direction);
+    } else {
+      animatedWaterLevel.value = calculateBaseY(currentWater);
     }
-  }, [currentWater, maxWater]);
+  }, [currentWater, maxWater, reducedMotion]);
 
   const bgAnimatedProps = useAnimatedProps(() => {
     'worklet';

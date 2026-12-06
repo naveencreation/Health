@@ -5,9 +5,10 @@ import Animated, {
   useAnimatedStyle,
   withSequence,
   withTiming,
-  withSpring,
 } from 'react-native-reanimated';
 import { RadialGauge } from '@/components/common/RadialGauge';
+import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { DropletVisualizer, DropletVisualizerRef } from './DropletVisualizer';
 
 export interface WaterGaugeVisualizerRef {
@@ -36,12 +37,14 @@ export const WaterGaugeVisualizer = forwardRef<WaterGaugeVisualizerRef, WaterGau
 
     // Tap squish with a slosh
     const dropletScale = useSharedValue(1);
+    const reducedMotion = useMotionPreference();
 
     const handleDropletPress = () => {
-      dropletScale.value = withSequence(
-        withTiming(0.94, { duration: 90 }),
-        withSpring(1, { damping: 12, stiffness: 220 })
-      );
+      if (!reducedMotion)
+        dropletScale.value = withSequence(
+          withTiming(0.97, { duration: MotionDurations.instant, easing: MotionCurves.easeOut }),
+          withTiming(1, { duration: MotionDurations.instant, easing: MotionCurves.easeOut })
+        );
       dropletRef.current?.triggerSlosh('up');
     };
 
