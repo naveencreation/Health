@@ -1,0 +1,119 @@
+import React from 'react';
+import { fireEvent, render } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { LiveSessionScreen } from '../LiveSessionScreen';
+
+const mockOverrides: Record<string, any> = {};
+const mockSetOverride = jest.fn((id, patch) => {
+  mockOverrides[id] = { ...mockOverrides[id], ...patch };
+});
+const mockGym = { id: 'home', name: 'Home', machineStepsKg: { 'Cable station': 2.5 } };
+const mockSet = { id: 's1', kind: 'N', weightKg: 10, reps: 8, done: false };
+const mockExercise = {
+  uid: 'x1',
+  exerciseId: 'lat-pulldown',
+  name: 'Pulldown',
+  exerciseType: 'weight_reps',
+  primaryMuscle: 'upper-back',
+  restSec: 90,
+  sets: [mockSet],
+};
+
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@/context', () => ({
+  useGoals: () => ({ userGoals: { currentWeightKg: 75, weightUnit: 'lbs' } }),
+}));
+jest.mock('../../hooks/useTraining', () => ({
+  useTraining: () => ({
+    sessions: [],
+    customExercises: [],
+    activeGym: mockGym,
+    settings: {
+      weightStepKg: 5,
+      rpeMode: 'off',
+      defaultRestCompoundSec: 120,
+      defaultRestIsolationSec: 90,
+    },
+    exerciseOverrides: mockOverrides,
+    setExerciseOverride: mockSetOverride,
+  }),
+}));
+jest.mock('../../hooks/useTrainingSession', () => ({
+  useTrainingSession: () => ({
+    draft: {
+      id: 'd1',
+      name: 'Workout',
+      exercises: [mockExercise],
+      activeExerciseIndex: 0,
+      paused: false,
+    },
+    getElapsedSec: () => 0,
+  }),
+}));
+jest.mock('../../hooks/useRestTimer', () => ({
+  useRestTimer: () => ({ isRunning: false, isJustFinished: false }),
+}));
+jest.mock('../../data/exerciseCatalog', () => ({
+  getCatalogExerciseById: () => ({ equipment: 'Cable' }),
+  getExerciseCatalog: () => [],
+}));
+jest.mock('../../components/ExerciseStrip', () => ({ ExerciseStrip: () => null }));
+jest.mock('../../components/ExerciseSessionCard', () => ({
+  ExerciseSessionCard: (props: any) => {
+    const { Text, Pressable } = require('react-native');
+    return (
+      <>
+        <Text testID="progression-step">{String(props.weightStepKg)}</Text>
+        <Pressable testID="open-weight" onPress={() => props.onOpenKeypad('s1', 'weight')} />
+      </>
+    );
+  },
+}));
+jest.mock('../../components/NumericKeypadSheet', () => ({
+  NumericKeypadSheet: (props: any) => {
+    const { Text } = require('react-native');
+    return <Text testID="keypad-step">{String(props.stepIncrement)}</Text>;
+  },
+}));
+jest.mock('../../components/RestDock', () => ({
+  RestDock: () => null,
+  RestSheet: () => null,
+  formatRestClock: () => '0:00',
+}));
+jest.mock('@/components/common/BottomSheet', () => ({ BottomSheet: () => null }));
+jest.mock('@/hooks/useUndoToast', () => ({ useUndoToast: () => ({ toast: null }) }));
+
+const metrics = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 0, left: 0, right: 0, bottom: 0 },
+};
+
+describe('live machine selection', () => {
+  beforeEach(() => {
+    delete mockOverrides['lat-pulldown'];
+    mockSetOverride.mockClear();
+  });
+  it('uses a selected machine for progression and converts its kg step for the lb keypad', async () => {
+    const element = (
+      <SafeAreaProvider initialMetrics={metrics}>
+        <LiveSessionScreen />
+      </SafeAreaProvider>
+    );
+    const view = await render(element);
+    expect(view.getByTestId('progression-step').props.children).toBe('5');
+    await fireEvent.press(view.getByLabelText('Cable station · 5.51 lb'));
+    expect(mockSetOverride).toHaveBeenCalledWith('lat-pulldown', {
+      machineByGym: { home: 'Cable station' },
+    });
+    await view.rerender(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <LiveSessionScreen />
+      </SafeAreaProvider>
+    );
+    expect(view.getByTestId('progression-step').props.children).toBe('2.5');
+    await fireEvent.press(view.getByTestId('open-weight'));
+    expect(view.getByTestId('keypad-step').props.children).toBe('5.51');
+    await fireEvent.press(view.getByLabelText('Global step'));
+    expect(mockSetOverride).toHaveBeenLastCalledWith('lat-pulldown', { machineByGym: {} });
+  });
+});

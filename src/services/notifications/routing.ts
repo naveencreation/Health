@@ -9,7 +9,8 @@ export type NotificationTarget =
   | { screen: 'foodVision'; mealSlot?: MealType }
   | { screen: 'water' }
   | { screen: 'weight' }
-  | { screen: 'today' };
+  | { screen: 'today' }
+  | { screen: 'training'; mode?: 'rest_done' | 'start' };
 
 const MEAL_SLOTS: readonly MealType[] = ['breakfast', 'lunch', 'snacks', 'dinner'];
 
@@ -24,6 +25,10 @@ export const ROUTE_TARGETS: Record<
   water: () => ({ screen: 'water' }),
   weight: () => ({ screen: 'weight' }),
   today: () => ({ screen: 'today' }),
+  training: data => ({
+    screen: 'training',
+    mode: data.mode === 'rest_done' ? 'rest_done' : 'start',
+  }),
 };
 
 /** Null for notifications that carry no known route (ignored, not an error). */

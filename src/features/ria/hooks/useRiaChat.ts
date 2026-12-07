@@ -16,6 +16,11 @@ import { sumMeals, remainingKcal } from '@/services/domain/nutritionMath';
 import { dayBurnKcal } from '@/services/domain/stepMetrics';
 import { resolveGoals } from '@/services/domain/goals';
 import { emptyDailyLog } from '@/services/logs/logMutations';
+import { useOptionalTraining } from '@/features/training/hooks/useTraining';
+import { buildWeeklyWorkoutBuckets } from '@/features/training/services/trainingAnalytics';
+import { resolveScheduledProgramDay } from '@/features/training/services/schedule';
+import { toDateString } from '@/utils/dateUtils';
+import { kgToDisplay } from '@/utils/units';
 
 export type CardHandlers = Omit<RiaActionCardProps, 'card' | 'messageId' | 'testID'>;
 
@@ -65,21 +70,36 @@ export function useRiaChat() {
     dailyLogs,
   } = useDailyLog();
   const { userGoals, updateGoals } = useGoals();
+  const training = useOptionalTraining();
   const todayRaw = dailyLogs?.[todayStr];
-  const todayLog = selectedDate === todayStr || !todayStr ? currentLog : {
-    ...emptyDailyLog(todayStr),
-    ...todayRaw,
-    meals: Array.isArray(todayRaw?.meals) ? todayRaw.meals : [],
-    activities: Array.isArray(todayRaw?.activities) ? todayRaw.activities : [],
-    waterMl: todayRaw?.waterMl ?? 0,
-    steps: todayRaw?.steps ?? 0,
-  };
-  const todayTotals = selectedDate === todayStr || !todayStr
-    ? { totalConsumed, remainingCalories, totalProtein, totalCarbs, totalFat }
-    : (() => {
-        const totals = sumMeals(todayLog.meals);
-        return { totalConsumed: totals.calories, remainingCalories: remainingKcal(resolveGoals(userGoals).dailyCalorieBudget, totals.calories, dayBurnKcal(todayLog)), totalProtein: totals.protein, totalCarbs: totals.carbs, totalFat: totals.fat };
-      })();
+  const todayLog =
+    selectedDate === todayStr || !todayStr
+      ? currentLog
+      : {
+          ...emptyDailyLog(todayStr),
+          ...todayRaw,
+          meals: Array.isArray(todayRaw?.meals) ? todayRaw.meals : [],
+          activities: Array.isArray(todayRaw?.activities) ? todayRaw.activities : [],
+          waterMl: todayRaw?.waterMl ?? 0,
+          steps: todayRaw?.steps ?? 0,
+        };
+  const todayTotals =
+    selectedDate === todayStr || !todayStr
+      ? { totalConsumed, remainingCalories, totalProtein, totalCarbs, totalFat }
+      : (() => {
+          const totals = sumMeals(todayLog.meals);
+          return {
+            totalConsumed: totals.calories,
+            remainingCalories: remainingKcal(
+              resolveGoals(userGoals).dailyCalorieBudget,
+              totals.calories,
+              dayBurnKcal(todayLog)
+            ),
+            totalProtein: totals.protein,
+            totalCarbs: totals.carbs,
+            totalFat: totals.fat,
+          };
+        })();
   const { currentUser } = useAuth();
   const userId = currentUser?.id;
 
@@ -137,27 +157,35 @@ export function useRiaChat() {
   }, [loadHistory, loadConversations]);
 
   // Preserve the visible prose whenever a reply is interrupted, including when the tab unmounts.
-  const interruptStream = useCallback((reason: 'stopped' | 'interrupted', updateScreen = true) => {
-    const controller = abortControllerRef.current;
-    if (!controller) return;
-    abortControllerRef.current = null;
-    controller.abort();
-    const partialText = stripActionBlock(streamingTextRef.current);
-    streamingTextRef.current = '';
-    if (partialText) {
-      const next: ChatMessage[] = [...messagesRef.current, {
-        id: newId('ria'), sender: 'ria', text: `${partialText} [${reason}]`,
-        timestamp: messageTimestamp(),
-      }];
-      messagesRef.current = next;
-      if (updateScreen) setMessages(next);
-      AIService.saveChatHistory(next, userId);
-    }
-    if (updateScreen) {
-      setIsStreaming(false);
-      setStreamingText('');
-    }
-  }, [userId]);
+  const interruptStream = useCallback(
+    (reason: 'stopped' | 'interrupted', updateScreen = true) => {
+      const controller = abortControllerRef.current;
+      if (!controller) return;
+      abortControllerRef.current = null;
+      controller.abort();
+      const partialText = stripActionBlock(streamingTextRef.current);
+      streamingTextRef.current = '';
+      if (partialText) {
+        const next: ChatMessage[] = [
+          ...messagesRef.current,
+          {
+            id: newId('ria'),
+            sender: 'ria',
+            text: `${partialText} [${reason}]`,
+            timestamp: messageTimestamp(),
+          },
+        ];
+        messagesRef.current = next;
+        if (updateScreen) setMessages(next);
+        AIService.saveChatHistory(next, userId);
+      }
+      if (updateScreen) {
+        setIsStreaming(false);
+        setStreamingText('');
+      }
+    },
+    [userId]
+  );
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', nextAppState => {
@@ -183,6 +211,47 @@ export function useRiaChat() {
       Object.values(dailyLogs || {}),
       userGoals
     );
+    const trainingSummary = training
+      ? (() => {
+          const activeSessions = training.sessions.filter(s => !s.deleted);
+          const sortedSessions = [...activeSessions].sort(
+            (a, b) => (Date.parse(b.startedAt) || 0) - (Date.parse(a.startedAt) || 0)
+          );
+          const unit = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
+          const recentPrs: string[] = [];
+          for (const sess of sortedSessions) {
+            if (recentPrs.length >= 3) break;
+            if (Array.isArray(sess.prRecords) && sess.prRecords.length > 0) {
+              for (const pr of sess.prRecords) {
+                if (recentPrs.length >= 3) break;
+                const desc =
+                  pr.kind === 'bw_reps'
+                    ? `${pr.exerciseName} BW×${pr.reps}`
+                    : `${pr.exerciseName} ${kgToDisplay(pr.weightKg, unit)}${unit}×${pr.reps}`;
+                recentPrs.push(desc);
+              }
+            } else if ((sess.prCount || 0) > 0) {
+              recentPrs.push(`${sess.name} (${sess.prCount} PR)`);
+            }
+          }
+
+          const todaysPlanLabel = resolveScheduledProgramDay(
+            training.programs ?? [],
+            training.activeProgram,
+            todayStr || toDateString(),
+            training.routines
+          )?.label;
+
+          return {
+            weeklyWorkouts: buildWeeklyWorkoutBuckets(activeSessions, 1)[0]?.workouts ?? 0,
+            weeklyGoal: training.settings.weeklyWorkoutGoal,
+            recentSessionNames: sortedSessions.slice(0, 3).map(s => s.name),
+            addWorkoutKcalToBudget: training.settings.addWorkoutKcalToBudget,
+            recentPrs: recentPrs.length > 0 ? recentPrs : undefined,
+            todaysPlanLabel,
+          };
+        })()
+      : undefined;
     const context = buildNutritionContext({
       firstName,
       goals: userGoals,
@@ -195,6 +264,7 @@ export function useRiaChat() {
         fat: todayTotals.totalFat,
       },
       metabolicInsight,
+      trainingSummary,
     });
 
     try {
@@ -396,7 +466,13 @@ export function useRiaChat() {
     onDismissWeight: messageId => updateCard(messageId, { type: 'dismissed' }),
     onLogSuggestionOption: (messageId, option) => {
       // Same rule the card uses to name the meal
-      addMealItem(mealForHour(new Date().getHours()), suggestionToFoodItem(option), 1, undefined, todayStr);
+      addMealItem(
+        mealForHour(new Date().getHours()),
+        suggestionToFoodItem(option),
+        1,
+        undefined,
+        todayStr
+      );
       updateCard(messageId, { type: 'optionLogged', name: option.name });
     },
     onApplyPlanChange: (messageId, data) => {

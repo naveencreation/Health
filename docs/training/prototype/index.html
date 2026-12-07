@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Calorify / Nomzo — Training Module Interactive Prototype</title>
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <div class="stage">
+    <div class="phone-wrap">
+      <div class="phone-bezel">
+        <div class="phone-screen" id="phone-screen" data-reduced-motion="false">
+          <div class="status-bar">
+            <span>9:41</span>
+            <div class="status-bar-notch"></div>
+            <div class="status-icons" id="sb-icons"></div>
+          </div>
+          <div class="app-viewport" id="app-viewport"></div>
+          <div class="haptic-tick" id="haptic-tick"></div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="debug-fab-mobile" data-action="debug:collapse">Debug</button>
+    <aside class="debug-panel" id="debug-panel" aria-label="Prototype Debug Panel"></aside>
+  </div>
+
+  <!-- Core -->
+  <script src="js/core/p.js"></script>
+  <script src="js/core/haptics.js"></script>
+  <script src="js/core/ui.js"></script>
+
+  <!-- Generated Assets & Data -->
+  <script src="js/data/ionicons.js"></script>
+  <script src="js/data/art.js"></script>
+  <script src="js/data/bodymap.js"></script>
+  <script src="js/data/exercises.js"></script>
+  <script src="js/data/sample.js"></script>
+
+  <!-- Store & Router -->
+  <script src="js/core/store.js"></script>
+  <script src="js/core/router.js"></script>
+
+  <!-- Pure Domain Logic -->
+  <script src="js/domain/search.js"></script>
+  <script src="js/domain/e1rm.js"></script>
+  <script src="js/domain/rpe.js"></script>
+  <script src="js/domain/plates.js"></script>
+  <script src="js/domain/warmup.js"></script>
+  <script src="js/domain/volume.js"></script>
+  <script src="js/domain/prs.js"></script>
+  <script src="js/domain/progression.js"></script>
+  <script src="js/domain/muscles.js"></script>
+  <script src="js/domain/kcal.js"></script>
+
+  <!-- UI Components -->
+  <script src="js/components/exerciseArt.js"></script>
+  <script src="js/components/bodyMap.js"></script>
+  <script src="js/components/charts.js"></script>
+  <script src="js/components/pill.js"></script>
+  <script src="js/components/setRow.js"></script>
+  <script src="js/components/keypad.js"></script>
+  <script src="js/components/restDock.js"></script>
+
+  <!-- Screens -->
+  <script src="js/screens/existing.js"></script>
+  <script src="js/screens/train.js"></script>
+  <script src="js/screens/trainStart.js"></script>
+  <script src="js/screens/trainLibrary.js"></script>
+  <script src="js/screens/trainExercise.js"></script>
+  <script src="js/screens/trainBodymap.js"></script>
+  <script src="js/screens/trainLive.js"></script>
+  <script src="js/screens/trainComplete.js"></script>
+  <script src="js/screens/trainRoutines.js"></script>
+  <script src="js/screens/trainHistory.js"></script>
+  <script src="js/screens/trainProgress.js"></script>
+  <script src="js/screens/trainSettings.js"></script>
+
+  <!-- Debug & Action Delegation -->
+  <script src="js/debug.js"></script>
+  <script src="js/core/actions.js"></script>
+</body>
+</html>

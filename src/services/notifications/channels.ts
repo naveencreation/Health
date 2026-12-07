@@ -1,5 +1,5 @@
 import { setNotificationChannelAsync, AndroidImportance } from './expoNotifications';
-import { REMINDER_CHANNELS, type ReminderGroup } from './registry';
+import { REMINDER_CHANNELS, REST_TIMER_CHANNEL, type ReminderGroup } from './registry';
 
 /** Per-channel text and behaviour; ids and light colours come from the registry. */
 const CHANNEL_META: Record<
@@ -41,6 +41,12 @@ const CHANNEL_META: Record<
     importance: AndroidImportance.DEFAULT,
     vibrationPattern: [0, 200],
   },
+  workout: {
+    name: 'Workout Reminders',
+    description: 'Scheduled daily alerts to start your planned workout.',
+    importance: AndroidImportance.HIGH,
+    vibrationPattern: [0, 250, 150, 250],
+  },
 };
 
 /** Registers the Android channels. The adapter makes it a no-op off Android and in Expo Go. */
@@ -50,6 +56,13 @@ export async function setupNotificationChannels(): Promise<void> {
       const { id, lightColor } = REMINDER_CHANNELS[group];
       await setNotificationChannelAsync(id, { ...CHANNEL_META[group], lightColor });
     }
+    await setNotificationChannelAsync(REST_TIMER_CHANNEL.id, {
+      name: 'Rest Timer Alerts',
+      description: 'Sounds when an active workout rest interval completes.',
+      importance: AndroidImportance.HIGH,
+      vibrationPattern: [0, 220, 140, 220],
+      lightColor: REST_TIMER_CHANNEL.lightColor,
+    });
   } catch (error) {
     console.warn('[NotificationChannels] Failed to configure Android channels:', error);
   }

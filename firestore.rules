@@ -165,6 +165,85 @@ service cloud.firestore {
         data.updatedAt is string && data.updatedAt.size() <= 40;
     }
 
+    function isValidWorkoutSessionDoc() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'id', 'date', 'name', 'routineId', 'startedAt', 'endedAt',
+          'durationSec', 'exercises', 'totalVolumeKg', 'completedSets',
+          'estimatedGrossKcal', 'estimatedNetKcal', 'overlapStepsKcal',
+          'countedKcal', 'prCount', 'prRecords', 'bodyWeightKg', 'feeling',
+          'note', 'backdated', 'deleted', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 120 &&
+        data.date is string && data.date.size() <= 30 &&
+        data.name is string && data.name.size() <= 150 &&
+        data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 86400 &&
+        data.exercises is list && data.exercises.size() <= 40 &&
+        (!('prRecords' in data) || (data.prRecords is list && data.prRecords.size() <= 200)) &&
+        (!('bodyWeightKg' in data) || (data.bodyWeightKg is number && data.bodyWeightKg >= 10 && data.bodyWeightKg <= 500)) &&
+        (!('deleted' in data) || data.deleted is bool) &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidRoutineDoc() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'id', 'name', 'archived', 'exercises', 'lastDoneAt', 'deleted', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 120 &&
+        data.name is string && data.name.size() <= 150 &&
+        data.exercises is list && data.exercises.size() <= 40 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidCustomExerciseDoc() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'id', 'slug', 'name', 'exerciseType', 'equipment',
+          'primaryMuscle', 'secondaryMuscles', 'level', 'isCompound',
+          'defaultRestSec', 'met', 'aliases', 'steps', 'cues',
+          'bwFactor', 'isCustom', 'archived', 'deleted', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 120 &&
+        data.name is string && data.name.size() <= 150 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidGymProfileDoc() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'id', 'name', 'preset', 'equipment', 'barKg',
+          'availableBarsKg', 'platesPairs', 'dumbbellMinKg',
+          'dumbbellMaxKg', 'dumbbellStepKg', 'machineStepKg', 'machineStepsKg',
+          'deleted', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 120 &&
+        data.name is string && data.name.size() <= 120 &&
+        (!('machineStepKg' in data) || (data.machineStepKg is number && data.machineStepKg > 0 && data.machineStepKg <= 100)) &&
+        (!('machineStepsKg' in data) || (data.machineStepsKg is map && data.machineStepsKg.keys().size() <= 30)) &&
+        (!('deleted' in data) || data.deleted is bool) &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTrainingMetaDoc() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'settings', 'activeProgram', 'exerciseOverrides', 'activeGymId', 'updatedAt'
+        ]) &&
+        data.settings is map &&
+        data.settings.keys().size() <= 25 &&
+        (!('weightStepLb' in data.settings) || (data.settings.weightStepLb is number && data.settings.weightStepLb > 0 && data.settings.weightStepLb <= 50)) &&
+        (!('muscleSetTarget' in data.settings) || (data.settings.muscleSetTarget is number && data.settings.muscleSetTarget >= 1 && data.settings.muscleSetTarget <= 100)) &&
+        (!('activeProgram' in data) || data.activeProgram == null || (
+          data.activeProgram is map &&
+          data.activeProgram.keys().size() <= 15 &&
+          (!('routineWeekdays' in data.activeProgram) || (data.activeProgram.routineWeekdays is map && data.activeProgram.routineWeekdays.keys().size() <= 7))
+        )) &&
+        (!('exerciseOverrides' in data) || (data.exerciseOverrides is map && data.exerciseOverrides.keys().size() <= 500)) &&
+        (!('activeGymId' in data) || (data.activeGymId is string && data.activeGymId.size() <= 120)) &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -206,6 +285,36 @@ service cloud.firestore {
         allow create, update: if isOwner(userId) &&
           ((messageId == 'recent' && isValidRecentChatDoc()) ||
            (messageId == 'summary' && isValidChatSummaryDoc()));
+      }
+
+      // Match Subcollection: workoutSessions
+      match /workoutSessions/{sessionId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidWorkoutSessionDoc();
+      }
+
+      // Match Subcollection: routines
+      match /routines/{routineId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidRoutineDoc();
+      }
+
+      // Match Subcollection: customExercises
+      match /customExercises/{exerciseId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidCustomExerciseDoc();
+      }
+
+      // Match Subcollection: gymProfiles
+      match /gymProfiles/{profileId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidGymProfileDoc();
+      }
+
+      // Match Subcollection: trainingMeta
+      match /trainingMeta/{docId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && docId == 'state' && isValidTrainingMetaDoc();
       }
     }
 

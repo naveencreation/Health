@@ -25,6 +25,8 @@ export interface PlannerInput {
     currentSteps: number;
     targetSteps: number;
   };
+  /** Optional 0=Sun..6=Sat weekdays for workout reminders; omit (undefined) for daily/rotation schedules. */
+  scheduledTrainingWeekdays?: number[];
 }
 
 export function isInsideQuietHours(date: Date, startStr: string, endStr: string): boolean {
@@ -137,6 +139,18 @@ export function planNotifications(input: PlannerInput): PlannedNotification[] {
 
     if (settings.weight?.enabled && !(isToday && input.hasLoggedWeightToday)) {
       push(build('weight', dateStr, at(settings.weight.time || REMINDERS.weight.defaultTime)));
+    }
+
+    const isScheduledWorkoutDay =
+      input.scheduledTrainingWeekdays === undefined ||
+      input.scheduledTrainingWeekdays.includes(dayDate.getDay());
+
+    if (
+      settings.workout?.enabled &&
+      isScheduledWorkoutDay &&
+      !(isToday && input.hasLoggedActivityToday)
+    ) {
+      push(build('workout', dateStr, at(settings.workout.time || REMINDERS.workout.defaultTime)));
     }
 
     if (settings.steps.enabled) {

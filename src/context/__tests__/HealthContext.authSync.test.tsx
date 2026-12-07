@@ -13,8 +13,14 @@ import { mealPhotoService } from '@/services/storage/mealPhotoService';
 import { useAuth, useDailyLog, useFoodData, useGoals } from '..';
 import { HealthProvider, getUserLogsKey } from '../HealthContext';
 import { eraseUserLocalData } from '@/services/storage/accountErasure';
-import { logoutKeys } from '@/services/storage/keys';
+import { logoutKeys, trainingDataKeys, ScopedBases, scopedKey } from '@/services/storage/keys';
+import {
+  beginTrainingSync,
+  isTrainingSyncBlocked,
+  resumeTrainingSync,
+} from '@/services/training/syncBarrier';
 import { toDateString } from '@/utils/dateUtils';
+import { migrateGuestTrainingToAccount } from '@/services/training/trainingMigration';
 import type { DailyLog, FoodItem } from '@/types';
 
 let mockAuthCallback: ((user: unknown) => Promise<void> | void) | null = null;
@@ -67,6 +73,10 @@ jest.mock('firebase/firestore', () => ({
 jest.mock('@/services/storage/accountErasure', () => ({
   eraseUserLocalData: jest.fn(() => Promise.resolve()),
   eraseDeviceSessionMirrors: jest.fn(() => Promise.resolve()),
+}));
+
+jest.mock('@/services/training/trainingMigration', () => ({
+  migrateGuestTrainingToAccount: jest.fn(() => Promise.resolve(0)),
 }));
 
 jest.mock('@/services/ai/storage/SecureKeyStorage', () => ({
@@ -122,6 +132,8 @@ const firebaseUser = (uid: string) => ({ uid, email: `${uid}@x.test`, displayNam
 beforeEach(() => {
   mockAuthCallback = null;
   firebaseAuth.currentUser = null;
+  resumeTrainingSync('u1');
+  resumeTrainingSync('u2');
   jest.clearAllMocks();
   (AsyncStorage.getItem as jest.Mock).mockResolvedValue(null);
 });
@@ -228,6 +240,63 @@ describe('logout', () => {
     expect(signOut).toHaveBeenCalled();
     expect(AsyncStorage.multiRemove).toHaveBeenCalledWith(logoutKeys('u1'));
     expect(result.currentUser).toBeNull();
+    expect(isTrainingSyncBlocked('u1')).toBe(true);
+
+    // Signing back in as u1 resumes training sync cleanly
+    await act(async () => {
+      await result.login('u1@x.test', 'pw');
+    });
+    expect(isTrainingSyncBlocked('u1')).toBe(false);
+  });
+
+  test.each([
+    ['clears', [], true],
+    ['keeps (for the next sign-in upload)', [{ entity: 'routines', id: 'r1' }], false],
+  ])('logout %s training data (sync queue empty or pending)', async (_label, queue, cleared) => {
+    const queueKey = scopedKey(ScopedBases.trainingSyncQueue, 'u1');
+    (AsyncStorage.getItem as jest.Mock).mockImplementation((key: string) =>
+      Promise.resolve(key === queueKey ? JSON.stringify(queue) : null)
+    );
+    firebaseAuth.currentUser = firebaseUser('u1');
+    (signInWithEmailAndPassword as jest.Mock).mockResolvedValue({ user: firebaseUser('u1') });
+    await act(async () => {
+      await result.login('u1@x.test', 'pw');
+    });
+    (AsyncStorage.multiRemove as jest.Mock).mockClear();
+    await act(async () => {
+      await result.logout();
+    });
+    const removed = (AsyncStorage.multiRemove as jest.Mock).mock.calls.flatMap(c => c[0]);
+    for (const key of trainingDataKeys('u1')) {
+      if (cleared) expect(removed).toContain(key);
+      else expect(removed).not.toContain(key);
+    }
+  });
+
+  test('logout aborts and resumes training sync if an in-flight training sync times out', async () => {
+    jest.useFakeTimers();
+    let finishTraining!: () => void;
+    try {
+      firebaseAuth.currentUser = firebaseUser('u1');
+      (signInWithEmailAndPassword as jest.Mock).mockResolvedValue({ user: firebaseUser('u1') });
+      await act(async () => {
+        await result.login('u1@x.test', 'pw');
+      });
+      finishTraining = beginTrainingSync('u1')!;
+      let ok = true;
+      await act(async () => {
+        const pending = result.logout();
+        await jest.advanceTimersByTimeAsync(5100);
+        ok = await pending;
+      });
+      expect(ok).toBe(false);
+      expect(signOut).not.toHaveBeenCalled();
+      expect(isTrainingSyncBlocked('u1')).toBe(false);
+      expect(result.currentUser?.id).toBe('u1');
+    } finally {
+      finishTraining?.();
+      jest.useRealTimers();
+    }
   });
 
   test('no cloud write happens for an edit made after logout', async () => {
@@ -253,6 +322,42 @@ describe('logout', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('guest sign-up training migration', () => {
+  beforeEach(mountProvider);
+
+  test('migrates once, before currentUser switches to the new uid; never on sign-in', async () => {
+    await act(async () => {
+      await result.loginAnonymous('Pal');
+    });
+    expect(result.currentUser?.isGuest).toBe(true);
+
+    let userAtMigration: string | null | undefined = 'unset';
+    (migrateGuestTrainingToAccount as jest.Mock).mockImplementationOnce(async () => {
+      userAtMigration = result.currentUser?.id ?? null;
+      return 0;
+    });
+    (createUserWithEmailAndPassword as jest.Mock).mockImplementation(async () => {
+      const user = firebaseUser('u1');
+      // Firebase fires the auth listener before createUser resolves
+      await mockAuthCallback?.(user);
+      return { user };
+    });
+    await act(async () => {
+      await result.register({ name: 'Tester', email: 'a@x.test', password: 'secret1' });
+    });
+    expect(migrateGuestTrainingToAccount).toHaveBeenCalledTimes(1);
+    expect(migrateGuestTrainingToAccount).toHaveBeenCalledWith('u1');
+    expect(userAtMigration).not.toBe('u1');
+    expect(result.currentUser?.id).toBe('u1');
+
+    (migrateGuestTrainingToAccount as jest.Mock).mockClear();
+    await act(async () => {
+      await mockAuthCallback?.(firebaseUser('u2'));
+    });
+    expect(migrateGuestTrainingToAccount).not.toHaveBeenCalled();
   });
 });
 
@@ -282,18 +387,31 @@ describe('local-only users never reach the cloud', () => {
 describe('deleteAccount', () => {
   beforeEach(mountProvider);
 
-  test('erases the per-user local data once the auth delete succeeded', async () => {
+  test('erases the per-user local data once the auth delete succeeded and waits for in-flight training sync', async () => {
     (deleteUser as jest.Mock).mockResolvedValue(undefined);
     firebaseAuth.currentUser = { ...firebaseUser('u1'), email: null, isAnonymous: true };
+    const finishTraining = beginTrainingSync('u1')!;
+    let settled = false;
     let res: unknown;
+    const pending = result.deleteAccount().then(r => {
+      settled = true;
+      res = r;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(deleteUser).not.toHaveBeenCalled();
+    expect(eraseUserLocalData).not.toHaveBeenCalled();
+
     await act(async () => {
-      res = await result.deleteAccount();
+      finishTraining();
+      await pending;
     });
     expect(res).toEqual({ success: true });
     expect(eraseUserLocalData).toHaveBeenCalledWith('u1');
+    expect(isTrainingSyncBlocked('u1')).toBe(true);
   });
 
-  test('a failed auth delete keeps the local data', async () => {
+  test('a failed auth delete keeps the local data and resumes training sync', async () => {
     (deleteUser as jest.Mock).mockRejectedValue({ code: 'auth/requires-recent-login' });
     firebaseAuth.currentUser = { ...firebaseUser('u1'), email: null, isAnonymous: true };
     let res: any;
@@ -302,6 +420,7 @@ describe('deleteAccount', () => {
     });
     expect(res.success).toBe(false);
     expect(eraseUserLocalData).not.toHaveBeenCalled();
+    expect(isTrainingSyncBlocked('u1')).toBe(false);
   });
 });
 

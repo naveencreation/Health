@@ -11,6 +11,12 @@ export interface GamificationEvaluationInput {
   currentLog?: DailyLog;
   userGoals: UserGoals;
   consecutiveDaysLogged: number;
+  workoutSessions?: {
+    prCount?: number;
+    totalVolumeKg?: number;
+    startedAt?: string;
+    deleted?: boolean;
+  }[];
 }
 
 export interface AchievementDefinition {
@@ -257,6 +263,114 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
       return {
         isUnlocked: streak >= 100,
         currentProgress: Math.min(100, streak),
+      };
+    },
+  },
+
+  {
+    id: 'strength_first_session',
+    title: 'Iron Debut',
+    description: 'Complete your first logged gym or strength training session.',
+    tier: 'bronze',
+    category: 'movement',
+    iconName: 'barbell',
+    maxProgress: 1,
+    evaluate: ({ workoutSessions }) => {
+      const count = (workoutSessions ?? []).filter(s => !s.deleted).length;
+      return {
+        isUnlocked: count >= 1,
+        currentProgress: Math.min(1, count),
+      };
+    },
+  },
+
+  {
+    id: 'strength_10_sessions',
+    title: 'Consistent Lifter',
+    description: 'Complete 10 logged strength training sessions.',
+    tier: 'silver',
+    category: 'movement',
+    iconName: 'trophy',
+    maxProgress: 10,
+    evaluate: ({ workoutSessions }) => {
+      const count = (workoutSessions ?? []).filter(s => !s.deleted).length;
+      return {
+        isUnlocked: count >= 10,
+        currentProgress: Math.min(10, count),
+      };
+    },
+  },
+
+  {
+    id: 'strength_first_pr',
+    title: 'Record Breaker',
+    description: 'Set a personal record during a strength training session.',
+    tier: 'gold',
+    category: 'movement',
+    iconName: 'ribbon',
+    maxProgress: 1,
+    evaluate: ({ workoutSessions }) => {
+      const prs = (workoutSessions ?? []).reduce(
+        (sum, s) => sum + (s.deleted ? 0 : s.prCount || 0),
+        0
+      );
+      return {
+        isUnlocked: prs >= 1,
+        currentProgress: Math.min(1, prs),
+      };
+    },
+  },
+
+  {
+    id: 'strength_50_sessions',
+    title: 'Fifty Strong',
+    description: 'Complete 50 logged strength training sessions.',
+    tier: 'gold',
+    category: 'movement',
+    iconName: 'trophy',
+    maxProgress: 50,
+    evaluate: ({ workoutSessions }) => {
+      const count = (workoutSessions ?? []).filter(s => !s.deleted).length;
+      return {
+        isUnlocked: count >= 50,
+        currentProgress: Math.min(50, count),
+      };
+    },
+  },
+
+  {
+    id: 'strength_100_sessions',
+    title: 'Iron Centurion',
+    description: 'Complete 100 logged strength training sessions.',
+    tier: 'diamond',
+    category: 'movement',
+    iconName: 'trophy',
+    maxProgress: 100,
+    evaluate: ({ workoutSessions }) => {
+      const count = (workoutSessions ?? []).filter(s => !s.deleted).length;
+      return {
+        isUnlocked: count >= 100,
+        currentProgress: Math.min(100, count),
+      };
+    },
+  },
+
+  {
+    id: 'strength_10ton_volume',
+    title: '10-Ton Mover',
+    description: 'Lift a cumulative 10,000 kg across your strength training sessions.',
+    tier: 'gold',
+    category: 'movement',
+    iconName: 'barbell',
+    maxProgress: 10000,
+    evaluate: ({ workoutSessions }) => {
+      const volume = (workoutSessions ?? []).reduce(
+        (sum, s) => sum + (s.deleted ? 0 : Math.max(0, Number(s.totalVolumeKg) || 0)),
+        0
+      );
+      return {
+        isUnlocked: volume >= 10000,
+        currentProgress: Math.min(10000, Math.round(volume)),
       };
     },
   },

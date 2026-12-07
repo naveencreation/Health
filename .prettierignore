@@ -13,3 +13,7 @@ info/
 Methods/
 *.md
 *.snap
+
+src/features/training/data/exerciseArtThumbs.ts
+src/features/training/data/exerciseArtFrames.ts
+src/features/training/data/exerciseManifest.ts

@@ -7,6 +7,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Header, TopDateStrip, TodayMetricGrid } from '@/components';
 import { HeroCalorieCard, MealSection } from '@/features/nutrition';
+import { TrainingTodayCard, useOptionalTrainingSession } from '@/features/training';
+import { PILL_HEIGHT } from '@/features/training/components/ActiveWorkoutPill';
 import { MealType } from '@/types';
 import { DEFAULT_MEAL, mealForHour } from '@/services/domain/meals';
 import { useOverlay } from '@/navigation/OverlayContext';
@@ -27,6 +29,8 @@ const TodayScreenComponent: React.FC<TodayScreenProps> = ({
   onScrollPositionChange,
 }) => {
   const { openModal } = useOverlay();
+  // While a workout draft exists the floating pill covers the bottom of the list.
+  const hasWorkoutDraft = Boolean(useOptionalTrainingSession()?.draft);
   const openFoodLog = useCallback(
     (mealType: MealType = DEFAULT_MEAL) => openModal({ type: 'foodLog', initialMeal: mealType }),
     [openModal]
@@ -81,7 +85,10 @@ const TodayScreenComponent: React.FC<TodayScreenProps> = ({
       <Animated.ScrollView
         ref={scrollRef as any}
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          hasWorkoutDraft && styles.scrollContentWithPill,
+        ]}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={handleScroll}
@@ -95,6 +102,7 @@ const TodayScreenComponent: React.FC<TodayScreenProps> = ({
         <MealSection onAddFood={openFoodLog} />
 
         <TodayMetricGrid
+          trainingCard={<TrainingTodayCard flush />}
           onOpenWater={handleOpenWater}
           onOpenWeight={handleOpenWeight}
           onOpenSteps={handleOpenSteps}
@@ -115,6 +123,9 @@ const styles = StyleSheet.create({
   scroll: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  scrollContentWithPill: {
+    paddingBottom: 32 + PILL_HEIGHT + 16,
   },
   scrollContent: {
     paddingBottom: 32,

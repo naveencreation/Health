@@ -1,0 +1,509 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useDailyLog, useGoals } from '@/context';
+import { Colors } from '@/theme/colors';
+import { Fonts, Typography } from '@/theme/typography';
+import { ControlRadii } from '@/theme/controls';
+import { Button } from '@/components/common/Button';
+import { Chip } from '@/components/common/Chip';
+import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
+import { useOverlay } from '@/navigation/OverlayContext';
+import { sumMeals } from '@/services/domain/nutritionMath';
+import { kgToDisplay, WeightUnit } from '@/utils/units';
+import { getExerciseCatalog } from '../data/exerciseCatalog';
+import { computeMuscleStats } from '../services/muscleAnalytics';
+import { KcalExplainerSheet } from '../components/KcalExplainerSheet';
+import { BodyMap } from '../components/BodyMap';
+import { useTraining } from '../hooks/useTraining';
+import { useTrainingSession } from '../hooks/useTrainingSession';
+import { formatDurationMin, formatVolume } from '../services/trainingFormat';
+import {
+  MuscleId,
+  PrRecordKind,
+  Routine,
+  SessionFeeling,
+  WorkoutSession,
+} from '../types/training.types';
+
+const NOTE_SAVE_DEBOUNCE_MS = 800;
+
+/** Turns a finished session into a reusable routine (working sets only; warm-ups skipped). */
+function routineFromSession(session: WorkoutSession): Routine {
+  return {
+    id: `routine_${Date.now().toString(36)}`,
+    name: session.name,
+    archived: false,
+    exercises: session.exercises.map(ex => {
+      const working = ex.sets.filter(st => st.done && st.kind !== 'W');
+      const reps = working.map(st => st.reps).filter((r): r is number => typeof r === 'number');
+      const lastWeight = [...working]
+        .reverse()
+        .find(st => typeof st.weightKg === 'number')?.weightKg;
+      return {
+        exerciseId: ex.exerciseId,
+        sets: Math.max(1, working.length),
+        repMin: reps.length ? Math.min(...reps) : (ex.repMin ?? 8),
+        repMax: reps.length ? Math.max(...reps) : (ex.repMax ?? 12),
+        restSec: ex.restSec,
+        targetWeightKg: lastWeight && lastWeight > 0 ? lastWeight : undefined,
+        notes: ex.notes,
+      };
+    }),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+const FEELINGS: { id: SessionFeeling; label: string }[] = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'okay', label: 'Solid' },
+  { id: 'hard', label: 'Tough' },
+];
+
+const PR_LABELS: Record<PrRecordKind, string> = {
+  weight: 'WEIGHT',
+  e1rm: 'e1RM',
+  volume: 'VOLUME',
+  rep_ladder: 'REP LADDER',
+  bw_reps: 'BW REPS',
+};
+
+export const WorkoutCompleteScreen: React.FC = () => {
+  const { userGoals } = useGoals();
+  const { dailyLogs, todayStr, isDailyLogHydrated, setSelectedDate } = useDailyLog();
+  const { openModal } = useOverlay();
+  const {
+    saveSession,
+    saveRoutine,
+    settings,
+    customExercises = [],
+    updateSettings,
+  } = useTraining();
+  const { completedSummary, clearCompletedSummary } = useTrainingSession();
+
+  const [feeling, setFeeling] = useState<SessionFeeling | undefined>(
+    completedSummary?.session.feeling
+  );
+  const [note, setNote] = useState(completedSummary?.session.note ?? '');
+  const [explainerVisible, setExplainerVisible] = useState(false);
+  const [routineSaved, setRoutineSaved] = useState(false);
+  const savedRef = useRef({
+    feeling: completedSummary?.session.feeling,
+    note: completedSummary?.session.note ?? '',
+  });
+  const [fallbackNowMs] = useState(() => Date.now());
+
+  const exerciseLookup = useMemo(() => {
+    const map: Record<string, { primaryMuscle: MuscleId; secondaryMuscles: MuscleId[] }> = {};
+    for (const ex of [...getExerciseCatalog(), ...customExercises.filter(c => !c.deleted)]) {
+      map[ex.id] = { primaryMuscle: ex.primaryMuscle, secondaryMuscles: ex.secondaryMuscles };
+    }
+    return map;
+  }, [customExercises]);
+
+  const session = completedSummary?.session;
+  const musclesWorked = useMemo(() => {
+    if (!session) return [];
+    const nowMs = Date.parse(session.endedAt) || Date.parse(session.startedAt) || fallbackNowMs;
+    return computeMuscleStats([session], exerciseLookup, 7, nowMs, settings.muscleSetTarget)
+      .filter(m => m.sets > 0)
+      .sort((a, b) => b.sets - a.sets);
+  }, [exerciseLookup, fallbackNowMs, session, settings.muscleSetTarget]);
+
+  const { prs } = completedSummary ?? { prs: [] };
+  const weightUnit: WeightUnit = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
+  const heatTiers = useMemo(() => {
+    const out: Partial<Record<MuscleId, 0 | 1 | 2 | 3 | 4>> = {};
+    for (const m of musclesWorked) {
+      out[m.id] = m.sets >= 4 ? 4 : m.sets >= 2 ? 3 : 2;
+    }
+    return out;
+  }, [musclesWorked]);
+
+  const persistRef = useRef<(f: SessionFeeling | undefined, n: string) => void>(() => {});
+  const latestRef = useRef({ feeling, note });
+  useEffect(() => {
+    latestRef.current = { feeling, note };
+  }, [feeling, note]);
+
+  // Leaving the screen (Back, or starting a new workout) must not drop a pending note
+  useEffect(
+    () => () => persistRef.current(latestRef.current.feeling, latestRef.current.note),
+    []
+  );
+
+  // Save the note shortly after typing stops; onBlur saves immediately
+  useEffect(() => {
+    const timer = setTimeout(() => persistRef.current(feeling, note), NOTE_SAVE_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [feeling, note]);
+
+  if (!completedSummary || !session) return null;
+
+  const proteinGoal = userGoals.targetProtein || BIOMETRIC_DEFAULTS.targetProtein;
+  const proteinToday = sumMeals(dailyLogs[todayStr]?.meals ?? []).protein;
+  const proteinRemaining = Math.max(0, Math.ceil(proteinGoal - proteinToday));
+
+  const persist = (nextFeeling: SessionFeeling | undefined, nextNote: string) => {
+    const trimmed = nextNote.trim();
+    if (nextFeeling === savedRef.current.feeling && trimmed === savedRef.current.note) return;
+    savedRef.current = { feeling: nextFeeling, note: trimmed };
+    void saveSession({
+      ...session,
+      feeling: nextFeeling,
+      note: trimmed || undefined,
+      updatedAt: new Date().toISOString(),
+    });
+  };
+  persistRef.current = persist;
+
+  const handleDone = async () => {
+    persist(feeling, note);
+    clearCompletedSummary();
+  };
+
+  // The context applies the toggle from today onward (past days keep what they counted)
+  const handleToggleAddBack = (enabled: boolean) => {
+    updateSettings({ addWorkoutKcalToBudget: enabled });
+  };
+
+  const handleSaveRoutine = () => {
+    saveRoutine(routineFromSession(session));
+    setRoutineSaved(true);
+  };
+
+  const kcalValue = `~${session.estimatedNetKcal}`;
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <KeyboardAvoidingView style={styles.flex1} behavior="padding">
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
+          <View style={styles.hero} testID="workout-complete-hero">
+            <View style={styles.iconCircle}>
+              <Ionicons name="trophy" size={24} color={Colors.training} />
+            </View>
+            <Text style={styles.heroTitle} accessibilityRole="header">
+              Workout complete
+            </Text>
+            <Text style={styles.heroSub}>{session.name}</Text>
+          </View>
+
+          <View style={styles.statsGrid}>
+            <StatTile label="Duration" value={formatDurationMin(session.durationSec)} />
+            <StatTile label="Volume" value={formatVolume(session.totalVolumeKg, weightUnit)} />
+            <StatTile label="Sets" value={String(session.completedSets)} />
+            <StatTile
+              label="Calories"
+              value={kcalValue}
+              unit="kcal"
+              valueColor={Colors.primary}
+              tag="Estimated"
+              testID="workout-complete-kcal-tile"
+            />
+          </View>
+
+          {prs.length > 0 ? (
+            <View style={styles.card} testID="workout-complete-prs">
+              <Text style={styles.cardTitle}>Personal records</Text>
+              {prs.map((pr, idx) => (
+                <View key={`${pr.exerciseId}-${pr.kind}-${idx}`} style={styles.prRow}>
+                  <View style={styles.prIcon}>
+                    <Ionicons name="trophy" size={16} color={Colors.warningDark} />
+                  </View>
+                  <Text style={styles.prText}>
+                    {pr.exerciseName} · {PR_LABELS[pr.kind]} (
+                    {pr.kind === 'bw_reps'
+                      ? `BW × ${pr.reps}`
+                      : `${kgToDisplay(pr.weightKg, weightUnit)} ${weightUnit} × ${pr.reps}`}
+                    )
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {musclesWorked.length > 0 ? (
+            <View style={styles.card} testID="workout-complete-muscles-card">
+              <Text style={styles.cardTitle}>Muscles worked</Text>
+              <View style={styles.bodyMapRow}>
+                <BodyMap
+                  sex={settings.bodyMapSex ?? 'male'}
+                  side="front"
+                  mode="heat"
+                  heatTiers={heatTiers}
+                  height={92}
+                />
+                <BodyMap
+                  sex={settings.bodyMapSex ?? 'male'}
+                  side="back"
+                  mode="heat"
+                  heatTiers={heatTiers}
+                  height={92}
+                />
+              </View>
+              <View style={styles.muscleChips}>
+                {musclesWorked.map(m => (
+                  <Chip
+                    key={m.id}
+                    label={`${m.label} · ${m.sets} ${m.sets === 1 ? 'set' : 'sets'}`}
+                    tone="training"
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          <View style={styles.card} testID="workout-complete-kcal-card">
+            <View style={styles.kcalHeader}>
+              <Text style={styles.cardTitle}>Energy estimate</Text>
+              <Pressable
+                onPress={() => setExplainerVisible(true)}
+                style={styles.linkBtn}
+                accessibilityRole="button"
+                accessibilityLabel="How the calories were estimated"
+              >
+                <Text style={styles.linkText}>How estimated?</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.kcalBig}>{session.estimatedNetKcal} kcal estimated net burn</Text>
+            <Text style={styles.kcalMeta}>
+              {session.overlapStepsKcal > 0
+                ? `${session.overlapStepsKcal} kcal deducted for overlapping Health Connect steps · `
+                : ''}
+              {settings.addWorkoutKcalToBudget
+                ? `${session.countedKcal} kcal added to daily budget`
+                : 'Not added to budget (your TDEE multiplier covers regular training)'}
+            </Text>
+          </View>
+
+          {isDailyLogHydrated ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Log food for today"
+              testID="workout-protein-hint"
+              style={[styles.card, styles.proteinCard]}
+              onPress={() => {
+                void (async () => {
+                  await handleDone();
+                  setSelectedDate(todayStr);
+                  openModal({ type: 'foodLog' });
+                })();
+              }}
+            >
+              <Text style={[styles.cardTitle, styles.proteinText]}>Nutrition nudge</Text>
+              <Text style={[Typography.bodyMd, styles.proteinText]}>
+                {proteinRemaining > 0
+                  ? `You have ${proteinRemaining} g protein left today · Tap to log`
+                  : 'Your protein goal is met today · Tap to log food'}
+              </Text>
+            </Pressable>
+          ) : null}
+
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>How did it feel?</Text>
+            <View style={styles.feelRow}>
+              {FEELINGS.map(f => {
+                const active = feeling === f.id;
+                return (
+                  <Chip
+                    key={f.id}
+                    label={f.label}
+                    selected={active}
+                    tone={active ? 'trainingSolid' : 'neutral'}
+                    style={styles.feelChip}
+                    testID={`feeling-${f.id}`}
+                    onPress={() => {
+                      setFeeling(f.id);
+                      persist(f.id, note);
+                    }}
+                  />
+                );
+              })}
+            </View>
+            <TextInput
+              value={note}
+              onChangeText={setNote}
+              onBlur={() => persist(feeling, note)}
+              placeholder="Optional note about this session"
+              placeholderTextColor={Colors.textMuted}
+              accessibilityLabel="Session note"
+              style={styles.noteInput}
+              multiline
+              testID="workout-complete-note"
+            />
+          </View>
+
+          <Button
+            variant="secondary"
+            icon={routineSaved ? 'checkmark' : 'bookmark-outline'}
+            label={routineSaved ? 'Saved as routine' : 'Save as routine'}
+            disabled={routineSaved}
+            onPress={handleSaveRoutine}
+            testID="workout-complete-save-routine"
+          />
+        </ScrollView>
+
+        <SafeAreaView edges={['bottom']} style={styles.footer}>
+          <Button
+            variant="training"
+            label="Done"
+            fullWidth
+            onPress={() => void handleDone()}
+            testID="workout-complete-done-btn"
+          />
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+
+      <KcalExplainerSheet
+        visible={explainerVisible}
+        session={session}
+        addWorkoutKcalToBudget={settings.addWorkoutKcalToBudget}
+        onToggleAddToBudget={handleToggleAddBack}
+        onClose={() => setExplainerVisible(false)}
+      />
+    </SafeAreaView>
+  );
+};
+
+const StatTile: React.FC<{
+  label: string;
+  value: string;
+  unit?: string;
+  valueColor?: string;
+  tag?: string;
+  testID?: string;
+}> = ({ label, value, unit, valueColor, tag, testID }) => (
+  <View
+    style={styles.statTile}
+    testID={testID}
+    accessible
+    accessibilityLabel={`${label}: ${value}${unit ? ` ${unit}` : ''}${tag ? `, ${tag}` : ''}`}
+  >
+    <Text style={styles.statLabel}>{label}</Text>
+    <Text
+      style={[styles.statValue, valueColor ? { color: valueColor } : null]}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      testID={testID ? `${testID}-value` : undefined}
+    >
+      {value}
+      {unit ? <Text style={styles.statUnit}> {unit}</Text> : null}
+    </Text>
+    {tag ? <Text style={styles.statTag}>{tag}</Text> : null}
+  </View>
+);
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: Colors.background },
+  flex1: { flex: 1 },
+  content: { padding: 16, gap: 14, paddingBottom: 24 },
+  hero: { alignItems: 'center', paddingTop: 4, gap: 2 },
+  iconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    elevation: 0,
+    backgroundColor: Colors.trainingLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  heroTitle: { ...Typography.headlineMd, color: Colors.textPrimary },
+  heroSub: { fontFamily: Fonts.urbanist.medium, fontSize: 14, color: Colors.textSecondary },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  statTile: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    backgroundColor: Colors.card,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 14,
+    gap: 2,
+  },
+  statValue: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 32,
+    lineHeight: 38,
+    color: Colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  statUnit: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.textSecondary },
+  statLabel: { fontFamily: Fonts.urbanist.medium, fontSize: 12, color: Colors.textSecondary },
+  statTag: { fontFamily: Fonts.urbanist.semiBold, fontSize: 11, color: Colors.textMuted },
+  card: {
+    backgroundColor: Colors.card,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 14,
+    gap: 8,
+  },
+  cardTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.textPrimary },
+  muscleChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  bodyMapRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-evenly',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  proteinCard: { backgroundColor: Colors.proteinLight, borderColor: Colors.proteinBorder },
+  proteinText: { color: Colors.proteinDark },
+  prRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  prIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    elevation: 0,
+    backgroundColor: Colors.warningLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  prText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  kcalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  linkBtn: { minHeight: 44, justifyContent: 'center' },
+  linkText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.training },
+  kcalBig: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.primary },
+  kcalMeta: {
+    fontFamily: Fonts.urbanist.regular,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  feelRow: { flexDirection: 'row', gap: 8 },
+  feelChip: { flex: 1, justifyContent: 'center' },
+  noteInput: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 68,
+    textAlignVertical: 'top',
+    fontFamily: Fonts.urbanist.regular,
+    fontSize: 14,
+    color: Colors.textPrimary,
+  },
+  footer: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 12,
+    backgroundColor: Colors.card,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+});

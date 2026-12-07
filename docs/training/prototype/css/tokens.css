@@ -1,0 +1,144 @@
+@font-face {
+  font-family: 'Urbanist';
+  src: url('../assets/fonts/Urbanist_400Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'Urbanist';
+  src: url('../assets/fonts/Urbanist_500Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'Urbanist';
+  src: url('../assets/fonts/Urbanist_600SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'Urbanist';
+  src: url('../assets/fonts/Urbanist_700Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'Urbanist';
+  src: url('../assets/fonts/Urbanist_800ExtraBold.ttf') format('truetype');
+  font-weight: 800;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'Ionicons';
+  src: url('../assets/fonts/Ionicons.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+}
+
+:root {
+  --font-ui: 'Urbanist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Surfaces (DESIGN.md) */
+  --bg: #FAF9F6;
+  --surface-dim: #F4F1EA;
+  --card: #FFFFFF;
+  --surface-low: #F8FAFC;
+  --surface-inset: #F1F5F9;
+  --surface-high: #E2E8F0;
+  --surface-highest: #CBD5E1;
+  --inverse-surface: #1E293B;
+
+  /* Text */
+  --text: #0F172A;
+  --text-slate-800: #1E293B;
+  --text-slate-700: #334155;
+  --text-secondary: #64748B;
+  --text-muted: #94A3B8;
+  --text-light: #CBD5E1;
+
+  /* Borders */
+  --border: rgba(15, 23, 42, 0.06);
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.12);
+  --border-inset: #E2E8F0;
+  --border-medium: #CBD5E1;
+
+  /* Existing Domain Tokens */
+  --primary: #F47551;
+  --primary-dark: #D9532F;
+  --primary-deep: #C2410C;
+  --primary-light: #FFF5F1;
+  --primary-track: #FFEDD5;
+  --primary-border: #FFD5C6;
+
+  --protein: #67BD6E;
+  --protein-track: #DCFCE7;
+  --protein-dark: #166534;
+
+  --carbs: #F8D558;
+  --carbs-track: #FEF3C7;
+  --carbs-dark: #92400E;
+
+  --fat: #E07A5F;
+  --fat-track: #FFEDD5;
+  --fat-dark: #9A3412;
+
+  --fibre: #059669;
+  --fibre-track: #D1FAE5;
+  --fibre-dark: #065F46;
+
+  --water: #0284C7;
+  --water-light: #F0F9FF;
+  --water-track: #E0F2FE;
+  --water-dark: #0369A1;
+
+  --steps: #F97316;
+  --steps-light: #FFF7ED;
+  --steps-track: #FED7AA;
+  --steps-dark: #C2410C;
+
+  --weight: #F43F5E;
+  --weight-light: #FFF1F2;
+  --weight-track: #FFE4E6;
+  --weight-dark: #BE123C;
+
+  --accent-lime: #CDE26D;
+
+  /* Semantic Status */
+  --success: #16A34A;
+  --success-light: #DCFCE7;
+  --success-dark: #15803D;
+  --warning: #F59E0B;
+  --warning-light: #FEF3C7;
+  --warning-dark: #B45309;
+  --error: #EF4444;
+  --error-dark: #DC2626;
+  --error-container: #FEE2E2;
+  --on-error-container: #991B1B;
+
+  /* Radii & Spacing */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-card: 10px;
+  --r-pill: 14px;
+  --r-sheet: 16px;
+  --r-full: 9999px;
+
+  /* Motion */
+  --dur-press: 100ms;
+  --dur-check: 140ms;
+  --dur-fade: 180ms;
+  --dur-dock: 200ms;
+  --dur-nav: 250ms;
+  --dur-sheet: 280ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Finalized Training Colour: Indigo (#4F46E5) */
+  --training: #4F46E5;
+  --training-light: #EEF2FF;
+  --training-track: #E0E7FF;
+  --training-border: #C7D2FE;
+  --training-dark: #3730A3;
+  --training-rgb: 79, 70, 229;
+}

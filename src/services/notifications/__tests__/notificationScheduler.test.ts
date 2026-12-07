@@ -168,5 +168,9 @@ describe('NotificationService & NotificationScheduler Facade', () => {
     expect(
       buildSyncOptions(undefined, { streakDays: 0, waterGoalMl: 0, stepGoal: 0 }).loggedMealSlots
     ).toEqual([]);
+    expect(
+      buildSyncOptions(undefined, { streakDays: 0, waterGoalMl: 0, stepGoal: 0 }, 'u1', [1, 3, 5])
+        .scheduledTrainingWeekdays
+    ).toEqual([1, 3, 5]);
   });
 });

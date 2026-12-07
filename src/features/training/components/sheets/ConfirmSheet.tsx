@@ -1,0 +1,74 @@
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { BottomSheet } from '@/components/common/BottomSheet';
+import { Button } from '@/components/common/Button';
+import { Fonts } from '@/theme/typography';
+import { Colors } from '@/theme/colors';
+
+export interface ConfirmSheetProps {
+  visible: boolean;
+  title: string;
+  body: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  /** Destructive confirm uses the danger button; otherwise the training fill. */
+  destructive?: boolean;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  testID?: string;
+}
+
+/** A two-button confirmation: the safe choice on the left, the action on the right. */
+export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
+  visible,
+  title,
+  body,
+  confirmLabel,
+  cancelLabel,
+  destructive = false,
+  busy = false,
+  onConfirm,
+  onCancel,
+  testID,
+}) => (
+  <BottomSheet visible={visible} onClose={onCancel} title={title} testID={testID}>
+    <Text style={styles.body}>{body}</Text>
+    <View style={styles.row}>
+      <View style={styles.col}>
+        <Button
+          variant="secondary"
+          label={cancelLabel}
+          onPress={onCancel}
+          testID={testID ? `${testID}-cancel` : undefined}
+        />
+      </View>
+      <View style={styles.col}>
+        <Button
+          variant={destructive ? 'danger' : 'training'}
+          label={confirmLabel}
+          onPress={onConfirm}
+          disabled={busy}
+          testID={testID ? `${testID}-confirm` : undefined}
+        />
+      </View>
+    </View>
+  </BottomSheet>
+);
+
+const styles = StyleSheet.create({
+  body: {
+    fontFamily: Fonts.urbanist.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.textSecondary,
+    marginBottom: 16,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  col: {
+    flex: 1,
+  },
+});

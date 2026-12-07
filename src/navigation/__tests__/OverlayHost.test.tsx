@@ -77,6 +77,15 @@ jest.mock('@/screens/profile', () => {
   return { GoalsScreen: () => <Text testID="screen-goals">GoalsScreen</Text> };
 });
 
+jest.mock('@/features/training', () => {
+  const { Text } = require('react-native');
+  return {
+    TrainingHubScreen: ({ initialScreen }: any) => (
+      <Text testID="screen-training-hub">TrainingHubScreen:{initialScreen ?? 'dashboard'}</Text>
+    ),
+  };
+});
+
 describe('OverlayHost', () => {
   const HostWrapper: React.FC<{ onTrigger?: (overlay: ReturnType<typeof useOverlay>) => void }> = ({
     onTrigger,
@@ -233,5 +242,22 @@ describe('OverlayHost', () => {
     });
 
     expect(getByTestId('screen-water-tracker')).toBeTruthy();
+  });
+
+  it('forwards initialScreen when opening trainingHub modal', async () => {
+    let overlayContext: any;
+    const { getByTestId } = await render(
+      <OverlayProvider>
+        <HostWrapper onTrigger={ctx => (overlayContext = ctx)} />
+      </OverlayProvider>
+    );
+
+    await act(async () => {
+      overlayContext.openModal({ type: 'trainingHub', initialScreen: 'muscleHeatmap' });
+    });
+
+    expect(getByTestId('screen-training-hub').props.children.join('')).toBe(
+      'TrainingHubScreen:muscleHeatmap'
+    );
   });
 });

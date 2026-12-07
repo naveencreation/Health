@@ -349,6 +349,7 @@ describe('planNotifications registry output', () => {
   const settings: NotificationSettings = {
     ...DEFAULT_NOTIFICATION_SETTINGS,
     weight: { enabled: true, time: '07:30' },
+    workout: { enabled: true, time: '18:00' },
   };
 
   it('builds ids, channel, route and copy from the registry for every kind', () => {
@@ -397,5 +398,28 @@ describe('planNotifications registry output', () => {
     });
     expect(planned.some(p => p.type === 'meal_breakfast')).toBe(false);
     expect(planned.some(p => p.type === 'meal_lunch')).toBe(true);
+  });
+
+  it('schedules workout reminders only on scheduledTrainingWeekdays when provided', () => {
+    // 2026-10-10 is Saturday (6). Mon=1, Wed=3, Fri=5 across 7-day horizon:
+    // Oct 12 (Mon), Oct 14 (Wed), Oct 16 (Fri)
+    const planned = planNotifications({
+      settings,
+      now: NOW,
+      scheduledTrainingWeekdays: [1, 3, 5],
+    });
+    const workoutDays = planned
+      .filter(p => p.type === 'workout')
+      .map(p => new Date(p.fireAt).getDay());
+    expect(workoutDays).toEqual([1, 3, 5]);
+  });
+
+  it('schedules workout reminders daily when scheduledTrainingWeekdays is omitted', () => {
+    const planned = planNotifications({
+      settings,
+      now: NOW,
+    });
+    const workouts = planned.filter(p => p.type === 'workout');
+    expect(workouts.length).toBe(7);
   });
 });

@@ -72,7 +72,17 @@ describe('normalizeSettings', () => {
   it('never outputs legacy flat flags or lastWaterLoggedAt', () => {
     const s = normalizeSettings({ waterReminder: false, lastWaterLoggedAt: 1 });
     expect(Object.keys(s).sort()).toEqual(
-      ['enabled', 'meals', 'quietHours', 'steps', 'streak', 'version', 'water', 'weight'].sort()
+      [
+        'enabled',
+        'meals',
+        'quietHours',
+        'steps',
+        'streak',
+        'version',
+        'water',
+        'weight',
+        'workout',
+      ].sort()
     );
   });
 

@@ -2,6 +2,7 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Rect } from 'react-native-svg';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { useDailyLog, useGoals } from '@/context';
@@ -16,6 +17,17 @@ import { buildOverviewTrend } from '@/services/insights/metricTrend';
 import { ATWATER } from '@/services/domain/nutritionMath';
 import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
 import { useSubScreenStack } from '@/navigation/useSubScreenStack';
+import { useOptionalOverlay } from '@/navigation/OverlayContext';
+import { useOptionalTraining } from '@/features/training/hooks/useTraining';
+import { getExerciseCatalog } from '@/features/training/data/exerciseCatalog';
+import { BodyMap } from '@/features/training/components/BodyMap';
+import {
+  computeMuscleStats,
+  HeatmapIntensityTier,
+} from '@/features/training/services/muscleAnalytics';
+import { buildWeeklyWorkoutBuckets } from '@/features/training/services/trainingAnalytics';
+import { MuscleId, PersistedPrRecord } from '@/features/training/types/training.types';
+import { kgToDisplay } from '@/utils/units';
 import { useScrollRestore } from '@/hooks/useScrollRestore';
 import { InsightHeroCard } from '@/components/report/InsightHeroCard';
 import { MetricCard } from '@/components/report/MetricCard';
@@ -51,6 +63,8 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
   const { width: screenWidth } = useWindowDimensions();
   const { dailyLogs, todayStr } = useDailyLog();
   const { userGoals } = useGoals();
+  const overlay = useOptionalOverlay();
+  const training = useOptionalTraining();
 
   // Weeks back from the current one (0 = this week)
   const [periodOffset, setPeriodOffset] = useState(0);
@@ -69,6 +83,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
   const [detailMetric, setDetailMetric] = useState<InsightMetric | null>(null);
   // The detail screen slides over the charts; Android back slides it out
   const detailStack = useSubScreenStack<'detail'>();
+  const [fallbackNowMs] = useState(() => Date.now());
 
   // Preserve scroll offset if mounted from tab switch
   const handleScroll = useScrollRestore(scrollRef, initialScrollOffset, onScrollPositionChange);
@@ -151,6 +166,61 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
   const heightCm = userGoals.heightCm;
   const bmi = computeBmi(currentKg, heightCm);
   const weakest = balance.weakest;
+
+  const trainingInsights = useMemo(() => {
+    if (!training) return null;
+    const activeSessions = training.sessions.filter(s => !s.deleted);
+    const weekStart = range.days[0]?.dateStr ?? todayStr;
+    const weekEnd = range.days[range.days.length - 1]?.dateStr ?? todayStr;
+    const inRange = activeSessions.filter(s => s.date >= weekStart && s.date <= weekEnd);
+    const workoutsInRange = inRange.length;
+    const volumeInRange = Math.round(inRange.reduce((sum, s) => sum + (s.totalVolumeKg || 0), 0));
+    const prsInRange = inRange.reduce((sum, s) => sum + (s.prCount || 0), 0);
+
+    const formatPr = (pr: PersistedPrRecord) =>
+      pr.kind === 'bw_reps'
+        ? `${pr.exerciseName} (BW × ${pr.reps})`
+        : `${pr.exerciseName} (${kgToDisplay(pr.weightKg, u)} ${u} × ${pr.reps})`;
+
+    const rangePrs = inRange.flatMap(s => s.prRecords ?? []);
+    const allPrs = [...activeSessions]
+      .sort((a, b) => (Date.parse(b.startedAt) || 0) - (Date.parse(a.startedAt) || 0))
+      .flatMap(s => s.prRecords ?? []);
+    const latestRangePr = rangePrs[0] ? formatPr(rangePrs[0]) : null;
+    const latestAllTimePr = allPrs[0] ? formatPr(allPrs[0]) : null;
+
+    const lookup: Record<string, { primaryMuscle: MuscleId; secondaryMuscles: MuscleId[] }> = {};
+    for (const ex of [
+      ...getExerciseCatalog(),
+      ...(training.customExercises ?? []).filter(c => !c.deleted),
+    ]) {
+      lookup[ex.id] = { primaryMuscle: ex.primaryMuscle, secondaryMuscles: ex.secondaryMuscles };
+    }
+    const endMs = Date.parse(`${weekEnd}T23:59:59`) || fallbackNowMs;
+    const muscleStats = computeMuscleStats(
+      activeSessions,
+      lookup,
+      7,
+      endMs,
+      training.settings.muscleSetTarget ?? 10
+    );
+    const underTrained = muscleStats.filter(m => m.underTrained);
+    const heatTiers: Partial<Record<MuscleId, HeatmapIntensityTier>> = {};
+    for (const ms of muscleStats) heatTiers[ms.id] = ms.tier;
+    const weeklyBuckets = buildWeeklyWorkoutBuckets(activeSessions, 4, new Date(endMs));
+
+    return {
+      totalCount: activeSessions.length,
+      workoutsInRange,
+      volumeInRange,
+      prsInRange,
+      latestRangePr,
+      latestAllTimePr,
+      underTrained,
+      heatTiers,
+      weeklyBuckets,
+    };
+  }, [fallbackNowMs, range.days, todayStr, training, u]);
   return (
     <View style={styles.rootContainer}>
       <View style={styles.headerContainer}>
@@ -326,6 +396,124 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
         >
           <InsightMetricChart series={weight} {...chartProps} />
         </MetricCard>
+
+        {training && trainingInsights ? (
+          <MetricCard
+            title="Strength training"
+            description={`Target ${training.settings.weeklyWorkoutGoal} sessions / wk · ${trainingInsights.totalCount} all-time`}
+            value={String(trainingInsights.workoutsInRange)}
+            unit={`workouts this wk · ${kgToDisplay(trainingInsights.volumeInRange, u)} ${u}`}
+            trend={
+              trainingInsights.prsInRange > 0
+                ? {
+                    text: trainingInsights.latestRangePr
+                      ? `${trainingInsights.prsInRange} PR${trainingInsights.prsInRange === 1 ? '' : 's'} · ${trainingInsights.latestRangePr}`
+                      : `${trainingInsights.prsInRange} PR${trainingInsights.prsInRange === 1 ? '' : 's'} earned this week`,
+                    tone: 'good',
+                    icon: 'ribbon',
+                  }
+                : trainingInsights.latestAllTimePr
+                  ? {
+                      text: `Latest PR: ${trainingInsights.latestAllTimePr}`,
+                      tone: 'neutral',
+                      icon: 'ribbon-outline',
+                    }
+                  : null
+            }
+            note={
+              trainingInsights.underTrained.length > 0
+                ? `Under-trained: ${trainingInsights.underTrained
+                    .slice(0, 3)
+                    .map(m => m.label)
+                    .join(', ')}${
+                    trainingInsights.underTrained.length > 3
+                      ? ` +${trainingInsights.underTrained.length - 3}`
+                      : ''
+                  }`
+                : 'All muscle groups on track this week'
+            }
+            empty={
+              trainingInsights.totalCount > 0
+                ? null
+                : {
+                    message: 'No strength sessions yet',
+                    hint: 'Start from Gym & Training on Today to log workouts and PRs.',
+                  }
+            }
+            onDetails={() => overlay?.openModal({ type: 'trainingHub', initialScreen: 'progress' })}
+          >
+            {trainingInsights.totalCount > 0 ? (
+              <View style={styles.trainingVisualRow}>
+                <View style={styles.trainingBarsCard}>
+                  <Text style={styles.trainingVisualLabel}>Workouts / wk</Text>
+                  <View style={styles.trainingBarsRow}>
+                    {trainingInsights.weeklyBuckets.map(b => {
+                      const maxW = Math.max(
+                        1,
+                        training.settings.weeklyWorkoutGoal || 3,
+                        ...trainingInsights.weeklyBuckets.map(x => x.workouts)
+                      );
+                      const h = Math.max(4, Math.round((b.workouts / maxW) * 44));
+                      return (
+                        <View key={b.weekStartDate} style={styles.trainingBarCol}>
+                          <Svg width={16} height={46}>
+                            <Rect
+                              x={1}
+                              y={46 - h}
+                              width={14}
+                              height={h}
+                              rx={4}
+                              fill={
+                                b.workouts >= (training.settings.weeklyWorkoutGoal || 3)
+                                  ? Colors.primary
+                                  : Colors.training
+                              }
+                            />
+                          </Svg>
+                          <Text style={styles.trainingBarNum}>{b.workouts}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={styles.trainingMapCard}>
+                  <Text style={styles.trainingVisualLabel}>Muscle balance (7d)</Text>
+                  <View style={styles.trainingMiniMaps}>
+                    <BodyMap
+                      sex={training.settings.bodyMapSex ?? 'male'}
+                      side="front"
+                      mode="heat"
+                      heatTiers={trainingInsights.heatTiers}
+                      height={70}
+                    />
+                    <BodyMap
+                      sex={training.settings.bodyMapSex ?? 'male'}
+                      side="back"
+                      mode="heat"
+                      heatTiers={trainingInsights.heatTiers}
+                      height={70}
+                    />
+                  </View>
+                </View>
+              </View>
+            ) : null}
+
+            <Pressable
+              onPress={() =>
+                overlay?.openModal({ type: 'trainingHub', initialScreen: 'muscleHeatmap' })
+              }
+              style={styles.heatmapLinkRow}
+              accessibilityRole="button"
+              accessibilityLabel="Open muscle recovery heatmap"
+              testID="insights-muscle-heatmap-btn"
+            >
+              <Ionicons name="body-outline" size={16} color={Colors.training} />
+              <Text style={styles.heatmapLinkText}>View muscle recovery heatmap</Text>
+              <Ionicons name="chevron-forward" size={14} color={Colors.training} />
+            </Pressable>
+          </MetricCard>
+        ) : null}
       </ScrollView>
 
       {detailMetric ? (
@@ -394,5 +582,69 @@ const styles = StyleSheet.create({
   },
   heroWrap: {
     marginBottom: 12,
+  },
+  trainingVisualRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 8,
+  },
+  trainingBarsCard: {
+    flex: 1,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: Colors.surfaceContainer,
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  trainingVisualLabel: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 11,
+    color: Colors.textSecondary,
+  },
+  trainingBarsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  trainingBarCol: {
+    alignItems: 'center',
+    gap: 3,
+    flex: 1,
+  },
+  trainingBarNum: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 10,
+    color: Colors.textSecondary,
+  },
+  trainingMapCard: {
+    flex: 1,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: Colors.surfaceContainer,
+    gap: 4,
+  },
+  trainingMiniMaps: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+  },
+  heatmapLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: Colors.trainingLight,
+    borderWidth: 1,
+    borderColor: Colors.trainingBorder,
+  },
+  heatmapLinkText: {
+    flex: 1,
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.trainingDark,
   },
 });

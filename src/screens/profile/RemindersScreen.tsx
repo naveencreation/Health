@@ -35,7 +35,7 @@ const STEP_TIME = REMINDERS.steps.fixedTime;
 const STREAK_TIME = REMINDERS.streak.fixedTime;
 
 type Settings = NotificationSettings;
-type TimeKey = 'breakfast' | 'lunch' | 'dinner' | 'weight' | 'quietStart' | 'quietEnd';
+type TimeKey = 'breakfast' | 'lunch' | 'dinner' | 'weight' | 'workout' | 'quietStart' | 'quietEnd';
 
 const PICKERS: Record<TimeKey, { title: string; presets: string[] }> = {
   breakfast: {
@@ -48,6 +48,10 @@ const PICKERS: Record<TimeKey, { title: string; presets: string[] }> = {
     presets: ['18:30', '19:00', '19:30', '20:00', '20:30', '21:00'],
   },
   weight: { title: 'Weigh-in reminder', presets: ['06:30', '07:00', '07:30', '08:00', '08:30'] },
+  workout: {
+    title: 'Workout reminder',
+    presets: ['06:30', '07:30', '12:00', '17:30', '18:00', '19:00'],
+  },
   quietStart: {
     title: 'Quiet hours start',
     presets: ['21:00', '21:30', '22:00', '22:30', '23:00', '00:00'],
@@ -107,7 +111,8 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
           s.meals.enabled ||
           s.steps.enabled ||
           s.streak.enabled ||
-          s.weight?.enabled;
+          s.weight?.enabled ||
+          s.workout?.enabled;
         if (anyOn && Platform.OS !== 'web') {
           NotificationService.getPermissionStatus()
             .then(granted => setPermissionDenied(!granted))
@@ -178,6 +183,7 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
 
   const s = settings;
   const weight = s.weight;
+  const workout = s.workout ?? { enabled: false, time: REMINDERS.workout.defaultTime };
   const inQuiet = (time: string) => {
     const [h, m] = time.split(':').map(Number);
     const d = new Date();
@@ -187,7 +193,10 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
   const quietHint = (time: string, on = true) =>
     on && inQuiet(time) ? "Inside quiet hours, so it won't ring" : undefined;
 
-  const toggle = async (key: 'water' | 'meals' | 'steps' | 'streak' | 'weight', val: boolean) => {
+  const toggle = async (
+    key: 'water' | 'meals' | 'steps' | 'streak' | 'weight' | 'workout',
+    val: boolean
+  ) => {
     if (!(await canEnable(val))) return;
     if (key === 'water')
       save({ ...s, water: { ...s.water, enabled: val } }, { water: { enabled: val } });
@@ -200,6 +209,10 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
     if (key === 'weight') {
       const next = { enabled: val, time: weight.time };
       save({ ...s, weight: next }, { weight: next });
+    }
+    if (key === 'workout') {
+      const next = { enabled: val, time: workout.time };
+      save({ ...s, workout: next }, { workout: next });
     }
   };
 
@@ -215,7 +228,9 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
         ? s.quietHours.end
         : key === 'weight'
           ? weight.time
-          : s.meals[key];
+          : key === 'workout'
+            ? workout.time
+            : s.meals[key];
 
   const savePickedTime = (time: string) => {
     if (!picker) return;
@@ -231,13 +246,15 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
     const meals = { ...s.meals };
     const quietHours = { ...s.quietHours };
     const nextWeight = { ...weight };
+    const nextWorkout = { ...workout };
     if (picker === 'quietStart') quietHours.start = time;
     else if (picker === 'quietEnd') quietHours.end = time;
     else if (picker === 'weight') nextWeight.time = time;
+    else if (picker === 'workout') nextWorkout.time = time;
     else meals[picker] = time;
     save(
-      { ...s, meals, quietHours, weight: nextWeight },
-      { meals, quietHours, weight: nextWeight }
+      { ...s, meals, quietHours, weight: nextWeight, workout: nextWorkout },
+      { meals, quietHours, weight: nextWeight, workout: nextWorkout }
     );
   };
 
@@ -429,6 +446,29 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
               />
             }
           />
+        </SettingsSection>
+
+        <SettingsSection title="Training">
+          <SettingsRow
+            icon="barbell-outline"
+            iconColor={Colors.training}
+            iconBackground={Colors.trainingLight}
+            title="Workout reminder"
+            subtitle={
+              quietHint(workout.time, workout.enabled) ??
+              'Scheduled training days when a program is active'
+            }
+            trailing={
+              <ReminderSwitch
+                value={workout.enabled}
+                onValueChange={v => toggle('workout', v)}
+                label={'Workout reminder'}
+              />
+            }
+          />
+          {workout.enabled ? (
+            <SettingsRow title="Workout time" trailing={timeBtn('workout', 'Workout reminder')} />
+          ) : null}
         </SettingsSection>
 
         <SettingsSection

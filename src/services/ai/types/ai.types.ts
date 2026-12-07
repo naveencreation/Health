@@ -149,6 +149,14 @@ export interface UserNutritionContext {
   gender?: string;
   userFacts?: RiaUserFacts;
   metabolicInsight?: MetabolicInsight;
+  trainingSummary?: {
+    weeklyWorkouts: number;
+    weeklyGoal: number;
+    recentSessionNames: string[];
+    addWorkoutKcalToBudget: boolean;
+    recentPrs?: string[];
+    todaysPlanLabel?: string;
+  };
   loggedMealsToday: Array<{
     name: string;
     mealType: string;
@@ -289,6 +297,22 @@ export interface PlateDistributionCardData {
   recommendation: string;
 }
 
+export interface WorkoutCardExercise {
+  exerciseId: string;
+  name: string;
+  sets: number;
+  reps: string;
+  restSec: number;
+}
+
+export interface WorkoutCardData {
+  id: string;
+  title: string;
+  estMinutes: number;
+  exercises: WorkoutCardExercise[];
+  state?: 'proposed' | 'started';
+}
+
 export type RiaCard =
   | { type: 'meal'; data: MealCardData }
   | { type: 'suggestion'; data: SuggestionCardData }
@@ -297,4 +321,5 @@ export type RiaCard =
   | { type: 'day_review'; data: DayReviewCardData }
   | { type: 'plan_change'; data: PlanChangeCardData }
   | { type: 'visual_macro_split'; data: VisualMacroSplitCardData }
-  | { type: 'plate_distribution'; data: PlateDistributionCardData };
+  | { type: 'plate_distribution'; data: PlateDistributionCardData }
+  | { type: 'workout'; data: WorkoutCardData };

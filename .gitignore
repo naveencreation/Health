@@ -69,3 +69,7 @@ scratch/
 
 # Firebase CLI deploy cache
 .firebase/
+
+# Expo export build output (any variant, e.g. .expo-training-export)
+/.expo-*-export/
+.expo-training-export/

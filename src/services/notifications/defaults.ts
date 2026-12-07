@@ -29,4 +29,8 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
     enabled: groupDefaultEnabled('weight'),
     time: REMINDERS.weight.defaultTime,
   },
+  workout: {
+    enabled: groupDefaultEnabled('workout'),
+    time: REMINDERS.workout.defaultTime,
+  },
 };

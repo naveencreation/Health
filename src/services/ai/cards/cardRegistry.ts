@@ -14,6 +14,7 @@ import {
   buildVisualMacroSplitCard,
   buildWaterCard,
   buildWeightCard,
+  buildWorkoutCard,
   CardBuildContext,
   RawAction,
 } from './cardBuilders';
@@ -132,6 +133,20 @@ export const RIA_CARD_SPECS: readonly RiaCardSpec[] = [
     promptExample: '{ "type": "propose_weight", "weightKg": 70.5 }',
     build: buildWeightCard,
   },
+  {
+    action: 'propose_workout',
+    cardType: 'workout',
+    promptTitle: 'Propose Strength Workout (when user asks for a gym routine or training session)',
+    promptExample: `{
+  "type": "propose_workout",
+  "title": "Upper Push (40 min)",
+  "estMinutes": 40,
+  "exercises": [
+    { "exerciseId": "bench-press", "name": "Bench Press", "sets": 3, "reps": "8-10", "restSec": 120 }
+  ]
+}`,
+    build: data => buildWorkoutCard(data),
+  },
 ];
 
 export const RIA_ACTION_NAMES: readonly string[] = RIA_CARD_SPECS.map(spec => spec.action);
@@ -185,7 +200,9 @@ export function stripActionBlock(text: string): string {
     if (fenceCount % 2 === 1) {
       const tail = cleaned.slice(fence + 3);
       const header = tail.split(/\s/, 1)[0].toLowerCase();
-      const possibleActionHeader = ['ria_action', 'json:ria_action', 'json'].some(name => name.startsWith(header));
+      const possibleActionHeader = ['ria_action', 'json:ria_action', 'json'].some(name =>
+        name.startsWith(header)
+      );
       if (possibleActionHeader || (header === 'json' && !/```/.test(tail))) {
         return cleaned.slice(0, fence).trim();
       }

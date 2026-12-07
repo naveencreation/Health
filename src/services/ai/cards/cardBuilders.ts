@@ -17,12 +17,14 @@ import {
   PlanChangeCardData,
   VisualMacroSplitCardData,
   PlateDistributionCardData,
+  WorkoutCardExercise,
 } from '../types/ai.types';
 import { RiaDuplicateChecker } from './RiaDuplicateChecker';
 import { reconcileAtwater, sumMeals } from '@/services/domain/nutritionMath';
 import { mealForHour, toMealType } from '@/services/domain/meals';
 import { calorieFloor, isAdult, WEIGHT_KG_RANGE } from '@/services/domain/plan';
 import { resolveGoals } from '@/services/domain/goals';
+import { hasExerciseCatalogue, resolveExerciseRef } from './exerciseResolver';
 
 export type RawAction = Record<string, unknown>;
 
@@ -401,4 +403,65 @@ export function buildPlateDistributionCard(
   };
 
   return { type: 'plate_distribution', data: cardData };
+}
+
+/**
+ * Validates and clamps a model-proposed strength workout card (up to 10 exercises, 1–8 sets, 15–300s rest).
+ */
+export function buildWorkoutCard(data: RawAction): RiaCard | null {
+  const rawList = Array.isArray(data.exercises) ? data.exercises : [];
+  if (rawList.length === 0) return null;
+
+  const exercises: WorkoutCardExercise[] = [];
+  for (const item of rawList.slice(0, 10)) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const rawId = String(rec.exerciseId || rec.id || rec.slug || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, '-');
+    const name = String(rec.name || rawId || 'Exercise')
+      .trim()
+      .slice(0, 60);
+    if (!rawId && !name) continue;
+    let exerciseId = rawId || name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    let displayName = name;
+    // Resolve against the catalogue (id, slug, name, alias); unknown exercises would be dropped
+    // later and leave an empty workout, so drop them here. Without a registered catalogue the
+    // proposal cannot be checked and is passed through.
+    if (hasExerciseCatalogue()) {
+      const ref = resolveExerciseRef({
+        id: rec.exerciseId || rec.id,
+        slug: rec.slug,
+        name: rec.name,
+      });
+      if (!ref) continue;
+      exerciseId = ref.id;
+      displayName = ref.name.slice(0, 60);
+    }
+    const sets = Math.max(1, Math.min(8, Math.round(Number(rec.sets) || 3)));
+    const reps = String(rec.reps || '8-12')
+      .trim()
+      .slice(0, 16);
+    const restSec = Math.max(15, Math.min(300, Math.round(Number(rec.restSec) || 90)));
+    exercises.push({ exerciseId, name: displayName, sets, reps, restSec });
+  }
+
+  if (exercises.length === 0) return null;
+
+  const title = String(data.title || 'Suggested Workout')
+    .trim()
+    .slice(0, 60);
+  const estMinutes = Math.max(10, Math.min(180, Math.round(Number(data.estMinutes) || 40)));
+
+  return {
+    type: 'workout',
+    data: {
+      id: `ai_wo_${Date.now().toString(36)}`,
+      title,
+      estMinutes,
+      exercises,
+      state: 'proposed',
+    },
+  };
 }

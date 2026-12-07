@@ -19,13 +19,14 @@ export const CardText: React.FC<TextProps> = props => (
 );
 const Text = CardText;
 
-export type CardTone = 'cal' | 'water' | 'weight' | 'ria';
+export type CardTone = 'cal' | 'water' | 'weight' | 'ria' | 'training';
 
 const TONES: Record<CardTone, { bg: string; fg: string }> = {
   cal: { bg: Colors.primaryLight, fg: Colors.primaryDark },
   water: { bg: Colors.waterTrack, fg: Colors.water },
   weight: { bg: Colors.weightTrack, fg: Colors.weightDark },
   ria: { bg: Colors.primaryLight, fg: Colors.primary },
+  training: { bg: Colors.trainingLight, fg: Colors.training },
 };
 
 export { slotLabel };

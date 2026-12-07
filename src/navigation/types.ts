@@ -1,4 +1,5 @@
 import { MealType } from '@/types';
+import type { TrainingHubRoute } from '@/types/training';
 
 export type ActiveModal =
   | { type: 'foodLog'; initialMeal?: MealType; prefillBarcode?: string }
@@ -10,7 +11,8 @@ export type ActiveModal =
   | { type: 'waterTracker' }
   | { type: 'weightTracker' }
   | { type: 'stepTracker' }
-  | { type: 'goals' };
+  | { type: 'goals' }
+  | { type: 'trainingHub'; initialScreen?: TrainingHubRoute; sessionId?: string };
 
 export type ActiveModalType = ActiveModal['type'];
 
@@ -20,6 +22,7 @@ export const SLIDE_IN_MODALS: readonly ActiveModalType[] = [
   'weightTracker',
   'stepTracker',
   'goals',
+  'trainingHub',
 ];
 
 export interface OverlayContextValue {

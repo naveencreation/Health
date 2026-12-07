@@ -1,0 +1,2873 @@
+[
+ {
+  "id": "exercise-bench-press",
+  "slug": "bench-press",
+  "name": "Bench Press",
+  "exerciseType": "weight_reps",
+  "equipment": "Barbell",
+  "primaryMuscle": "Chest",
+  "secondaryMuscles": [
+   "Triceps",
+   "Shoulders"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/bench-press/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0042-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/bench-press/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/bench-press/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0042-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-incline-dumbbell-press",
+  "slug": "incline-dumbbell-press",
+  "name": "Incline Dumbbell Press",
+  "exerciseType": "weight_reps",
+  "equipment": "Dumbbell",
+  "primaryMuscle": "Chest",
+  "secondaryMuscles": [
+   "Shoulders",
+   "Triceps"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/incline-dumbbell-press/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0061-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/incline-dumbbell-press/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/incline-dumbbell-press/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0061-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-dumbbell-bench-press",
+  "slug": "dumbbell-bench-press",
+  "name": "Dumbbell Bench Press",
+  "exerciseType": "weight_reps",
+  "equipment": "Dumbbell",
+  "primaryMuscle": "Chest",
+  "secondaryMuscles": [
+   "Triceps",
+   "Shoulders"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/dumbbell-bench-press/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0055-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/dumbbell-bench-press/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/dumbbell-bench-press/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0055-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-cable-fly",
+  "slug": "cable-fly",
+  "name": "Cable Fly",
+  "exerciseType": "weight_reps",
+  "equipment": "Cable",
+  "primaryMuscle": "Chest",
+  "secondaryMuscles": [
+   "Shoulders"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/cable-fly/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0048-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/cable-fly/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/cable-fly/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0048-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-push-up",
+  "slug": "push-up",
+  "name": "Push-up",
+  "exerciseType": "bodyweight_reps",
+  "equipment": "Bodyweight",
+  "primaryMuscle": "Chest",
+  "secondaryMuscles": [
+   "Triceps",
+   "Core"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/push-up/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0077-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/push-up/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/push-up/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0077-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-overhead-press",
+  "slug": "overhead-press",
+  "name": "Overhead Press",
+  "exerciseType": "weight_reps",
+  "equipment": "Barbell",
+  "primaryMuscle": "Shoulders",
+  "secondaryMuscles": [
+   "Triceps"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/overhead-press/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/overhead-press/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/overhead-press/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-lateral-raise",
+  "slug": "lateral-raise",
+  "name": "Lateral Raise",
+  "exerciseType": "weight_reps",
+  "equipment": "Dumbbell",
+  "primaryMuscle": "Shoulders",
+  "secondaryMuscles": [
+   "Upper Back"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/lateral-raise/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0018-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/lateral-raise/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/lateral-raise/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0018-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-face-pull",
+  "slug": "face-pull",
+  "name": "Face Pull",
+  "exerciseType": "weight_reps",
+  "equipment": "Cable",
+  "primaryMuscle": "Upper Back",
+  "secondaryMuscles": [
+   "Rear Delts",
+   "Shoulders"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/face-pull/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/face-pull/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/face-pull/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-deadlift",
+  "slug": "deadlift",
+  "name": "Deadlift",
+  "exerciseType": "weight_reps",
+  "equipment": "Barbell",
+  "primaryMuscle": "Posterior Chain",
+  "secondaryMuscles": [
+   "Back",
+   "Grip"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/deadlift/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0099-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/deadlift/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/deadlift/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0099-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-romanian-deadlift",
+  "slug": "romanian-deadlift",
+  "name": "Romanian Deadlift",
+  "exerciseType": "weight_reps",
+  "equipment": "Barbell",
+  "primaryMuscle": "Hamstrings",
+  "secondaryMuscles": [
+   "Glutes",
+   "Lower Back"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/romanian-deadlift/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0118-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/romanian-deadlift/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/romanian-deadlift/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0118-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-barbell-row",
+  "slug": "barbell-row",
+  "name": "Barbell Row",
+  "exerciseType": "weight_reps",
+  "equipment": "Barbell",
+  "primaryMuscle": "Back",
+  "secondaryMuscles": [
+   "Biceps",
+   "Rear Delts"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/barbell-row/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0026-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/barbell-row/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/barbell-row/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0026-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-lat-pulldown",
+  "slug": "lat-pulldown",
+  "name": "Lat Pulldown",
+  "exerciseType": "weight_reps",
+  "equipment": "Cable",
+  "primaryMuscle": "Lats",
+  "secondaryMuscles": [
+   "Biceps"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/lat-pulldown/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0093-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/lat-pulldown/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/lat-pulldown/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0093-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-pull-up",
+  "slug": "pull-up",
+  "name": "Pull-up",
+  "exerciseType": "bodyweight_reps",
+  "equipment": "Bodyweight",
+  "primaryMuscle": "Lats",
+  "secondaryMuscles": [
+   "Biceps",
+   "Core"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/pull-up/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0087-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/pull-up/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/pull-up/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0087-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-chin-up",
+  "slug": "chin-up",
+  "name": "Chin-up",
+  "exerciseType": "bodyweight_reps",
+  "equipment": "Bodyweight",
+  "primaryMuscle": "Biceps",
+  "secondaryMuscles": [
+   "Lats"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/chin-up/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0090-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/chin-up/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/chin-up/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0090-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-squat",
+  "slug": "squat",
+  "name": "Squat",
+  "exerciseType": "weight_reps",
+  "equipment": "Barbell",
+  "primaryMuscle": "Quads",
+  "secondaryMuscles": [
+   "Glutes",
+   "Core"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/squat/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0122-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/squat/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/squat/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0122-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-front-squat",
+  "slug": "front-squat",
+  "name": "Front Squat",
+  "exerciseType": "weight_reps",
+  "equipment": "Barbell",
+  "primaryMuscle": "Quads",
+  "secondaryMuscles": [
+   "Core",
+   "Glutes"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/front-squat/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0138-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/front-squat/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/front-squat/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0138-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-leg-press",
+  "slug": "leg-press",
+  "name": "Leg Press",
+  "exerciseType": "weight_reps",
+  "equipment": "Machine",
+  "primaryMuscle": "Quads",
+  "secondaryMuscles": [
+   "Glutes",
+   "Hamstrings"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/leg-press/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0127-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/leg-press/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/leg-press/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0127-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-bulgarian-split-squat",
+  "slug": "bulgarian-split-squat",
+  "name": "Bulgarian Split Squat",
+  "exerciseType": "weight_reps",
+  "equipment": "Dumbbell",
+  "primaryMuscle": "Quads",
+  "secondaryMuscles": [
+   "Glutes",
+   "Core"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/bulgarian-split-squat/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/bulgarian-split-squat/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/bulgarian-split-squat/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-leg-extension",
+  "slug": "leg-extension",
+  "name": "Leg Extension",
+  "exerciseType": "weight_reps",
+  "equipment": "Machine",
+  "primaryMuscle": "Quads",
+  "secondaryMuscles": [],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/leg-extension/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0142-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/leg-extension/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/leg-extension/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0142-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-leg-curl",
+  "slug": "leg-curl",
+  "name": "Leg Curl",
+  "exerciseType": "weight_reps",
+  "equipment": "Machine",
+  "primaryMuscle": "Hamstrings",
+  "secondaryMuscles": [
+   "Calves"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/leg-curl/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0117-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/leg-curl/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/leg-curl/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0117-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-hip-thrust",
+  "slug": "hip-thrust",
+  "name": "Hip Thrust",
+  "exerciseType": "weight_reps",
+  "equipment": "Barbell",
+  "primaryMuscle": "Glutes",
+  "secondaryMuscles": [
+   "Hamstrings"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/hip-thrust/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/hip-thrust/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/hip-thrust/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-glute-bridge",
+  "slug": "glute-bridge",
+  "name": "Glute Bridge",
+  "exerciseType": "bodyweight_reps",
+  "equipment": "Bodyweight",
+  "primaryMuscle": "Glutes",
+  "secondaryMuscles": [
+   "Hamstrings"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/glute-bridge/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0109-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/glute-bridge/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/glute-bridge/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0109-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-bicep-curl",
+  "slug": "bicep-curl",
+  "name": "Bicep Curl",
+  "exerciseType": "weight_reps",
+  "equipment": "Dumbbell",
+  "primaryMuscle": "Biceps",
+  "secondaryMuscles": [
+   "Forearms"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/bicep-curl/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0224-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/bicep-curl/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/bicep-curl/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0224-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-hammer-curl",
+  "slug": "hammer-curl",
+  "name": "Hammer Curl",
+  "exerciseType": "weight_reps",
+  "equipment": "Dumbbell",
+  "primaryMuscle": "Biceps",
+  "secondaryMuscles": [
+   "Forearms"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/hammer-curl/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0227-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/hammer-curl/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/hammer-curl/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0227-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-preacher-curl",
+  "slug": "preacher-curl",
+  "name": "Preacher Curl",
+  "exerciseType": "weight_reps",
+  "equipment": "Machine",
+  "primaryMuscle": "Biceps",
+  "secondaryMuscles": [
+   "Forearms"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/preacher-curl/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0236-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/preacher-curl/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/preacher-curl/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0236-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-tricep-pushdown",
+  "slug": "tricep-pushdown",
+  "name": "Tricep Pushdown",
+  "exerciseType": "weight_reps",
+  "equipment": "Cable",
+  "primaryMuscle": "Triceps",
+  "secondaryMuscles": [
+   "Shoulders"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/tricep-pushdown/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0205-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/tricep-pushdown/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/tricep-pushdown/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0205-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-skull-crusher",
+  "slug": "skull-crusher",
+  "name": "Skull Crusher",
+  "exerciseType": "weight_reps",
+  "equipment": "Barbell",
+  "primaryMuscle": "Triceps",
+  "secondaryMuscles": [
+   "Shoulders"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/skull-crusher/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0183-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/skull-crusher/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/skull-crusher/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0183-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-dip",
+  "slug": "dip",
+  "name": "Dip",
+  "exerciseType": "bodyweight_reps",
+  "equipment": "Bodyweight",
+  "primaryMuscle": "Triceps",
+  "secondaryMuscles": [
+   "Chest",
+   "Shoulders"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/dip/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0172-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/dip/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/dip/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0172-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-plank",
+  "slug": "plank",
+  "name": "Plank",
+  "exerciseType": "duration",
+  "equipment": "Bodyweight",
+  "primaryMuscle": "Core",
+  "secondaryMuscles": [
+   "Shoulders"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/plank/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/plank/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/plank/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-hanging-leg-raise",
+  "slug": "hanging-leg-raise",
+  "name": "Hanging Leg Raise",
+  "exerciseType": "bodyweight_reps",
+  "equipment": "Bodyweight",
+  "primaryMuscle": "Core",
+  "secondaryMuscles": [
+   "Grip"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/hanging-leg-raise/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/hanging-leg-raise/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/hanging-leg-raise/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-rowing",
+  "slug": "rowing",
+  "name": "Rowing",
+  "exerciseType": "distance_duration",
+  "equipment": "Cardio",
+  "primaryMuscle": "Back",
+  "secondaryMuscles": [
+   "Legs",
+   "Cardio"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/rowing/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/rowing/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/rowing/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-bent-over-rear-delt-raise",
+  "slug": "bent-over-rear-delt-raise",
+  "name": "Bent-Over Rear Delt Raise",
+  "exerciseType": "weight_reps",
+  "equipment": "Dumbbell",
+  "primaryMuscle": "Rear Delts",
+  "secondaryMuscles": [
+   "Upper Back"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/bent-over-rear-delt-raise/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/bent-over-rear-delt-raise/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/bent-over-rear-delt-raise/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-goblet-squat",
+  "slug": "goblet-squat",
+  "name": "Goblet Squat",
+  "exerciseType": "weight_reps",
+  "equipment": "Dumbbell",
+  "primaryMuscle": "Quads",
+  "secondaryMuscles": [
+   "Glutes",
+   "Core"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/goblet-squat/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/goblet-squat/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/goblet-squat/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-kettlebell-swing",
+  "slug": "kettlebell-swing",
+  "name": "Kettlebell Swing",
+  "exerciseType": "weight_reps",
+  "equipment": "Kettlebell",
+  "primaryMuscle": "Glutes",
+  "secondaryMuscles": [
+   "Hamstrings",
+   "Core",
+   "Cardio"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/kettlebell-swing/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/kettlebell-swing/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/kettlebell-swing/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-leg-press-calf-raise",
+  "slug": "leg-press-calf-raise",
+  "name": "Leg Press Calf Raise",
+  "exerciseType": "weight_reps",
+  "equipment": "Machine",
+  "primaryMuscle": "Calves",
+  "secondaryMuscles": [],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/leg-press-calf-raise/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0273-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/leg-press-calf-raise/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/leg-press-calf-raise/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0273-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-tricep-kickback",
+  "slug": "tricep-kickback",
+  "name": "Tricep Kickback",
+  "exerciseType": "weight_reps",
+  "equipment": "Dumbbell",
+  "primaryMuscle": "Triceps",
+  "secondaryMuscles": [
+   "Shoulders"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/tricep-kickback/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0204-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/tricep-kickback/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/tricep-kickback/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0204-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-farmer-carry",
+  "slug": "farmer-carry",
+  "name": "Farmer Carry",
+  "exerciseType": "distance_duration",
+  "equipment": "Dumbbell",
+  "primaryMuscle": "Forearms",
+  "secondaryMuscles": [
+   "Upper Back",
+   "Core"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/farmer-carry/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/farmer-carry/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/farmer-carry/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-crunch",
+  "slug": "crunch",
+  "name": "Crunch",
+  "exerciseType": "bodyweight_reps",
+  "equipment": "Bodyweight",
+  "primaryMuscle": "Core",
+  "secondaryMuscles": [],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/crunch/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "source": {
+      "name": "Everkinetic",
+      "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0291-tension.svg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+     }
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/crunch/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/crunch/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "source": {
+    "name": "Everkinetic",
+    "url": "https://github.com/everkinetic/data/blob/main/dist/svg/0291-tension.svg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "Rasterized on a transparent 512 × 512 canvas, recolored for monochrome display, and vector-traced."
+   }
+  }
+ },
+ {
+  "id": "exercise-russian-twist",
+  "slug": "russian-twist",
+  "name": "Russian Twist",
+  "exerciseType": "bodyweight_reps",
+  "equipment": "Bodyweight",
+  "primaryMuscle": "Core",
+  "secondaryMuscles": [
+   "Shoulders"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/russian-twist/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/russian-twist/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/russian-twist/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-treadmill-incline-walk",
+  "slug": "treadmill-incline-walk",
+  "name": "Treadmill Incline Walk",
+  "exerciseType": "distance_duration",
+  "equipment": "Cardio",
+  "primaryMuscle": "Legs",
+  "secondaryMuscles": [
+   "Glutes",
+   "Cardio"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/treadmill-incline-walk/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/treadmill-incline-walk/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/treadmill-incline-walk/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-calf-raise",
+  "slug": "calf-raise",
+  "name": "Calf Raise",
+  "exerciseType": "bodyweight_reps",
+  "equipment": "Bodyweight",
+  "primaryMuscle": "Calves",
+  "secondaryMuscles": [],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/calf-raise/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/calf-raise/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/calf-raise/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ },
+ {
+  "id": "exercise-burpee",
+  "slug": "burpee",
+  "name": "Burpee",
+  "exerciseType": "bodyweight_reps",
+  "equipment": "Bodyweight",
+  "primaryMuscle": "Legs",
+  "secondaryMuscles": [
+   "Chest",
+   "Shoulders",
+   "Core",
+   "Cardio"
+  ],
+  "isStretch": false,
+  "frames": [
+   {
+    "index": 1,
+    "path": "assets/burpee/frame-1.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 2,
+    "path": "assets/burpee/frame-2.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   },
+   {
+    "index": 3,
+    "path": "assets/burpee/frame-3.svg",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "attribution": {
+     "creator": "Bryl Lim",
+     "creatorUrl": "https://bryllim.com",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+   }
+  ],
+  "attribution": {
+   "creator": "Bryl Lim",
+   "creatorUrl": "https://bryllim.com",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+ }
+]

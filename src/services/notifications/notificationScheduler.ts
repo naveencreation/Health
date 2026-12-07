@@ -18,6 +18,7 @@ export interface SyncSchedulesOptions {
   hasLoggedActivityToday?: boolean;
   currentSteps?: number;
   stepGoal?: number;
+  scheduledTrainingWeekdays?: number[];
   uid?: string;
   now?: number | Date;
   reason?: string;
@@ -27,7 +28,8 @@ export interface SyncSchedulesOptions {
 export const buildSyncOptions = (
   log: DailyLog | undefined,
   goals: Pick<UserGoals, 'streakDays' | 'waterGoalMl' | 'stepGoal'>,
-  uid?: string
+  uid?: string,
+  scheduledTrainingWeekdays?: number[]
 ): SyncSchedulesOptions => ({
   streakDays: goals.streakDays || 0,
   loggedMealSlots: log?.meals?.map(m => m.mealType) || [],
@@ -40,6 +42,7 @@ export const buildSyncOptions = (
   hasLoggedActivityToday: Boolean(log?.activities?.length),
   currentSteps: log?.steps || 0,
   stepGoal: goals.stepGoal || BIOMETRIC_DEFAULTS.stepGoal,
+  ...(scheduledTrainingWeekdays !== undefined ? { scheduledTrainingWeekdays } : {}),
   uid,
 });
 
@@ -84,6 +87,7 @@ export class NotificationScheduler {
               targetSteps: options.stepGoal,
             }
           : undefined,
+      scheduledTrainingWeekdays: options.scheduledTrainingWeekdays,
     });
 
     const reconcileResult = await NotificationReconciler.reconcile(planned);

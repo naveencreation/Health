@@ -23,6 +23,10 @@ describe('resolveNotificationTarget', () => {
     expect(resolveNotificationTarget({ route: 'water' })).toEqual({ screen: 'water' });
     expect(resolveNotificationTarget({ route: 'weight' })).toEqual({ screen: 'weight' });
     expect(resolveNotificationTarget({ route: 'today' })).toEqual({ screen: 'today' });
+    expect(resolveNotificationTarget({ route: 'training', mode: 'rest_done' })).toEqual({
+      screen: 'training',
+      mode: 'rest_done',
+    });
   });
 
   it('ignores missing, unknown or inherited routes', () => {

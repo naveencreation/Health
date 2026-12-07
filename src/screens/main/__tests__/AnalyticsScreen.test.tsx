@@ -7,6 +7,8 @@ import { render, fireEvent, act } from '@testing-library/react-native';
 import { AnalyticsScreen } from '../AnalyticsScreen';
 import { useDailyLog, useGoals } from '@/context';
 import { usePro } from '@/features/subscription/hooks/usePro';
+import { useOptionalTraining } from '@/features/training/hooks/useTraining';
+import { useOptionalOverlay } from '@/navigation/OverlayContext';
 import { haptics } from '@/utils/haptics';
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -38,6 +40,16 @@ jest.mock('@/context', () => ({
 
 jest.mock('@/features/subscription/hooks/usePro', () => ({
   usePro: jest.fn(),
+}));
+
+jest.mock('@/features/training/hooks/useTraining', () => ({
+  useOptionalTraining: jest.fn(),
+}));
+
+jest.mock('@/navigation/OverlayContext', () => ({
+  ...jest.requireActual('@/navigation/OverlayContext'),
+  useOptionalOverlay: jest.fn(),
+  useBackHandler: jest.fn(),
 }));
 
 const TODAY = '2026-11-18'; // Wednesday; the week is Mon 16 - Sun 22
@@ -86,6 +98,8 @@ describe('AnalyticsScreen (Insights overview)', () => {
       purchasePlan: jest.fn().mockResolvedValue({ success: true }),
       restorePurchases: jest.fn().mockResolvedValue({ restored: false }),
     });
+    (useOptionalTraining as jest.Mock).mockReturnValue(null);
+    (useOptionalOverlay as jest.Mock).mockReturnValue(null);
   });
 
   it('renders the header, week navigator and the verdict hero', async () => {
@@ -197,5 +211,71 @@ describe('AnalyticsScreen (Insights overview)', () => {
     expect(screen.getByText('No macros yet')).toBeTruthy();
     expect(screen.getByText(/sync them from Health Connect/)).toBeTruthy();
     expect(screen.getAllByText('–')).toHaveLength(4);
+  });
+
+  it('renders Strength training MetricCard with PR highlight, under-trained muscles, and heatmap/progress links', async () => {
+    const openModal = jest.fn();
+    (useOptionalOverlay as jest.Mock).mockReturnValue({ openModal });
+    (useOptionalTraining as jest.Mock).mockReturnValue({
+      settings: { weeklyWorkoutGoal: 4, muscleSetTarget: 10 },
+      customExercises: [],
+      sessions: [
+        {
+          id: 'ses_w1',
+          date: '2026-11-17',
+          name: 'Upper Push',
+          startedAt: '2026-11-17T10:00:00.000Z',
+          endedAt: '2026-11-17T10:45:00.000Z',
+          durationSec: 2700,
+          totalVolumeKg: 2400,
+          completedSets: 8,
+          estimatedGrossKcal: 250,
+          estimatedNetKcal: 200,
+          overlapStepsKcal: 0,
+          countedKcal: 200,
+          prCount: 1,
+          prRecords: [
+            {
+              kind: 'weight',
+              exerciseId: 'bench-press',
+              exerciseName: 'Bench Press',
+              setId: 's1',
+              weightKg: 85,
+              reps: 5,
+              value: 85,
+            },
+          ],
+          exercises: [
+            {
+              uid: 'ex1',
+              exerciseId: 'bench-press',
+              name: 'Bench Press',
+              primaryMuscle: 'chest',
+              exerciseType: 'weight_reps',
+              restSec: 120,
+              sets: [{ id: 's1', kind: 'N', weightKg: 85, reps: 5, done: true }],
+            },
+          ],
+          updatedAt: '2026-11-17T10:45:00.000Z',
+        },
+      ],
+    });
+
+    const screen = await render(<AnalyticsScreen />);
+    expect(screen.getByText('Strength training')).toBeTruthy();
+    expect(screen.getByText(/1 PR · Bench Press \(85 kg × 5\)/)).toBeTruthy();
+    expect(screen.getByText(/Under-trained:/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('insights-muscle-heatmap-btn'));
+    expect(openModal).toHaveBeenCalledWith({
+      type: 'trainingHub',
+      initialScreen: 'muscleHeatmap',
+    });
+
+    await fireEvent.press(screen.getByLabelText('Strength training details'));
+    expect(openModal).toHaveBeenCalledWith({
+      type: 'trainingHub',
+      initialScreen: 'progress',
+    });
   });
 });

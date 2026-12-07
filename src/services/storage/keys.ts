@@ -29,6 +29,14 @@ export const ScopedBases = {
   waterCupPref: 'water_cup_pref',
   customCupPresets: 'custom_cup_presets',
   hcBackfillCompleted: 'hc_backfill_completed_v1',
+  /** Training module per-user scoped bases */
+  trainingSessions: 'training_sessions_v1',
+  trainingRoutines: 'training_routines_v1',
+  trainingCustomExercises: 'training_custom_exercises_v1',
+  trainingGymProfiles: 'training_gym_profiles_v1',
+  trainingMeta: 'training_meta_v1',
+  trainingSyncQueue: 'training_sync_queue_v1',
+  trainingLiveDraft: 'training_live_draft_v1',
   /** One key per local day: `ai_daily_usage_<YYYY-MM-DD>` */
   aiDailyUsage: (date: string) => `ai_daily_usage_${date}`,
 } as const;
@@ -124,6 +132,21 @@ export function userKeys(uid: string): string[] {
   ];
 }
 
+/**
+ * A user's synced training data. Logout removes these only when the sync queue is empty; with
+ * pending ops they stay (with the queue) so the unsynced work uploads on the next sign-in.
+ */
+export function trainingDataKeys(uid: string): string[] {
+  return [
+    ScopedBases.trainingSessions,
+    ScopedBases.trainingRoutines,
+    ScopedBases.trainingCustomExercises,
+    ScopedBases.trainingGymProfiles,
+    ScopedBases.trainingMeta,
+    ScopedBases.trainingSyncQueue,
+  ].map(base => scopedKey(base, uid));
+}
+
 /** Keys removed on logout (the device mirrors plus this user's logs, goals and custom foods). */
 export function logoutKeys(uid?: string): string[] {
   const keys: string[] = [
@@ -134,6 +157,13 @@ export function logoutKeys(uid?: string): string[] {
     LegacyKeys.dailyLogsUnsuffixed,
     LegacyKeys.userGoalsUnsuffixed,
   ];
-  if (uid) keys.push(getUserLogsKey(uid), getUserGoalsKey(uid), getUserCustomFoodsKey(uid));
+  if (uid) {
+    keys.push(
+      getUserLogsKey(uid),
+      getUserGoalsKey(uid),
+      getUserCustomFoodsKey(uid),
+      scopedKey(ScopedBases.trainingLiveDraft, uid)
+    );
+  }
   return keys;
 }

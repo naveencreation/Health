@@ -1,5 +1,6 @@
 import { DailyLog, UserGoals } from '@/types';
 import { ATWATER } from '@/services/domain/nutritionMath';
+import { dayBurnKcal } from '@/services/domain/stepMetrics';
 import { PeriodDay, bucketDatesOf } from '@/services/insights/periodRange';
 import { DayCalorieIntakeData, DayMacroRatioData } from './nutritionTypes';
 
@@ -33,12 +34,7 @@ export function extractLogNutrition(log?: DailyLog): ExtractedNutrition {
       fiber += m.fiber || 0;
     });
   }
-  let burnedCalories = 0;
-  if (Array.isArray(log.activities)) {
-    log.activities.forEach(a => {
-      burnedCalories += a.caloriesBurned || 0;
-    });
-  }
+  const burnedCalories = dayBurnKcal(log);
   return { calories, protein, carbs, fat, fiber, burnedCalories };
 }
 

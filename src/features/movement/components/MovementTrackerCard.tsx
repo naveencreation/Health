@@ -20,6 +20,7 @@ import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { IconSizes, ActionIcons } from '@/theme/icons';
 import { useMovement } from '../hooks/useMovement';
+import { useOptionalOverlay } from '@/navigation/OverlayContext';
 import { WorkoutActivity } from '@/types';
 import { formatTime12h } from '@/utils/format';
 
@@ -82,6 +83,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
     updateWorkout,
     removeWorkout,
   } = useMovement();
+  const overlay = useOptionalOverlay();
 
   const [workoutModalVisible, setWorkoutModalVisible] = useState(false);
   const [editingActivityId, setEditingActivityId] = useState<string | null>(null);
@@ -148,6 +150,11 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
   const handleSelectQuickWorkout = useCallback(
     (item: (typeof QUICK_WORKOUTS)[number]) => {
       haptics.impactMedium();
+      if (!editingActivityId && overlay && item.name === 'Gym / Weights') {
+        setWorkoutModalVisible(false);
+        overlay.openModal({ type: 'trainingHub' });
+        return;
+      }
       if (editingActivityId) {
         setCustomName(item.name);
         setCustomDuration(String(item.mins));
@@ -159,7 +166,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
         setWorkoutModalVisible(false);
       }
     },
-    [addWorkout, editingActivityId]
+    [addWorkout, editingActivityId, overlay]
   );
 
   // Proportional calorie calculation when duration changes
@@ -327,6 +334,38 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
 
           {activities.map(act => {
             const timeStr = formatTime12h(act.loggedAt);
+            // Rows generated from Training sessions are read-only here: edits or deletes would
+            // be restored by the Training reconcile, so they open the Training session instead.
+            if (act.id.startsWith('training_')) {
+              return (
+                <View key={act.id} style={styles.activityChip}>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.activityChipLeft,
+                      pressed && styles.activityChipPressed,
+                    ]}
+                    onPress={() => {
+                      haptics.impactLight();
+                      overlay?.openModal({
+                        type: 'trainingHub',
+                        initialScreen: 'sessionDetail',
+                        sessionId: act.id.slice('training_'.length),
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open training session ${act.name}`}
+                  >
+                    <Text style={styles.activityEmoji}>{getWorkoutIcon(act.name)}</Text>
+                    <Text style={styles.activityChipName} numberOfLines={1}>
+                      {act.name}
+                    </Text>
+                    <Text style={styles.activityMetaText}>• {act.durationMinutes}m</Text>
+                    <Text style={styles.activityBurnText}>+{act.caloriesBurned} kcal</Text>
+                    <Text style={styles.activityTimeText}>• From Training</Text>
+                  </Pressable>
+                </View>
+              );
+            }
             return (
               <View key={act.id} style={styles.activityChip}>
                 <Pressable

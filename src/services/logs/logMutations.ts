@@ -371,6 +371,46 @@ export function removeWorkout(logs: DailyLogs, args: { date: string; id: string 
   });
 }
 
+/**
+ * Idempotent Training bridge: upserts one summary WorkoutActivity (`id: 'training_' + sessionId`)
+ * on `args.date`, removing any stale copy on `args.previousDate` if a backdated session moved dates.
+ */
+export function upsertTrainingActivity(
+  logs: DailyLogs,
+  args: {
+    sessionId: string;
+    date: string;
+    previousDate?: string;
+    name: string;
+    durationMinutes: number;
+    caloriesBurned: number;
+    loggedAt: string;
+  }
+): DailyLogs {
+  const activityId = `training_${args.sessionId}`;
+  let next = logs;
+  if (args.previousDate && args.previousDate !== args.date) {
+    next = removeWorkout(next, { date: args.previousDate, id: activityId });
+  }
+  const dest = next[args.date] || emptyDailyLog(args.date);
+  const entry: WorkoutActivity = {
+    id: activityId,
+    name: args.name,
+    durationMinutes: Math.max(1, Math.round(args.durationMinutes)),
+    caloriesBurned: Math.max(0, Math.round(args.caloriesBurned)),
+    loggedAt: args.loggedAt,
+  };
+  const filtered = (dest.activities || []).filter(a => a.id !== activityId);
+  return withLog(next, args.date, { ...dest, activities: [...filtered, entry] });
+}
+
+export function removeTrainingActivity(
+  logs: DailyLogs,
+  args: { sessionId: string; date: string }
+): DailyLogs {
+  return removeWorkout(logs, { date: args.date, id: `training_${args.sessionId}` });
+}
+
 /** Adds (or, if negative, takes away) manually entered steps. */
 export function addSteps(
   logs: DailyLogs,

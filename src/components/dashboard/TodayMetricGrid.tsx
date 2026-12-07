@@ -12,6 +12,7 @@ import { SneakerIcon, DropIcon, ScaleIcon, BodyIcon } from './MetricIcons';
 import { BMI_BAR_MAX, BMI_CATEGORIES, BMI_SCALE_MIN } from '@/services/domain/bmi';
 
 interface TodayMetricGridProps {
+  trainingCard?: React.ReactNode;
   onOpenWater?: () => void;
   onOpenWeight?: () => void;
   onOpenSteps?: () => void;
@@ -105,6 +106,7 @@ const BmiBar: React.FC<{ bmi: number | null }> = ({ bmi }) => {
 };
 
 export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
+  trainingCard,
   onOpenWater,
   onOpenWeight,
   onOpenSteps,
@@ -136,6 +138,7 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
       <Text style={styles.sectionTitle} accessibilityRole="header">
         {'Body & activity'}
       </Text>
+      {trainingCard}
       <View style={styles.row}>
         <Tile
           testID="today-tile-steps"

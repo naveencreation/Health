@@ -11,6 +11,7 @@ import {
   EvaluationResult,
 } from '../engine/AchievementEvaluator';
 import { BadgeCategory } from '../engine/achievementRules';
+import { useOptionalTraining } from '@/features/training/hooks/useTraining';
 import { haptics } from '@/utils/haptics';
 import {
   SubScreenHeader,
@@ -37,6 +38,7 @@ export const AchievementCenterScreen: React.FC<AchievementCenterScreenProps> = (
   const { dailyLogs, currentLog } = useDailyLog();
   const { userGoals } = useGoals();
   const uid = useAuth().currentUser?.id;
+  const training = useOptionalTraining();
 
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -58,6 +60,7 @@ export const AchievementCenterScreen: React.FC<AchievementCenterScreenProps> = (
             currentLog,
             userGoals,
             consecutiveDaysLogged: userGoals.streakDays || 0,
+            workoutSessions: training?.sessions,
           },
           uid
         );
@@ -82,7 +85,7 @@ export const AchievementCenterScreen: React.FC<AchievementCenterScreenProps> = (
     return () => {
       isMounted = false;
     };
-  }, [dailyLogs, currentLog, userGoals, uid, attempt]);
+  }, [dailyLogs, currentLog, userGoals, uid, attempt, training?.sessions]);
 
   const filteredAchievements = useMemo(() => {
     if (!evaluation) return [];

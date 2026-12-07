@@ -9,6 +9,7 @@ jest.mock('react-native-reanimated', () => {
       View: ReactNative.View,
       Text: ReactNative.Text,
       ScrollView: ReactNative.ScrollView,
+      createAnimatedComponent: component => component,
     },
     useSharedValue: value => {
       const sv = { value };
@@ -19,6 +20,7 @@ jest.mock('react-native-reanimated', () => {
       return sv;
     },
     useReducedMotion: () => false,
+    useAnimatedProps: factory => (typeof factory === 'function' ? factory() : {}),
     useAnimatedStyle: factory => (typeof factory === 'function' ? factory() : {}),
     withTiming: value => value,
     withSpring: value => value,

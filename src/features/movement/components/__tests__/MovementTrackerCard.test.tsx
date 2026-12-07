@@ -22,6 +22,12 @@ const mockCreateLog = (steps = 6420) => ({
 });
 
 let mockCurrentLogState = mockCreateLog();
+const mockOpenModal = jest.fn();
+let mockOverlayEnabled = false;
+
+jest.mock('@/navigation/OverlayContext', () => ({
+  useOptionalOverlay: () => (mockOverlayEnabled ? { openModal: mockOpenModal } : null),
+}));
 
 jest.mock('@/context', () => ({
   useDailyLog: () => ({
@@ -73,6 +79,7 @@ describe('MovementTrackerCard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCurrentLogState = mockCreateLog();
+    mockOverlayEnabled = false;
   });
 
   test('renders title, step count, target goal, distance in km, burn estimate, and progress percentage', async () => {
@@ -189,5 +196,32 @@ describe('MovementTrackerCard', () => {
     });
     expect(mockRemoveWorkout).not.toHaveBeenCalled();
     expect(mockAddWorkout).not.toHaveBeenCalled();
+  });
+
+  test('training-generated rows are read-only and open the Training session', async () => {
+    mockOverlayEnabled = true;
+    mockCurrentLogState = {
+      ...mockCreateLog(),
+      activities: [
+        {
+          id: 'training_s1',
+          name: 'Push Day',
+          durationMinutes: 45,
+          caloriesBurned: 180,
+          loggedAt: '2026-10-02T10:00:00Z',
+        },
+      ],
+    };
+    const { getByLabelText, queryByLabelText, getByText } = await render(<MovementTrackerCard />);
+    expect(getByText(/From Training/)).toBeTruthy();
+    expect(queryByLabelText('Edit workout Push Day')).toBeNull();
+    expect(queryByLabelText('Remove workout Push Day')).toBeNull();
+    fireEvent.press(getByLabelText('Open training session Push Day'));
+    expect(mockOpenModal).toHaveBeenCalledWith({
+      type: 'trainingHub',
+      initialScreen: 'sessionDetail',
+      sessionId: 's1',
+    });
+    expect(mockRemoveWorkout).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,669 @@
+import React, { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { Ionicons } from '@expo/vector-icons';
+import { useDailyLog, useGoals } from '@/context';
+import { Colors } from '@/theme/colors';
+import { Fonts } from '@/theme/typography';
+import { ControlRadii } from '@/theme/controls';
+import { Button } from '@/components/common/Button';
+import { ConfirmationModal } from '@/components/common/ConfirmationModal';
+import { EmptyState } from '@/components/common/EmptyState';
+import { SubScreenHeader } from '@/components/profile/ProfileUI';
+import { calculateSessionVolumeKg, estimateWorkoutCalories } from '@/services/domain/trainingMath';
+import { toDateString } from '@/utils/dateUtils';
+import { displayToKg, kgToDisplay, WeightUnit } from '@/utils/units';
+import { getExerciseCatalog } from '../data/exerciseCatalog';
+import { KcalExplainerSheet } from '../components/KcalExplainerSheet';
+import { useTraining } from '../hooks/useTraining';
+import { useStartWorkout } from '../hooks/useStartWorkout';
+import { detectSessionPrs } from '../services/prDetector';
+import { formatDurationMin, formatSessionDate, formatVolume } from '../services/trainingFormat';
+import { SessionExercise, SetKind } from '../types/training.types';
+
+const KIND_BADGE: Partial<Record<SetKind, string>> = {
+  W: 'Warm-up',
+  D: 'Drop set',
+  F: 'Failure',
+};
+
+export interface SessionDetailScreenProps {
+  sessionId: string;
+  onBack: () => void;
+  backLabel?: string;
+}
+
+export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
+  sessionId,
+  onBack,
+  backLabel = 'Back to history',
+}) => {
+  const { userGoals } = useGoals();
+  const { dailyLogs } = useDailyLog();
+  const { sessions, customExercises, settings, saveSession, deleteSession } = useTraining();
+  const { start } = useStartWorkout();
+
+  const session = useMemo(() => sessions.find(s => s.id === sessionId), [sessionId, sessions]);
+  const weightUnit: WeightUnit = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
+  const bodyWeightKg = userGoals.currentWeightKg || 72;
+
+  const [editing, setEditing] = useState(false);
+  const [nameDraft, setNameDraft] = useState(session?.name ?? '');
+  const [noteDraft, setNoteDraft] = useState(session?.note ?? '');
+  const [exDraft, setExDraft] = useState<SessionExercise[]>(session?.exercises ?? []);
+  const [rawInputs, setRawInputs] = useState<Record<string, string>>({});
+  const [explainerVisible, setExplainerVisible] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const catalog = useMemo(
+    () => [...getExerciseCatalog(), ...customExercises.filter(c => !c.deleted)],
+    [customExercises]
+  );
+
+  if (!session) {
+    return (
+      <View style={styles.container}>
+        <SubScreenHeader title="Workout" backLabel={backLabel} onBack={onBack} />
+        <View style={styles.emptyWrap}>
+          <EmptyState
+            icon="alert-circle-outline"
+            title="Session not found"
+            body="This workout may have been removed."
+          />
+        </View>
+      </View>
+    );
+  }
+
+  const updateSetField = (
+    exUid: string,
+    setId: string,
+    field: 'weight' | 'reps' | 'duration' | 'distance',
+    raw: string
+  ) => {
+    setRawInputs(prev => ({ ...prev, [`${exUid}:${setId}:${field}`]: raw }));
+    if (raw.trim() === '') {
+      setExDraft(prev =>
+        prev.map(ex =>
+          ex.uid !== exUid
+            ? ex
+            : {
+                ...ex,
+                sets: ex.sets.map(s =>
+                  s.id !== setId
+                    ? s
+                    : field === 'weight'
+                      ? { ...s, weightKg: undefined }
+                      : field === 'reps'
+                        ? { ...s, reps: undefined }
+                        : field === 'duration'
+                          ? { ...s, durationSec: undefined }
+                          : { ...s, distanceKm: undefined }
+                ),
+              }
+        )
+      );
+      return;
+    }
+    const val = parseFloat(raw);
+    const safe = Number.isFinite(val) && val >= 0 ? val : 0;
+    setExDraft(prev =>
+      prev.map(ex =>
+        ex.uid !== exUid
+          ? ex
+          : {
+              ...ex,
+              sets: ex.sets.map(s =>
+                s.id !== setId
+                  ? s
+                  : field === 'weight'
+                    ? { ...s, weightKg: displayToKg(safe, weightUnit) }
+                    : field === 'reps'
+                      ? { ...s, reps: Math.round(safe) }
+                      : field === 'duration'
+                        ? { ...s, durationSec: Math.round(safe) }
+                        : { ...s, distanceKm: Math.round(safe * 100) / 100 }
+              ),
+            }
+      )
+    );
+  };
+
+  const handleSaveEdits = () => {
+    const bwMap: Record<string, number> = {};
+    const metMap: Record<string, number> = {};
+    for (const c of catalog) {
+      if (c.bwFactor != null) bwMap[c.id] = c.bwFactor;
+      metMap[c.id] = c.met;
+    }
+
+    const sessionBw =
+      session.bodyWeightKg != null && session.bodyWeightKg > 0
+        ? session.bodyWeightKg
+        : bodyWeightKg;
+
+    const totalVolumeKg = calculateSessionVolumeKg(exDraft, sessionBw, bwMap);
+    const completedSets = exDraft.reduce((s, e) => s + e.sets.filter(x => x.done).length, 0);
+    const endMs = Date.parse(session.endedAt);
+    const endDate = Number.isFinite(endMs) ? toDateString(new Date(endMs)) : session.date;
+    const kcal = estimateWorkoutCalories({
+      startedAt: session.startedAt,
+      endedAt: session.endedAt,
+      durationSec: session.durationSec,
+      exercises: exDraft,
+      bodyWeightKg: sessionBw,
+      metByExerciseId: metMap,
+      // A workout that crosses midnight overlaps step buckets stored under both days
+      stepEntries: [
+        ...(dailyLogs[session.date]?.stepEntries ?? []),
+        ...(endDate !== session.date ? (dailyLogs[endDate]?.stepEntries ?? []) : []),
+      ],
+    });
+
+    const candidate = {
+      ...session,
+      name: (nameDraft.trim() || session.name).slice(0, 150),
+      note: noteDraft.trim() || undefined,
+      exercises: exDraft,
+      totalVolumeKg,
+      completedSets,
+      estimatedGrossKcal: kcal.estimatedGrossKcal,
+      estimatedNetKcal: kcal.estimatedNetKcal,
+      overlapStepsKcal: kcal.overlapStepsKcal,
+      countedKcal: kcal.countedKcal,
+    };
+    const prs = detectSessionPrs(candidate, sessions, sessionBw, bwMap);
+    saveSession({ ...candidate, prCount: prs.length, prRecords: prs });
+    setEditing(false);
+  };
+
+  const displayedExercises = editing ? exDraft : session.exercises;
+
+  const handleRepeatWorkout = () => {
+    start({
+      kind: 'routine',
+      routine: {
+        id: session.routineId ?? `repeat_${session.id}`,
+        name: session.name,
+        archived: false,
+        exercises: session.exercises.map(ex => ({
+          exerciseId: ex.exerciseId,
+          sets: Math.max(1, ex.sets.length),
+          repMin: ex.sets.find(s => typeof s.reps === 'number')?.reps ?? 8,
+          repMax: ex.sets.find(s => typeof s.reps === 'number')?.reps ?? 12,
+          restSec: ex.restSec,
+          notes: ex.notes,
+        })),
+        updatedAt: new Date().toISOString(),
+      },
+    });
+  };
+
+  const prSetIds = new Set((session.prRecords ?? []).map(pr => pr.setId));
+
+  return (
+    <KeyboardAvoidingView style={styles.container} behavior="padding">
+      <SubScreenHeader title={session.name} backLabel={backLabel} onBack={onBack} />
+
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryTopRow}>
+            <Text style={styles.dateText}>
+              {formatSessionDate(session.date)} · {formatDurationMin(session.durationSec)}
+            </Text>
+            {session.prCount > 0 ? (
+              <View style={styles.prPill}>
+                <Ionicons name="trophy" size={16} color={Colors.warningDark} />
+                <Text style={styles.prPillText}>
+                  {session.prCount} {session.prCount === 1 ? 'PR' : 'PRs'}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.metricsRow}>
+            <Metric label="Volume" value={formatVolume(session.totalVolumeKg, weightUnit)} />
+            <Metric label="Sets" value={String(session.completedSets)} />
+            <Metric
+              label="Est. burned"
+              value={`~${session.estimatedNetKcal} kcal`}
+              valueColor={Colors.primary}
+            />
+          </View>
+          <Pressable
+            onPress={() => setExplainerVisible(true)}
+            style={styles.linkBtn}
+            accessibilityRole="button"
+            accessibilityLabel="How workout calories are calculated"
+          >
+            <Text style={styles.linkText}>How workout calories are calculated</Text>
+          </Pressable>
+          {!editing ? (
+            <Button
+              variant="training"
+              icon="repeat-outline"
+              label="Repeat workout"
+              onPress={handleRepeatWorkout}
+              testID="repeat-workout-btn"
+            />
+          ) : null}
+        </View>
+
+        <View style={styles.actionBar}>
+          <View style={styles.flex1}>
+            <Button
+              variant={editing ? 'training' : 'secondary'}
+              icon={editing ? 'checkmark' : 'create-outline'}
+              label={editing ? 'Save changes' : 'Edit workout'}
+              onPress={() => {
+                if (editing) {
+                  handleSaveEdits();
+                } else {
+                  setNameDraft(session.name);
+                  setNoteDraft(session.note ?? '');
+                  setExDraft(session.exercises);
+                  setRawInputs({});
+                  setEditing(true);
+                }
+              }}
+              testID="session-edit-save-btn"
+            />
+          </View>
+          {editing ? (
+            <View style={styles.flex1}>
+              <Button
+                variant="ghost"
+                label="Cancel"
+                onPress={() => setEditing(false)}
+                testID="session-cancel-edit-btn"
+              />
+            </View>
+          ) : null}
+        </View>
+
+        {editing ? (
+          <View style={styles.editMetaCard}>
+            <TextInput
+              value={nameDraft}
+              maxLength={150}
+              onChangeText={setNameDraft}
+              placeholder="Workout name"
+              placeholderTextColor={Colors.textMuted}
+              accessibilityLabel="Workout name"
+              style={styles.input}
+            />
+            <TextInput
+              value={noteDraft}
+              onChangeText={setNoteDraft}
+              placeholder="Session note"
+              placeholderTextColor={Colors.textMuted}
+              accessibilityLabel="Session note"
+              style={styles.input}
+              multiline
+            />
+          </View>
+        ) : session.note ? (
+          <View style={styles.noteCard}>
+            <Text style={styles.noteText}>{session.note}</Text>
+          </View>
+        ) : null}
+
+        {displayedExercises.map(ex => (
+          <View key={ex.uid} style={styles.exCard}>
+            <Text style={styles.exTitle}>{ex.name}</Text>
+            {ex.sets.map((s, idx) => (
+              <View key={s.id} style={styles.setRow}>
+                <View style={styles.setIdxWrap}>
+                  <Text style={styles.setIdx}>Set {idx + 1}</Text>
+                  {KIND_BADGE[s.kind] ? (
+                    <View style={styles.kindBadge}>
+                      <Text style={styles.kindBadgeText}>{KIND_BADGE[s.kind]}</Text>
+                    </View>
+                  ) : null}
+                  {prSetIds.has(s.id) ? (
+                    <View style={styles.prBadge} accessibilityLabel="Personal record">
+                      <Ionicons name="trophy" size={16} color={Colors.warningDark} />
+                      <Text style={styles.prBadgeText}>PR</Text>
+                    </View>
+                  ) : null}
+                </View>
+                {editing ? (
+                  ex.exerciseType === 'duration' ? (
+                    <View style={styles.editInputs}>
+                      <TextInput
+                        keyboardType="number-pad"
+                        value={
+                          rawInputs[`${ex.uid}:${s.id}:duration`] ??
+                          (s.durationSec != null ? String(s.durationSec) : '')
+                        }
+                        onChangeText={v => updateSetField(ex.uid, s.id, 'duration', v)}
+                        placeholder="sec"
+                        placeholderTextColor={Colors.textMuted}
+                        style={styles.smallInput}
+                      />
+                    </View>
+                  ) : ex.exerciseType === 'distance_duration' ? (
+                    <View style={styles.editInputs}>
+                      <TextInput
+                        keyboardType="decimal-pad"
+                        value={
+                          rawInputs[`${ex.uid}:${s.id}:distance`] ??
+                          (s.distanceKm != null ? String(s.distanceKm) : '')
+                        }
+                        onChangeText={v => updateSetField(ex.uid, s.id, 'distance', v)}
+                        placeholder="km"
+                        placeholderTextColor={Colors.textMuted}
+                        style={styles.smallInput}
+                      />
+                      <Text style={styles.xText}>·</Text>
+                      <TextInput
+                        keyboardType="number-pad"
+                        value={
+                          rawInputs[`${ex.uid}:${s.id}:duration`] ??
+                          (s.durationSec != null ? String(s.durationSec) : '')
+                        }
+                        onChangeText={v => updateSetField(ex.uid, s.id, 'duration', v)}
+                        placeholder="sec"
+                        placeholderTextColor={Colors.textMuted}
+                        style={styles.smallInput}
+                      />
+                    </View>
+                  ) : (
+                    <View style={styles.editInputs}>
+                      <TextInput
+                        keyboardType="decimal-pad"
+                        value={
+                          rawInputs[`${ex.uid}:${s.id}:weight`] ??
+                          (s.weightKg != null
+                            ? String(
+                                ex.exerciseType === 'assisted'
+                                  ? Math.abs(kgToDisplay(s.weightKg, weightUnit))
+                                  : kgToDisplay(s.weightKg, weightUnit)
+                              )
+                            : '')
+                        }
+                        onChangeText={v => updateSetField(ex.uid, s.id, 'weight', v)}
+                        placeholder={ex.exerciseType === 'assisted' ? `-${weightUnit}` : weightUnit}
+                        placeholderTextColor={Colors.textMuted}
+                        style={styles.smallInput}
+                      />
+                      <Text style={styles.xText}>×</Text>
+                      <TextInput
+                        keyboardType="number-pad"
+                        value={
+                          rawInputs[`${ex.uid}:${s.id}:reps`] ??
+                          (s.reps != null ? String(s.reps) : '')
+                        }
+                        onChangeText={v => updateSetField(ex.uid, s.id, 'reps', v)}
+                        placeholder="reps"
+                        placeholderTextColor={Colors.textMuted}
+                        style={styles.smallInput}
+                      />
+                    </View>
+                  )
+                ) : (
+                  <Text style={styles.setVal}>
+                    {ex.exerciseType === 'bodyweight_reps'
+                      ? Number(s.weightKg) > 0
+                        ? `+${kgToDisplay(s.weightKg!, weightUnit)} ${weightUnit} × ${s.reps ?? 0} reps`
+                        : `BW × ${s.reps ?? 0} reps`
+                      : ex.exerciseType === 'assisted'
+                        ? `−${kgToDisplay(Math.abs(s.weightKg ?? 0), weightUnit)} ${weightUnit} assisted × ${s.reps ?? 0} reps`
+                        : `${s.weightKg != null ? `${kgToDisplay(s.weightKg, weightUnit)} ${weightUnit}` : 'BW'} × ${
+                            s.reps ?? s.durationSec ?? 0
+                          } ${s.durationSec && !s.reps ? 'sec' : 'reps'}`}
+                  </Text>
+                )}
+              </View>
+            ))}
+          </View>
+        ))}
+
+        {!editing ? (
+          <Pressable
+            onPress={() => setConfirmDelete(true)}
+            style={styles.deleteBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Delete workout"
+            testID="session-delete-btn"
+          >
+            <Ionicons name="trash-outline" size={18} color={Colors.errorDark} />
+            <Text style={styles.deleteText}>Delete workout</Text>
+          </Pressable>
+        ) : null}
+      </ScrollView>
+
+      <ConfirmationModal
+        visible={confirmDelete}
+        title="Delete this workout?"
+        message={`"${session.name}" from ${formatSessionDate(session.date)} will be removed from your history and its calories taken off that day.`}
+        confirmText="Delete workout"
+        confirmStyle="destructive"
+        iconName="trash-outline"
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => {
+          setConfirmDelete(false);
+          deleteSession(session.id);
+          onBack();
+        }}
+      />
+
+      <KcalExplainerSheet
+        visible={explainerVisible}
+        session={session}
+        addWorkoutKcalToBudget={settings.addWorkoutKcalToBudget}
+        onClose={() => setExplainerVisible(false)}
+      />
+    </KeyboardAvoidingView>
+  );
+};
+
+const Metric: React.FC<{ label: string; value: string; valueColor?: string }> = ({
+  label,
+  value,
+  valueColor,
+}) => (
+  <View style={styles.metricTile}>
+    <Text style={[styles.metricVal, valueColor ? { color: valueColor } : null]}>{value}</Text>
+    <Text style={styles.metricLabel}>{label}</Text>
+  </View>
+);
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  flex1: { flex: 1 },
+  emptyWrap: {
+    flex: 1,
+    padding: 16,
+  },
+  content: {
+    padding: 16,
+    gap: 12,
+    paddingBottom: 40,
+  },
+  summaryCard: {
+    backgroundColor: Colors.card,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 14,
+    gap: 10,
+  },
+  summaryTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  dateText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  prPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: ControlRadii.pill,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.warningLight,
+  },
+  prPillText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 12,
+    color: Colors.warningDark,
+  },
+  setIdxWrap: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  kindBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.surfaceInset,
+  },
+  kindBadgeText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 11, color: Colors.textSecondary },
+  prBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.warningLight,
+  },
+  prBadgeText: { fontFamily: Fonts.urbanist.bold, fontSize: 11, color: Colors.warningDark },
+  linkBtn: { minHeight: 44, justifyContent: 'center' },
+  deleteBtn: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  deleteText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 15, color: Colors.errorDark },
+  metricsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  metricTile: {
+    flex: 1,
+    backgroundColor: Colors.surfaceContainer,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    padding: 10,
+  },
+  metricVal: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 16,
+    color: Colors.textPrimary,
+  },
+  metricLabel: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 11,
+    color: Colors.textSecondary,
+  },
+  linkText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.training,
+  },
+  actionBar: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  editMetaCard: {
+    backgroundColor: Colors.card,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    padding: 12,
+    gap: 8,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    minHeight: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 14,
+    color: Colors.textPrimary,
+  },
+  noteCard: {
+    backgroundColor: Colors.trainingLight,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    padding: 12,
+  },
+  noteText: {
+    fontFamily: Fonts.urbanist.regular,
+    fontSize: 13,
+    color: Colors.trainingDark,
+  },
+  exCard: {
+    backgroundColor: Colors.card,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 14,
+    gap: 6,
+  },
+  exTitle: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 15,
+    color: Colors.textPrimary,
+    marginBottom: 4,
+  },
+  setRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  setIdx: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  setVal: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 14,
+    color: Colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  editInputs: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  smallInput: {
+    width: 64,
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    textAlign: 'center',
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.textPrimary,
+  },
+  xText: {
+    fontFamily: Fonts.urbanist.medium,
+    color: Colors.textSecondary,
+  },
+});

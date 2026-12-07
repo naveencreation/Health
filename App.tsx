@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -28,6 +28,15 @@ import {
 import { Monitoring } from '@/services/monitoring';
 import type { NotificationResponse } from '@/services/notifications/expoNotifications';
 import { FirstMealWalkthrough } from '@/features/onboarding';
+import {
+  TrainingProvider,
+  TrainingSessionProvider,
+  useTrainingSession,
+  ActiveWorkoutPill,
+  LiveSessionLayer,
+  StartConflictHost,
+} from '@/features/training';
+import { useTraining } from '@/features/training/hooks/useTraining';
 
 import { WelcomeScreen, TodayScreen, AnalyticsScreen, ProfileScreen } from '@/screens';
 
@@ -39,7 +48,20 @@ function MainApp() {
   const { userGoals } = useGoals();
   const { dailyLogs, todayStr } = useDailyLog();
   const { isAuthenticated, isAuthLoading, currentUser } = useAuth();
-  const { openModal, closeModal } = useOverlay();
+  const { activeModal, openModal, closeModal } = useOverlay();
+  const { draft, draftHydrated, expand, minimize } = useTrainingSession();
+  const { activeProgram, isHydrated } = useTraining();
+  const scheduledTrainingWeekdays = useMemo(() => {
+    if (!activeProgram) return undefined;
+    const customDays = Object.entries(activeProgram.routineWeekdays ?? {})
+      .filter(([, rid]) => Boolean(rid))
+      .map(([wd]) => Number(wd))
+      .filter(n => !Number.isNaN(n));
+    if (activeProgram.scheduleKind === 'weekdays') {
+      return Array.from(new Set([...(activeProgram.weekdays ?? []), ...customDays]));
+    }
+    return customDays.length > 0 ? customDays : undefined;
+  }, [activeProgram]);
   const [activeTab, setActiveTab] = useState<TabType>('today');
 
   // Ref mirrors activeTab so callbacks never need activeTab in deps
@@ -82,6 +104,19 @@ function MainApp() {
     };
   }, []);
 
+  // Read through a ref so the notification listener is not re-subscribed on every draft change
+  const draftRef = useRef(draft);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  const draftHydratedRef = useRef(draftHydrated);
+  useEffect(() => {
+    draftHydratedRef.current = draftHydrated;
+  }, [draftHydrated]);
+  // A rest_done tap that arrived before the saved draft was read (cold start)
+  const deferredRestDoneRef = useRef<NotificationResponse | null>(null);
+
   // Identifier of the last routed tap; stops the launch response being routed twice
   const lastRoutedIdRef = useRef<string | null>(null);
   const routeNotification = useCallback(
@@ -89,6 +124,18 @@ function MainApp() {
       lastRoutedIdRef.current = response.notification.request.identifier;
       const target = resolveNotificationTarget(response.notification.request.content.data);
       if (!target) return;
+      if (
+        target.screen === 'training' &&
+        target.mode === 'rest_done' &&
+        !draftHydratedRef.current
+      ) {
+        deferredRestDoneRef.current = response;
+        return;
+      }
+      const resumesLiveWorkout =
+        target.screen === 'training' && target.mode === 'rest_done' && Boolean(draftRef.current);
+      // The expanded live layer covers everything below it: get it out of the way first
+      if (!resumesLiveWorkout && draftRef.current) minimize();
       switch (target.screen) {
         case 'foodVision':
           openModal({ type: 'foodVision', initialMeal: target.mealSlot });
@@ -102,10 +149,25 @@ function MainApp() {
         case 'today':
           setActiveTab('today');
           break;
+        case 'training':
+          if (resumesLiveWorkout) {
+            expand();
+          } else {
+            openModal({ type: 'trainingHub' });
+          }
+          break;
       }
     },
-    [openModal]
+    [expand, minimize, openModal]
   );
+
+  useEffect(() => {
+    if (!draftHydrated || !deferredRestDoneRef.current) return;
+    const deferred = deferredRestDoneRef.current;
+    deferredRestDoneRef.current = null;
+    // draftRef is synced in an effect that runs before this one (declared earlier)
+    routeNotification(deferred);
+  }, [draftHydrated, routeNotification]);
 
   // Initialize native notifications & listen for user notification interactions (Tap Routing)
   useEffect(() => {
@@ -123,13 +185,27 @@ function MainApp() {
   const { streakDays, waterGoalMl, stepGoal } = userGoals;
   const syncNotifications = useCallback(
     (reason: string) => {
-      if (!isAuthenticated) return;
+      if (!isAuthenticated || !isHydrated) return;
       NotificationScheduler.syncSchedules({
-        ...buildSyncOptions(todayLog, { streakDays, waterGoalMl, stepGoal }, currentUser?.id),
+        ...buildSyncOptions(
+          todayLog,
+          { streakDays, waterGoalMl, stepGoal },
+          currentUser?.id,
+          scheduledTrainingWeekdays
+        ),
         reason,
       }).catch(() => {});
     },
-    [isAuthenticated, todayLog, streakDays, waterGoalMl, stepGoal, currentUser?.id]
+    [
+      isAuthenticated,
+      isHydrated,
+      todayLog,
+      streakDays,
+      waterGoalMl,
+      stepGoal,
+      currentUser?.id,
+      scheduledTrainingWeekdays,
+    ]
   );
 
   // Trigger on data changes, login status change, or initial load
@@ -365,7 +441,10 @@ function MainApp() {
     setAuthModalVisible(false);
   }, []);
 
-  const handleOpenFoodVision = useCallback(() => openModal({ type: 'foodVision' }), [openModal]);
+  const handleOpenFoodVision = useCallback(() => {
+    if (draft) minimize();
+    openModal({ type: 'foodVision' });
+  }, [draft, minimize, openModal]);
 
   const handleCloseAuthModal = useCallback(() => setAuthModalVisible(false), []);
   const handleOnboardingStart = useCallback(() => setIsOnboardingActive(true), []);
@@ -479,6 +558,10 @@ function MainApp() {
             <OverlayHost screenWidth={screenWidth} />
           </View>
 
+          <ActiveWorkoutPill
+            hidden={activeModal?.type === 'foodVision' || activeModal?.type === 'barcodeScanner'}
+          />
+
           {/* Bottom Navigation: hidden while typing to Ria so the composer sits on the keyboard */}
           {activeTab === 'ria' && (isKeyboardVisible || isComposerFocused) ? null : (
             <BottomNavBar
@@ -489,6 +572,8 @@ function MainApp() {
           )}
         </SafeAreaView>
         <FirstMealWalkthrough activeTab={activeTab} onOpenRia={() => handleTabChange('ria')} />
+        <LiveSessionLayer />
+        <StartConflictHost />
       </View>
     );
   };
@@ -503,17 +588,33 @@ function MainApp() {
   );
 }
 
+function HydratedTrainingApp() {
+  return (
+    <TrainingSessionProvider>
+      <OverlayProvider>
+        <StatusBar style="dark" />
+        <NavigationBar style="dark" />
+        <MainApp />
+      </OverlayProvider>
+    </TrainingSessionProvider>
+  );
+}
+
+function UserTrainingProviders() {
+  return (
+    <TrainingProvider>
+      <HydratedTrainingApp />
+    </TrainingProvider>
+  );
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
       <SafeAreaProvider>
         <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
           <HealthProvider>
-            <OverlayProvider>
-              <StatusBar style="dark" />
-              <NavigationBar style="dark" />
-              <MainApp />
-            </OverlayProvider>
+            <UserTrainingProviders />
           </HealthProvider>
         </KeyboardProvider>
       </SafeAreaProvider>

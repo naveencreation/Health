@@ -14,6 +14,7 @@ describe('reminder registry', () => {
     expect(reminderId('water', '2026-10-10', 3)).toBe('calori_water_2026-10-10_3');
     expect(reminderId('weight', '2026-10-10')).toBe('calori_weight_2026-10-10');
     expect(isReminderId('calori_streak_2026-10-10')).toBe(true);
+    expect(isReminderId('calori_rest_sess_1')).toBe(false);
     expect(isReminderId('other_thing')).toBe(false);
   });
 
@@ -24,6 +25,7 @@ describe('reminder registry', () => {
       streak: { id: 'reminders-streak', lightColor: '#EA580C' },
       steps: { id: 'reminders-steps', lightColor: '#EA580C' },
       weight: { id: 'reminders-weight', lightColor: '#8B5CF6' },
+      workout: { id: 'reminders-workout', lightColor: '#4F46E5' },
     });
     expect(reminderChannelId('meal_dinner')).toBe('reminders-meals');
   });

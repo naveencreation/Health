@@ -1,4 +1,8 @@
 import React from 'react';
+jest.mock('@/features/training/hooks/useTraining', () => ({ useOptionalTraining: () => null }));
+jest.mock('@/features/training/hooks/useTrainingSession', () => ({
+  useOptionalTrainingSession: () => null,
+}));
 import { render } from '@testing-library/react-native';
 import {
   RIA_ACTION_NAMES,
@@ -34,6 +38,13 @@ const SAMPLE: Record<string, Record<string, unknown>> = {
   propose_plan_change: { calories: 1900, protein: 120, carbs: 200, fat: 60, reason: 'plateau' },
   propose_water: { amountMl: 250 },
   propose_weight: { weightKg: 70 },
+  propose_workout: {
+    title: 'Upper Push',
+    estMinutes: 35,
+    exercises: [
+      { exerciseId: 'bench-press', name: 'Bench Press', sets: 3, reps: '8-10', restSec: 120 },
+    ],
+  },
 };
 
 const goals = {

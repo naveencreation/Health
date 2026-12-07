@@ -24,6 +24,12 @@ import {
   RIA_TONE_LABELS,
 } from '@/screens/profile';
 import { AchievementCenterScreen } from '@/features/gamification';
+import {
+  ExerciseLicencesScreen,
+  GymProfileEditorScreen,
+  GymProfilesScreen,
+  TrainingSettingsScreen,
+} from '@/features/training';
 import { usePro, ProMembershipCard, ProPaywallModal } from '@/features/subscription';
 import { DEFAULT_AVATAR_URL } from '@/data/avatars';
 import { planFor } from '@/services/domain/plan';
@@ -33,7 +39,17 @@ import { fmtInt } from '@/utils/format';
 import { computeBmi, getBmiCategory } from '@/services/domain/bmi';
 
 export type ProfileSubView =
-  'main' | 'awards' | 'summary' | 'goals' | 'ria' | 'reminders' | 'account';
+  | 'main'
+  | 'awards'
+  | 'summary'
+  | 'goals'
+  | 'ria'
+  | 'reminders'
+  | 'account'
+  | 'trainingSettings'
+  | 'gymProfiles'
+  | 'gymEditor'
+  | 'licences';
 type SubView = Exclude<ProfileSubView, 'main'>;
 
 interface ProfileScreenProps {
@@ -60,6 +76,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
   const subScreens = useSubScreenStack<SubView>();
   const navStack = subScreens.stack;
   const [paywallVisible, setPaywallVisible] = useState(false);
+  const [editingGymId, setEditingGymId] = useState<string | undefined>(undefined);
 
   const handleOpenSubView = subScreens.open;
   const handleBack = subScreens.close;
@@ -84,6 +101,32 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
         return <RemindersScreen onBack={handleBack} />;
       case 'account':
         return <AccountScreen onBack={handleBack} onSignIn={onSignIn} onSignOut={onSignOut} />;
+      case 'trainingSettings':
+        return (
+          <TrainingSettingsScreen
+            onBack={handleBack}
+            onOpenGymProfiles={() => handleOpenSubView('gymProfiles', { nested: true })}
+            onOpenLicences={() => handleOpenSubView('licences', { nested: true })}
+          />
+        );
+      case 'gymProfiles':
+        return (
+          <GymProfilesScreen
+            onBack={handleBack}
+            onCreateGym={() => {
+              setEditingGymId(undefined);
+              handleOpenSubView('gymEditor', { nested: true });
+            }}
+            onEditGym={gymId => {
+              setEditingGymId(gymId);
+              handleOpenSubView('gymEditor', { nested: true });
+            }}
+          />
+        );
+      case 'gymEditor':
+        return <GymProfileEditorScreen gymId={editingGymId} onBack={handleBack} />;
+      case 'licences':
+        return <ExerciseLicencesScreen onBack={handleBack} />;
     }
   };
 
@@ -310,6 +353,22 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
             title="Account & security"
             subtitle={isGuest ? 'Guest · not backed up' : 'Sign out, delete account'}
             onPress={() => handleOpenSubView('account')}
+          />
+          <SettingsRow
+            icon="barbell-outline"
+            iconColor={Colors.trainingDark}
+            iconBackground={Colors.trainingLight}
+            title="Training settings"
+            subtitle="Rest timers, gym profiles, C2 calorie add-back"
+            onPress={() => handleOpenSubView('trainingSettings')}
+          />
+          <SettingsRow
+            icon="document-text-outline"
+            iconColor={Colors.trainingDark}
+            iconBackground={Colors.trainingLight}
+            title="Exercise art & licences"
+            subtitle="Workout Guide (CC BY-SA 4.0), Body Map (MIT)"
+            onPress={() => handleOpenSubView('licences')}
           />
         </SettingsSection>
       </ScrollView>

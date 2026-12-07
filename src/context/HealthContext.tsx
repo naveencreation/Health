@@ -56,6 +56,8 @@ import {
   addWorkout as addWorkoutTo,
   removeWorkout as removeWorkoutFrom,
   updateWorkout as updateWorkoutIn,
+  upsertTrainingActivity as upsertTrainingActivityIn,
+  removeTrainingActivity as removeTrainingActivityFrom,
   addSteps as addStepsTo,
   removeStepEntry as removeStepEntryFrom,
   batchUpdateDailySteps as batchUpdateStepsIn,
@@ -81,11 +83,14 @@ import { Monitoring } from '@/services/monitoring';
 import { mealPhotoService } from '@/services/storage/mealPhotoService';
 import { isMealPhotoStillUsed } from '@/services/storage/mealPhotoUsage';
 import { eraseDeviceSessionMirrors, eraseUserLocalData } from '@/services/storage/accountErasure';
+import { pauseTrainingSync, resumeTrainingSync } from '@/services/training/syncBarrier';
+import { migrateGuestTrainingToAccount } from '@/services/training/trainingMigration';
 import { loadLocalCustomFoods } from '@/services/storage/customFoodsStorage';
 import {
   GlobalKeys,
   ScopedBases,
   logoutKeys,
+  trainingDataKeys,
   getUserCustomFoodsKey,
   getUserGoalsKey,
   getUserLogsKey,
@@ -217,6 +222,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setCustomFoodsState(next);
   }, []);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [logsHydratedUid, setLogsHydratedUid] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
 
@@ -228,6 +234,8 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // True while a guest's account is being created, so the auth listener doesn't hydrate over their logs
   const guestSignUpRef = useRef(false);
   const firestoreGoalsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const logoutResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
   const currentUserRef = useRef<AuthUser | null>(null);
   // The pending-dates queue, last-confirmed copies, debounce and flush for dailyLogs live in LogSync
   // The one gate for every cloud write of the user's own data: the uid to write under, or null
@@ -258,6 +266,21 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   }
   const logSync = logSyncRef.current;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      logSync.cancel();
+      if (firestoreGoalsDebounceRef.current) {
+        clearTimeout(firestoreGoalsDebounceRef.current);
+        firestoreGoalsDebounceRef.current = null;
+      }
+      if (logoutResetTimerRef.current) {
+        clearTimeout(logoutResetTimerRef.current);
+        logoutResetTimerRef.current = null;
+      }
+    };
+  }, [logSync]);
   const latestLogsRef = useRef<Record<string, DailyLog>>({});
   // Edits made before hydration finished (date -> latest log), re-applied over the hydrated state
   const preHydrationEditsRef = useRef<Map<string, DailyLog>>(new Map());
@@ -448,6 +471,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
 
       hydratedUidRef.current = uid;
+      setLogsHydratedUid(uid);
       // Re-run the goals effect now that uploads are allowed, for goals still waiting to upload
       if (goalsPending || goalsEditedWhileHydratingRef.current.size > 0)
         setUserGoals(prev => ({ ...prev }));
@@ -588,13 +612,23 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return;
       }
       if (fbUser) {
+        resumeTrainingSync(fbUser.uid);
+        if (fromGuestSignUp) {
+          // D-A5: training data follows the guest into the new account (sign-in does not). It must
+          // be copied before currentUser changes, or the training providers hydrate the new uid
+          // from empty storage and overwrite the migrated data.
+          await migrateGuestTrainingToAccount(fbUser.uid).catch(() => 0);
+        }
         const userObj = toAuthUser(fbUser);
         setCurrentUser(userObj);
         Monitoring.setUserId(fbUser.uid);
         Monitoring.logEvent('user_session_start', { isAnonymous: fbUser.isAnonymous });
         await AsyncStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(userObj));
 
-        if (fromGuestSignUp) hydratedUidRef.current = fbUser.uid;
+        if (fromGuestSignUp) {
+          hydratedUidRef.current = fbUser.uid;
+          setLogsHydratedUid(fbUser.uid);
+        }
         if (hydratedUidRef.current !== fbUser.uid) {
           await fetchAndHydrateUserData(fbUser.uid, userObj);
         }
@@ -606,6 +640,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           if (!parsed?.isGuest) {
             setCurrentUser(null);
             hydratedUidRef.current = null;
+            setLogsHydratedUid(null);
           }
         }
       }
@@ -941,6 +976,28 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [selectedDate, commitLogs]
   );
 
+  const upsertTrainingActivity = useCallback(
+    (args: {
+      sessionId: string;
+      date: string;
+      previousDate?: string;
+      name: string;
+      durationMinutes: number;
+      caloriesBurned: number;
+      loggedAt: string;
+    }) => {
+      commitLogs(logs => upsertTrainingActivityIn(logs, args));
+    },
+    [commitLogs]
+  );
+
+  const removeTrainingActivity = useCallback(
+    (sessionId: string, date: string) => {
+      commitLogs(logs => removeTrainingActivityFrom(logs, { sessionId, date }));
+    },
+    [commitLogs]
+  );
+
   const addSteps = useCallback(
     (count: number) => {
       commitLogs(logs => addStepsTo(logs, { date: selectedDate, count }, toDateString()));
@@ -1081,6 +1138,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       try {
         const userCredential = await signInWithEmailAndPassword(auth, normalizedEmail, pass);
         const fbUser = userCredential.user;
+        resumeTrainingSync(fbUser.uid);
         const userObj = toAuthUser(fbUser, { fallbackEmail: normalizedEmail });
         setCurrentUser(userObj);
         await AsyncStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(userObj));
@@ -1118,6 +1176,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             data.password
           );
           const fbUser = userCredential.user;
+          resumeTrainingSync(fbUser.uid);
           if (guestEntitlement.isPro) await PaymentService.saveEntitlement(guestEntitlement);
 
           await updateProfile(fbUser, { displayName: data.name }).catch(() => {});
@@ -1210,14 +1269,23 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // Edits made while hydrating were never queued; queue them so they count as unsynced
       logSync.addPending(signedInUid, preHydrationEditsRef.current.keys());
     }
+    let flushTimeoutId: ReturnType<typeof setTimeout> | null = null;
     const synced = await Promise.race([
       logSync.flush(),
-      new Promise<boolean>(resolve => setTimeout(() => resolve(false), 5000)),
+      new Promise<boolean>(resolve => {
+        flushTimeoutId = setTimeout(() => resolve(false), 5000);
+      }),
     ]);
+    if (flushTimeoutId) clearTimeout(flushTimeoutId);
     if (!synced && !force) return false;
+    if (signedInUid && !(await pauseTrainingSync(signedInUid))) {
+      resumeTrainingSync(signedInUid);
+      return false;
+    }
 
     isLoggingOutRef.current = true;
     hydratedUidRef.current = null;
+    setLogsHydratedUid(null);
     preHydrationEditsRef.current.clear();
 
     // Invalidate in-memory API key cache so next login restores from Firestore
@@ -1247,19 +1315,35 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           key => synced || key !== getUserLogsKey(uid ?? '')
         );
         await AsyncStorage.multiRemove(keysToClear);
+        // Training data is per user too: clear it unless unsynced ops are still queued
+        if (uid) {
+          const pending = await ScopedStorage.getItem<unknown[]>(
+            ScopedBases.trainingSyncQueue,
+            uid,
+            []
+          );
+          if (!Array.isArray(pending) || pending.length === 0) {
+            await AsyncStorage.multiRemove(trainingDataKeys(uid));
+          }
+        }
       } catch (storageErr) {
         console.warn('AsyncStorage clear error on logout:', storageErr);
       }
 
-      setTimeout(() => {
-        isLoggingOutRef.current = false;
-      }, 500);
+      if (logoutResetTimerRef.current) clearTimeout(logoutResetTimerRef.current);
+      if (mountedRef.current) {
+        logoutResetTimerRef.current = setTimeout(() => {
+          logoutResetTimerRef.current = null;
+          isLoggingOutRef.current = false;
+        }, 500);
+      }
     }
     return true;
   }, []);
 
   const deleteAccount = useCallback(
     async (password?: string): Promise<{ success: boolean; error?: string }> => {
+      let accountDeleted = false;
       try {
         const fbUser = auth.currentUser;
         // Reauthenticate before touching data: a stale login would fail deleteUser after the purge
@@ -1275,8 +1359,13 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
         }
 
+        if (fbUser && !(await pauseTrainingSync(fbUser.uid))) {
+          resumeTrainingSync(fbUser.uid);
+          return { success: false, error: 'Training sync is still finishing. Please try again.' };
+        }
         isLoggingOutRef.current = true;
         hydratedUidRef.current = null;
+        setLogsHydratedUid(null);
         preHydrationEditsRef.current.clear();
         logSync.cancel();
         if (firestoreGoalsDebounceRef.current) clearTimeout(firestoreGoalsDebounceRef.current);
@@ -1294,7 +1383,16 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           await mealPhotoService.deleteLocalPhotos(photoUris).catch(() => {});
 
           // 1. Purge all user subcollections in Firestore before root document deletion (prevents orphaned PII)
-          const subcollections = ['dailyLogs', 'customFoods', 'chatHistory'];
+          const subcollections = [
+            'dailyLogs',
+            'customFoods',
+            'chatHistory',
+            'workoutSessions',
+            'routines',
+            'customExercises',
+            'gymProfiles',
+            'trainingMeta',
+          ];
           for (const sub of subcollections) {
             try {
               const colRef = collection(db, 'users', uid, sub);
@@ -1330,7 +1428,9 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           // 3. Delete user from Firebase Auth
           try {
             await deleteUser(fbUser);
+            accountDeleted = true;
           } catch (authErr: any) {
+            resumeTrainingSync(uid);
             isLoggingOutRef.current = false;
             return {
               success: false,
@@ -1360,11 +1460,16 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         return { success: true };
       } catch (err: any) {
+        if (!accountDeleted && auth.currentUser?.uid) resumeTrainingSync(auth.currentUser.uid);
         return { success: false, error: err.message || 'Failed to delete account' };
       } finally {
-        setTimeout(() => {
-          isLoggingOutRef.current = false;
-        }, 500);
+        if (logoutResetTimerRef.current) clearTimeout(logoutResetTimerRef.current);
+        if (mountedRef.current) {
+          logoutResetTimerRef.current = setTimeout(() => {
+            logoutResetTimerRef.current = null;
+            isLoggingOutRef.current = false;
+          }, 500);
+        }
       }
     },
     []
@@ -1476,6 +1581,11 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const dailyLogValue = useMemo<DailyLogContextValue>(
     () => ({
+      isDailyLogHydrated:
+        isLoaded &&
+        (!currentUser ||
+          !canSync(currentUser, currentUser.id) ||
+          logsHydratedUid === currentUser.id),
       todayStr,
       selectedDate,
       setSelectedDate,
@@ -1501,6 +1611,8 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       addWorkout,
       updateWorkout,
       removeWorkout,
+      upsertTrainingActivity,
+      removeTrainingActivity,
       addSteps,
       removeStepEntry,
       batchUpdateDailySteps,
@@ -1509,6 +1621,9 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       deleteWeightEntry,
     }),
     [
+      isLoaded,
+      currentUser,
+      logsHydratedUid,
       todayStr,
       selectedDate,
       shiftDate,
@@ -1533,6 +1648,8 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       addWorkout,
       updateWorkout,
       removeWorkout,
+      upsertTrainingActivity,
+      removeTrainingActivity,
       addSteps,
       removeStepEntry,
       batchUpdateDailySteps,

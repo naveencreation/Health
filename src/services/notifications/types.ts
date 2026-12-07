@@ -30,6 +30,10 @@ export interface NotificationSettings {
     enabled: boolean;
     time: string; // e.g. "07:30"
   };
+  workout?: {
+    enabled: boolean;
+    time: string; // e.g. "18:00"
+  };
 }
 
 /** A partial change to the current shape; each block merges into the stored one. */
@@ -41,6 +45,7 @@ export interface NotificationSettingsUpdate {
   steps?: Partial<NotificationSettings['steps']>;
   streak?: Partial<NotificationSettings['streak']>;
   weight?: Partial<NotificationSettings['weight']>;
+  workout?: Partial<NonNullable<NotificationSettings['workout']>>;
 }
 
 /** On/off flags carried by the user's goals, used to seed first-run settings. */
@@ -49,6 +54,14 @@ export interface SeedGoalsInput {
   mealReminder?: boolean;
   stepReminder?: boolean;
   streakReminder?: boolean;
+}
+
+/** Weekday index matching `Date.prototype.getDay()` (`0` = Sunday .. `6` = Saturday). */
+export type ReminderWeekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+/** Optional scheduler options for aligning reminders with training schedules. */
+export interface SyncOptions {
+  scheduledTrainingWeekdays?: ReminderWeekday[];
 }
 
 /** What the OS hands back in `content.data` when the user taps a reminder. */

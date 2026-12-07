@@ -15,6 +15,7 @@ export interface NutritionContextInput {
     fat: number;
   };
   metabolicInsight?: MetabolicInsight;
+  trainingSummary?: UserNutritionContext['trainingSummary'];
 }
 
 /** What Ria is told about the user's goals and today's log in the system prompt. */
@@ -24,6 +25,7 @@ export function buildNutritionContext({
   currentLog,
   totals,
   metabolicInsight,
+  trainingSummary,
 }: NutritionContextInput): UserNutritionContext {
   return {
     name: firstName,
@@ -47,6 +49,7 @@ export function buildNutritionContext({
     age: goals.age,
     gender: goals.gender,
     metabolicInsight,
+    trainingSummary,
     loggedMealsToday: currentLog.meals.map(m => ({
       name: m.name,
       mealType: m.mealType,

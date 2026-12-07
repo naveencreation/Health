@@ -6,5 +6,15 @@
       "@/*": ["./src/*"]
     },
     "types": ["jest", "node"]
-  }
+  },
+  "exclude": [
+    "docs",
+    ".expo-training-export",
+    "${configDir}/node_modules",
+    "${configDir}/babel.config.js",
+    "${configDir}/metro.config.js",
+    "${configDir}/jest.config.js",
+    "${configDir}/android",
+    "${configDir}/ios"
+  ]
 }

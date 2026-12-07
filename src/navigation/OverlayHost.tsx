@@ -19,6 +19,7 @@ import {
 // Subscreens
 import { WaterTrackerScreen, WeightTrackerScreen, StepTrackerScreen } from '@/screens';
 import { GoalsScreen } from '@/screens/profile';
+import { TrainingHubScreen } from '@/features/training';
 
 // Overlays that slide in over the tabs, all rendered with the same SlideInSubScreen wrapper
 const SLIDE_IN_SCREENS: [ActiveModalType, React.ComponentType<{ onBack: () => void }>][] = [
@@ -26,6 +27,7 @@ const SLIDE_IN_SCREENS: [ActiveModalType, React.ComponentType<{ onBack: () => vo
   ['weightTracker', WeightTrackerScreen],
   ['stepTracker', StepTrackerScreen],
   ['goals', GoalsScreen],
+  ['trainingHub', TrainingHubScreen],
 ];
 
 export interface OverlayHostProps {
@@ -106,7 +108,19 @@ export const OverlayHost: React.FC<OverlayHostProps> = ({ screenWidth }) => {
             onClosed={finishDismiss}
             zIndex={200}
           >
-            <Screen onBack={dismissModal} />
+            {type === 'trainingHub' ? (
+              <TrainingHubScreen
+                onBack={dismissModal}
+                initialScreen={
+                  activeModal?.type === 'trainingHub' ? activeModal.initialScreen : undefined
+                }
+                initialSessionId={
+                  activeModal?.type === 'trainingHub' ? activeModal.sessionId : undefined
+                }
+              />
+            ) : (
+              <Screen onBack={dismissModal} />
+            )}
           </SlideInSubScreen>
         ) : null
       )}

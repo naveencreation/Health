@@ -1,0 +1,101 @@
+import { getExerciseCatalog } from '../../data/exerciseCatalog';
+import { applyExerciseVisibility, searchExercises } from '../exerciseSearch';
+
+describe('exerciseSearch', () => {
+  const catalog = getExerciseCatalog();
+
+  it('hides a built-in exercise from selection without changing the shared catalogue', () => {
+    const visible = applyExerciseVisibility(catalog, { 'bench-press': { hidden: true } });
+    expect(
+      searchExercises({ exercises: visible, query: 'bench press' }).some(
+        ex => ex.id === 'bench-press'
+      )
+    ).toBe(false);
+    expect(
+      searchExercises({ exercises: visible, query: 'bench press', includeArchived: true }).some(
+        ex => ex.id === 'bench-press'
+      )
+    ).toBe(true);
+    expect(catalog.find(ex => ex.id === 'bench-press')?.archived).not.toBe(true);
+    expect(
+      searchExercises({
+        exercises: applyExerciseVisibility(catalog, { 'bench-press': { hidden: false } }),
+        query: 'bench press',
+      }).some(ex => ex.id === 'bench-press')
+    ).toBe(true);
+  });
+
+  it('expands common gym abbreviations and ranks exact/prefix matches first', () => {
+    const incDb = searchExercises({ exercises: catalog, query: 'inc db' });
+    expect(incDb.length).toBeGreaterThan(0);
+    expect(incDb.some(e => e.id === 'incline-dumbbell-press')).toBe(true);
+    expect(searchExercises({ exercises: catalog, query: 'inc db press' })[0].id).toBe(
+      'incline-dumbbell-press'
+    );
+
+    const rdl = searchExercises({ exercises: catalog, query: 'rdl' });
+    expect(rdl.some(e => e.id === 'romanian-deadlift')).toBe(true);
+
+    const ohp = searchExercises({ exercises: catalog, query: 'ohp' });
+    expect(ohp.some(e => e.id === 'overhead-press')).toBe(true);
+  });
+
+  it('applies AND across filter groups and OR within each group + myGymOnly filter', () => {
+    const filtered = searchExercises({
+      exercises: catalog,
+      muscles: ['chest', 'triceps'],
+      equipment: ['Dumbbell'],
+      myGymOnly: true,
+      gym: { equipment: ['Dumbbell', 'Bodyweight'] },
+    });
+    expect(filtered.length).toBeGreaterThan(0);
+    for (const ex of filtered) {
+      expect(ex.equipment).toBe('Dumbbell');
+      expect(
+        ex.primaryMuscle === 'chest' ||
+          ex.primaryMuscle === 'triceps' ||
+          ex.secondaryMuscles.includes('chest') ||
+          ex.secondaryMuscles.includes('triceps')
+      ).toBe(true);
+    }
+  });
+
+  it('searches across 302 exercises in well under 50 ms', () => {
+    // Warm WeakMap index first
+    searchExercises({ exercises: catalog, query: 'bench' });
+
+    const start = performance.now();
+    const res = searchExercises({ exercises: catalog, query: 'dumbbell chest' });
+    const elapsedMs = performance.now() - start;
+
+    expect(res.length).toBeGreaterThan(0);
+    expect(elapsedMs).toBeLessThan(50);
+  });
+
+  it('sorts Beginner -> Intermediate -> Advanced with alphabetical tie-breaking when beginnerFirst is true', () => {
+    const res = searchExercises({
+      exercises: catalog,
+      muscles: ['chest'],
+      beginnerFirst: true,
+    });
+    expect(res.length).toBeGreaterThan(5);
+
+    const rank: Record<string, number> = { Beginner: 0, Intermediate: 1, Advanced: 2 };
+    for (let i = 1; i < res.length; i++) {
+      const prev = res[i - 1];
+      const curr = res[i];
+      expect(rank[prev.level]).toBeLessThanOrEqual(rank[curr.level]);
+      if (prev.level === curr.level) {
+        expect(prev.name.localeCompare(curr.name)).toBeLessThanOrEqual(0);
+      }
+    }
+
+    // Query relevance score still overrides beginnerFirst ranking
+    const queryRes = searchExercises({
+      exercises: catalog,
+      query: 'bench press',
+      beginnerFirst: true,
+    });
+    expect(queryRes[0].id).toBe('bench-press');
+  });
+});

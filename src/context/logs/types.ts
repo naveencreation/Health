@@ -13,6 +13,8 @@ export type WorkoutUpdates = Partial<
 >;
 
 export interface DailyLogContextValue {
+  /** Whether this user's local and cloud log hydration has finished. */
+  isDailyLogHydrated: boolean;
   /** Local YYYY-MM-DD for the real today; updates at midnight and on app resume. */
   todayStr: string;
   selectedDate: string;
@@ -51,6 +53,16 @@ export interface DailyLogContextValue {
   addWorkout: (name: string, durationMinutes: number, caloriesBurned: number) => void;
   updateWorkout: (id: string, updates: WorkoutUpdates) => void;
   removeWorkout: (id: string) => void;
+  upsertTrainingActivity: (args: {
+    sessionId: string;
+    date: string;
+    previousDate?: string;
+    name: string;
+    durationMinutes: number;
+    caloriesBurned: number;
+    loggedAt: string;
+  }) => void;
+  removeTrainingActivity: (sessionId: string, date: string) => void;
   addSteps: (stepsCount: number) => void;
   removeStepEntry: (id: string, date?: string) => void;
   batchUpdateDailySteps: (

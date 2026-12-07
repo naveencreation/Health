@@ -8,13 +8,20 @@
 import type { MealType } from '@/types';
 
 export type ReminderKind =
-  'meal_breakfast' | 'meal_lunch' | 'meal_dinner' | 'water' | 'steps' | 'streak' | 'weight';
+  | 'meal_breakfast'
+  | 'meal_lunch'
+  | 'meal_dinner'
+  | 'water'
+  | 'steps'
+  | 'streak'
+  | 'weight'
+  | 'workout';
 
 /** One settings block and one Android channel per group. */
-export type ReminderGroup = 'meals' | 'water' | 'steps' | 'streak' | 'weight';
+export type ReminderGroup = 'meals' | 'water' | 'steps' | 'streak' | 'weight' | 'workout';
 
 /** Where a tap on the notification goes (the `route` in the notification data). */
-export type ReminderRoute = 'food_vision' | 'water' | 'weight' | 'today';
+export type ReminderRoute = 'food_vision' | 'water' | 'weight' | 'today' | 'training';
 
 /**
  * Android channel ids and light colours. Channels are created once per install, so changing
@@ -26,7 +33,10 @@ export const REMINDER_CHANNELS: Record<ReminderGroup, { id: string; lightColor: 
   streak: { id: 'reminders-streak', lightColor: '#EA580C' },
   steps: { id: 'reminders-steps', lightColor: '#EA580C' },
   weight: { id: 'reminders-weight', lightColor: '#8B5CF6' },
+  workout: { id: 'reminders-workout', lightColor: '#4F46E5' },
 };
+
+export const REST_TIMER_CHANNEL = { id: 'rest_timer', lightColor: '#4F46E5' } as const;
 
 export interface ReminderCopy {
   title: string;
@@ -50,7 +60,7 @@ export interface ReminderDef {
   doneCopy?: ReminderCopy;
 }
 
-type TimedKind = 'meal_breakfast' | 'meal_lunch' | 'meal_dinner' | 'weight';
+type TimedKind = 'meal_breakfast' | 'meal_lunch' | 'meal_dinner' | 'weight' | 'workout';
 type FixedKind = 'steps' | 'streak';
 
 /** Per-kind times are guaranteed for the kinds that have them, so readers need no assertion. */
@@ -147,6 +157,18 @@ export const REMINDERS: Record<ReminderKind, ReminderDef> &
       body: 'Time for a fresh glass of water to keep your body energized.',
     },
   },
+  workout: {
+    kind: 'workout',
+    group: 'workout',
+    route: 'training',
+    priority: 2.8,
+    defaultEnabled: false,
+    defaultTime: '18:00',
+    copy: {
+      title: '🏋️ Time to Train',
+      body: 'Your planned workout is ready whenever you are.',
+    },
+  },
 };
 
 /** Planner order: meals first, then weight, steps, streak, water. */
@@ -163,9 +185,11 @@ export const groupDefaultEnabled = (group: ReminderGroup): boolean =>
 
 /** Every scheduled reminder id starts with this; the reconciler only touches such ids. */
 export const REMINDER_ID_PREFIX = 'calori_';
+export const REST_TIMER_ID_PREFIX = 'calori_rest_';
 
 /** `calori_<kind>_<YYYY-MM-DD>` (water adds `_<slot>`): the format already scheduled on phones. */
 export const reminderId = (kind: ReminderKind, dateStr: string, slot?: number): string =>
   `${REMINDER_ID_PREFIX}${kind}_${dateStr}${slot === undefined ? '' : `_${slot}`}`;
 
-export const isReminderId = (id: string): boolean => id.startsWith(REMINDER_ID_PREFIX);
+export const isReminderId = (id: string): boolean =>
+  id.startsWith(REMINDER_ID_PREFIX) && !id.startsWith(REST_TIMER_ID_PREFIX);

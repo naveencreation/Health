@@ -56,6 +56,10 @@ export function normalizeSettings(raw: unknown, seed?: SeedGoalsInput): Notifica
       enabled: bool(r.weight?.enabled, r.weightReminder) ?? D.weight.enabled,
       time: time(r.weight?.time, D.weight.time),
     },
+    workout: {
+      enabled: bool(r.workout?.enabled) ?? D.workout?.enabled ?? false,
+      time: time(r.workout?.time, D.workout?.time ?? '18:00'),
+    },
   };
 }
 
@@ -75,5 +79,9 @@ export function applySettingsUpdate(
     steps: { ...current.steps, ...defined(updates.steps) },
     streak: { ...current.streak, ...defined(updates.streak) },
     weight: { ...current.weight, ...defined(updates.weight) },
+    workout: {
+      ...(current.workout ?? { enabled: false, time: '18:00' }),
+      ...defined(updates.workout),
+    },
   });
 }

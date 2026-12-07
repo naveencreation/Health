@@ -149,12 +149,27 @@ export const Colors = {
   weightLoss: '#10B981', // Emerald for weight loss delta per DESIGN.md
   weightGain: '#F43F5E', // Rose Coral for weight gain delta
 
+  // Training & Strength (Approved Indigo Accent)
+  training: '#4F46E5',
+  trainingSecondary: '#6366F1',
+  trainingLight: '#EEF2FF',
+  trainingTrack: '#E0E7FF',
+  trainingBorder: '#C7D2FE',
+  trainingDark: '#3730A3',
+  // Muscle heat tiers 0 and 2 (tiers 1/3/4 reuse trainingBorder/trainingSecondary/training)
+  trainingHeat0: '#E8ECF8',
+  trainingHeat2: '#818CF8',
+  // Hairline borders for warning / error tinted chips and buttons
+  warningBorder: '#FDE68A',
+  errorBorder: '#FECACA',
+
   // Insights hero gradient (light coral -> primary -> deep coral)
   heroGradientStart: '#FFB38A',
   heroGradientEnd: '#E2583A',
 
   // Chart tokens (Insights)
   chartGrid: '#EEF0F3', // soft horizontal grid lines
+  chartGridDashed: 'rgba(15, 23, 42, 0.04)', // dashed (4,4) gridlines in Training charts
   stepsMet: '#FDBA74', // step bars on days that met the goal
   waterOther: '#7DD3FC', // non-water drinks in the water tooltip
 

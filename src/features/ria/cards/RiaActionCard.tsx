@@ -20,6 +20,7 @@ import { RiaSuggestionCardView } from './RiaSuggestionCardView';
 import { RiaPlanChangeCardView } from './RiaPlanChangeCardView';
 import { RiaMacroVisualizerCardView } from './RiaMacroVisualizerCardView';
 import { RiaPlateDistributionCardView } from './RiaPlateDistributionCardView';
+import { RiaWorkoutCardView } from './RiaWorkoutCardView';
 
 export interface RiaActionCardProps {
   card: RiaCard;
@@ -117,5 +118,8 @@ export const RiaActionCard: React.FC<RiaActionCardProps> = ({
       return (
         <RiaPlateDistributionCardView data={card.data} testID={`${testID}-plate-distribution`} />
       );
+
+    case 'workout':
+      return <RiaWorkoutCardView data={card.data} testID={`${testID}-workout`} />;
   }
 };

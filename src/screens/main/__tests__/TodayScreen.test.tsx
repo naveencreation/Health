@@ -5,6 +5,10 @@ import type { LoggedMealItem, MealType } from '@/types';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
+jest.mock('@/features/training', () => ({
+  TrainingTodayCard: () => null,
+  useOptionalTrainingSession: () => null,
+}));
 jest.mock('@/components/common/AnimatedProgressBar', () => ({ AnimatedProgressBar: () => null }));
 
 // The screen's own pieces: the meals and the metric grid are real, the rest are stubs
