@@ -1,6 +1,8 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Colors } from '@/theme/colors';
+import { toDateString } from '@/utils/dateUtils';
 import { TrainingDashboardScreen } from '../TrainingDashboardScreen';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
@@ -38,6 +40,8 @@ const baseTraining = () => ({
     {
       id: 'p1',
       name: 'Push pull',
+      daysPerWeek: 3,
+      level: 'Beginner',
       days: [
         { label: 'Push', exercises: ['bench-press'] },
         { label: 'Pull', exercises: ['barbell-row'] },
@@ -70,19 +74,40 @@ describe('TrainingDashboardScreen', () => {
     mockTraining = baseTraining();
   });
 
-  it('shows one shared empty state with a primary start action and two secondary routes', async () => {
+  it('new user: one hero with a single filled primary, week card, programs with art', async () => {
     const onNavigate = jest.fn();
     const screen = await renderScreen(onNavigate);
 
-    expect(screen.getByTestId('dashboard-empty-state')).toBeTruthy();
-    expect(screen.getByText('Start a workout')).toBeTruthy();
-    await fireEvent.press(screen.getByText('Browse library'));
-    expect(onNavigate).toHaveBeenCalledWith('library');
-    await fireEvent.press(screen.getByText('Pick a program'));
-    expect(onNavigate).toHaveBeenCalledWith('routines');
-    // The tile grid that duplicated the section tabs, and its hardcoded count, are gone
-    expect(screen.queryByText('302 verified')).toBeNull();
-    expect(screen.queryByText('Analytics')).toBeNull();
+    expect(screen.getByText('Ready for your first workout?')).toBeTruthy();
+    expect(screen.getAllByText('Start')).toHaveLength(1);
+    expect(screen.getByTestId('dashboard-start-btn')).toBeTruthy();
+    expect(screen.getByTestId('dashboard-week')).toBeTruthy();
+    expect(screen.getByText('0/3 workouts')).toBeTruthy();
+    expect(screen.queryByText(/wk streak/)).toBeNull();
+    expect(screen.getByTestId('dashboard-programs')).toBeTruthy();
+    expect(screen.getAllByTestId('dashboard-program-art').length).toBeGreaterThan(0);
+    expect(screen.getByText('Train to see your muscle balance')).toBeTruthy();
+    expect(screen.queryByText('Start your first workout')).toBeNull();
+    expect(screen.queryByText('Browse library')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('dashboard-follow-program'));
+    expect(onNavigate).toHaveBeenCalledWith('routines', { segment: 'programs' });
+    await fireEvent.press(screen.getByTestId('dashboard-program-p1'));
+    expect(onNavigate).toHaveBeenCalledWith(
+      'programDetail',
+      expect.objectContaining({ program: expect.objectContaining({ id: 'p1' }) })
+    );
+  });
+
+  it('quick actions are outlined chips, not filled primaries', async () => {
+    const screen = await renderScreen();
+    for (const label of ['Empty', 'Routines', 'By muscle', 'Log past']) {
+      const chip = screen.getByTestId(`dashboard-chip-${label}`);
+      const style = Object.assign({}, ...[chip.props.style].flat(Infinity).filter(Boolean));
+      expect(style.backgroundColor).not.toBe(Colors.training);
+      expect(style.borderWidth).toBe(1);
+      expect(style.minHeight).toBeGreaterThanOrEqual(44);
+    }
   });
 
   it('formats recent sessions with human dates, durations and volume', async () => {
@@ -105,6 +130,8 @@ describe('TrainingDashboardScreen', () => {
     expect(screen.getByText(/Fri 4 Dec/)).toBeTruthy();
     expect(screen.getByText(/1 h 15 min/)).toBeTruthy();
     expect(screen.getByText(/10\.5 t/)).toBeTruthy();
+    expect(screen.getByTestId('dashboard-recent')).toBeTruthy();
+    expect(screen.queryByTestId('dashboard-programs')).toBeNull();
     expect(screen.queryByText(/2026-12-04/)).toBeNull();
     expect(screen.queryByText(/75:00/)).toBeNull();
     await fireEvent.press(screen.getByLabelText(/^Push day, /));
@@ -140,6 +167,37 @@ describe('TrainingDashboardScreen', () => {
     };
     const screen = await renderScreen();
     expect(screen.getByTestId('dashboard-upcoming')).toBeTruthy();
-    expect(screen.getByText('Pull')).toBeTruthy();
+    expect(screen.getByText(/Pull/)).toBeTruthy();
+  });
+
+  it('hero label reads Start before any session today', async () => {
+    const screen = await renderScreen();
+    expect(screen.getByTestId('dashboard-start-btn').props.accessibilityLabel).toBe(
+      'Start workout'
+    );
+    expect(screen.queryByText('Train again')).toBeNull();
+  });
+
+  it('hero label reads Train again once a session exists today', async () => {
+    mockTraining.sessions = [
+      {
+        id: 'today',
+        name: 'Push day',
+        date: toDateString(),
+        startedAt: new Date().toISOString(),
+        endedAt: new Date().toISOString(),
+        durationSec: 1800,
+        totalVolumeKg: 1000,
+        prCount: 0,
+        exercises: [],
+      },
+    ];
+    const screen = await renderScreen();
+    expect(screen.getAllByText('Train again').length).toBeGreaterThan(0);
+  });
+
+  it('shows the weekly goal ring on the week card', async () => {
+    const screen = await renderScreen();
+    expect(screen.getByTestId('week-goal-ring')).toBeTruthy();
   });
 });

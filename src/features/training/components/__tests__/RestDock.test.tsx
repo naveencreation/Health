@@ -1,8 +1,19 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { RestDock } from '../RestDock';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@/utils/haptics', () => ({
+  haptics: {
+    selection: jest.fn(() => Promise.resolve()),
+    impactLight: jest.fn(() => Promise.resolve()),
+    impactMedium: jest.fn(() => Promise.resolve()),
+    impactHeavy: jest.fn(() => Promise.resolve()),
+    success: jest.fn(() => Promise.resolve()),
+    warning: jest.fn(() => Promise.resolve()),
+  },
+}));
+import { haptics } from '@/utils/haptics';
 jest.mock('@/navigation/OverlayContext', () => ({ useBackHandler: jest.fn() }));
 
 const baseProps = {
@@ -29,6 +40,7 @@ describe('RestDock', () => {
       <RestDock {...baseProps} restEndsAtMs={Date.now() + 84_000} />
     );
     expect(getByTestId('rest-dock')).toBeTruthy();
+    expect(getByTestId('rest-drain-bar')).toBeTruthy();
     expect(getByText(/^1:2[34]$/)).toBeTruthy();
 
     await fireEvent.press(getByLabelText('Add 15 seconds to rest'));
@@ -51,5 +63,34 @@ describe('RestDock', () => {
     const banner = getByTestId('rest-done-banner');
     expect(banner.props.accessibilityLiveRegion).toBe('polite');
     expect(getByText('Rest done · Set 3 ready')).toBeTruthy();
+  });
+
+  describe('last-3-seconds haptics follow the vibrate setting', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const runIntoLastSeconds = async (vibrate?: boolean) => {
+      await render(
+        <RestDock
+          {...baseProps}
+          restEndsAtMs={Date.now() + 5_000}
+          {...(vibrate === undefined ? {} : { vibrate })}
+        />
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(2_500);
+      });
+    };
+
+    it('buzzes when vibrate is on', async () => {
+      await runIntoLastSeconds(true);
+      expect(haptics.impactLight).toHaveBeenCalled();
+    });
+
+    it('stays silent when vibrate is off or omitted', async () => {
+      await runIntoLastSeconds(false);
+      await runIntoLastSeconds();
+      expect(haptics.impactLight).not.toHaveBeenCalled();
+    });
   });
 });

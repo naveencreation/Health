@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import { useDailyLog, useGoals } from '@/context';
@@ -234,14 +235,14 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
               valueColor={Colors.primary}
             />
           </View>
-          <Pressable
+          <PressableScale
             onPress={() => setExplainerVisible(true)}
             style={styles.linkBtn}
             accessibilityRole="button"
             accessibilityLabel="How workout calories are calculated"
           >
             <Text style={styles.linkText}>How workout calories are calculated</Text>
-          </Pressable>
+          </PressableScale>
           {!editing ? (
             <Button
               variant="training"
@@ -424,7 +425,7 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
         ))}
 
         {!editing ? (
-          <Pressable
+          <PressableScale
             onPress={() => setConfirmDelete(true)}
             style={styles.deleteBtn}
             accessibilityRole="button"
@@ -433,7 +434,7 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
           >
             <Ionicons name="trash-outline" size={18} color={Colors.errorDark} />
             <Text style={styles.deleteText}>Delete workout</Text>
-          </Pressable>
+          </PressableScale>
         ) : null}
       </ScrollView>
 

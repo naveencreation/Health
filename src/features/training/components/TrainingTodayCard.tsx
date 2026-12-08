@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { LabelMorph, PressableScale } from '@/components/motion';
 import { Colors } from '@/theme/colors';
 import { Fonts, ArchitecturalSurfaces } from '@/theme/typography';
 import { useOverlay } from '@/navigation/OverlayContext';
@@ -66,36 +67,36 @@ export const TrainingTodayCard: React.FC<TrainingTodayCardProps> = ({
 
   return (
     <View style={[styles.wrapper, flush && styles.wrapperFlush]} testID={testID}>
-      <Pressable
-        onPress={openHub}
-        style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-        accessibilityRole="button"
-        accessibilityLabel={`Gym and training, ${headline}. Open training`}
-      >
-        <View style={styles.topRow}>
-          <View style={styles.copy}>
-            <Text style={styles.eyebrow}>Gym & Training</Text>
-            <Text style={styles.title} numberOfLines={1}>
-              {headline}
-            </Text>
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {subtitle}
-            </Text>
-          </View>
+      <View style={styles.card}>
+        <PressableScale
+          onPress={openHub}
+          style={styles.copy}
+          size="large"
+          accessibilityRole="button"
+          accessibilityLabel={`Gym and training, ${headline}. Open training`}
+        >
+          <Text style={styles.eyebrow}>Gym & Training</Text>
+          <Text style={styles.title} numberOfLines={1}>
+            {headline}
+          </Text>
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        </PressableScale>
 
-          <Pressable
-            onPress={() => (draft ? expand() : setStartSheetOpen(true))}
-            style={[styles.quickBtn, draft ? styles.quickBtnActive : styles.quickBtnIdle]}
-            accessibilityRole="button"
-            accessibilityLabel={draft ? 'Resume workout' : 'Start workout'}
-            testID="today-training-quick-btn"
-          >
-            <Text style={[styles.quickBtnText, !draft && styles.quickBtnTextIdle]}>
-              {draft ? 'Resume' : 'Start'}
-            </Text>
-          </Pressable>
-        </View>
-      </Pressable>
+        <PressableScale
+          onPress={() => (draft ? expand() : setStartSheetOpen(true))}
+          style={[styles.quickBtn, draft ? styles.quickBtnActive : styles.quickBtnIdle]}
+          accessibilityRole="button"
+          accessibilityLabel={draft ? 'Resume workout' : 'Start workout'}
+          testID="today-training-quick-btn"
+        >
+          <LabelMorph
+            label={draft ? 'Resume' : 'Start'}
+            style={[styles.quickBtnText, !draft && styles.quickBtnTextIdle]}
+          />
+        </PressableScale>
+      </View>
 
       <StartWorkoutSheet
         visible={startSheetOpen}
@@ -120,14 +121,12 @@ const styles = StyleSheet.create({
     ...ArchitecturalSurfaces.card,
     paddingHorizontal: 16,
     paddingVertical: 14,
-  },
-  cardPressed: {
-    transform: [{ scale: 0.99 }],
-  },
-  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  cardPressed: {
+    transform: [{ scale: 0.99 }],
   },
   copy: {
     flex: 1,

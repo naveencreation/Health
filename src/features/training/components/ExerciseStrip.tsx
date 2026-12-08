@@ -3,6 +3,8 @@ import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { NumberRoll } from '@/components/motion/NumberRoll';
+import { ProgressFill } from '@/components/motion/ProgressRing';
 import { SessionExercise } from '../types/training.types';
 import { getSupersetBadges } from '../services/supersetHelpers';
 
@@ -36,6 +38,9 @@ export const ExerciseStrip: React.FC<ExerciseStripProps> = ({
   useEffect(() => {
     scrollToActive();
   }, [scrollToActive]);
+
+  const totalSets = exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
+  const doneSets = exercises.reduce((sum, ex) => sum + ex.sets.filter(x => x.done).length, 0);
 
   return (
     <View style={styles.wrap}>
@@ -92,9 +97,15 @@ export const ExerciseStrip: React.FC<ExerciseStripProps> = ({
               >
                 {ex.name}
               </Text>
-              <Text style={[styles.countText, active && styles.countTextActive]}>
-                {doneCount}/{ex.sets.length}
-              </Text>
+              <View style={styles.countRow}>
+                <NumberRoll
+                  value={doneCount}
+                  style={[styles.countText, active && styles.countTextActive]}
+                />
+                <Text style={[styles.countText, active && styles.countTextActive]}>
+                  /{ex.sets.length}
+                </Text>
+              </View>
             </Pressable>
           );
         })}
@@ -110,6 +121,9 @@ export const ExerciseStrip: React.FC<ExerciseStripProps> = ({
           <Text style={styles.addText}>Add</Text>
         </Pressable>
       </ScrollView>
+      {totalSets > 0 ? (
+        <ProgressFill progress={doneSets / totalSets} height={3} testID="session-progress" />
+      ) : null}
     </View>
   );
 };
@@ -168,6 +182,10 @@ const styles = StyleSheet.create({
   },
   pillTextComplete: {
     color: Colors.trainingDark,
+  },
+  countRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   countText: {
     fontFamily: Fonts.urbanist.bold,

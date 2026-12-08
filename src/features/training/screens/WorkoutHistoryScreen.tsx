@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { SectionList, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { useGoals } from '@/context';
 import { Colors } from '@/theme/colors';
@@ -49,10 +50,10 @@ export const WorkoutHistoryScreen: React.FC<WorkoutHistoryScreenProps> = ({
       weightUnit
     )}`;
     return (
-      <Pressable
+      <PressableScale
         key={s.id}
         onPress={() => onSelectSession(s.id)}
-        style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+        style={styles.row}
         accessibilityRole="button"
         accessibilityLabel={`${s.name}, ${meta}${
           s.prCount > 0 ? `, ${s.prCount} personal ${s.prCount === 1 ? 'record' : 'records'}` : ''
@@ -75,7 +76,7 @@ export const WorkoutHistoryScreen: React.FC<WorkoutHistoryScreenProps> = ({
           </View>
         ) : null}
         <Ionicons name="chevron-forward" size={20} color={Colors.textMuted} />
-      </Pressable>
+      </PressableScale>
     );
   };
 
@@ -127,14 +128,14 @@ export const WorkoutHistoryScreen: React.FC<WorkoutHistoryScreenProps> = ({
                 <Text style={styles.sectionTitle}>
                   Workouts on {formatSessionDate(selectedDate)}
                 </Text>
-                <Pressable
+                <PressableScale
                   onPress={() => setSelectedDate(null)}
                   style={styles.clearBtn}
                   accessibilityRole="button"
                   accessibilityLabel="Show all workouts"
                 >
                   <Text style={styles.clearText}>Show all</Text>
-                </Pressable>
+                </PressableScale>
               </View>
             ) : null}
           </View>

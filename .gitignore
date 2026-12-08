@@ -73,3 +73,6 @@ scratch/
 # Expo export build output (any variant, e.g. .expo-training-export)
 /.expo-*-export/
 .expo-training-export/
+
+# GymMane reference screenshots (GPLv3/CC BY-SA, local study only, never commit)
+docs/training/prototype-v2/reference/

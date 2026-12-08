@@ -3,12 +3,16 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LiveSessionScreen } from '../LiveSessionScreen';
 
+let mockActiveIndex = 0;
 const mockOverrides: Record<string, any> = {};
 const mockSetOverride = jest.fn((id, patch) => {
   mockOverrides[id] = { ...mockOverrides[id], ...patch };
 });
 const mockGym = { id: 'home', name: 'Home', machineStepsKg: { 'Cable station': 2.5 } };
 const mockSet = { id: 's1', kind: 'N', weightKg: 10, reps: 8, done: false };
+const mockDeleteSet = jest.fn(
+  (_ex: string, _id: string) => ({ set: { id: 's1' }, index: 0 }) as any
+);
 const mockExercise = {
   uid: 'x1',
   exerciseId: 'lat-pulldown',
@@ -40,11 +44,12 @@ jest.mock('../../hooks/useTraining', () => ({
 }));
 jest.mock('../../hooks/useTrainingSession', () => ({
   useTrainingSession: () => ({
+    deleteSet: mockDeleteSet,
     draft: {
       id: 'd1',
       name: 'Workout',
-      exercises: [mockExercise],
-      activeExerciseIndex: 0,
+      exercises: [mockExercise, { ...mockExercise, uid: 'x2', sets: [{ ...mockSet, id: 's9' }] }],
+      activeExerciseIndex: mockActiveIndex,
       paused: false,
     },
     getElapsedSec: () => 0,
@@ -64,6 +69,10 @@ jest.mock('../../components/ExerciseSessionCard', () => ({
     return (
       <>
         <Text testID="progression-step">{String(props.weightStepKg)}</Text>
+        <Pressable
+          testID="swipe-delete"
+          onPress={() => (props.onDeleteSet ? props.onDeleteSet('x1', 's1') : undefined)}
+        />
         <Pressable testID="open-weight" onPress={() => props.onOpenKeypad('s1', 'weight')} />
       </>
     );
@@ -81,7 +90,9 @@ jest.mock('../../components/RestDock', () => ({
   formatRestClock: () => '0:00',
 }));
 jest.mock('@/components/common/BottomSheet', () => ({ BottomSheet: () => null }));
-jest.mock('@/hooks/useUndoToast', () => ({ useUndoToast: () => ({ toast: null }) }));
+jest.mock('@/hooks/useUndoToast', () => ({
+  useUndoToast: () => ({ toast: null, show: jest.fn(), dismiss: jest.fn() }),
+}));
 
 const metrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -115,5 +126,19 @@ describe('live machine selection', () => {
     expect(view.getByTestId('keypad-step').props.children).toBe('5.51');
     await fireEvent.press(view.getByLabelText('Global step'));
     expect(mockSetOverride).toHaveBeenLastCalledWith('lat-pulldown', { machineByGym: {} });
+  });
+
+  it('swipe-delete uses the exercise captured by the card, not the one active when it commits', async () => {
+    mockActiveIndex = 1; // the user switched to exercise x2 mid-animation
+    mockDeleteSet.mockClear();
+    const view = await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <LiveSessionScreen />
+      </SafeAreaProvider>
+    );
+    await fireEvent.press(view.getByTestId('swipe-delete'));
+    expect(mockDeleteSet).toHaveBeenCalledTimes(1);
+    expect(mockDeleteSet).toHaveBeenCalledWith('x1', 's1');
+    mockActiveIndex = 0;
   });
 });

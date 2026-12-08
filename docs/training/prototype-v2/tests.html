@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Progression self-tests</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #FAF9F6; color: #1E293B; max-width: 760px; margin: 32px auto; padding: 0 16px; }
+  h1 { font-size: 22px; font-weight: 800; }
+  .row { padding: 8px 12px; border: 1px solid rgba(15,23,42,.08); border-radius: 10px; background: #fff; margin-bottom: 6px; font-size: 14px; }
+  .ok { border-left: 4px solid #16A34A; } .bad { border-left: 4px solid #EF4444; background: #FEE2E2; }
+  .sum { font-weight: 700; margin: 12px 0; }
+</style>
+</head>
+<body>
+<h1>js/progression.js self-tests</h1>
+<div id="out"></div>
+<script src="js/progression.js"></script>
+<script src="js/progression.tests.js"></script>
+<script>
+  var r = window.P2TestResults || [], bad = r.filter(function (x) { return !x.ok; });
+  var html = '<div class="sum">' + (r.length - bad.length) + ' / ' + r.length + ' passed</div>';
+  r.forEach(function (x) { html += '<div class="row ' + (x.ok ? 'ok' : 'bad') + '">' + (x.ok ? 'PASS ' : 'FAIL ') + x.name + (x.err ? ' &mdash; ' + x.err : '') + '</div>'; });
+  document.getElementById('out').innerHTML = html;
+  document.title = (bad.length ? 'FAIL ' : 'PASS ') + document.title;
+</script>
+</body>
+</html>

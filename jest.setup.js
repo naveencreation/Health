@@ -11,13 +11,19 @@ jest.mock('react-native-reanimated', () => {
       ScrollView: ReactNative.ScrollView,
       createAnimatedComponent: component => component,
     },
+    // Stable across renders (like the real hook) so effects that list a shared value as a
+    // dependency do not re-run on every render.
     useSharedValue: value => {
-      const sv = { value };
-      sv.get = () => sv.value;
-      sv.set = next => {
-        sv.value = typeof next === 'function' ? next(sv.value) : next;
-      };
-      return sv;
+      const ref = require('react').useRef(null);
+      if (!ref.current) {
+        const sv = { value };
+        sv.get = () => sv.value;
+        sv.set = next => {
+          sv.value = typeof next === 'function' ? next(sv.value) : next;
+        };
+        ref.current = sv;
+      }
+      return ref.current;
     },
     useReducedMotion: () => false,
     useAnimatedProps: factory => (typeof factory === 'function' ? factory() : {}),

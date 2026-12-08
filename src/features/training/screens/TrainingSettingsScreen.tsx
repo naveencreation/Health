@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { useGoals } from '@/context';
 import { Colors } from '@/theme/colors';
@@ -202,7 +203,7 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
         </View>
 
         {onOpenGymProfiles ? (
-          <Pressable
+          <PressableScale
             onPress={onOpenGymProfiles}
             style={styles.navRow}
             accessibilityRole="button"
@@ -214,11 +215,11 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
               <Text style={styles.sub}>Active: {activeGym.name}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
-          </Pressable>
+          </PressableScale>
         ) : null}
 
         {onOpenLicences ? (
-          <Pressable
+          <PressableScale
             onPress={onOpenLicences}
             style={styles.navRow}
             accessibilityRole="button"
@@ -229,7 +230,7 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
               <Text style={styles.sub}>Workout Guide (CC BY-SA 4.0) and body map (MIT)</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
-          </Pressable>
+          </PressableScale>
         ) : null}
       </ScrollView>
     </View>

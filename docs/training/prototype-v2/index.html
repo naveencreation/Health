@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Calorify / Nomzo Training v2 · side by side with GymMane</title>
+  <!-- Tokens are reused from the v1 prototype by relative path; fonts are re-declared locally in css/app.css for file:// safety. -->
+  <link rel="stylesheet" href="../prototype/css/tokens.css" />
+  <link rel="stylesheet" href="css/app.css" />
+  <!-- builder:library --><link rel="stylesheet" href="css/library.css" /><!-- /builder:library -->
+  <!-- builder:profile --><link rel="stylesheet" href="css/profile.css" /><!-- /builder:profile -->
+  <link rel="stylesheet" href="css/viewer.css" />
+  <!-- builder:progress --><link rel="stylesheet" href="css/progress.css" /><!-- /builder:progress -->
+  <!-- motion layer: loads last so its tokens and overrides win -->
+  <link rel="stylesheet" href="css/motion.css" />
+</head>
+<body>
+  <header class="vtop">
+    <div class="vbrand">Training v2<small>GymMane flow, Calorify identity</small></div>
+    <div class="vfield"><label for="pick-screen">Screen</label><select id="pick-screen"></select></div>
+    <div class="vfield" id="pick-state-wrap"><label for="pick-state">State</label><select id="pick-state"></select></div>
+    <div class="vspacer"></div>
+    <button class="vbtn" id="btn-reduced" type="button" aria-pressed="false" title="Fade-only fallbacks, no scale / shake / confetti (also follows the OS setting)">Reduced motion</button>
+    <button class="vbtn" id="btn-haptics" type="button" aria-pressed="true" title="Show a chip whenever the phone would vibrate">Show haptics</button>
+    <button class="vbtn" id="btn-reset" type="button" title="Reload this screen and state from scratch">Reset screen</button>
+    <button class="vbtn" id="btn-left" type="button" aria-pressed="true"><span aria-hidden="true">&#9703;</span><span>Hide GymMane</span></button>
+  </header>
+
+  <main class="vmain">
+    <section class="vpane left" aria-label="GymMane reference">
+      <div class="vpane-h"><i class="dot"></i>GymMane (reference)</div>
+      <div id="left-body"></div>
+    </section>
+    <section class="vpane right" aria-label="Calorify prototype">
+      <div class="vpane-h"><i class="dot"></i>Calorify (interactive)</div>
+      <div class="vhaptic" id="haptic-chip" role="status" aria-live="polite"></div>
+      <div class="vbezel" id="vscalebox"><div class="vscale" id="vscale"><div id="phone-host"></div></div></div>
+    </section>
+  </main>
+
+  <section class="vnotes" id="notes" aria-label="Notes for this screen"></section>
+
+  <!-- core: namespace + shims first (the reused v1 components expect window.P) -->
+  <script src="js/core.js"></script>
+  <script src="js/motion.js"></script>
+  <!-- v1 assets reused by relative path: icons, exercise art, body map paths, exercise catalogue -->
+  <script src="../prototype/js/data/ionicons.js"></script>
+  <script src="../prototype/js/data/art.js"></script>
+  <script src="../prototype/js/data/bodymap.js"></script>
+  <script src="../prototype/js/data/exercises.js"></script>
+  <script src="../prototype/js/components/bodyMap.js"></script>
+  <script src="../prototype/js/components/exerciseArt.js"></script>
+  <!-- v2 -->
+  <script src="js/progression.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/components/widgets.js"></script>
+  <script src="js/screens/home.js"></script>
+  <script src="js/screens/train.js"></script>
+  <script src="js/screens/session.js"></script>
+  <script src="js/screens/finish.js"></script>
+  <!-- builder:progress -->
+  <script src="js/data-progress.js"></script>
+  <script src="js/components/pgcharts.js"></script>
+  <script src="js/screens/progress.js"></script>
+  <script src="js/screens/body.js"></script>
+  <script src="js/screens/trend.js"></script>
+  <script src="js/screens/recap.js"></script>
+  <script src="js/screens/awards.js"></script>
+  <!-- /builder:progress -->
+  <!-- builder:library -->
+  <script src="js/data-library.js"></script>
+  <script src="js/screens/library.js"></script>
+  <script src="js/screens/exerciseDetail.js"></script>
+  <script src="js/screens/routines.js"></script>
+  <script src="js/screens/routineEditor.js"></script>
+  <script src="js/screens/history.js"></script>
+  <!-- /builder:library -->
+  <!-- builder:profile -->
+  <script src="js/tools-math.js"></script>
+  <script src="js/data-profile.js"></script>
+  <script src="js/screens/pf-kit.js"></script>
+  <script src="js/screens/settings.js"></script>
+  <script src="js/screens/tools.js"></script>
+  <script src="js/screens/profile.js"></script>
+  <script src="js/screens/notes.js"></script>
+  <script src="js/screens/places.js"></script>
+  <script src="js/screens/onboarding.js"></script>
+  <script src="js/screens/circuits.js"></script>
+  <script src="js/screens/recovery.js"></script>
+  <!-- /builder:profile -->
+  <script src="js/screens/motionGallery.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/viewer.js"></script>
+</body>
+</html>

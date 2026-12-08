@@ -35,6 +35,25 @@ jest.mock('@expo/vector-icons', () => ({
   Ionicons: () => null,
 }));
 
+// CountUp shows its final value immediately under reduced motion
+jest.mock('@/components/motion/useReducedMotionPref', () => ({
+  useReducedMotionPref: () => true,
+}));
+// Record the confetti trigger instead of animating particles
+const mockConfettiTriggers: number[] = [];
+jest.mock('@/components/motion/Confetti', () => ({
+  Confetti: ({ trigger }: { trigger: number }) => {
+    mockConfettiTriggers.push(trigger);
+    return null;
+  },
+}));
+const mockHaptic = jest.fn();
+jest.mock('@/components/motion/haptic', () => ({
+  fireHaptic: (k: string) => mockHaptic(k),
+}));
+let mockSessions: any[] = [];
+let mockWeeklyGoal: number | undefined;
+
 jest.mock('react-native-svg', () => ({
   __esModule: true,
   default: ({ children }: any) => children,
@@ -57,7 +76,12 @@ jest.mock('@/context', () => ({
 
 jest.mock('../../hooks/useTraining', () => ({
   useTraining: () => ({
-    settings: { addWorkoutKcalToBudget: false, muscleSetTarget: 10 },
+    settings: {
+      addWorkoutKcalToBudget: false,
+      muscleSetTarget: 10,
+      weeklyWorkoutGoal: mockWeeklyGoal,
+    },
+    sessions: mockSessions,
     customExercises: [],
     saveSession: mockSaveSession,
     saveRoutine: mockSaveRoutine,
@@ -74,8 +98,8 @@ jest.mock('../../hooks/useTrainingSession', () => ({
         id: 'ses_1',
         date: '2026-12-06',
         name: 'Upper Push',
-        startedAt: '2026-12-06T10:00:00.000Z',
-        endedAt: '2026-12-06T10:45:00.000Z',
+        startedAt: new Date(Date.now() - 2700_000).toISOString(),
+        endedAt: new Date().toISOString(),
         durationSec: 2700,
         exercises: mockExercises,
         totalVolumeKg: 3200,
@@ -115,6 +139,9 @@ describe('WorkoutCompleteScreen', () => {
         value: 101.3,
       },
     ];
+    mockSessions = [];
+    mockWeeklyGoal = undefined;
+    mockConfettiTriggers.length = 0;
     jest.clearAllMocks();
   });
   it('renders honest net calorie breakdown, PR banner, and clears on Done', async () => {
@@ -282,5 +309,44 @@ describe('WorkoutCompleteScreen', () => {
     expect(mockSaveSession).toHaveBeenCalledWith(
       expect.objectContaining({ note: 'Left shoulder tight' })
     );
+  });
+
+  describe('celebration (M17 large)', () => {
+    const render1 = () =>
+      render(
+        <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+          <WorkoutCompleteScreen />
+        </SafeAreaProvider>
+      );
+
+    it('fires one confetti burst, with haptics, when the session has a PR, and not again on re-render', async () => {
+      const view = await render1();
+      expect(mockConfettiTriggers).toContain(1);
+      expect(mockHaptic).toHaveBeenCalledWith('success');
+      expect(mockHaptic).toHaveBeenCalledWith('heavy');
+      const successCalls = mockHaptic.mock.calls.filter(c => c[0] === 'success').length;
+      await view.rerender(
+        <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+          <WorkoutCompleteScreen />
+        </SafeAreaProvider>
+      );
+      expect(mockHaptic.mock.calls.filter(c => c[0] === 'success').length).toBe(successCalls);
+      expect(new Set(mockConfettiTriggers.filter(t => t > 0))).toEqual(new Set([1]));
+    });
+
+    it('stays idle with no PR and no weekly goal reached', async () => {
+      mockPrs = [];
+      mockWeeklyGoal = 3;
+      await render1();
+      expect(mockConfettiTriggers.every(t => t === 0)).toBe(true);
+      expect(mockHaptic).not.toHaveBeenCalledWith('heavy');
+    });
+
+    it('fires when this session completes the weekly goal', async () => {
+      mockPrs = [];
+      mockWeeklyGoal = 1;
+      await render1();
+      expect(mockConfettiTriggers).toContain(1);
+    });
   });
 });

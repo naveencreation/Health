@@ -15,6 +15,7 @@ export { ExerciseLicencesScreen } from './screens/ExerciseLicencesScreen';
 export { ActiveWorkoutPill } from './components/ActiveWorkoutPill';
 export { LiveSessionLayer } from './components/LiveSessionLayer';
 export { TrainingTodayCard } from './components/TrainingTodayCard';
+export { TrainingWeekStrip } from './components/TrainingWeekStrip';
 export { ExerciseArt } from './components/ExerciseArt';
 export {
   getExerciseCatalog,

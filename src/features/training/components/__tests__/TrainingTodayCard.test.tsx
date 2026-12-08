@@ -79,4 +79,17 @@ describe('TrainingTodayCard', () => {
     await fireEvent.press(getByTestId('today-training-quick-btn'));
     expect(getByTestId('start-workout-sheet')).toBeTruthy();
   });
+
+  it('keeps the start button out of the card pressable (no nested buttons)', async () => {
+    const { getByTestId } = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <TrainingTodayCard />
+      </SafeAreaProvider>
+    );
+    let node: any = getByTestId('today-training-quick-btn').parent;
+    while (node) {
+      expect(String(node.props?.accessibilityLabel ?? '')).not.toMatch(/Open training/);
+      node = node.parent;
+    }
+  });
 });

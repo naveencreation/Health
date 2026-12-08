@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -22,6 +23,8 @@ export interface StartWorkoutSheetProps {
   onClose: () => void;
   onManageRoutines?: () => void;
   onPickByMuscle?: () => void;
+  /** Opens with the past-workout panel on this local day (YYYY-MM-DD). */
+  presetPastDate?: string;
 }
 
 const TIME_PRESETS = ['07:00', '12:30', '18:00', '20:00'];
@@ -49,6 +52,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
   onClose,
   onManageRoutines,
   onPickByMuscle,
+  presetPastDate,
 }) => {
   const {
     programs,
@@ -73,9 +77,10 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
 
   useEffect(() => {
     if (visible) {
-      setPastDate(toDateString());
+      setPastDate(presetPastDate ?? toDateString());
+      setBackdateMode(Boolean(presetPastDate));
     }
-  }, [visible]);
+  }, [visible, presetPastDate]);
 
   const visibleGyms = useMemo(() => gymProfiles.filter(g => !g.deleted), [gymProfiles]);
 
@@ -108,7 +113,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
         {activeGym ? (
           <View style={styles.activeGymBar}>
             <Text style={styles.activeGymLabel}>Active gym</Text>
-            <Pressable
+            <PressableScale
               onPress={() => setGymPickerOpen(v => !v)}
               style={styles.activeGymPill}
               accessibilityRole="button"
@@ -122,7 +127,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                 size={16}
                 color={Colors.trainingDark}
               />
-            </Pressable>
+            </PressableScale>
           </View>
         ) : null}
 
@@ -159,7 +164,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
         ) : null}
 
         {scheduledDay ? (
-          <Pressable
+          <PressableScale
             onPress={() => {
               onClose();
               start({ kind: 'todayPlan', day: scheduledDay });
@@ -174,13 +179,13 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
             </View>
             <Text style={styles.planTitle}>{scheduledDay.label}</Text>
             <Text style={styles.planMeta}>{scheduledDay.exercises.length} exercises queued</Text>
-          </Pressable>
+          </PressableScale>
         ) : null}
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>My routines</Text>
           {onManageRoutines ? (
-            <Pressable
+            <PressableScale
               onPress={() => {
                 onClose();
                 onManageRoutines();
@@ -190,7 +195,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
               accessibilityLabel="Manage routines"
             >
               <Text style={styles.sectionLink}>Manage</Text>
-            </Pressable>
+            </PressableScale>
           ) : null}
         </View>
 
@@ -201,7 +206,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
         ) : (
           <View style={styles.routineList}>
             {activeRoutines.slice(0, 4).map(r => (
-              <Pressable
+              <PressableScale
                 key={r.id}
                 onPress={() => {
                   onClose();
@@ -216,7 +221,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                   <Text style={styles.routineMeta}>{r.exercises.length} exercises</Text>
                 </View>
                 <Ionicons name="play-circle" size={24} color={Colors.training} />
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
         )}
@@ -277,7 +282,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                 />
               </View>
               <View style={styles.stepperBar}>
-                <Pressable
+                <PressableScale
                   onPress={() => setPastDate(d => shiftDateClamped(d, -1, todayStr))}
                   style={styles.stepperBtn}
                   accessibilityRole="button"
@@ -285,11 +290,11 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                   testID="backdate-prev-day"
                 >
                   <Ionicons name="chevron-back" size={20} color={Colors.training} />
-                </Pressable>
+                </PressableScale>
                 <Text style={styles.pickerReadout} testID="backdate-date-display">
                   {formatSessionDate(pastDate)}
                 </Text>
-                <Pressable
+                <PressableScale
                   onPress={() => setPastDate(d => shiftDateClamped(d, 1, todayStr))}
                   disabled={pastDate >= todayStr}
                   style={[styles.stepperBtn, pastDate >= todayStr && styles.stepperBtnDisabled]}
@@ -298,7 +303,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                   testID="backdate-next-day"
                 >
                   <Ionicons name="chevron-forward" size={20} color={Colors.training} />
-                </Pressable>
+                </PressableScale>
               </View>
             </View>
 
@@ -318,7 +323,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
               </View>
               <View style={styles.stepperBar}>
                 <View style={styles.timeMiniRow}>
-                  <Pressable
+                  <PressableScale
                     onPress={() => setPastTime(t => stepTime(t, -60))}
                     style={styles.stepperBtn}
                     accessibilityRole="button"
@@ -326,8 +331,8 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                     testID="backdate-hour-minus"
                   >
                     <Text style={styles.stepperBtnText}>−1h</Text>
-                  </Pressable>
-                  <Pressable
+                  </PressableScale>
+                  <PressableScale
                     onPress={() => setPastTime(t => stepTime(t, -15))}
                     style={styles.stepperBtn}
                     accessibilityRole="button"
@@ -335,13 +340,13 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                     testID="backdate-min-minus"
                   >
                     <Text style={styles.stepperBtnText}>−15m</Text>
-                  </Pressable>
+                  </PressableScale>
                 </View>
                 <Text style={styles.pickerReadout} testID="backdate-time-display">
                   {formatClock(pastTime)}
                 </Text>
                 <View style={styles.timeMiniRow}>
-                  <Pressable
+                  <PressableScale
                     onPress={() => setPastTime(t => stepTime(t, 15))}
                     style={styles.stepperBtn}
                     accessibilityRole="button"
@@ -349,8 +354,8 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                     testID="backdate-min-plus"
                   >
                     <Text style={styles.stepperBtnText}>+15m</Text>
-                  </Pressable>
-                  <Pressable
+                  </PressableScale>
+                  <PressableScale
                     onPress={() => setPastTime(t => stepTime(t, 60))}
                     style={styles.stepperBtn}
                     accessibilityRole="button"
@@ -358,7 +363,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                     testID="backdate-hour-plus"
                   >
                     <Text style={styles.stepperBtnText}>+1h</Text>
-                  </Pressable>
+                  </PressableScale>
                 </View>
               </View>
             </View>
@@ -367,7 +372,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                 {activeRoutines.slice(0, 3).map(r => {
                   const picked = r.id === selectedPastRoutineId;
                   return (
-                    <Pressable
+                    <PressableScale
                       key={r.id}
                       onPress={() => setSelectedPastRoutineId(picked ? null : r.id)}
                       style={[styles.smallChip, picked && styles.smallChipActive]}
@@ -378,7 +383,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                       <Text style={[styles.smallChipText, picked && styles.smallChipTextActive]}>
                         {r.name}
                       </Text>
-                    </Pressable>
+                    </PressableScale>
                   );
                 })}
               </View>

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -82,7 +83,7 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
           </Text>
         </View>
         {!routine.archived ? (
-          <Pressable
+          <PressableScale
             onPress={onStart}
             style={styles.startBtn}
             accessibilityRole="button"
@@ -91,7 +92,7 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
           >
             <Ionicons name="play" size={14} color={Colors.onPrimary} />
             <Text style={styles.startText}>Start</Text>
-          </Pressable>
+          </PressableScale>
         ) : null}
         <OverflowMenu
           variant="inline"

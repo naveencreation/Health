@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -13,9 +14,10 @@ export interface ProgramCardProps {
 }
 
 export const ProgramCard: React.FC<ProgramCardProps> = ({ program, isActive, onPress }) => (
-  <Pressable
+  <PressableScale
     onPress={onPress}
     style={[styles.card, isActive && styles.cardActive]}
+    size="large"
     accessibilityRole="button"
     testID={`program-card-${program.id}`}
   >
@@ -40,7 +42,7 @@ export const ProgramCard: React.FC<ProgramCardProps> = ({ program, isActive, onP
       <Tag text={program.level} />
       <Tag text={program.equipmentLabel} />
     </View>
-  </Pressable>
+  </PressableScale>
 );
 
 const Tag: React.FC<{ text: string }> = ({ text }) => (

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Colors } from '@/theme/colors';
 import { Fonts, Typography } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
@@ -160,7 +161,7 @@ export const MuscleHeatmapScreen: React.FC<MuscleHeatmapScreenProps> = ({
           <Text style={Typography.headlineSm}>Volume breakdown ({windowDays}d)</Text>
           <View style={styles.barsList}>
             {stats.map(m => (
-              <Pressable
+              <PressableScale
                 key={m.id}
                 onPress={() => setInspectedMuscle(m)}
                 style={styles.barRow}
@@ -181,7 +182,7 @@ export const MuscleHeatmapScreen: React.FC<MuscleHeatmapScreenProps> = ({
                 <View style={styles.track}>
                   <View style={[styles.fill, { width: `${Math.round(m.ratio * 100)}%` }]} />
                 </View>
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
         </View>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -48,7 +49,7 @@ export const GymProfilesScreen: React.FC<GymProfilesScreenProps> = ({
             const isActive = gym.id === activeGym.id;
             return (
               <View key={gym.id} style={[styles.card, isActive && styles.cardActive]}>
-                <Pressable
+                <PressableScale
                   onPress={() => setActiveGymId(gym.id)}
                   style={styles.topRow}
                   accessibilityRole="radio"
@@ -79,26 +80,26 @@ export const GymProfilesScreen: React.FC<GymProfilesScreenProps> = ({
                     size={24}
                     color={isActive ? Colors.training : Colors.textMuted}
                   />
-                </Pressable>
+                </PressableScale>
 
                 <View style={styles.footerRow}>
-                  <Pressable
+                  <PressableScale
                     onPress={() => onEditGym(gym.id)}
                     style={styles.linkBtn}
                     accessibilityRole="button"
                     accessibilityLabel={`Edit ${gym.name}`}
                   >
                     <Text style={styles.linkText}>Edit Equipment & Plates</Text>
-                  </Pressable>
+                  </PressableScale>
                   {visible.length > 1 ? (
-                    <Pressable
+                    <PressableScale
                       onPress={() => setPendingDelete({ id: gym.id, name: gym.name })}
                       style={styles.linkBtn}
                       accessibilityRole="button"
                       accessibilityLabel={`Delete ${gym.name}`}
                     >
                       <Text style={styles.deleteText}>Delete</Text>
-                    </Pressable>
+                    </PressableScale>
                   ) : null}
                 </View>
               </View>

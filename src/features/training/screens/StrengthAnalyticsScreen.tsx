@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { CountUp, PressableScale, StaggerIn } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { useGoals } from '@/context';
 import { Colors } from '@/theme/colors';
@@ -134,135 +135,137 @@ export const StrengthAnalyticsScreen: React.FC<StrengthAnalyticsScreenProps> = (
       ) : null}
 
       <ScrollView contentContainerStyle={styles.content}>
-        <SegmentedControl
-          value={rangeId}
-          onChange={setRangeId}
-          options={VOLUME_RANGES.map(r => ({ value: r.id, label: r.label }))}
-          testID="strength-range"
-        />
-
-        <View style={styles.kpiRow}>
-          <View style={styles.kpiCard}>
-            <Text style={styles.kpiVal}>{activeSessions.length}</Text>
-            <Text style={styles.kpiLabel}>Total sessions</Text>
-          </View>
-          <View style={styles.kpiCard}>
-            <Text style={styles.kpiVal}>{streakWeeks} wk</Text>
-            <Text style={styles.kpiLabel}>Goal streak</Text>
-          </View>
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{activeRange.title}</Text>
-          <TrainingBarChart
-            data={volumeData}
-            formatValue={v => `${v >= 1000 ? fmtCompact(v) : Math.round(v)} ${weightUnit}`}
-            accessibilityLabel={`${activeRange.title}, ${activeRange.granularity === 'week' ? 'weekly' : 'monthly'} totals in ${weightUnit}`}
-            testID="strength-volume-chart"
+        <StaggerIn style={styles.stack} testID="strength-stack">
+          <SegmentedControl
+            value={rangeId}
+            onChange={setRangeId}
+            options={VOLUME_RANGES.map(r => ({ value: r.id, label: r.label }))}
+            testID="strength-range"
           />
-        </View>
 
-        <View style={styles.card}>
-          <View style={styles.distHeader}>
-            <Text style={styles.cardTitle}>Sessions per week</Text>
-            <Text style={styles.goalCaption}>Goal: {goalWorkouts}/wk</Text>
-          </View>
-          <TrainingBarChart
-            data={freqData}
-            goal={goalWorkouts}
-            height={96}
-            formatValue={v => String(+v.toFixed(1))}
-            accessibilityLabel={`Sessions per week against a goal of ${goalWorkouts}`}
-            testID="strength-frequency-chart"
-          />
-        </View>
-
-        {trainedMuscles.length > 0 ? (
-          <Pressable
-            onPress={onOpenHeatmap}
-            style={styles.card}
-            accessibilityRole="button"
-            accessibilityLabel="Muscle groups, open heatmap"
-            testID="strength-muscle-distribution"
-          >
-            <View style={styles.distHeader}>
-              <Text style={styles.cardTitle}>Muscle groups (7 days)</Text>
-              <Ionicons name="chevron-forward" size={16} color={Colors.training} />
+          <View style={styles.kpiRow}>
+            <View style={styles.kpiCard}>
+              <CountUp to={activeSessions.length} style={styles.kpiVal} />
+              <Text style={styles.kpiLabel}>Total sessions</Text>
             </View>
-            <View style={styles.distList}>
-              {trainedMuscles.map(m => (
-                <View key={m.id} style={styles.distRow}>
-                  <Text style={styles.distLabel}>{m.label}</Text>
-                  <View style={styles.distTrack}>
-                    <View
-                      style={[
-                        styles.distFill,
-                        { width: `${Math.min(100, Math.round(m.ratio * 100))}%` },
-                      ]}
-                    />
+            <View style={styles.kpiCard}>
+              <CountUp to={streakWeeks} format={n => `${n} wk`} style={styles.kpiVal} />
+              <Text style={styles.kpiLabel}>Goal streak</Text>
+            </View>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{activeRange.title}</Text>
+            <TrainingBarChart
+              data={volumeData}
+              formatValue={v => `${v >= 1000 ? fmtCompact(v) : Math.round(v)} ${weightUnit}`}
+              accessibilityLabel={`${activeRange.title}, ${activeRange.granularity === 'week' ? 'weekly' : 'monthly'} totals in ${weightUnit}`}
+              testID="strength-volume-chart"
+            />
+          </View>
+
+          <View style={styles.card}>
+            <View style={styles.distHeader}>
+              <Text style={styles.cardTitle}>Sessions per week</Text>
+              <Text style={styles.goalCaption}>Goal: {goalWorkouts}/wk</Text>
+            </View>
+            <TrainingBarChart
+              data={freqData}
+              goal={goalWorkouts}
+              height={96}
+              formatValue={v => String(+v.toFixed(1))}
+              accessibilityLabel={`Sessions per week against a goal of ${goalWorkouts}`}
+              testID="strength-frequency-chart"
+            />
+          </View>
+
+          {trainedMuscles.length > 0 ? (
+            <PressableScale
+              onPress={onOpenHeatmap}
+              style={styles.card}
+              accessibilityRole="button"
+              accessibilityLabel="Muscle groups, open heatmap"
+              testID="strength-muscle-distribution"
+            >
+              <View style={styles.distHeader}>
+                <Text style={styles.cardTitle}>Muscle groups (7 days)</Text>
+                <Ionicons name="chevron-forward" size={16} color={Colors.training} />
+              </View>
+              <View style={styles.distList}>
+                {trainedMuscles.map(m => (
+                  <View key={m.id} style={styles.distRow}>
+                    <Text style={styles.distLabel}>{m.label}</Text>
+                    <View style={styles.distTrack}>
+                      <View
+                        style={[
+                          styles.distFill,
+                          { width: `${Math.min(100, Math.round(m.ratio * 100))}%` },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.distVal}>
+                      {m.sets}/{m.target}
+                    </Text>
                   </View>
-                  <Text style={styles.distVal}>
-                    {m.sets}/{m.target}
-                  </Text>
-                </View>
+                ))}
+              </View>
+            </PressableScale>
+          ) : null}
+
+          {underTrained.length > 0 ? (
+            <PressableScale
+              onPress={onOpenHeatmap}
+              style={styles.balanceBanner}
+              accessibilityRole="button"
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.balanceTitle}>Under-trained muscles (7d)</Text>
+                <Text style={styles.balanceSub}>
+                  {underTrained
+                    .slice(0, 4)
+                    .map(m => m.label)
+                    .join(', ')}
+                  {underTrained.length > 4 ? ` +${underTrained.length - 4}` : ''}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={Colors.training} />
+            </PressableScale>
+          ) : null}
+
+          <Text style={styles.sectionTitle}>Lift trends and best e1RM</Text>
+          {topExercises.length === 0 ? (
+            <EmptyState
+              icon="trending-up-outline"
+              title="No lift history yet"
+              body="Log working sets in any workout to unlock e1RM progression charts."
+            />
+          ) : (
+            <View style={styles.list}>
+              {topExercises.map(item => (
+                <PressableScale
+                  key={item.id}
+                  onPress={() => onSelectExerciseProgress(item.id)}
+                  style={styles.exRow}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.name}, best e1RM ${kgToDisplay(item.bestE1rmKg, weightUnit)} ${weightUnit}`}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.exTitle}>{item.name}</Text>
+                    <Text style={styles.exSub}>
+                      Best weight: {kgToDisplay(item.bestWeightKg, weightUnit)} {weightUnit}
+                    </Text>
+                  </View>
+                  <View style={styles.e1rmPill}>
+                    <Text style={styles.e1rmText}>
+                      e1RM {kgToDisplay(item.bestE1rmKg, weightUnit)} {weightUnit}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                </PressableScale>
               ))}
             </View>
-          </Pressable>
-        ) : null}
-
-        {underTrained.length > 0 ? (
-          <Pressable
-            onPress={onOpenHeatmap}
-            style={styles.balanceBanner}
-            accessibilityRole="button"
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.balanceTitle}>Under-trained muscles (7d)</Text>
-              <Text style={styles.balanceSub}>
-                {underTrained
-                  .slice(0, 4)
-                  .map(m => m.label)
-                  .join(', ')}
-                {underTrained.length > 4 ? ` +${underTrained.length - 4}` : ''}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={Colors.training} />
-          </Pressable>
-        ) : null}
-
-        <Text style={styles.sectionTitle}>Lift trends and best e1RM</Text>
-        {topExercises.length === 0 ? (
-          <EmptyState
-            icon="trending-up-outline"
-            title="No lift history yet"
-            body="Log working sets in any workout to unlock e1RM progression charts."
-          />
-        ) : (
-          <View style={styles.list}>
-            {topExercises.map(item => (
-              <Pressable
-                key={item.id}
-                onPress={() => onSelectExerciseProgress(item.id)}
-                style={styles.exRow}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.name}, best e1RM ${kgToDisplay(item.bestE1rmKg, weightUnit)} ${weightUnit}`}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.exTitle}>{item.name}</Text>
-                  <Text style={styles.exSub}>
-                    Best weight: {kgToDisplay(item.bestWeightKg, weightUnit)} {weightUnit}
-                  </Text>
-                </View>
-                <View style={styles.e1rmPill}>
-                  <Text style={styles.e1rmText}>
-                    e1RM {kgToDisplay(item.bestE1rmKg, weightUnit)} {weightUnit}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-              </Pressable>
-            ))}
-          </View>
-        )}
+          )}
+        </StaggerIn>
       </ScrollView>
     </View>
   );
@@ -275,9 +278,9 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
-    gap: 12,
     paddingBottom: 40,
   },
+  stack: { gap: 12 },
   kpiRow: {
     flexDirection: 'row',
     gap: 10,

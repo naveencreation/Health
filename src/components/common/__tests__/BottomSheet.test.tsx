@@ -21,6 +21,14 @@ const tree = (visible: boolean, onClose: () => void) => (
 );
 
 describe('BottomSheet', () => {
+  it('mounts the panel and its content, reachable and interactive, once visible', async () => {
+    const view = await render(tree(true, jest.fn()));
+    // Reanimated is mocked here (shared values are not live), so assert presence and reachability
+    expect(view.getByTestId('sheet-panel')).toBeTruthy();
+    expect(view.getByText('Body')).toBeTruthy();
+    expect(view.getByTestId('sheet').props.pointerEvents).toBe('auto');
+  });
+
   it('closes when visible', async () => {
     const onClose = jest.fn();
     const view = await render(tree(true, onClose));

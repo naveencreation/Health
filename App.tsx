@@ -13,6 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import * as SplashScreen from 'expo-splash-screen';
+import * as Font from 'expo-font';
 
 import { useSharedValue, withTiming, runOnJS } from 'react-native-reanimated';
 import { HealthProvider } from '@/context/HealthContext';
@@ -44,6 +45,26 @@ import { WelcomeScreen, TodayScreen, AnalyticsScreen, ProfileScreen } from '@/sc
 import { BottomNavBar, TabType, ErrorBoundary, AppLoadingScreen, RiaChatModal } from '@/components';
 
 SplashScreen.preventAutoHideAsync();
+
+/**
+ * Web only: register the weighted family names used by src/theme/typography.ts from the bundled
+ * TTFs. Native gets them from the expo-font config plugin. Poppins names intentionally alias the
+ * matching Urbanist weight. Non-blocking: text renders in the fallback stack until loaded.
+ */
+function loadWebFonts() {
+  Font.loadAsync({
+    Urbanist_400Regular: require('./assets/fonts/Urbanist_400Regular.ttf'),
+    Urbanist_500Medium: require('./assets/fonts/Urbanist_500Medium.ttf'),
+    Urbanist_600SemiBold: require('./assets/fonts/Urbanist_600SemiBold.ttf'),
+    Urbanist_700Bold: require('./assets/fonts/Urbanist_700Bold.ttf'),
+    Urbanist_800ExtraBold: require('./assets/fonts/Urbanist_800ExtraBold.ttf'),
+    Poppins_400Regular: require('./assets/fonts/Urbanist_400Regular.ttf'),
+    Poppins_500Medium: require('./assets/fonts/Urbanist_500Medium.ttf'),
+    Poppins_600SemiBold: require('./assets/fonts/Urbanist_600SemiBold.ttf'),
+    Poppins_700Bold: require('./assets/fonts/Urbanist_700Bold.ttf'),
+    Kurale_400Regular: require('./assets/fonts/Kurale_400Regular.ttf'),
+  }).catch(() => {});
+}
 
 function MainApp() {
   const { userGoals } = useGoals();
@@ -246,6 +267,7 @@ function MainApp() {
 
   useEffect(() => {
     if (Platform.OS === 'web') {
+      loadWebFonts();
       // 1. Google Fonts CDN links with preconnect for optimal speed
       const linkId = 'calori-google-fonts';
       if (!document.getElementById(linkId)) {
@@ -277,77 +299,8 @@ function MainApp() {
           /* Import modern Google Fonts dynamically on Web */
           @import url('https://fonts.googleapis.com/css2?family=Kurale&family=Urbanist:wght@400;500;600;700;800&display=swap');
 
-          /* Map React Native static font names to loaded family */
-          @font-face {
-            font-family: 'Urbanist_400Regular';
-            src: local('Urbanist Regular'), local('Urbanist-Regular'), local('Urbanist');
-            font-weight: 400;
-            font-style: normal;
-            font-display: swap;
-          }
-          @font-face {
-            font-family: 'Urbanist_500Medium';
-            src: local('Urbanist Medium'), local('Urbanist-Medium'), local('Urbanist');
-            font-weight: 500;
-            font-style: normal;
-            font-display: swap;
-          }
-          @font-face {
-            font-family: 'Urbanist_600SemiBold';
-            src: local('Urbanist SemiBold'), local('Urbanist-SemiBold'), local('Urbanist');
-            font-weight: 600;
-            font-style: normal;
-            font-display: swap;
-          }
-          @font-face {
-            font-family: 'Urbanist_700Bold';
-            src: local('Urbanist Bold'), local('Urbanist-Bold'), local('Urbanist');
-            font-weight: 700;
-            font-style: normal;
-            font-display: swap;
-          }
-          @font-face {
-            font-family: 'Urbanist_800ExtraBold';
-            src: local('Urbanist ExtraBold'), local('Urbanist-ExtraBold'), local('Urbanist');
-            font-weight: 800;
-            font-style: normal;
-            font-display: swap;
-          }
-          @font-face {
-            font-family: 'Poppins_400Regular';
-            src: local('Urbanist Regular'), local('Urbanist'), local('Poppins Regular');
-            font-weight: 400;
-            font-style: normal;
-            font-display: swap;
-          }
-          @font-face {
-            font-family: 'Poppins_500Medium';
-            src: local('Urbanist Medium'), local('Urbanist'), local('Poppins Medium');
-            font-weight: 500;
-            font-style: normal;
-            font-display: swap;
-          }
-          @font-face {
-            font-family: 'Poppins_600SemiBold';
-            src: local('Urbanist SemiBold'), local('Urbanist'), local('Poppins SemiBold');
-            font-weight: 600;
-            font-style: normal;
-            font-display: swap;
-          }
-          @font-face {
-            font-family: 'Poppins_700Bold';
-            src: local('Urbanist Bold'), local('Urbanist'), local('Poppins Bold');
-            font-weight: 700;
-            font-style: normal;
-            font-display: swap;
-          }
-          @font-face {
-            font-family: 'Kurale_400Regular';
-            src: local('Kurale Regular'), local('Kurale-Regular'), local('Kurale');
-            font-weight: 400;
-            font-style: normal;
-            font-display: swap;
-          }
+          /* Weighted Urbanist_*, Poppins_* and Kurale_* families are registered from the bundled
+             TTFs by Font.loadAsync (see loadWebFonts). */
 
           /* Default modern sans-serif fallback (Urbanist first) */
           html, body, #root, div, span, text, input, button, textarea {

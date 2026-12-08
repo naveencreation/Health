@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { NumberRoll } from '@/components/motion/NumberRoll';
 import { kgToDisplay, WeightUnit } from '@/utils/units';
 
 export interface RecoveryBannerProps {
@@ -69,9 +70,15 @@ export const VolumeDeltaBar: React.FC<VolumeDeltaBarProps> = ({
       : '';
   return (
     <View style={styles.delta} testID="vs-last-bar">
-      <Text style={styles.deltaLabel}>
-        Session volume: {kgToDisplay(liveVolumeKg, weightUnit)} {weightUnit}
-      </Text>
+      <View
+        style={styles.deltaVolume}
+        accessible
+        accessibilityLabel={`Session volume: ${kgToDisplay(liveVolumeKg, weightUnit)} ${weightUnit}`}
+      >
+        <Text style={styles.deltaLabel}>Session volume: </Text>
+        <NumberRoll value={kgToDisplay(liveVolumeKg, weightUnit)} style={styles.deltaLabel} />
+        <Text style={styles.deltaLabel}> {weightUnit}</Text>
+      </View>
       <Text style={[styles.deltaDiff, !up && styles.deltaDown]}>
         {up ? '+' : ''}
         {diff} {weightUnit}
@@ -137,6 +144,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     backgroundColor: Colors.trainingLight,
+  },
+  deltaVolume: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   deltaLabel: {
     fontFamily: Fonts.urbanist.semiBold,

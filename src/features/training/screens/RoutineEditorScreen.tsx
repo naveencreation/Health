@@ -3,13 +3,13 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -277,7 +277,7 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
           <Text style={styles.sectionTitle}>
             Exercises ({exercises.length}/{MAX_ROUTINE_EXERCISES})
           </Text>
-          <Pressable
+          <PressableScale
             onPress={openPicker}
             style={styles.addBtn}
             accessibilityRole="button"
@@ -286,7 +286,7 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
           >
             <Ionicons name="add" size={16} color={Colors.training} />
             <Text style={styles.addBtnText}>Add exercises</Text>
-          </Pressable>
+          </PressableScale>
         </View>
 
         <View style={styles.list}>
@@ -304,7 +304,7 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
 
                 <View style={styles.exActions}>
                   {idx < exercises.length - 1 ? (
-                    <Pressable
+                    <PressableScale
                       onPress={() => toggleSupersetNext(idx)}
                       style={styles.ssLinkBtn}
                       accessibilityRole="button"
@@ -317,12 +317,12 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
                       <Text style={styles.ssLinkText}>
                         {linkedNext ? `Superset ${item.supersetGroup} · Unlink` : 'Superset next'}
                       </Text>
-                    </Pressable>
+                    </PressableScale>
                   ) : (
                     <View style={styles.flex1} />
                   )}
                   <View style={styles.exIcons}>
-                    <Pressable
+                    <PressableScale
                       onPress={() => moveRow(idx, -1)}
                       disabled={idx === 0}
                       style={styles.iconBtn}
@@ -336,8 +336,8 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
                         size={20}
                         color={idx === 0 ? Colors.textMuted : Colors.textSecondary}
                       />
-                    </Pressable>
-                    <Pressable
+                    </PressableScale>
+                    <PressableScale
                       onPress={() => moveRow(idx, 1)}
                       disabled={idx === exercises.length - 1}
                       style={styles.iconBtn}
@@ -353,8 +353,8 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
                           idx === exercises.length - 1 ? Colors.textMuted : Colors.textSecondary
                         }
                       />
-                    </Pressable>
-                    <Pressable
+                    </PressableScale>
+                    <PressableScale
                       onPress={() => removeRow(idx)}
                       style={styles.iconBtn}
                       accessibilityRole="button"
@@ -362,7 +362,7 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
                       testID={`routine-ex-remove-${idx}`}
                     >
                       <Ionicons name="trash-outline" size={20} color={Colors.danger} />
-                    </Pressable>
+                    </PressableScale>
                   </View>
                 </View>
 
@@ -490,7 +490,7 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
             renderItem={({ item }) => {
               const picked = pickedIds.includes(item.id);
               return (
-                <Pressable
+                <PressableScale
                   onPress={() => togglePicked(item.id)}
                   style={styles.pickerRow}
                   accessibilityRole="checkbox"
@@ -509,7 +509,7 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
                       <Ionicons name="checkmark" size={16} color={Colors.onPrimary} />
                     ) : null}
                   </View>
-                </Pressable>
+                </PressableScale>
               );
             }}
           />

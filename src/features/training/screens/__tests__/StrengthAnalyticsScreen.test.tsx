@@ -15,6 +15,7 @@ jest.mock('react-native-svg', () => ({
   Line: () => null,
   Polyline: () => null,
   Circle: () => null,
+  G: ({ children }: any) => children,
 }));
 
 let mockWeightUnit: 'kg' | 'lbs' = 'kg';

@@ -4,6 +4,8 @@ import { Colors } from '@/theme/colors';
 import { Fonts, Typography } from '@/theme/typography';
 import { BottomSheet } from '@/components/common/BottomSheet';
 import { Button } from '@/components/common/Button';
+import { RulerPicker } from '@/components/motion/RulerPicker';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { haptics } from '@/utils/haptics';
 
 export type KeypadField = 'weight' | 'reps' | 'duration' | 'distance';
@@ -28,6 +30,9 @@ export interface NumericKeypadSheetProps {
   onClose: () => void;
 }
 
+/** Default ruler ceiling: 500 kg, or its lb equivalent. */
+const RULER_DEFAULT_MAX_KG = 500;
+const RULER_DEFAULT_MAX_LB = 1100;
 const RPE_CHOICES = [6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 const KEYS = [
   ['1', '2', '3'],
@@ -58,6 +63,10 @@ export const NumericKeypadSheet: React.FC<NumericKeypadSheetProps> = ({
 }) => {
   const [text, setText] = useState(initialValue);
   const [selectedRpe, setSelectedRpe] = useState<number | undefined>(initialRpe);
+  // M4: weight can also be dialled on a ruler; the keypad stays the default.
+  const [rulerMode, setRulerMode] = useState(false);
+  // Value when the ruler was opened: the range is sized from it and stays fixed while dragging.
+  const [rulerBase, setRulerBase] = useState(0);
   // The prefilled value is replaced by the first key press, then keys append.
   const freshRef = useRef(true);
 
@@ -142,6 +151,23 @@ export const NumericKeypadSheet: React.FC<NumericKeypadSheetProps> = ({
     onConfirm(valueNum, selectedRpe, advanceNext);
   };
 
+  const canRuler = field === 'weight';
+  const showRuler = canRuler && rulerMode;
+  const rulerStep = stepIncrement > 0 ? stepIncrement : 2.5;
+  const currentValue = parseFloat(text) || 0;
+  // The range always covers the current value, so the ruler never shows (or saves) a clamped number
+  const roundUpToStep = (n: number) => Math.ceil(n / rulerStep - 1e-9) * rulerStep;
+  const defaultMax = /lb/i.test(unitLabel) ? RULER_DEFAULT_MAX_LB : RULER_DEFAULT_MAX_KG;
+  const rulerMax = roundUpToStep(Math.max(defaultMax, rulerBase * 1.5));
+  const rulerMin = allowNegative
+    ? -roundUpToStep(Math.max(Math.min(200, rulerStep * 200), -rulerBase * 1.5))
+    : 0;
+  const rulerValue = Math.min(rulerMax, Math.max(rulerMin, currentValue));
+  const onRulerChange = useCallback((v: number) => {
+    freshRef.current = false;
+    setText(String(Math.round(v * 100) / 100));
+  }, []);
+
   const quickStep = field === 'weight' ? stepIncrement : field === 'duration' ? 15 : 1;
   const bumps = [-quickStep * 2, -quickStep, quickStep, quickStep * 2];
 
@@ -153,17 +179,19 @@ export const NumericKeypadSheet: React.FC<NumericKeypadSheetProps> = ({
         </Text>
       ) : null}
 
-      <View style={styles.displayBox} accessibilityLiveRegion="polite">
-        <Text
-          style={styles.displayValue}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          testID="keypad-display"
-        >
-          {text || '0'}
-        </Text>
-        <Text style={styles.displayUnit}>{unitLabel}</Text>
-      </View>
+      {showRuler ? null : (
+        <View style={styles.displayBox} accessibilityLiveRegion="polite">
+          <Text
+            style={styles.displayValue}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            testID="keypad-display"
+          >
+            {text || '0'}
+          </Text>
+          <Text style={styles.displayUnit}>{unitLabel}</Text>
+        </View>
+      )}
 
       <View style={styles.bumpRow}>
         {allowNegative ? (
@@ -193,6 +221,39 @@ export const NumericKeypadSheet: React.FC<NumericKeypadSheetProps> = ({
           </Pressable>
         ))}
       </View>
+
+      {canRuler ? (
+        <PressableScale
+          onPress={() => {
+            void haptics.impactLight();
+            setRulerBase(parseFloat(text) || 0);
+            setRulerMode(m => !m);
+          }}
+          style={styles.modeToggle}
+          accessibilityRole="button"
+          accessibilityLabel={showRuler ? 'Switch to keypad' : 'Switch to ruler'}
+          accessibilityState={{ selected: showRuler }}
+          testID="keypad-ruler-toggle"
+        >
+          <Text style={styles.modeToggleText}>{showRuler ? 'Keypad' : 'Ruler'}</Text>
+        </PressableScale>
+      ) : null}
+
+      {showRuler ? (
+        <View style={styles.rulerWrap}>
+          <RulerPicker
+            min={rulerMin}
+            max={rulerMax}
+            step={rulerStep}
+            value={rulerValue}
+            onChange={onRulerChange}
+            unit={unitLabel}
+            accentColor={Colors.training}
+            accessibilityLabel={`Weight in ${unitLabel}`}
+            testID="keypad-ruler"
+          />
+        </View>
+      ) : null}
 
       {dedupedRecents.length > 0 ? (
         <View style={styles.recentsRow} testID="keypad-recents-row">
@@ -249,33 +310,35 @@ export const NumericKeypadSheet: React.FC<NumericKeypadSheetProps> = ({
         </View>
       ) : null}
 
-      <View style={styles.padGrid}>
-        {KEYS.map((row, rIdx) => (
-          <View key={rIdx} style={styles.padRow}>
-            {row.map(key => {
-              const disabled = key === '.' && !allowDecimal;
-              return (
-                <Pressable
-                  key={key}
-                  disabled={disabled}
-                  onPress={() => handleKey(key)}
-                  style={({ pressed }) => [
-                    styles.keyBtn,
-                    disabled && styles.keyDisabled,
-                    pressed && !disabled && styles.keyPressed,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    key === '⌫' ? 'Backspace' : key === '.' ? 'Decimal point' : key
-                  }
-                >
-                  <Text style={styles.keyText}>{key}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
-      </View>
+      {showRuler ? null : (
+        <View style={styles.padGrid}>
+          {KEYS.map((row, rIdx) => (
+            <View key={rIdx} style={styles.padRow}>
+              {row.map(key => {
+                const disabled = key === '.' && !allowDecimal;
+                return (
+                  <Pressable
+                    key={key}
+                    disabled={disabled}
+                    onPress={() => handleKey(key)}
+                    style={({ pressed }) => [
+                      styles.keyBtn,
+                      disabled && styles.keyDisabled,
+                      pressed && !disabled && styles.keyPressed,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      key === '⌫' ? 'Backspace' : key === '.' ? 'Decimal point' : key
+                    }
+                  >
+                    <Text style={styles.keyText}>{key}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+        </View>
+      )}
 
       <View style={styles.footer}>
         {nextLabel ? (
@@ -302,6 +365,23 @@ export const NumericKeypadSheet: React.FC<NumericKeypadSheetProps> = ({
 };
 
 const styles = StyleSheet.create({
+  modeToggle: {
+    alignSelf: 'flex-end',
+    minHeight: 32,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    borderRadius: 16,
+    backgroundColor: Colors.trainingLight,
+    marginBottom: 8,
+  },
+  modeToggleText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.trainingDark,
+  },
+  rulerWrap: {
+    marginBottom: 12,
+  },
   subtitle: {
     ...Typography.bodySm,
     color: Colors.textSecondary,

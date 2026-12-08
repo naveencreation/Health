@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   GestureResponderEvent,
   LayoutChangeEvent,
@@ -7,7 +7,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import Svg, { Circle, Line, Polyline } from 'react-native-svg';
+import Svg, { Circle, G, Line, Polyline } from 'react-native-svg';
+import Animated, { useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useReducedMotionPref } from '@/components/motion';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { axisLabelIndices } from '../services/volumeRanges';
@@ -33,6 +36,19 @@ const Y_GUTTER = 40;
 const X_LABEL_H = 18;
 const PAD = 12;
 const MAX_X_LABELS = 5;
+/** M21: the stroke draws on over 500 ms on first view; dots fade in with it. */
+const DRAW_MS = MotionDurations.draw;
+
+const AnimatedPolyline = Animated.createAnimatedComponent(Polyline);
+const AnimatedG = Animated.createAnimatedComponent(G);
+
+const polylineLength = (pts: [number, number][]) => {
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) {
+    len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  }
+  return len;
+};
 
 /**
  * Line chart with dashed 4,4 gridlines, y ticks (min / mid / max), 11 px date labels and a
@@ -49,6 +65,14 @@ export const TrainingLineChart: React.FC<TrainingLineChartProps> = ({
   testID,
 }) => {
   const [width, setWidth] = useState(300);
+  const reduced = useReducedMotionPref();
+  const draw = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    if (reduced) return;
+    draw.value = withTiming(1, { duration: DRAW_MS, easing: MotionCurves.decelerate });
+    // First view only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const onLayout = (e: LayoutChangeEvent) => {
     const w = Math.round(e.nativeEvent.layout.width);
     if (w > 0 && w !== width) setWidth(w);
@@ -82,6 +106,12 @@ export const TrainingLineChart: React.FC<TrainingLineChartProps> = ({
   };
 
   const sel = points[selectedIndex];
+  const coords: [number, number][] = points.map((p, i) => [x(i), y(p.value)]);
+  const totalLen = Math.max(1, polylineLength(coords));
+  const lineProps = useAnimatedProps(() => ({
+    strokeDashoffset: totalLen * (1 - draw.value),
+  }));
+  const dotProps = useAnimatedProps(() => ({ opacity: draw.value }));
 
   return (
     <View
@@ -104,24 +134,28 @@ export const TrainingLineChart: React.FC<TrainingLineChartProps> = ({
             strokeDasharray="4,4"
           />
         ))}
-        <Polyline
+        <AnimatedPolyline
+          animatedProps={lineProps}
+          strokeDasharray={[totalLen, totalLen]}
           fill="none"
           stroke={Colors.training}
           strokeWidth={2.5}
           strokeLinejoin="round"
-          points={points.map((_, i) => `${x(i)},${y(points[i].value)}`).join(' ')}
+          points={coords.map(c => `${c[0]},${c[1]}`).join(' ')}
         />
-        {points.map((p, i) => (
-          <Circle
-            key={p.key}
-            cx={x(i)}
-            cy={y(p.value)}
-            r={i === selectedIndex ? 6 : 3.5}
-            fill={i === selectedIndex ? Colors.training : Colors.card}
-            stroke={Colors.training}
-            strokeWidth={2}
-          />
-        ))}
+        <AnimatedG animatedProps={dotProps}>
+          {points.map((p, i) => (
+            <Circle
+              key={p.key}
+              cx={x(i)}
+              cy={y(p.value)}
+              r={i === selectedIndex ? 6 : 3.5}
+              fill={i === selectedIndex ? Colors.training : Colors.card}
+              stroke={Colors.training}
+              strokeWidth={2}
+            />
+          ))}
+        </AnimatedG>
       </Svg>
 
       <Text style={[styles.axis, { top: y(max) - 7 }]}>{formatValue(max)}</Text>

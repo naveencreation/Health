@@ -1,7 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  Easing,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
@@ -15,7 +14,8 @@ import { Button } from '@/components/common/Button';
 import { Chip } from '@/components/common/Chip';
 import { Stepper } from '@/components/common/Stepper';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
-import { haptics } from '@/utils/haptics';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { RestDrainBar } from '@/components/motion/RestDrainBar';
 import { useRestTimer } from '../hooks/useRestTimer';
 import { formatRestClock } from '../services/trainingFormat';
 
@@ -36,6 +36,8 @@ export interface RestDockProps {
   onAdjust: (deltaSec: number) => void;
   onSkip: () => void;
   onOpenSettings: () => void;
+  /** Mirrors the "vibrate at rest end" setting; gates the last-3-seconds and zero haptics. */
+  vibrate?: boolean;
 }
 
 /**
@@ -52,6 +54,7 @@ export const RestDock: React.FC<RestDockProps> = ({
   onAdjust,
   onSkip,
   onOpenSettings,
+  vibrate = false,
 }) => {
   const timer = useRestTimer({
     restEndsAtMs,
@@ -82,6 +85,7 @@ export const RestDock: React.FC<RestDockProps> = ({
       onAdjust={onAdjust}
       onSkip={onSkip}
       onOpenSettings={onOpenSettings}
+      vibrate={vibrate}
     />
   );
 };
@@ -95,6 +99,7 @@ interface RestDockBodyProps {
   onAdjust: (deltaSec: number) => void;
   onSkip: () => void;
   onOpenSettings: () => void;
+  vibrate: boolean;
 }
 
 const RestDockBody: React.FC<RestDockBodyProps> = ({
@@ -106,12 +111,11 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
   onAdjust,
   onSkip,
   onOpenSettings,
+  vibrate,
 }) => {
   const reducedMotion = useMotionPreference();
   const enter = useSharedValue(0);
   const doneSV = useSharedValue(finished ? 1 : 0);
-  const fill = useSharedValue(Math.min(1, Math.max(0, remainingSec / totalSec)));
-  const wasFinished = useRef(finished);
 
   useEffect(() => {
     enter.value = withTiming(1, {
@@ -125,27 +129,13 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
       duration: MotionDurations.standard,
       easing: MotionCurves.easeInOut,
     });
-    if (finished && !wasFinished.current) void haptics.warning();
-    wasFinished.current = finished;
   }, [finished, doneSV]);
-
-  // Drain linearly between the one-second ticks instead of jumping every tick.
-  useEffect(() => {
-    const now = Math.min(1, Math.max(0, remainingSec / totalSec));
-    fill.value = now;
-    if (reducedMotion || finished) return;
-    fill.value = withTiming(Math.max(0, (remainingSec - 1) / totalSec), {
-      duration: 1000,
-      easing: Easing.linear,
-    });
-  }, [remainingSec, totalSec, reducedMotion, finished, fill]);
 
   const containerStyle = useAnimatedStyle(() => ({
     opacity: enter.value,
     transform: reducedMotion ? [] : [{ translateY: (1 - enter.value) * 16 }],
     backgroundColor: interpolateColor(doneSV.value, [0, 1], [Colors.card, Colors.successLight]),
   }));
-  const fillStyle = useAnimatedStyle(() => ({ width: `${Math.round(fill.value * 1000) / 10}%` }));
 
   if (finished) {
     return (
@@ -162,9 +152,15 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
 
   return (
     <Animated.View style={[styles.dock, containerStyle]} testID="rest-dock">
-      <View style={styles.progressTrack}>
-        <Animated.View style={[styles.progressFill, fillStyle]} />
-      </View>
+      {/* The only place the last-3-seconds haptics are enabled, and only when the "vibrate at
+          rest end" setting is on. */}
+      <RestDrainBar
+        remainingMs={remainingSec * 1000}
+        totalMs={totalSec * 1000}
+        height={6}
+        haptics={vibrate}
+        testID="rest-drain-bar"
+      />
       <View style={styles.row}>
         <Pressable
           onPress={onOpenSettings}
@@ -178,7 +174,7 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
             Rest{exerciseName ? ` · ${exerciseName}` : ''}
           </Text>
         </Pressable>
-        <Pressable
+        <PressableScale
           onPress={() => onAdjust(-15)}
           style={styles.adjBtn}
           accessibilityRole="button"
@@ -186,8 +182,8 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
           testID="rest-minus-15"
         >
           <Text style={styles.adjText}>−15</Text>
-        </Pressable>
-        <Pressable
+        </PressableScale>
+        <PressableScale
           onPress={() => onAdjust(15)}
           style={styles.adjBtn}
           accessibilityRole="button"
@@ -195,8 +191,8 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
           testID="rest-plus-15"
         >
           <Text style={styles.adjText}>+15</Text>
-        </Pressable>
-        <Pressable
+        </PressableScale>
+        <PressableScale
           onPress={onSkip}
           style={styles.skipBtn}
           accessibilityRole="button"
@@ -204,7 +200,7 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
           testID="rest-skip"
         >
           <Text style={styles.skipText}>Skip</Text>
-        </Pressable>
+        </PressableScale>
       </View>
     </Animated.View>
   );
@@ -303,14 +299,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.bold,
     fontSize: 15,
     color: Colors.successDark,
-  },
-  progressTrack: {
-    height: 4,
-    backgroundColor: Colors.trainingTrack,
-  },
-  progressFill: {
-    height: 4,
-    backgroundColor: Colors.training,
   },
   row: {
     flex: 1,

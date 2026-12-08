@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -17,7 +18,7 @@ import {
   TrainingHubRoute,
   TrainingProgram,
 } from '../types/training.types';
-import { TrainingDashboardScreen } from './TrainingDashboardScreen';
+import { TrainingDashboardScreen, DashboardNavParams } from './TrainingDashboardScreen';
 import { ExerciseLibraryScreen } from './ExerciseLibraryScreen';
 import { ExerciseDetailScreen } from './ExerciseDetailScreen';
 import { BodyMapExplorerScreen } from './BodyMapExplorerScreen';
@@ -47,6 +48,7 @@ interface HubStackEntry {
   myGymOnly?: boolean;
   beginnerFirst?: boolean;
   initialExerciseId?: string;
+  initialSegment?: 'routines' | 'programs';
   initialCustomName?: string;
 }
 
@@ -58,12 +60,12 @@ const ROOT_TABS: {
   title: string;
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { route: 'dashboard', label: 'Overview', title: 'Training', icon: 'barbell-outline' },
-  { route: 'library', label: 'Library', title: 'Exercise library', icon: 'search-outline' },
-  { route: 'routines', label: 'Routines', title: 'Routines & programs', icon: 'list-outline' },
+  { route: 'dashboard', label: 'Overview', title: 'Gym & Training', icon: 'grid-outline' },
+  { route: 'library', label: 'Library', title: 'Exercise library', icon: 'library-outline' },
+  { route: 'routines', label: 'Routines', title: 'Routines & programs', icon: 'clipboard-outline' },
   { route: 'history', label: 'History', title: 'Workout history', icon: 'calendar-outline' },
   { route: 'progress', label: 'Progress', title: 'Progress', icon: 'trending-up-outline' },
-  { route: 'tools', label: 'Tools', title: 'Tools', icon: 'calculator-outline' },
+  { route: 'tools', label: 'Tools', title: 'Tools', icon: 'construct-outline' },
 ];
 
 const isTabRoute = (route: TrainingHubRoute): route is TabRoute =>
@@ -129,15 +131,21 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
     [openLayer]
   );
 
-  const switchRootTab = useCallback((route: TabRoute) => {
-    setRoot({ route });
+  const switchRootTab = useCallback((route: TabRoute, initialSegment?: 'routines' | 'programs') => {
+    setRoot({ route, initialSegment });
   }, []);
 
   /** Dashboard shortcuts: a tab route switches tab, anything else slides in. */
   const navigateTo = useCallback(
-    (route: TrainingHubRoute, params?: { sessionId?: string }) => {
-      if (isTabRoute(route)) switchRootTab(route);
-      else push({ route, sessionId: params?.sessionId });
+    (route: TrainingHubRoute, params?: DashboardNavParams) => {
+      if (isTabRoute(route)) switchRootTab(route, params?.segment);
+      else
+        push({
+          route,
+          sessionId: params?.sessionId,
+          program: params?.program,
+          exerciseId: params?.exerciseId,
+        });
     },
     [push, switchRootTab]
   );
@@ -269,6 +277,8 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
       case 'routines':
         return (
           <RoutinesProgramsScreen
+            key={entry.initialSegment ?? 'routines'}
+            initialTab={entry.initialSegment}
             hideHeader={hideHeader}
             backLabel={backLabel}
             onBack={pop}
@@ -353,11 +363,18 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
             onBack={onBack}
             backLabel="Back to Today"
             right={
-              <HeaderIconButton
-                icon="settings-outline"
-                label="Training settings"
-                onPress={() => push({ route: 'settings' })}
-              />
+              <View style={styles.headerActions}>
+                <HeaderIconButton
+                  icon="calendar-outline"
+                  label="Workout history"
+                  onPress={() => switchRootTab('history')}
+                />
+                <HeaderIconButton
+                  icon="settings-outline"
+                  label="Training settings"
+                  onPress={() => push({ route: 'settings' })}
+                />
+              </View>
             }
           />
           <View style={styles.internalNavWrap}>
@@ -371,7 +388,7 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
               {ROOT_TABS.map(tab => {
                 const active = root.route === tab.route;
                 return (
-                  <Pressable
+                  <PressableScale
                     key={tab.route}
                     onPress={() => switchRootTab(tab.route)}
                     onLayout={e => {
@@ -385,13 +402,13 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
                   >
                     <Ionicons
                       name={tab.icon}
-                      size={16}
+                      size={18}
                       color={active ? Colors.onPrimary : Colors.textSecondary}
                     />
                     <Text style={[styles.navLabel, active && styles.navLabelActive]}>
                       {tab.label}
                     </Text>
-                  </Pressable>
+                  </PressableScale>
                 );
               })}
             </ScrollView>
@@ -456,13 +473,12 @@ const styles = StyleSheet.create({
   screenArea: {
     flex: 1,
   },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   internalNavWrap: {
-    backgroundColor: Colors.card,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    backgroundColor: Colors.background,
   },
   internalNavRow: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     paddingVertical: 8,
     gap: 8,
   },
@@ -471,17 +487,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 14,
+    minHeight: 48,
+    paddingHorizontal: 16,
     borderRadius: ControlRadii.pill,
-    backgroundColor: Colors.surfaceContainer,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   navPillActive: {
     backgroundColor: Colors.training,
+    borderColor: Colors.training,
   },
   navLabel: {
     fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
+    fontSize: 16,
     color: Colors.textSecondary,
   },
   navLabelActive: {

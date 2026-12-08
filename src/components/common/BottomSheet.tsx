@@ -41,6 +41,10 @@ export interface BottomSheetProps {
 
 const EXIT_MS = MotionDurations.emphasized;
 
+// On web the Modal portals to <body>, so clamp the panel to the 480 px phone frame (App.tsx).
+const webFrame =
+  Platform.OS === 'web' ? ({ width: '100%', maxWidth: 480, alignSelf: 'center' } as const) : null;
+
 export const BottomSheet: React.FC<BottomSheetProps> = ({
   visible,
   onClose,
@@ -64,6 +68,20 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     return true;
   });
 
+  const visibleRef = useRef(visible);
+  useEffect(() => {
+    visibleRef.current = visible;
+  }, [visible]);
+
+  const animateIn = useCallback(() => {
+    progress.set(
+      withTiming(1, {
+        duration: reducedMotion ? MotionDurations.micro : MotionDurations.sheet,
+        easing: MotionCurves.decelerate,
+      })
+    );
+  }, [progress, reducedMotion]);
+
   useEffect(() => {
     if (exitTimer.current) {
       clearTimeout(exitTimer.current);
@@ -71,16 +89,21 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     }
     if (visible) {
       setMounted(true);
-      progress.value = withTiming(1, {
-        duration: reducedMotion ? MotionDurations.micro : MotionDurations.sheet,
-        easing: MotionCurves.decelerate,
-      });
-      return;
+      animateIn();
+      // On web the Modal content mounts in a portal one tick after this effect, so the first
+      // animation can run before the panel is attached and its frames are dropped. Replay it
+      // once the panel exists (also from onLayout) so the sheet always ends fully shown.
+      const replay = setTimeout(() => {
+        if (visibleRef.current) animateIn();
+      }, 80);
+      return () => clearTimeout(replay);
     }
-    progress.value = withTiming(0, {
-      duration: reducedMotion ? MotionDurations.instant : EXIT_MS,
-      easing: Easing.in(Easing.cubic),
-    });
+    progress.set(
+      withTiming(0, {
+        duration: reducedMotion ? MotionDurations.instant : EXIT_MS,
+        easing: Easing.in(Easing.cubic),
+      })
+    );
     exitTimer.current = setTimeout(
       () => {
         exitTimer.current = null;
@@ -91,7 +114,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     return () => {
       if (exitTimer.current) clearTimeout(exitTimer.current);
     };
-  }, [visible, reducedMotion, progress]);
+  }, [visible, reducedMotion, progress, animateIn]);
 
   // Ignore closes while the exit animation plays, so a double tap cannot fire onClose twice
   const requestClose = useCallback(() => {
@@ -100,17 +123,18 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   const onPanelLayout = useCallback(
     (e: LayoutChangeEvent) => {
-      panelHeight.value = e.nativeEvent.layout.height;
+      panelHeight.set(e.nativeEvent.layout.height);
+      if (visibleRef.current) animateIn();
     },
-    [panelHeight]
+    [panelHeight, animateIn]
   );
 
   const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
-  const panelStyle = useAnimatedStyle(() =>
-    reducedMotion
-      ? { opacity: progress.value }
-      : { transform: [{ translateY: (1 - progress.value) * panelHeight.value }] }
-  );
+  // Both keys always present, so switching reduced motion never leaves a stale value behind
+  const panelStyle = useAnimatedStyle(() => ({
+    opacity: reducedMotion ? progress.value : 1,
+    transform: [{ translateY: reducedMotion ? 0 : (1 - progress.value) * panelHeight.value }],
+  }));
 
   return (
     <Modal
@@ -140,8 +164,14 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           pointerEvents="box-none"
         >
           <Animated.View
+            testID={testID ? `${testID}-panel` : undefined}
             onLayout={onPanelLayout}
-            style={[styles.panel, { paddingBottom: Math.max(insets.bottom, 16) }, panelStyle]}
+            style={[
+              styles.panel,
+              webFrame,
+              { paddingBottom: Math.max(insets.bottom, 16) },
+              panelStyle,
+            ]}
           >
             <View style={styles.handle} />
             {title ? (

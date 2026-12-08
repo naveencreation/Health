@@ -7,6 +7,11 @@ import { useDailyLog, useGoals } from '@/context';
 import { Colors } from '@/theme/colors';
 import { Fonts, Typography } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
+import { Confetti } from '@/components/motion/Confetti';
+import { CountUp } from '@/components/motion/CountUp';
+import { HeadlineReveal } from '@/components/motion/HeadlineReveal';
+import { StaggerIn } from '@/components/motion/StaggerIn';
+import { fireHaptic } from '@/components/motion/haptic';
 import { Button } from '@/components/common/Button';
 import { Chip } from '@/components/common/Chip';
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
@@ -19,6 +24,7 @@ import { KcalExplainerSheet } from '../components/KcalExplainerSheet';
 import { BodyMap } from '../components/BodyMap';
 import { useTraining } from '../hooks/useTraining';
 import { useTrainingSession } from '../hooks/useTrainingSession';
+import { buildWeeklyWorkoutBuckets } from '../services/trainingAnalytics';
 import { formatDurationMin, formatVolume } from '../services/trainingFormat';
 import {
   MuscleId,
@@ -79,6 +85,7 @@ export const WorkoutCompleteScreen: React.FC = () => {
     saveRoutine,
     settings,
     customExercises = [],
+    sessions = [],
     updateSettings,
   } = useTraining();
   const { completedSummary, clearCompletedSummary } = useTrainingSession();
@@ -129,16 +136,33 @@ export const WorkoutCompleteScreen: React.FC = () => {
   }, [feeling, note]);
 
   // Leaving the screen (Back, or starting a new workout) must not drop a pending note
-  useEffect(
-    () => () => persistRef.current(latestRef.current.feeling, latestRef.current.note),
-    []
-  );
+  useEffect(() => () => persistRef.current(latestRef.current.feeling, latestRef.current.note), []);
 
   // Save the note shortly after typing stops; onBlur saves immediately
   useEffect(() => {
     const timer = setTimeout(() => persistRef.current(feeling, note), NOTE_SAVE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [feeling, note]);
+
+  // Large celebration (M17): one confetti burst when the session set a PR or hit the weekly goal.
+  const hitWeeklyGoal = useMemo(() => {
+    if (!session) return false;
+    const goal = Math.max(1, settings.weeklyWorkoutGoal || 3);
+    const others = sessions.filter(s => s.id !== session.id);
+    const without = buildWeeklyWorkoutBuckets(others, 1)[0]?.workouts ?? 0;
+    const withThis = buildWeeklyWorkoutBuckets([...others, session], 1)[0]?.workouts ?? 0;
+    return withThis > without && withThis === goal;
+  }, [session, sessions, settings.weeklyWorkoutGoal]);
+  const celebrate = prs.length > 0 || hitWeeklyGoal;
+  const [confettiTrigger, setConfettiTrigger] = useState(0);
+  const celebratedRef = useRef(false);
+  useEffect(() => {
+    if (!celebrate || celebratedRef.current) return;
+    celebratedRef.current = true;
+    fireHaptic('success');
+    fireHaptic('heavy');
+    setConfettiTrigger(1);
+  }, [celebrate]);
 
   if (!completedSummary || !session) return null;
 
@@ -174,8 +198,6 @@ export const WorkoutCompleteScreen: React.FC = () => {
     setRoutineSaved(true);
   };
 
-  const kcalValue = `~${session.estimatedNetKcal}`;
-
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <KeyboardAvoidingView style={styles.flex1} behavior="padding">
@@ -188,19 +210,22 @@ export const WorkoutCompleteScreen: React.FC = () => {
             <View style={styles.iconCircle}>
               <Ionicons name="trophy" size={24} color={Colors.training} />
             </View>
-            <Text style={styles.heroTitle} accessibilityRole="header">
-              Workout complete
-            </Text>
+            <HeadlineReveal lines={['Workout complete']} textStyle={styles.heroTitle} />
             <Text style={styles.heroSub}>{session.name}</Text>
           </View>
 
           <View style={styles.statsGrid}>
-            <StatTile label="Duration" value={formatDurationMin(session.durationSec)} />
-            <StatTile label="Volume" value={formatVolume(session.totalVolumeKg, weightUnit)} />
-            <StatTile label="Sets" value={String(session.completedSets)} />
+            <StatTile label="Duration" to={session.durationSec} format={formatDurationMin} />
+            <StatTile
+              label="Volume"
+              to={session.totalVolumeKg}
+              format={n => formatVolume(n, weightUnit)}
+            />
+            <StatTile label="Sets" to={session.completedSets} format={String} />
             <StatTile
               label="Calories"
-              value={kcalValue}
+              to={session.estimatedNetKcal}
+              format={n => `~${n}`}
               unit="kcal"
               valueColor={Colors.primary}
               tag="Estimated"
@@ -208,145 +233,147 @@ export const WorkoutCompleteScreen: React.FC = () => {
             />
           </View>
 
-          {prs.length > 0 ? (
-            <View style={styles.card} testID="workout-complete-prs">
-              <Text style={styles.cardTitle}>Personal records</Text>
-              {prs.map((pr, idx) => (
-                <View key={`${pr.exerciseId}-${pr.kind}-${idx}`} style={styles.prRow}>
-                  <View style={styles.prIcon}>
-                    <Ionicons name="trophy" size={16} color={Colors.warningDark} />
+          <StaggerIn style={styles.stack} testID="workout-complete-stack">
+            {prs.length > 0 ? (
+              <View style={styles.card} testID="workout-complete-prs">
+                <Text style={styles.cardTitle}>Personal records</Text>
+                {prs.map((pr, idx) => (
+                  <View key={`${pr.exerciseId}-${pr.kind}-${idx}`} style={styles.prRow}>
+                    <View style={styles.prIcon}>
+                      <Ionicons name="trophy" size={16} color={Colors.warningDark} />
+                    </View>
+                    <Text style={styles.prText}>
+                      {pr.exerciseName} · {PR_LABELS[pr.kind]} (
+                      {pr.kind === 'bw_reps'
+                        ? `BW × ${pr.reps}`
+                        : `${kgToDisplay(pr.weightKg, weightUnit)} ${weightUnit} × ${pr.reps}`}
+                      )
+                    </Text>
                   </View>
-                  <Text style={styles.prText}>
-                    {pr.exerciseName} · {PR_LABELS[pr.kind]} (
-                    {pr.kind === 'bw_reps'
-                      ? `BW × ${pr.reps}`
-                      : `${kgToDisplay(pr.weightKg, weightUnit)} ${weightUnit} × ${pr.reps}`}
-                    )
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
-
-          {musclesWorked.length > 0 ? (
-            <View style={styles.card} testID="workout-complete-muscles-card">
-              <Text style={styles.cardTitle}>Muscles worked</Text>
-              <View style={styles.bodyMapRow}>
-                <BodyMap
-                  sex={settings.bodyMapSex ?? 'male'}
-                  side="front"
-                  mode="heat"
-                  heatTiers={heatTiers}
-                  height={92}
-                />
-                <BodyMap
-                  sex={settings.bodyMapSex ?? 'male'}
-                  side="back"
-                  mode="heat"
-                  heatTiers={heatTiers}
-                  height={92}
-                />
-              </View>
-              <View style={styles.muscleChips}>
-                {musclesWorked.map(m => (
-                  <Chip
-                    key={m.id}
-                    label={`${m.label} · ${m.sets} ${m.sets === 1 ? 'set' : 'sets'}`}
-                    tone="training"
-                  />
                 ))}
               </View>
-            </View>
-          ) : null}
+            ) : null}
 
-          <View style={styles.card} testID="workout-complete-kcal-card">
-            <View style={styles.kcalHeader}>
-              <Text style={styles.cardTitle}>Energy estimate</Text>
-              <Pressable
-                onPress={() => setExplainerVisible(true)}
-                style={styles.linkBtn}
-                accessibilityRole="button"
-                accessibilityLabel="How the calories were estimated"
-              >
-                <Text style={styles.linkText}>How estimated?</Text>
-              </Pressable>
-            </View>
-            <Text style={styles.kcalBig}>{session.estimatedNetKcal} kcal estimated net burn</Text>
-            <Text style={styles.kcalMeta}>
-              {session.overlapStepsKcal > 0
-                ? `${session.overlapStepsKcal} kcal deducted for overlapping Health Connect steps · `
-                : ''}
-              {settings.addWorkoutKcalToBudget
-                ? `${session.countedKcal} kcal added to daily budget`
-                : 'Not added to budget (your TDEE multiplier covers regular training)'}
-            </Text>
-          </View>
-
-          {isDailyLogHydrated ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Log food for today"
-              testID="workout-protein-hint"
-              style={[styles.card, styles.proteinCard]}
-              onPress={() => {
-                void (async () => {
-                  await handleDone();
-                  setSelectedDate(todayStr);
-                  openModal({ type: 'foodLog' });
-                })();
-              }}
-            >
-              <Text style={[styles.cardTitle, styles.proteinText]}>Nutrition nudge</Text>
-              <Text style={[Typography.bodyMd, styles.proteinText]}>
-                {proteinRemaining > 0
-                  ? `You have ${proteinRemaining} g protein left today · Tap to log`
-                  : 'Your protein goal is met today · Tap to log food'}
-              </Text>
-            </Pressable>
-          ) : null}
-
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>How did it feel?</Text>
-            <View style={styles.feelRow}>
-              {FEELINGS.map(f => {
-                const active = feeling === f.id;
-                return (
-                  <Chip
-                    key={f.id}
-                    label={f.label}
-                    selected={active}
-                    tone={active ? 'trainingSolid' : 'neutral'}
-                    style={styles.feelChip}
-                    testID={`feeling-${f.id}`}
-                    onPress={() => {
-                      setFeeling(f.id);
-                      persist(f.id, note);
-                    }}
+            {musclesWorked.length > 0 ? (
+              <View style={styles.card} testID="workout-complete-muscles-card">
+                <Text style={styles.cardTitle}>Muscles worked</Text>
+                <View style={styles.bodyMapRow}>
+                  <BodyMap
+                    sex={settings.bodyMapSex ?? 'male'}
+                    side="front"
+                    mode="heat"
+                    heatTiers={heatTiers}
+                    height={92}
                   />
-                );
-              })}
-            </View>
-            <TextInput
-              value={note}
-              onChangeText={setNote}
-              onBlur={() => persist(feeling, note)}
-              placeholder="Optional note about this session"
-              placeholderTextColor={Colors.textMuted}
-              accessibilityLabel="Session note"
-              style={styles.noteInput}
-              multiline
-              testID="workout-complete-note"
-            />
-          </View>
+                  <BodyMap
+                    sex={settings.bodyMapSex ?? 'male'}
+                    side="back"
+                    mode="heat"
+                    heatTiers={heatTiers}
+                    height={92}
+                  />
+                </View>
+                <View style={styles.muscleChips}>
+                  {musclesWorked.map(m => (
+                    <Chip
+                      key={m.id}
+                      label={`${m.label} · ${m.sets} ${m.sets === 1 ? 'set' : 'sets'}`}
+                      tone="training"
+                    />
+                  ))}
+                </View>
+              </View>
+            ) : null}
 
-          <Button
-            variant="secondary"
-            icon={routineSaved ? 'checkmark' : 'bookmark-outline'}
-            label={routineSaved ? 'Saved as routine' : 'Save as routine'}
-            disabled={routineSaved}
-            onPress={handleSaveRoutine}
-            testID="workout-complete-save-routine"
-          />
+            <View style={styles.card} testID="workout-complete-kcal-card">
+              <View style={styles.kcalHeader}>
+                <Text style={styles.cardTitle}>Energy estimate</Text>
+                <Pressable
+                  onPress={() => setExplainerVisible(true)}
+                  style={styles.linkBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="How the calories were estimated"
+                >
+                  <Text style={styles.linkText}>How estimated?</Text>
+                </Pressable>
+              </View>
+              <Text style={styles.kcalBig}>{session.estimatedNetKcal} kcal estimated net burn</Text>
+              <Text style={styles.kcalMeta}>
+                {session.overlapStepsKcal > 0
+                  ? `${session.overlapStepsKcal} kcal deducted for overlapping Health Connect steps · `
+                  : ''}
+                {settings.addWorkoutKcalToBudget
+                  ? `${session.countedKcal} kcal added to daily budget`
+                  : 'Not added to budget (your TDEE multiplier covers regular training)'}
+              </Text>
+            </View>
+
+            {isDailyLogHydrated ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Log food for today"
+                testID="workout-protein-hint"
+                style={[styles.card, styles.proteinCard]}
+                onPress={() => {
+                  void (async () => {
+                    await handleDone();
+                    setSelectedDate(todayStr);
+                    openModal({ type: 'foodLog' });
+                  })();
+                }}
+              >
+                <Text style={[styles.cardTitle, styles.proteinText]}>Nutrition nudge</Text>
+                <Text style={[Typography.bodyMd, styles.proteinText]}>
+                  {proteinRemaining > 0
+                    ? `You have ${proteinRemaining} g protein left today · Tap to log`
+                    : 'Your protein goal is met today · Tap to log food'}
+                </Text>
+              </Pressable>
+            ) : null}
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>How did it feel?</Text>
+              <View style={styles.feelRow}>
+                {FEELINGS.map(f => {
+                  const active = feeling === f.id;
+                  return (
+                    <Chip
+                      key={f.id}
+                      label={f.label}
+                      selected={active}
+                      tone={active ? 'trainingSolid' : 'neutral'}
+                      style={styles.feelChip}
+                      testID={`feeling-${f.id}`}
+                      onPress={() => {
+                        setFeeling(f.id);
+                        persist(f.id, note);
+                      }}
+                    />
+                  );
+                })}
+              </View>
+              <TextInput
+                value={note}
+                onChangeText={setNote}
+                onBlur={() => persist(feeling, note)}
+                placeholder="Optional note about this session"
+                placeholderTextColor={Colors.textMuted}
+                accessibilityLabel="Session note"
+                style={styles.noteInput}
+                multiline
+                testID="workout-complete-note"
+              />
+            </View>
+
+            <Button
+              variant="secondary"
+              icon={routineSaved ? 'checkmark' : 'bookmark-outline'}
+              label={routineSaved ? 'Saved as routine' : 'Save as routine'}
+              disabled={routineSaved}
+              onPress={handleSaveRoutine}
+              testID="workout-complete-save-routine"
+            />
+          </StaggerIn>
         </ScrollView>
 
         <SafeAreaView edges={['bottom']} style={styles.footer}>
@@ -367,34 +394,39 @@ export const WorkoutCompleteScreen: React.FC = () => {
         onToggleAddToBudget={handleToggleAddBack}
         onClose={() => setExplainerVisible(false)}
       />
+      <Confetti trigger={confettiTrigger} />
     </SafeAreaView>
   );
 };
 
 const StatTile: React.FC<{
   label: string;
-  value: string;
+  /** Numeric value counted up from 0 on first view (M3). */
+  to: number;
+  format: (n: number) => string;
   unit?: string;
   valueColor?: string;
   tag?: string;
   testID?: string;
-}> = ({ label, value, unit, valueColor, tag, testID }) => (
+}> = ({ label, to, format, unit, valueColor, tag, testID }) => (
   <View
     style={styles.statTile}
     testID={testID}
     accessible
-    accessibilityLabel={`${label}: ${value}${unit ? ` ${unit}` : ''}${tag ? `, ${tag}` : ''}`}
+    accessibilityLabel={`${label}: ${format(to)}${unit ? ` ${unit}` : ''}${tag ? `, ${tag}` : ''}`}
   >
     <Text style={styles.statLabel}>{label}</Text>
-    <Text
-      style={[styles.statValue, valueColor ? { color: valueColor } : null]}
-      numberOfLines={1}
-      adjustsFontSizeToFit
-      testID={testID ? `${testID}-value` : undefined}
-    >
-      {value}
+    <View style={styles.statValueRow}>
+      <CountUp
+        to={to}
+        format={format}
+        style={[styles.statValue, valueColor ? { color: valueColor } : null]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        testID={testID ? `${testID}-value` : undefined}
+      />
       {unit ? <Text style={styles.statUnit}> {unit}</Text> : null}
-    </Text>
+    </View>
     {tag ? <Text style={styles.statTag}>{tag}</Text> : null}
   </View>
 );
@@ -435,6 +467,8 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     fontVariant: ['tabular-nums'],
   },
+  stack: { gap: 14 },
+  statValueRow: { flexDirection: 'row', alignItems: 'baseline' },
   statUnit: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.textSecondary },
   statLabel: { fontFamily: Fonts.urbanist.medium, fontSize: 12, color: Colors.textSecondary },
   statTag: { fontFamily: Fonts.urbanist.semiBold, fontSize: 11, color: Colors.textMuted },

@@ -9,12 +9,17 @@ import Animated, {
   Easing,
 } from 'react-native-reanimated';
 
+/** Module-level so the default is referentially stable across renders (effect dep). */
+const DEFAULT_EASING = Easing.out(Easing.cubic);
+
 interface AnimatedProgressBarProps {
   progress: number; // 0 to 1
   height?: number;
   trackColor?: string;
   fillColor?: string;
   duration?: number;
+  /** Easing curve; defaults to cubic ease-out. */
+  easing?: (t: number) => number;
   style?: StyleProp<ViewStyle>;
   fillStyle?: StyleProp<ViewStyle>;
 }
@@ -25,6 +30,7 @@ export const AnimatedProgressBar: React.FC<AnimatedProgressBarProps> = ({
   trackColor = '#E2E8F0',
   fillColor = '#10B981',
   duration = 400,
+  easing = DEFAULT_EASING,
   style,
   fillStyle,
 }) => {
@@ -40,9 +46,9 @@ export const AnimatedProgressBar: React.FC<AnimatedProgressBarProps> = ({
 
     animatedProgress.value = withTiming(clamped, {
       duration,
-      easing: Easing.out(Easing.cubic),
+      easing,
     });
-  }, [clamped, duration, animatedProgress, isReducedMotion]);
+  }, [clamped, duration, easing, animatedProgress, isReducedMotion]);
 
   const fillAnimatedStyle = useAnimatedStyle(() => ({
     width: `${interpolate(animatedProgress.value, [0, 1], [0, 100])}%`,

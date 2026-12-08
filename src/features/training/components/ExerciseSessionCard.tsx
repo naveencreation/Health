@@ -63,6 +63,12 @@ export interface ExerciseSessionCardProps {
   onApplyProgression: (weightKg: number, reps: number) => void;
   onOpenKeypad: (setId: string, field: KeypadField) => void;
   onOpenSetMenu: (setId: string) => void;
+  /**
+   * Swipe-to-delete a set; the parent runs the same delete + undo path as the set menu. The
+   * exercise uid is captured here at swipe time, so switching exercise mid-animation is safe.
+   * Return `false` when nothing was removed.
+   */
+  onDeleteSet?: (exUid: string, setId: string) => boolean | void;
   onPressPlates?: (weightKg: number) => void;
   /** y of the set row relative to the top of this card. */
   onSetRowLayout?: (setId: string, y: number) => void;
@@ -121,11 +127,17 @@ function ExerciseSessionCardImpl({
   onApplyProgression,
   onOpenKeypad,
   onOpenSetMenu,
+  onDeleteSet,
   onPressPlates,
   onSetRowLayout,
   onToggleDone,
 }: ExerciseSessionCardProps) {
   const { fontScale } = useWindowDimensions();
+  const exerciseUid = exercise.uid;
+  const handleDeleteSet = useMemo(
+    () => (onDeleteSet ? (setId: string) => onDeleteSet(exerciseUid, setId) : undefined),
+    [onDeleteSet, exerciseUid]
+  );
   const [showNoteInput, setShowNoteInput] = useState(Boolean(savedNote || exercise.notes));
   const [noteDraft, setNoteDraft] = useState(exercise.notes ?? savedNote ?? '');
   const [demoOpen, setDemoOpen] = useState(false);
@@ -381,6 +393,7 @@ function ExerciseSessionCardImpl({
               onOpenKeypad={onOpenKeypad}
               onCopyPrev={onCopyPrev}
               onOpenMenu={onOpenSetMenu}
+              onDelete={handleDeleteSet}
             />
           </SetSlot>
         ))}

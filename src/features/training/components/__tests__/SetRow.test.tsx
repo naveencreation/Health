@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SetRow, SetRowProps } from '../../components/SetRow';
 
 jest.mock('@expo/vector-icons', () => ({
@@ -41,12 +41,12 @@ describe('SetRow', () => {
 
     const check = getByTestId('set-done-s1');
     expect(check.props.accessibilityRole).toBe('checkbox');
-    expect(check.props.accessibilityState).toEqual({ checked: false });
+    expect(check.props.accessibilityState).toMatchObject({ checked: false });
     await fireEvent.press(check);
     expect(props.onToggleDone).toHaveBeenCalledWith('s1');
 
     await rerender(<SetRow {...props} set={{ ...props.set, done: true }} />);
-    expect(getByTestId('set-done-s1').props.accessibilityState).toEqual({ checked: true });
+    expect(getByTestId('set-done-s1').props.accessibilityState).toMatchObject({ checked: true });
   });
 
   it('describes the whole row for screen readers', async () => {
@@ -124,5 +124,47 @@ describe('SetRow', () => {
     );
     expect(getByText('W')).toBeTruthy();
     expect(getByTestId('set-pr-s6')).toBeTruthy();
+  });
+
+  it('ticks through the TickRing: reports the toggle, no double haptic from the ring', async () => {
+    const props = baseProps();
+    const { getByTestId } = await render(<SetRow {...props} />);
+    await fireEvent.press(getByTestId('set-done-s1'));
+    expect(props.onToggleDone).toHaveBeenCalledTimes(1);
+    expect(props.onToggleDone).toHaveBeenCalledWith('s1');
+  });
+
+  it('has no swipe layer without onDelete, and swipe-delete commits through onDelete', async () => {
+    jest.useFakeTimers();
+    try {
+      const plain = baseProps();
+      const first = await render(<SetRow {...plain} />);
+      expect(first.queryByTestId('set-swipe-s1')).toBeNull();
+      first.unmount();
+
+      const props = baseProps({ onDelete: jest.fn() });
+      const { getByTestId } = await render(<SetRow {...props} />);
+      const swipe = getByTestId('set-swipe-s1');
+      await fireEvent(swipe, 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
+      expect(props.onDelete).not.toHaveBeenCalled();
+      await act(async () => {
+        jest.advanceTimersByTime(400);
+      });
+      expect(props.onDelete).toHaveBeenCalledTimes(1);
+      expect(props.onDelete).toHaveBeenCalledWith('s1');
+      // The ⋯ menu is still there next to the swipe
+      await fireEvent.press(getByTestId('set-kind-s1'));
+      expect(props.onOpenMenu).toHaveBeenCalledWith('s1');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('shows the PR chip (with its pop) when a set newly becomes a record', async () => {
+    const props = baseProps({ isPr: false });
+    const view = await render(<SetRow {...props} />);
+    expect(view.queryByTestId('set-pr-s1')).toBeNull();
+    await view.rerender(<SetRow {...props} isPr />);
+    await waitFor(() => expect(view.getByTestId('set-pr-s1')).toBeTruthy());
   });
 });

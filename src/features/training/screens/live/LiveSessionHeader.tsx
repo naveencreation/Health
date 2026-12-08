@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { formatRestClock } from '../../services/trainingFormat';
 
 const HIT = { top: 8, bottom: 8, left: 6, right: 6 };
@@ -28,7 +29,7 @@ const LiveClockBadge: React.FC<LiveClockBadgeProps> = ({
 
   const clock = formatRestClock(getElapsedSec(tickMs));
   return (
-    <Pressable
+    <PressableScale
       onPress={onTogglePause}
       hitSlop={HIT}
       style={styles.clockBtn}
@@ -42,7 +43,7 @@ const LiveClockBadge: React.FC<LiveClockBadgeProps> = ({
     >
       <Ionicons name={paused ? 'play' : 'pause'} size={16} color={Colors.trainingDark} />
       <Text style={styles.clockText}>{clock}</Text>
-    </Pressable>
+    </PressableScale>
   );
 };
 
@@ -76,7 +77,7 @@ export const LiveSessionHeader: React.FC<LiveSessionHeaderProps> = ({
   onFinish,
 }) => (
   <View style={styles.header}>
-    <Pressable
+    <PressableScale
       onPress={onMinimize}
       style={styles.iconBtn}
       accessibilityRole="button"
@@ -84,7 +85,7 @@ export const LiveSessionHeader: React.FC<LiveSessionHeaderProps> = ({
       testID="live-minimize-btn"
     >
       <Ionicons name="chevron-down" size={24} color={Colors.textPrimary} />
-    </Pressable>
+    </PressableScale>
 
     <View style={styles.center}>
       <Text style={styles.title} numberOfLines={1}>
@@ -101,7 +102,7 @@ export const LiveSessionHeader: React.FC<LiveSessionHeaderProps> = ({
       )}
     </View>
 
-    <Pressable
+    <PressableScale
       onPress={onOpenNote}
       style={styles.iconBtn}
       accessibilityRole="button"
@@ -113,9 +114,9 @@ export const LiveSessionHeader: React.FC<LiveSessionHeaderProps> = ({
         size={20}
         color={hasNote ? Colors.training : Colors.textSecondary}
       />
-    </Pressable>
+    </PressableScale>
     {showOrder ? (
-      <Pressable
+      <PressableScale
         onPress={onOpenOrder}
         style={styles.iconBtn}
         accessibilityRole="button"
@@ -123,10 +124,10 @@ export const LiveSessionHeader: React.FC<LiveSessionHeaderProps> = ({
         testID="open-exercise-order-btn"
       >
         <Ionicons name="reorder-three-outline" size={24} color={Colors.textSecondary} />
-      </Pressable>
+      </PressableScale>
     ) : null}
 
-    <Pressable
+    <PressableScale
       onPress={onFinish}
       disabled={finishing}
       style={[styles.finishBtn, finishing && styles.finishBusy]}
@@ -136,7 +137,7 @@ export const LiveSessionHeader: React.FC<LiveSessionHeaderProps> = ({
       testID="live-finish-btn"
     >
       <Text style={styles.finishText}>Finish</Text>
-    </Pressable>
+    </PressableScale>
   </View>
 );
 

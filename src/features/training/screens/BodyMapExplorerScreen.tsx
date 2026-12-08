@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts, Typography } from '@/theme/typography';
@@ -117,7 +118,7 @@ export const BodyMapExplorerScreen: React.FC<BodyMapExplorerScreenProps> = ({
             {MUSCLE_METADATA.map(m => {
               const isSel = selected.includes(m.id);
               return (
-                <Pressable
+                <PressableScale
                   key={m.id}
                   onPress={() => toggleMuscle(m.id)}
                   accessibilityRole="checkbox"
@@ -131,7 +132,7 @@ export const BodyMapExplorerScreen: React.FC<BodyMapExplorerScreenProps> = ({
                       <Ionicons name="checkmark" size={14} color={Colors.onPrimary} />
                     ) : null}
                   </View>
-                </Pressable>
+                </PressableScale>
               );
             })}
           </View>

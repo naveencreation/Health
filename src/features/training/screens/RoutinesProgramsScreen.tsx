@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
@@ -42,6 +43,7 @@ export interface RoutinesProgramsScreenProps {
   onEditRoutine: (routineId: string) => void;
   onOpenProgram: (program: TrainingProgram) => void;
   hideHeader?: boolean;
+  initialTab?: 'routines' | 'programs';
 }
 
 export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
@@ -51,6 +53,7 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
   onEditRoutine,
   onOpenProgram,
   hideHeader = false,
+  initialTab = 'routines',
 }) => {
   const {
     routines,
@@ -63,7 +66,7 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
   } = useTraining();
   const { start } = useStartWorkout();
 
-  const [tab, setTab] = useState<'routines' | 'programs'>('routines');
+  const [tab, setTab] = useState<'routines' | 'programs'>(initialTab);
   const [showArchived, setShowArchived] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<{
@@ -141,7 +144,7 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
       ) : null}
 
       {activeProgram ? (
-        <Pressable
+        <PressableScale
           onPress={() => {
             if (activeTemplate) {
               onOpenProgram(activeTemplate);
@@ -165,7 +168,7 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
             </Text>
           </View>
           <Text style={styles.activeBannerAction}>{activeTemplate ? 'Details' : 'Edit'}</Text>
-        </Pressable>
+        </PressableScale>
       ) : null}
 
       <View style={[styles.segmentWrap, !activeProgram && hideHeader && { paddingTop: 10 }]}>
@@ -193,7 +196,7 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
                 />
               </View>
               {hasArchived ? (
-                <Pressable
+                <PressableScale
                   onPress={() => setShowArchived(v => !v)}
                   style={styles.archiveToggle}
                   accessibilityRole="button"
@@ -201,7 +204,7 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
                   <Text style={styles.archiveToggleText}>
                     {showArchived ? 'Hide archived' : 'Show archived'}
                   </Text>
-                </Pressable>
+                </PressableScale>
               ) : null}
             </View>
 
@@ -225,7 +228,6 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
                 title="No custom routines yet"
                 body="Create a custom split or activate one of our 6 built-in training programs."
                 actions={[
-                  { label: 'Create routine', onPress: onCreateRoutine },
                   {
                     label: 'Browse programs',
                     variant: 'secondary',

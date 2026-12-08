@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -47,26 +48,26 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
           />
         </View>
       ) : (
-        <Pressable
+        <PressableScale
           onPress={() => setOpen(true)}
-          style={({ pressed }) => [styles.inlineBtn, pressed && styles.pressed]}
+          style={styles.inlineBtn}
           accessibilityRole="button"
           accessibilityLabel={label}
           testID={testID}
         >
           <Ionicons name="ellipsis-horizontal" size={20} color={Colors.textSecondary} />
-        </Pressable>
+        </PressableScale>
       )}
       <BottomSheet visible={open} onClose={() => setOpen(false)} title={title ?? label}>
         <View style={styles.list}>
           {actions.map(action => (
-            <Pressable
+            <PressableScale
               key={action.label}
               onPress={() => {
                 setOpen(false);
                 action.onPress();
               }}
-              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+              style={styles.row}
               accessibilityRole="button"
               accessibilityLabel={action.label}
               testID={action.testID}
@@ -81,7 +82,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
               <Text style={[styles.rowText, action.destructive && styles.destructive]}>
                 {action.label}
               </Text>
-            </Pressable>
+            </PressableScale>
           ))}
         </View>
       </BottomSheet>

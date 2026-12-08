@@ -11,6 +11,8 @@ import { Colors } from '@/theme/colors';
 import { Fonts, Typography } from '@/theme/typography';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { SwipeRow } from '@/components/motion/SwipeRow';
+import { TickRing } from '@/components/motion/TickRing';
 import { kgToDisplay, WeightUnit } from '@/utils/units';
 import { KeypadField } from './NumericKeypadSheet';
 import { SetKind, TrackingType, WorkoutSet } from '../types/training.types';
@@ -48,6 +50,9 @@ export interface SetRowProps {
   onCopyPrev: (setId: string) => void;
   /** Kind badge tap and row long-press: Duplicate, Set kind, Rest for this set, Delete. */
   onOpenMenu: (setId: string) => void;
+  /** Swipe-left delete (M11). Must run the same delete + undo path as the ⋯ menu. Omit to disable. */
+  /** Swipe-to-delete; return `false` when nothing was removed so the row restores itself. */
+  onDelete?: (setId: string) => boolean | void;
 }
 
 export function formatPrev(
@@ -87,6 +92,7 @@ function SetRowImpl({
   onOpenKeypad,
   onCopyPrev,
   onOpenMenu,
+  onDelete,
 }: SetRowProps) {
   const { fontScale } = useWindowDimensions();
   const reducedMotion = useMotionPreference();
@@ -101,7 +107,8 @@ function SetRowImpl({
   const hasPrev = prevText !== '—';
 
   const donePct = useSharedValue(set.done ? 1 : 0);
-  const checkScale = useSharedValue(1);
+  const prScale = useSharedValue(1);
+  const wasPr = React.useRef(Boolean(isPr));
   const firstRender = React.useRef(true);
 
   useEffect(() => {
@@ -113,19 +120,24 @@ function SetRowImpl({
       duration: MotionDurations.standard,
       easing: MotionCurves.easeInOut,
     });
-    if (set.done && !reducedMotion) {
-      checkScale.value = 0.9;
-      checkScale.value = withTiming(1, {
-        duration: MotionDurations.micro,
-        easing: MotionCurves.easeOut,
+  }, [set.done, donePct]);
+
+  // M17 small: the PR chip pops 0.9 to 1 over 180 ms when this set newly beats the record.
+  useEffect(() => {
+    if (isPr && !wasPr.current && !reducedMotion) {
+      prScale.value = 0.9;
+      prScale.value = withTiming(1, {
+        duration: MotionDurations.standard,
+        easing: MotionCurves.decelerate,
       });
     }
-  }, [set.done, reducedMotion, donePct, checkScale]);
+    wasPr.current = Boolean(isPr);
+  }, [isPr, reducedMotion, prScale]);
 
   const rowBg = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(donePct.value, [0, 1], [Colors.card, Colors.trainingLight]),
   }));
-  const checkAnim = useAnimatedStyle(() => ({ transform: [{ scale: checkScale.value }] }));
+  const prAnim = useAnimatedStyle(() => ({ transform: [{ scale: prScale.value }] }));
 
   const weightText =
     isTimeOnly || isDistance
@@ -159,6 +171,7 @@ function SetRowImpl({
     [onOpenKeypad, set.id, isDistance]
   );
   const handleDone = useCallback(() => onToggleDone(set.id), [onToggleDone, set.id]);
+  const handleDelete = useCallback(() => onDelete?.(set.id), [onDelete, set.id]);
   const handleMenu = useCallback(() => onOpenMenu(set.id), [onOpenMenu, set.id]);
   const handleCopy = useCallback(() => onCopyPrev(set.id), [onCopyPrev, set.id]);
 
@@ -212,7 +225,7 @@ function SetRowImpl({
     </Pressable>
   );
 
-  return (
+  const rowNode = (
     <Pressable
       onLongPress={handleMenu}
       delayLongPress={350}
@@ -286,35 +299,33 @@ function SetRowImpl({
         ) : null}
 
         {isPr ? (
-          <View
-            style={styles.prChip}
+          <Animated.View
+            style={[styles.prChip, prAnim]}
             testID={`set-pr-${set.id}`}
             accessibilityLabel="Personal record"
           >
             <Ionicons name="trophy" size={16} color={Colors.warningDark} />
-          </View>
+          </Animated.View>
         ) : null}
 
-        <Pressable
-          onPress={handleDone}
-          style={styles.checkHit}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: set.done }}
+        <TickRing
+          checked={set.done}
+          onToggle={handleDone}
+          size={34}
+          haptic={false}
           accessibilityLabel={`Set ${index + 1} complete`}
           testID={`set-done-${set.id}`}
-        >
-          <Animated.View
-            style={[styles.checkCircle, set.done && styles.checkCircleDone, checkAnim]}
-          >
-            <Ionicons
-              name="checkmark"
-              size={20}
-              color={set.done ? Colors.onPrimary : Colors.textMuted}
-            />
-          </Animated.View>
-        </Pressable>
+        />
       </Animated.View>
     </Pressable>
+  );
+
+  return onDelete ? (
+    <SwipeRow onCommit={handleDelete} actionLabel="Delete" testID={`set-swipe-${set.id}`}>
+      {rowNode}
+    </SwipeRow>
+  ) : (
+    rowNode
   );
 }
 
@@ -421,26 +432,5 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.warningLight,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  checkHit: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.card,
-    borderWidth: 1.5,
-    borderColor: Colors.borderMedium,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 0,
-  },
-  checkCircleDone: {
-    backgroundColor: Colors.training,
-    borderColor: Colors.training,
   },
 });

@@ -1,0 +1,178 @@
+/*
+ * Motion + interaction layer (see ../MOTION.md). Tokens mirror src/theme/motion.ts plus the new ones.
+ * Rules: transform / opacity / stroke only (one-shot WAAPI tweaks excepted), no bouncy springs for press,
+ * indigo training accent, no pure black. Reduced motion: @media (prefers-reduced-motion) AND body.reduced
+ * (viewer toggle, which also sets data-reduced-motion="true" on the phone).
+ */
+:root {
+  /* durations (ms) */
+  --m-instant: 100ms; --m-micro: 140ms; --m-standard: 180ms; --m-emphasized: 200ms; --m-screen: 250ms; --m-sheet: 280ms;
+  --m-roll: 360ms; --m-count: 700ms; --m-fill: 600ms; --m-draw: 500ms; --m-celebrate: 900ms; --m-hold: 650ms;
+  /* curves */
+  --m-ease-out: cubic-bezier(0.33, 1, 0.68, 1);
+  --m-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --m-ease-in: cubic-bezier(0.32, 0, 0.67, 0);
+  --m-accordion: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --m-decelerate: cubic-bezier(0.16, 1, 0.3, 1);
+  /* press */
+  --m-press-small: 0.97; --m-press-large: 0.985;
+}
+
+/* ---- M1 Press (fallback class when WAAPI is missing; the real one animates the `scale` property) ---- */
+.m-pressed { scale: var(--m-press-small); }
+.m-pressed.m-large { scale: var(--m-press-large); }
+
+/* ---- M2 NumberRoll / M3 CountUp ---- */
+.m-num, .m-roll { font-variant-numeric: tabular-nums; }
+.m-digit { display: inline-block; position: relative; clip-path: inset(0 -1px); }
+.m-digit .m-old { position: absolute; left: 0; top: 0; }
+.m-ch { white-space: pre; }
+
+/* ---- Sheets (M12): 280 decelerate in, 200 easeIn out; scrim 180 ---- */
+.sheet { transition: transform var(--m-emphasized) var(--m-ease-in); }
+.sheet-layer.show .sheet { transition: transform var(--m-sheet) var(--m-decelerate); }
+.scrim { transition: opacity var(--m-standard) var(--m-ease-out); }
+.sheet-handle, .sheet-head { touch-action: none; cursor: grab; }
+.sheet-handle { height: 5px; width: 44px; }
+
+/* ---- Toast (M13): slide up 12px + fade 180ms ---- */
+.toast { transform: translateY(12px); transition: opacity var(--m-standard) var(--m-ease-out), transform var(--m-standard) var(--m-ease-out); }
+.toast.in { transform: none; }
+
+/* ---- Pager / push (M14) ---- */
+.pager { animation-duration: 320ms; animation-timing-function: var(--m-decelerate); }
+@keyframes pgR { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes pgL { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.view.enter-fade { animation-duration: var(--m-screen); animation-timing-function: var(--m-decelerate); }
+.view.enter-up { animation-duration: var(--m-sheet); animation-timing-function: var(--m-decelerate); }
+.seg i { transition: none; }
+
+/* ---- Countdown (M20): each number scales 1.2 -> 1 and fades over 300ms ---- */
+.cd-overlay .num { animation: mCd 300ms var(--m-decelerate) both; }
+.cd-overlay .num.go { font-size: 120px; letter-spacing: -.02em; }
+@keyframes mCd { from { transform: scale(1.2); opacity: 0; } to { transform: none; opacity: 1; } }
+.cd-overlay { transition: opacity var(--m-standard) var(--m-ease-in); }
+
+/* ---- TickRing (M7) ---- */
+.set-row { position: relative; isolation: isolate; }
+.tick-ring { position: relative; }
+.m-tick-svg { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; pointer-events: none; overflow: visible; }
+.m-tick-svg circle { fill: none; stroke: var(--training); stroke-width: 2.4; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transform-box: fill-box; }
+.m-tick-svg path { fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.m-row-cover { position: absolute; inset: 0; z-index: -1; background: var(--card); border-radius: inherit; pointer-events: none; }
+.tick-ring .pr { animation: none; }
+
+/* ---- Rest panel (M8) ---- */
+.rest-wrap { animation: mRestIn var(--m-sheet) var(--m-decelerate) both; transform-origin: 50% 0; }
+@keyframes mRestIn { from { opacity: 0; transform: scaleY(.92) translateY(-8px); } to { opacity: 1; transform: none; } }
+.rest-wrap.m-ending { animation: mRestOut var(--m-emphasized) var(--m-ease-in) forwards; }
+@keyframes mRestOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: scaleY(.9) translateY(-8px); } }
+.m-rdb { position: relative; height: 32px; margin-bottom: 14px; }
+.m-rdb .layer { position: absolute; inset: 0; }
+.m-rdb svg { width: 100%; height: 100%; display: block; }
+.m-rdb .off rect { fill: var(--training); opacity: .22; }
+.m-rdb .on { clip-path: inset(0 0 0 0); transition: clip-path 1000ms linear; }
+.m-rdb .on rect { fill: var(--training); }
+.m-rdb .flash { position: absolute; inset: 0; background: var(--training); opacity: 0; border-radius: 4px; pointer-events: none; }
+.rest-row .cd.m-pulse { display: inline-block; }
+
+/* ---- HoldToConfirm (M10) ---- */
+.m-hold { position: relative; overflow: hidden; touch-action: none; user-select: none; }
+.m-hold .m-hold-fill { position: absolute; inset: 0; background: var(--training); transform: scaleX(0); transform-origin: 0 50%; opacity: .16; pointer-events: none; }
+.m-hold > * { position: relative; }
+.unlock-chip .ring { overflow: visible; }
+
+/* ---- SwipeRow (M11) ---- */
+[data-swipe], .m-swipe { touch-action: pan-y; }
+.m-swipe-host { overflow: hidden; }
+.m-swiping { background: var(--card) !important; will-change: transform; }
+.set-row.done.m-swiping { background: var(--training-light) !important; }
+.m-swipe-bg { position: absolute; left: 100%; top: 0; bottom: 0; width: 100%; background: var(--error); color: #fff; display: flex; align-items: center; justify-content: flex-start; padding-left: 18px; gap: 8px; font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; transition: background var(--m-micro) linear; }
+.m-swipe-bg.armed { background: var(--error-dark); }
+
+/* ---- RulerPicker (M4) ---- */
+.m-ruler { position: relative; outline: none; user-select: none; -webkit-user-select: none; text-align: center; }
+.m-ruler:focus-visible { box-shadow: 0 0 0 2px var(--training); border-radius: 10px; }
+.m-ruler-val { display: flex; align-items: baseline; justify-content: center; gap: 6px; height: 64px; font-size: 48px; font-weight: 800; line-height: 64px; color: var(--text); font-variant-numeric: tabular-nums; }
+.m-ruler-val small { font-size: 16px; font-weight: 700; color: var(--text-secondary); }
+.m-ruler-view { position: relative; height: 72px; overflow: hidden; touch-action: pan-y; cursor: grab; -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+.m-ruler-view:active { cursor: grabbing; }
+.m-ruler-track { position: absolute; left: 50%; top: 0; height: 100%; will-change: transform; }
+.m-ruler-track .lbl { position: absolute; top: 40px; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.m-ruler-ind { position: absolute; left: 50%; top: 0; width: 3px; height: 38px; margin-left: -1.5px; border-radius: 2px; background: var(--training); pointer-events: none; }
+.m-ruler-warn { height: 18px; margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--warning-dark); opacity: 0; }
+.m-ruler.lim .m-ruler-ind { animation: mShake var(--m-micro) var(--m-ease-out); }
+
+/* ---- WheelPicker (M5) ---- */
+.m-wheel { position: relative; height: 200px; outline: none; user-select: none; -webkit-user-select: none; touch-action: none; cursor: grab; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent); }
+.m-wheel:focus-visible { box-shadow: inset 0 0 0 2px var(--training); border-radius: 10px; }
+.m-wheel-band { position: absolute; left: 6px; right: 6px; top: 80px; height: 40px; border-radius: 10px; background: var(--training-light); border: 1px solid var(--training-border); pointer-events: none; }
+.m-wheel-track { position: absolute; left: 0; right: 0; top: 80px; will-change: transform; }
+.m-wheel-row { height: 40px; line-height: 40px; text-align: center; font-size: 19px; font-weight: 700; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.m-wheel-row.sel { color: var(--training-dark); font-weight: 800; }
+.m-wheel-unit { position: absolute; right: 18px; top: 80px; height: 40px; line-height: 40px; font-size: 12px; font-weight: 800; color: var(--text-muted); pointer-events: none; }
+
+/* ---- Stepper (M6) ---- */
+.m-stepper { display: inline-flex; align-items: center; gap: 6px; }
+.m-stepper button { width: 44px; height: 44px; border-radius: 10px; background: var(--surface-inset); color: var(--text-slate-700); display: inline-flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; touch-action: manipulation; }
+.m-stepper .val { min-width: 64px; text-align: center; font-size: 28px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.m-shake { animation: mShake var(--m-micro) var(--m-ease-out); }
+@keyframes mShake { 0% { translate: 0; } 25% { translate: -4px 0; } 50% { translate: 4px 0; } 75% { translate: -2px 0; } 100% { translate: 0; } }
+
+/* ---- Celebrate (M17) ---- */
+.m-confetti { position: absolute; inset: 0; z-index: 45; pointer-events: none; overflow: hidden; }
+.m-confetti i { position: absolute; width: 7px; height: 11px; border-radius: 2px; left: 0; top: 0; will-change: transform, opacity; }
+.fin-hero .trophy { transform-origin: 50% 50%; }
+
+/* ---- Chips (M15) ---- */
+.m-ghost { pointer-events: none; }
+
+/* ---- Haptic chip (viewer chrome, outside the phone) ---- */
+.vpane.right { position: relative; }
+.vhaptic { position: absolute; z-index: 60; right: 0; top: -8px; padding: 6px 12px; border-radius: 14px; background: var(--training-light); border: 1px solid var(--training-border); color: var(--training-dark); font-size: 12px; font-weight: 800; letter-spacing: .02em; opacity: 0; transform: translateY(-4px); transition: opacity var(--m-micro) linear, transform var(--m-micro) var(--m-ease-out); pointer-events: none; font-variant-numeric: tabular-nums; }
+.vhaptic.on { opacity: 1; transform: none; }
+
+/* ---- Motion gallery ---- */
+.mg { padding: 8px 16px 60px; }
+.mg-intro { font-size: 13px; color: var(--text-secondary); line-height: 1.45; margin: 4px 0 14px; }
+.mg-card { padding: 14px; margin-bottom: 12px; }
+.mg-h { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.mg-h .id { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: var(--training-dark); background: var(--training-light); border-radius: 6px; padding: 3px 7px; }
+.mg-h b { font-size: 15px; font-weight: 800; color: var(--text); flex: 1; }
+.mg-replay { height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--border-medium); font-size: 12px; font-weight: 800; color: var(--text-slate-700); display: inline-flex; align-items: center; gap: 4px; }
+.mg-d { font-size: 12.5px; color: var(--text-secondary); line-height: 1.4; margin-bottom: 10px; }
+.mg-stage { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 8px 0; position: relative; }
+.mg-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; }
+.mg-big { font-size: 40px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; min-width: 120px; text-align: center; }
+.mg-btn { height: 44px; padding: 0 16px; border-radius: 10px; background: var(--surface-inset); font-size: 13px; font-weight: 800; color: var(--text-slate-700); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.mg-btn.pri { background: var(--training); color: #fff; }
+.mg-bar { width: 100%; height: 10px; border-radius: 5px; background: var(--surface-high); overflow: hidden; }
+.mg-bar i { display: block; height: 100%; background: var(--training); border-radius: 5px; }
+.mg-pager { width: 100%; height: 76px; overflow: hidden; position: relative; border-radius: 10px; background: var(--surface-inset); }
+.mg-pane { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 800; color: var(--text); }
+.mg-list { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.mg-item { height: 44px; border-radius: 10px; background: var(--card); border: 1px solid var(--border-subtle); display: flex; align-items: center; padding: 0 14px; font-size: 14px; font-weight: 700; color: var(--text-slate-700); }
+.mg-swrow { width: 100%; height: 56px; border-radius: 10px; background: var(--training-light); display: flex; align-items: center; padding: 0 14px; font-weight: 800; color: var(--training-dark); position: relative; }
+.mg-chipbox { width: 100%; min-height: 40px; display: flex; flex-wrap: wrap; gap: 8px; }
+.mg-cd { font-size: 96px; line-height: 1; font-weight: 800; color: var(--training); height: 100px; font-variant-numeric: tabular-nums; }
+
+/* ---- Reduced motion: opacity-only press, no shake, instant tweens (JS also checks M.reduced()) ---- */
+@media (prefers-reduced-motion: reduce) {
+  .m-pressed { scale: 1; opacity: .7; }
+  .m-shake, .m-ruler.lim .m-ruler-ind { animation: none; }
+  .m-rdb .on { transition: none; }
+  .cd-overlay .num { animation: none; }
+  .rest-wrap, .rest-wrap.m-ending { animation: none; }
+  .pager.from-r, .pager.from-l { animation-name: vFade; animation-duration: var(--m-standard); }
+  .m-ruler-view, .m-wheel { cursor: default; }
+}
+body.reduced .m-pressed, [data-reduced-motion="true"] .m-pressed { scale: 1; opacity: .7; }
+body.reduced .m-shake, body.reduced .m-ruler.lim .m-ruler-ind { animation: none; }
+body.reduced .m-rdb .on { transition: none; }
+body.reduced .cd-overlay .num, body.reduced .rest-wrap, body.reduced .rest-wrap.m-ending { animation: none; }
+body.reduced .pager.from-r, body.reduced .pager.from-l { animation-name: vFade; animation-duration: var(--m-standard); }
+body.reduced .toast { transform: none; }
+body.reduced .sheet, body.reduced .sheet-layer.show .sheet { transition-property: opacity; transition-duration: var(--m-standard); }
+body.reduced .sheet { opacity: 0; transform: none; }
+body.reduced .sheet-layer.show .sheet { opacity: 1; }
+body.reduced .m-confetti { display: none; }

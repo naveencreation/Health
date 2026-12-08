@@ -104,6 +104,7 @@ export const LiveSessionScreen: React.FC = () => {
   const bodyWeightKg = userGoals.currentWeightKg || resolveGoals().currentWeightKg;
 
   const undo = useUndoToast<{ exUid: string; set: WorkoutSet; index: number }>();
+  const showUndo = undo.show;
   const capNotice = useUndoToast<true>();
   const handleAddExercise = (ex: ExerciseDefinition) => {
     if (addExercise(ex) === false) capNotice.show(true);
@@ -218,6 +219,20 @@ export const LiveSessionScreen: React.FC = () => {
     const ex = latest.current.activeEx;
     if (ex) setSetMenuTarget({ exUid: ex.uid, setId });
   }, []);
+
+  /** One delete path for the ⋯ menu and the swipe: remove the set, then offer Undo. */
+  const deleteSetWithUndo = useCallback(
+    (exUid: string, setId: string): boolean => {
+      const removed = deleteSet(exUid, setId);
+      if (!removed) return false;
+      void haptics.impactLight();
+      showUndo({ exUid, set: removed.set, index: removed.index });
+      return true;
+    },
+    [deleteSet, showUndo]
+  );
+  // The card passes the exercise uid captured at swipe time, not whichever is active ~380 ms later
+  const swipeDeleteSet = deleteSetWithUndo;
 
   const handleSetRowLayout = useCallback((setId: string, y: number) => {
     setRowYRef.current[setId] = y;
@@ -467,6 +482,7 @@ export const LiveSessionScreen: React.FC = () => {
                   onApplyProgression={applyProgression}
                   onOpenKeypad={openKeypad}
                   onOpenSetMenu={openSetMenu}
+                  onDeleteSet={swipeDeleteSet}
                   onPressPlates={setPlateModalWeightKg}
                   onSetRowLayout={handleSetRowLayout}
                   onToggleDone={toggleDone}
@@ -552,6 +568,7 @@ export const LiveSessionScreen: React.FC = () => {
         onAdjust={adjustRest}
         onSkip={skipRest}
         onOpenSettings={openRestSheet}
+        vibrate={settings.vibrateAtRestEnd}
       />
 
       {activeEx ? (
@@ -643,13 +660,7 @@ export const LiveSessionScreen: React.FC = () => {
           setSetMenuTarget(null);
         }}
         onDelete={() => {
-          if (setMenuTarget) {
-            const removed = deleteSet(setMenuTarget.exUid, setMenuTarget.setId);
-            if (removed) {
-              void haptics.impactLight();
-              undo.show({ exUid: setMenuTarget.exUid, set: removed.set, index: removed.index });
-            }
-          }
+          if (setMenuTarget) deleteSetWithUndo(setMenuTarget.exUid, setMenuTarget.setId);
           setSetMenuTarget(null);
         }}
         onClose={() => setSetMenuTarget(null)}
@@ -712,9 +723,10 @@ export const LiveSessionScreen: React.FC = () => {
         visible={discardConfirmVisible}
         title="Discard workout?"
         body="Everything logged in this session will be lost. Workouts you saved earlier are not affected."
-        confirmLabel="Discard"
+        confirmLabel="Hold to discard"
         cancelLabel="Keep training"
         destructive
+        holdToConfirm
         onCancel={() => setDiscardConfirmVisible(false)}
         onConfirm={() => {
           setDiscardConfirmVisible(false);

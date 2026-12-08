@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/theme/colors';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Fonts } from '@/theme/typography';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { BASE_BAR_HEIGHT } from '@/components/navigation/BottomNavBar';
@@ -99,7 +100,7 @@ export const ActiveWorkoutPill: React.FC<ActiveWorkoutPillProps> = ({ hidden = f
       pointerEvents="box-none"
       testID="active-workout-pill-container"
     >
-      <Pressable
+      <PressableScale
         onPress={expand}
         style={styles.pill}
         accessibilityRole="button"
@@ -111,7 +112,7 @@ export const ActiveWorkoutPill: React.FC<ActiveWorkoutPillProps> = ({ hidden = f
           {draft.name}
         </Text>
         <PillClock />
-      </Pressable>
+      </PressableScale>
     </Animated.View>
   );
 };

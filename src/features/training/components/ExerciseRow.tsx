@@ -1,5 +1,6 @@
 import React, { useCallback } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -30,13 +31,13 @@ const ExerciseRowComponent: React.FC<ExerciseRowProps> = ({
   const muscleLabel = MUSCLE_LABELS.get(exercise.primaryMuscle) ?? exercise.primaryMuscle;
 
   return (
-    <Pressable
+    <PressableScale
       testID={testID}
       onPress={handlePress}
       accessibilityRole={pickMode ? 'checkbox' : 'button'}
       accessibilityState={pickMode ? { checked: selected } : undefined}
       accessibilityLabel={`${exercise.name}, ${muscleLabel}, ${exercise.equipment}, ${exercise.level}`}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={styles.row}
     >
       <ExerciseArt
         slug={exercise.slug}
@@ -59,7 +60,7 @@ const ExerciseRowComponent: React.FC<ExerciseRowProps> = ({
       ) : (
         <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
       )}
-    </Pressable>
+    </PressableScale>
   );
 };
 

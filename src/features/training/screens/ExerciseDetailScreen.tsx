@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { NumberRoll, PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { useGoals } from '@/context';
 import { resolveGoals } from '@/services/domain/goals';
@@ -551,9 +551,11 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
               {exercise.exerciseType === 'bodyweight_reps' && records.bestBwReps > 0 ? (
                 <View style={styles.statTile}>
                   <Text style={[Typography.bodySm, styles.muted]}>Best pure BW reps</Text>
-                  <Text style={[Typography.headlineMd, styles.tnum, styles.trainingText]}>
-                    {records.bestBwReps} reps
-                  </Text>
+                  <NumberRoll
+                    value={records.bestBwReps}
+                    format={n => `${n} reps`}
+                    style={[Typography.headlineMd, styles.tnum, styles.trainingText]}
+                  />
                 </View>
               ) : null}
 
@@ -563,15 +565,19 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
                     <Text style={[Typography.bodySm, styles.muted]}>
                       {exercise.exerciseType === 'bodyweight_reps' ? 'Max added load' : 'Heaviest'}
                     </Text>
-                    <Text style={[Typography.headlineMd, styles.tnum]}>
-                      {fmtW(records.bestWeight)}
-                    </Text>
+                    <NumberRoll
+                      value={records.bestWeight}
+                      format={fmtW}
+                      style={[Typography.headlineMd, styles.tnum]}
+                    />
                   </View>
                   <View style={styles.statTile}>
                     <Text style={[Typography.bodySm, styles.muted]}>Best e1RM</Text>
-                    <Text style={[Typography.headlineMd, styles.tnum, styles.trainingText]}>
-                      {fmtW(records.bestE1rm)}
-                    </Text>
+                    <NumberRoll
+                      value={records.bestE1rm}
+                      format={fmtW}
+                      style={[Typography.headlineMd, styles.tnum, styles.trainingText]}
+                    />
                   </View>
                 </View>
               ) : null}
@@ -582,7 +588,11 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
                     ? 'Best set volume (est. @ current BW)'
                     : 'Best set volume'}
                 </Text>
-                <Text style={[Typography.headlineMd, styles.tnum]}>{fmtW(records.bestVol)}</Text>
+                <NumberRoll
+                  value={records.bestVol}
+                  format={fmtW}
+                  style={[Typography.headlineMd, styles.tnum]}
+                />
               </View>
 
               {records.persistedPrs.length > 0 ? (
@@ -675,7 +685,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
       >
         <View style={styles.routineSheetList}>
           {activeRoutines.map(routine => (
-            <Pressable
+            <PressableScale
               key={routine.id}
               onPress={() => {
                 setRoutineSheetOpen(false);
@@ -691,7 +701,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
                 </Text>
               </View>
               <Ionicons name="add-circle-outline" size={24} color={Colors.training} />
-            </Pressable>
+            </PressableScale>
           ))}
           <Button
             label="Create a new routine with this exercise"

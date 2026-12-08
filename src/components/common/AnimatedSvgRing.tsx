@@ -10,6 +10,9 @@ import Animated, {
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
+/** Module-level so the default is referentially stable across renders (effect dep). */
+const DEFAULT_EASING = Easing.out(Easing.cubic);
+
 interface AnimatedSvgRingProps {
   size: number;
   strokeWidth: number;
@@ -17,6 +20,8 @@ interface AnimatedSvgRingProps {
   strokeColor: string;
   backgroundColor?: string;
   duration?: number;
+  /** Easing curve; defaults to cubic ease-out. */
+  easing?: (t: number) => number;
 }
 
 export const AnimatedSvgRing: React.FC<AnimatedSvgRingProps> = ({
@@ -26,6 +31,7 @@ export const AnimatedSvgRing: React.FC<AnimatedSvgRingProps> = ({
   strokeColor,
   backgroundColor = 'rgba(15, 23, 42, 0.08)',
   duration = 450,
+  easing = DEFAULT_EASING,
 }) => {
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -43,9 +49,9 @@ export const AnimatedSvgRing: React.FC<AnimatedSvgRingProps> = ({
 
     animatedOffset.value = withTiming(targetOffset, {
       duration,
-      easing: Easing.out(Easing.cubic),
+      easing,
     });
-  }, [targetOffset, duration, animatedOffset, isReducedMotion]);
+  }, [targetOffset, duration, easing, animatedOffset, isReducedMotion]);
 
   const animatedProps = useAnimatedProps(() => ({
     strokeDashoffset: animatedOffset.value,

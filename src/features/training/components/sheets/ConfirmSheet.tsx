@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { BottomSheet } from '@/components/common/BottomSheet';
 import { Button } from '@/components/common/Button';
+import { HoldToConfirm } from '@/components/motion/HoldToConfirm';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 
@@ -14,6 +15,8 @@ export interface ConfirmSheetProps {
   /** Destructive confirm uses the danger button; otherwise the training fill. */
   destructive?: boolean;
   busy?: boolean;
+  /** M10: the confirm is a press-and-hold button (use for irreversible discards). */
+  holdToConfirm?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   testID?: string;
@@ -28,6 +31,7 @@ export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
   cancelLabel,
   destructive = false,
   busy = false,
+  holdToConfirm = false,
   onConfirm,
   onCancel,
   testID,
@@ -44,13 +48,23 @@ export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
         />
       </View>
       <View style={styles.col}>
-        <Button
-          variant={destructive ? 'danger' : 'training'}
-          label={confirmLabel}
-          onPress={onConfirm}
-          disabled={busy}
-          testID={testID ? `${testID}-confirm` : undefined}
-        />
+        {holdToConfirm ? (
+          <HoldToConfirm
+            label={confirmLabel}
+            onConfirm={onConfirm}
+            color={destructive ? Colors.error : Colors.training}
+            disabled={busy}
+            testID={testID ? `${testID}-confirm` : undefined}
+          />
+        ) : (
+          <Button
+            variant={destructive ? 'danger' : 'training'}
+            label={confirmLabel}
+            onPress={onConfirm}
+            disabled={busy}
+            testID={testID ? `${testID}-confirm` : undefined}
+          />
+        )}
       </View>
     </View>
   </BottomSheet>

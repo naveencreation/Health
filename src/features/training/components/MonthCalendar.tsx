@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -64,7 +65,7 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
   return (
     <View style={styles.card} testID="month-calendar">
       <View style={styles.header}>
-        <Pressable
+        <PressableScale
           onPress={() => shiftMonth(-1)}
           style={styles.navBtn}
           accessibilityRole="button"
@@ -72,11 +73,11 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
           testID="calendar-prev"
         >
           <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
-        </Pressable>
+        </PressableScale>
         <Text style={styles.monthLabel} accessibilityRole="header">
           {MONTH_NAMES[cursor.month]} {cursor.year}
         </Text>
-        <Pressable
+        <PressableScale
           onPress={() => shiftMonth(1)}
           style={styles.navBtn}
           accessibilityRole="button"
@@ -84,7 +85,7 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
           testID="calendar-next"
         >
           <Ionicons name="chevron-forward" size={20} color={Colors.textPrimary} />
-        </Pressable>
+        </PressableScale>
       </View>
 
       <View style={styles.weekRow}>
@@ -101,7 +102,7 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
           const active = selectedDate === cell.key;
           const hasWorkout = cell.count > 0;
           return (
-            <Pressable
+            <PressableScale
               key={cell.key}
               onPress={() => onSelectDate(active ? null : cell.key)}
               accessibilityRole="button"
@@ -123,7 +124,7 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
                 {cell.day}
               </Text>
               {hasWorkout ? <View style={[styles.dot, active && styles.dotSelected]} /> : null}
-            </Pressable>
+            </PressableScale>
           );
         })}
       </View>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts, Typography } from '@/theme/typography';
@@ -223,37 +224,37 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
               testID="library-search-input"
             />
             {query ? (
-              <Pressable
+              <PressableScale
                 onPress={() => setQuery('')}
                 accessibilityRole="button"
                 accessibilityLabel="Clear search"
                 style={styles.clearHit}
               >
                 <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
-              </Pressable>
+              </PressableScale>
             ) : null}
           </View>
           {hideHeader && mode === 'browse' ? (
             <View style={styles.inlineQuickActions}>
               {onOpenBodyMap ? (
-                <Pressable
+                <PressableScale
                   onPress={onOpenBodyMap}
                   style={styles.inlineActionBtn}
                   accessibilityRole="button"
                   accessibilityLabel="Pick by body map"
                 >
                   <Ionicons name="body-outline" size={19} color={Colors.training} />
-                </Pressable>
+                </PressableScale>
               ) : null}
               {onOpenCustomExercise ? (
-                <Pressable
+                <PressableScale
                   onPress={() => onOpenCustomExercise(query)}
                   style={styles.inlineActionBtn}
                   accessibilityRole="button"
                   accessibilityLabel="Create custom exercise"
                 >
                   <Ionicons name="add" size={20} color={Colors.training} />
-                </Pressable>
+                </PressableScale>
               ) : null}
             </View>
           ) : null}
