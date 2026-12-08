@@ -1,7 +1,7 @@
 import { ScopedStorage } from '@/services/storage/scopedStorage';
 import { resumeTrainingSync } from '../syncBarrier';
 import { TrainingScopedBases } from '../trainingKeys';
-import { migrateGuestTrainingToAccount } from '../trainingMigration';
+import { ensureGuestTrainingMigration, migrateGuestTrainingToAccount } from '../trainingMigration';
 
 describe('migrateGuestTrainingToAccount', () => {
   beforeEach(async () => {
@@ -55,5 +55,46 @@ describe('migrateGuestTrainingToAccount', () => {
   it('does nothing when the guest has no training data', async () => {
     expect(await migrateGuestTrainingToAccount('new-uid')).toBe(0);
     expect(await ScopedStorage.getItem(TrainingScopedBases.syncQueue, 'new-uid', [])).toEqual([]);
+  });
+
+  it('leaves guest data intact when a copy fails', async () => {
+    const t = '2026-12-06T10:00:00.000Z';
+    await ScopedStorage.setItem(
+      TrainingScopedBases.sessions,
+      [{ id: 's1', updatedAt: t }],
+      'guest'
+    );
+    await ScopedStorage.setItem(
+      TrainingScopedBases.routines,
+      [{ id: 'r1', updatedAt: t }],
+      'guest'
+    );
+    const spy = jest
+      .spyOn(ScopedStorage, 'setItemStrict')
+      .mockRejectedValue(new Error('disk full'));
+    try {
+      expect(await migrateGuestTrainingToAccount('new-uid')).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await ScopedStorage.getItem(TrainingScopedBases.sessions, 'guest', null)).toEqual([
+      { id: 's1', updatedAt: t },
+    ]);
+    expect(await ScopedStorage.getItem(TrainingScopedBases.syncQueue, 'new-uid', [])).toEqual([]);
+  });
+
+  it('ensureGuestTrainingMigration runs once per uid', async () => {
+    const t = '2026-12-06T10:00:00.000Z';
+    await ScopedStorage.setItem(
+      TrainingScopedBases.sessions,
+      [{ id: 's1', updatedAt: t }],
+      'guest'
+    );
+    const [a, b] = await Promise.all([
+      ensureGuestTrainingMigration('new-uid'),
+      ensureGuestTrainingMigration('new-uid'),
+    ]);
+    expect(a).toBe(1);
+    expect(b).toBe(1);
   });
 });

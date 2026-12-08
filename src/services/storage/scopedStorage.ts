@@ -83,6 +83,13 @@ export class ScopedStorage {
     }
   }
 
+  /** Like setItem, but throws on failure so callers that must not lose data can react. */
+  public static async setItemStrict<T>(baseKey: string, value: T, uid?: string): Promise<void> {
+    const fullKey = this.getKey(baseKey, uid);
+    const payload = typeof value === 'string' ? value : JSON.stringify(value);
+    await AsyncStorage.setItem(fullKey, payload);
+  }
+
   public static async removeItem(baseKey: string, uid?: string): Promise<void> {
     try {
       const fullKey = this.getKey(baseKey, uid);

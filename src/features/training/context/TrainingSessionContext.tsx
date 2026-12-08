@@ -23,6 +23,7 @@ import {
   nextSupersetGroupLetter,
   shouldTriggerAutoRest,
 } from '../services/supersetHelpers';
+import { clampBackdatedStartMs, DEFAULT_BACKDATED_DURATION_SEC } from '../services/backdate';
 import { shouldAdvanceRotation } from '../services/schedule';
 import { useTraining } from '../hooks/useTraining';
 import {
@@ -210,7 +211,8 @@ function buildSessionExercise(
 function parseBackdatedStartMs(dateStr: string, timeStr: string): number {
   const safeTime = /^\d{2}:\d{2}$/.test(timeStr) ? timeStr : '17:00';
   const parsed = Date.parse(`${dateStr}T${safeTime}:00`);
-  return Number.isFinite(parsed) ? parsed : Date.now();
+  const startMs = Number.isFinite(parsed) ? parsed : Date.now();
+  return clampBackdatedStartMs(startMs, DEFAULT_BACKDATED_DURATION_SEC);
 }
 
 export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -274,6 +276,8 @@ export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = 
 
   useEffect(() => {
     let cancelled = false;
+    // The previous user's draft is being discarded: its "Rest done" must not fire for the next user
+    if (draftRef.current?.id) void RestNotificationService.cancelRestEnd(draftRef.current.id);
     draftRef.current = null;
     setDraft(null);
     setIsExpanded(false);
@@ -566,7 +570,7 @@ export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = 
         routineId: routine?.id ?? null,
         startedAtMs: startMs,
         runningSinceMs: null,
-        elapsedBeforeSec: 45 * 60,
+        elapsedBeforeSec: DEFAULT_BACKDATED_DURATION_SEC,
         paused: true,
         backdated: true,
         backdatedDate: dateStr,

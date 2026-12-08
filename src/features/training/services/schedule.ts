@@ -98,3 +98,18 @@ export function shouldAdvanceRotation(
   // Template days without a routine start as a draft with the day label and no routine
   return !finished.routineId && !finished.backdated && finished.name === day.label;
 }
+
+/**
+ * Weekdays (0=Sun..6=Sat) the workout reminder should fire on, or undefined for every day.
+ * Rotation programs advance by completed workouts rather than by calendar day, so they are daily.
+ */
+export function trainingReminderWeekdays(
+  activeProgram: ActiveProgramState | null | undefined
+): number[] | undefined {
+  if (!activeProgram || activeProgram.scheduleKind !== 'weekdays') return undefined;
+  const customDays = Object.entries(activeProgram.routineWeekdays ?? {})
+    .filter(([, rid]) => Boolean(rid))
+    .map(([wd]) => Number(wd))
+    .filter(n => !Number.isNaN(n));
+  return Array.from(new Set([...(activeProgram.weekdays ?? []), ...customDays]));
+}

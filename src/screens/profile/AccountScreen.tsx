@@ -4,6 +4,7 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { useAuth } from '@/context';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
+import { useOptionalTrainingSession } from '@/features/training';
 import { usePro, ProPaywallModal } from '@/features/subscription';
 import { PLAN_NAMES } from '@/services/payments/paymentService';
 import {
@@ -24,6 +25,7 @@ interface AccountScreenProps {
 export const AccountScreen: React.FC<AccountScreenProps> = ({ onBack, onSignIn, onSignOut }) => {
   const { currentUser, logout, deleteAccount } = useAuth();
   const { isPro, isEarlyAccess, activePlanId } = usePro();
+  const hasLiveWorkout = Boolean(useOptionalTrainingSession()?.draft);
   const isGuest = !currentUser || Boolean(currentUser.isGuest);
   // Email accounts must re-enter their password before deletion
   const needsPassword = Boolean(currentUser?.email) && !isGuest;
@@ -187,7 +189,8 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({ onBack, onSignIn, 
           logoutError ??
           (logoutUnsynced
             ? "Some recent changes haven't reached the cloud yet. Connect to the internet and try again, or sign out anyway and lose them."
-            : 'Your logs are saved to your account and load again when you sign back in. They are removed from this device.')
+            : 'Your logs are saved to your account and load again when you sign back in. They are removed from this device.') +
+            (hasLiveWorkout && !logoutError ? ' Your workout in progress will be discarded.' : '')
         }
         confirmText={logoutUnsynced ? 'Sign out anyway' : 'Sign out'}
         cancelText="Cancel"

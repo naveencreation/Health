@@ -20,6 +20,8 @@ import {
   resumeTrainingSync,
 } from '@/services/training/syncBarrier';
 import { toDateString } from '@/utils/dateUtils';
+import { TrainingScopedBases, trainingKeyForUser } from '@/services/training/trainingKeys';
+import { RestNotificationService } from '@/services/training/restNotifications';
 import { migrateGuestTrainingToAccount } from '@/services/training/trainingMigration';
 import type { DailyLog, FoodItem } from '@/types';
 
@@ -75,9 +77,22 @@ jest.mock('@/services/storage/accountErasure', () => ({
   eraseDeviceSessionMirrors: jest.fn(() => Promise.resolve()),
 }));
 
-jest.mock('@/services/training/trainingMigration', () => ({
-  migrateGuestTrainingToAccount: jest.fn(() => Promise.resolve(0)),
+jest.mock('@/services/training/restNotifications', () => ({
+  RestNotificationService: { cancelRestEnd: jest.fn(() => Promise.resolve()) },
 }));
+
+jest.mock('@/services/training/trainingMigration', () => {
+  const migrate = jest.fn(() => Promise.resolve(0));
+  const memo = new Map<string, Promise<number>>();
+  return {
+    migrateGuestTrainingToAccount: migrate,
+    // Same per-uid memoization as the real module
+    ensureGuestTrainingMigration: (uid: string) => {
+      if (!memo.has(uid)) memo.set(uid, (migrate as any)(uid));
+      return memo.get(uid);
+    },
+  };
+});
 
 jest.mock('@/services/ai/storage/SecureKeyStorage', () => ({
   SecureKeyStorage: {
@@ -358,6 +373,47 @@ describe('guest sign-up training migration', () => {
       await mockAuthCallback?.(firebaseUser('u2'));
     });
     expect(migrateGuestTrainingToAccount).not.toHaveBeenCalled();
+  });
+
+  test('register waits for the migration even when the auth listener fires after it', async () => {
+    await act(async () => {
+      await result.loginAnonymous('Pal');
+    });
+    let finishMigration: (n: number) => void = () => {};
+    let userAtFinish: string | null | undefined = 'unset';
+    (migrateGuestTrainingToAccount as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise<number>(resolve => {
+          finishMigration = n => {
+            userAtFinish = result.currentUser?.id ?? null;
+            resolve(n);
+          };
+        })
+    );
+    const user = firebaseUser('u3');
+    (createUserWithEmailAndPassword as jest.Mock).mockImplementation(async () => ({ user }));
+    let registerDone = false;
+    let registering: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      registering = result
+        .register({ name: 'Tester', email: 'b@x.test', password: 'secret1' })
+        .then(() => {
+          registerDone = true;
+        });
+      await new Promise(r => setTimeout(r, 20));
+    });
+    // register is blocked on the migration; currentUser must not have switched yet
+    expect(registerDone).toBe(false);
+    expect(result.currentUser?.id).not.toBe('u3');
+    // The listener fires late and shares the same migration
+    await act(async () => {
+      void mockAuthCallback?.(user);
+      finishMigration(0);
+      await registering;
+    });
+    expect(migrateGuestTrainingToAccount).toHaveBeenCalledTimes(1);
+    expect(userAtFinish).not.toBe('u3');
+    expect(result.currentUser?.id).toBe('u3');
   });
 });
 
@@ -666,6 +722,51 @@ describe('hydration edge cases', () => {
     expect(removed).not.toContain(getUserLogsKey('u1'));
     expect(removed).toEqual(logoutKeys('u1').filter(k => k !== getUserLogsKey('u1')));
   });
+  test('a forced logout proceeds when the training sync barrier times out', async () => {
+    await mountProvider();
+    firebaseAuth.currentUser = firebaseUser('u1');
+    await act(async () => {
+      void mockAuthCallback?.(firebaseUser('u1'));
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    const barrier = require('@/services/training/syncBarrier');
+    const spy = jest.spyOn(barrier, 'pauseTrainingSync').mockResolvedValue(false);
+    try {
+      let ok = true;
+      await act(async () => {
+        ok = await result.logout();
+      });
+      expect(ok).toBe(false);
+      await act(async () => {
+        ok = await result.logout(true);
+      });
+      expect(ok).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('logout cancels the live draft rest notification', async () => {
+    await mountProvider();
+    firebaseAuth.currentUser = firebaseUser('u1');
+    await act(async () => {
+      void mockAuthCallback?.(firebaseUser('u1'));
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    const draftKey = trainingKeyForUser(TrainingScopedBases.liveDraft, 'u1');
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async (k: string) =>
+      k === draftKey ? JSON.stringify({ id: 'ses_live' }) : null
+    );
+    try {
+      await act(async () => {
+        await result.logout(true);
+      });
+    } finally {
+      (AsyncStorage.getItem as jest.Mock).mockReset();
+    }
+    expect(RestNotificationService.cancelRestEnd).toHaveBeenCalledWith('ses_live');
+  });
+
   test('a forced logout whose sign-out fails does not overwrite the user logs key', async () => {
     await mountProvider();
     firebaseAuth.currentUser = firebaseUser('u1');

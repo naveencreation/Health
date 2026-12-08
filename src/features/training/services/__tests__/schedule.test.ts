@@ -2,6 +2,7 @@ import {
   resolveScheduledProgramDay,
   resolveTomorrowProgramDay,
   shouldAdvanceRotation,
+  trainingReminderWeekdays,
 } from '../schedule';
 import { ActiveProgramState, Routine, TrainingProgram } from '../../types/training.types';
 
@@ -96,5 +97,20 @@ describe('schedule', () => {
         false
       );
     });
+  });
+
+  it('reminder weekdays: rotation programs stay daily even with routine overrides', () => {
+    const rotation: ActiveProgramState = {
+      ...base,
+      scheduleKind: 'rotation',
+      routineWeekdays: { '2': 'r_x' },
+    };
+    expect(trainingReminderWeekdays(rotation)).toBeUndefined();
+    expect(trainingReminderWeekdays(null)).toBeUndefined();
+  });
+
+  it('reminder weekdays: weekday programs merge overrides', () => {
+    const withOverride: ActiveProgramState = { ...base, routineWeekdays: { '2': 'r_x', '4': '' } };
+    expect(trainingReminderWeekdays(withOverride)?.sort()).toEqual([1, 2, 3, 5]);
   });
 });

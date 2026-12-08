@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useGoals } from '@/context';
+import { resolveGoals } from '@/services/domain/goals';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -100,7 +101,7 @@ export const LiveSessionScreen: React.FC = () => {
   } = useTrainingSession();
 
   const weightUnit: WeightUnit = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
-  const bodyWeightKg = userGoals.currentWeightKg || 72;
+  const bodyWeightKg = userGoals.currentWeightKg || resolveGoals().currentWeightKg;
 
   const undo = useUndoToast<{ exUid: string; set: WorkoutSet; index: number }>();
   const capNotice = useUndoToast<true>();

@@ -43,15 +43,15 @@ export function buildPriorExerciseBaseline(
   for (const session of history) {
     if (session.deleted) continue;
     if (excludeSessionId && session.id === excludeSessionId) continue;
-    const match = session.exercises.find(ex => ex.exerciseId === exerciseId);
-    if (!match) continue;
+    const matches = session.exercises.filter(ex => ex.exerciseId === exerciseId);
+    if (matches.length === 0) continue;
 
     const sessionBw =
       session.bodyWeightKg != null && session.bodyWeightKg > 0
         ? session.bodyWeightKg
         : bodyWeightKg;
 
-    for (const set of match.sets) {
+    for (const set of matches.flatMap(m => m.sets)) {
       if (!set.done || set.kind === 'W') continue;
       if (exerciseType === 'duration' || exerciseType === 'distance_duration') continue;
 

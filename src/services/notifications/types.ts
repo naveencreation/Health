@@ -62,6 +62,7 @@ export type ReminderWeekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 /** Optional scheduler options for aligning reminders with training schedules. */
 export interface SyncOptions {
   scheduledTrainingWeekdays?: ReminderWeekday[];
+  skippedTrainingDate?: string;
 }
 
 /** What the OS hands back in `content.data` when the user taps a reminder. */

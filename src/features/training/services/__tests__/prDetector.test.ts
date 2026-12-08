@@ -193,4 +193,14 @@ describe('prDetector', () => {
     detectSessionPrs(heavierBwSession, [legacySession, heavierBwSession], 70);
     expect(legacySession.bodyWeightKg).toBeUndefined();
   });
+
+  it('counts every occurrence of an exercise within one past session', () => {
+    const a = makeSession('dup', '2026-11-21T18:00:00.000Z', [{ id: 'd1', weightKg: 60, reps: 5 }]);
+    const second = makeSession('dup2', '2026-11-21T18:00:00.000Z', [
+      { id: 'd2', weightKg: 100, reps: 3 },
+    ]);
+    a.exercises.push({ ...second.exercises[0], uid: 'ex_dup_b' });
+    const baseline = buildPriorExerciseBaseline('bench-press', [a], 'weight_reps', 72);
+    expect(baseline.maxWeightKg).toBe(100);
+  });
 });

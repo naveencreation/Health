@@ -40,7 +40,12 @@ export async function migrateGuestTrainingToAccount(newUid: string): Promise<num
     const value = await ScopedStorage.getItem<unknown>(base, GUEST_TRAINING_UID, null);
     if (value === null || value === undefined) continue;
     values.set(base, value);
-    await ScopedStorage.setItem(base, value, newUid);
+    try {
+      await ScopedStorage.setItemStrict(base, value, newUid);
+    } catch {
+      // Leave the guest data in place; the next sign-up or launch can retry
+      return 0;
+    }
   }
   if (values.size === 0) return 0;
 
@@ -59,4 +64,19 @@ export async function migrateGuestTrainingToAccount(newUid: string): Promise<num
   // Copied (and queued): clear the guest scope so a later guest does not inherit it.
   for (const base of values.keys()) await ScopedStorage.removeItem(base, GUEST_TRAINING_UID);
   return queued;
+}
+
+const migrations = new Map<string, Promise<number>>();
+
+/**
+ * Memoized per uid: the auth listener and register() both need the guest data copied before the
+ * new uid becomes the current user, and whichever runs first does the work for both.
+ */
+export function ensureGuestTrainingMigration(newUid: string): Promise<number> {
+  let pending = migrations.get(newUid);
+  if (!pending) {
+    pending = migrateGuestTrainingToAccount(newUid).catch(() => 0);
+    migrations.set(newUid, pending);
+  }
+  return pending;
 }

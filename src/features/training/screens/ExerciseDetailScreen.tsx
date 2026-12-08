@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useGoals } from '@/context';
+import { resolveGoals } from '@/services/domain/goals';
 import { Colors } from '@/theme/colors';
 import { Fonts, Typography } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
@@ -114,7 +115,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
     const disp = kgToDisplay(kg, units);
     return `${Number.isInteger(disp) ? disp : disp.toFixed(1)} ${units}`;
   };
-  const bodyWeightKg = userGoals.currentWeightKg || 72;
+  const bodyWeightKg = resolveGoals(userGoals).currentWeightKg;
 
   const override = exercise ? exerciseOverrides[exercise.id] : undefined;
   const resolvedRestSec = exercise

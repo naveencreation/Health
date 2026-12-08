@@ -8,6 +8,7 @@ import { BottomSheet } from '@/components/common/BottomSheet';
 import { Button } from '@/components/common/Button';
 import { Chip } from '@/components/common/Chip';
 import { pad2, shiftDateClamped, toDateString } from '@/utils/dateUtils';
+import { defaultBackdatedTime } from '../services/backdate';
 import { formatTime12h } from '@/utils/format';
 import { formatSessionDate } from '../services/trainingFormat';
 import { useTraining } from '../hooks/useTraining';
@@ -65,7 +66,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
   const [backdateMode, setBackdateMode] = useState(false);
   const [gymPickerOpen, setGymPickerOpen] = useState(false);
   const [pastDate, setPastDate] = useState(todayStr);
-  const [pastTime, setPastTime] = useState('18:00');
+  const [pastTime, setPastTime] = useState(() => defaultBackdatedTime());
   const scrollRef = useRef<ScrollView>(null);
   const { height: windowHeight } = useWindowDimensions();
   const [selectedPastRoutineId, setSelectedPastRoutineId] = useState<string | null>(null);

@@ -37,6 +37,7 @@ import {
   StartConflictHost,
 } from '@/features/training';
 import { useTraining } from '@/features/training/hooks/useTraining';
+import { trainingReminderWeekdays } from '@/features/training/services/schedule';
 
 import { WelcomeScreen, TodayScreen, AnalyticsScreen, ProfileScreen } from '@/screens';
 
@@ -51,17 +52,11 @@ function MainApp() {
   const { activeModal, openModal, closeModal } = useOverlay();
   const { draft, draftHydrated, expand, minimize } = useTrainingSession();
   const { activeProgram, isHydrated } = useTraining();
-  const scheduledTrainingWeekdays = useMemo(() => {
-    if (!activeProgram) return undefined;
-    const customDays = Object.entries(activeProgram.routineWeekdays ?? {})
-      .filter(([, rid]) => Boolean(rid))
-      .map(([wd]) => Number(wd))
-      .filter(n => !Number.isNaN(n));
-    if (activeProgram.scheduleKind === 'weekdays') {
-      return Array.from(new Set([...(activeProgram.weekdays ?? []), ...customDays]));
-    }
-    return customDays.length > 0 ? customDays : undefined;
-  }, [activeProgram]);
+  const scheduledTrainingWeekdays = useMemo(
+    () => trainingReminderWeekdays(activeProgram),
+    [activeProgram]
+  );
+  const skippedTrainingDate = activeProgram?.skippedDate;
   const [activeTab, setActiveTab] = useState<TabType>('today');
 
   // Ref mirrors activeTab so callbacks never need activeTab in deps
@@ -191,7 +186,8 @@ function MainApp() {
           todayLog,
           { streakDays, waterGoalMl, stepGoal },
           currentUser?.id,
-          scheduledTrainingWeekdays
+          scheduledTrainingWeekdays,
+          skippedTrainingDate
         ),
         reason,
       }).catch(() => {});
@@ -205,6 +201,7 @@ function MainApp() {
       stepGoal,
       currentUser?.id,
       scheduledTrainingWeekdays,
+      skippedTrainingDate,
     ]
   );
 

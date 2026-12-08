@@ -27,6 +27,8 @@ export interface PlannerInput {
   };
   /** Optional 0=Sun..6=Sat weekdays for workout reminders; omit (undefined) for daily/rotation schedules. */
   scheduledTrainingWeekdays?: number[];
+  /** Local `YYYY-MM-DD` the user skipped their workout for; no workout reminder that day. */
+  skippedTrainingDate?: string;
 }
 
 export function isInsideQuietHours(date: Date, startStr: string, endStr: string): boolean {
@@ -148,6 +150,7 @@ export function planNotifications(input: PlannerInput): PlannedNotification[] {
     if (
       settings.workout?.enabled &&
       isScheduledWorkoutDay &&
+      input.skippedTrainingDate !== dateStr &&
       !(isToday && input.hasLoggedActivityToday)
     ) {
       push(build('workout', dateStr, at(settings.workout.time || REMINDERS.workout.defaultTime)));

@@ -84,7 +84,9 @@ import { mealPhotoService } from '@/services/storage/mealPhotoService';
 import { isMealPhotoStillUsed } from '@/services/storage/mealPhotoUsage';
 import { eraseDeviceSessionMirrors, eraseUserLocalData } from '@/services/storage/accountErasure';
 import { pauseTrainingSync, resumeTrainingSync } from '@/services/training/syncBarrier';
-import { migrateGuestTrainingToAccount } from '@/services/training/trainingMigration';
+import { RestNotificationService } from '@/services/training/restNotifications';
+import { TrainingScopedBases, trainingKeyForUser } from '@/services/training/trainingKeys';
+import { ensureGuestTrainingMigration } from '@/services/training/trainingMigration';
 import { loadLocalCustomFoods } from '@/services/storage/customFoodsStorage';
 import {
   GlobalKeys,
@@ -617,7 +619,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           // D-A5: training data follows the guest into the new account (sign-in does not). It must
           // be copied before currentUser changes, or the training providers hydrate the new uid
           // from empty storage and overwrite the migrated data.
-          await migrateGuestTrainingToAccount(fbUser.uid).catch(() => 0);
+          await ensureGuestTrainingMigration(fbUser.uid);
         }
         const userObj = toAuthUser(fbUser);
         setCurrentUser(userObj);
@@ -1193,6 +1195,8 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             await AsyncStorage.setItem(getUserLogsKey(fbUser.uid), JSON.stringify(guestLogs));
             await AsyncStorage.setItem(STORAGE_KEYS.DAILY_LOGS, JSON.stringify(guestLogs));
           }
+          // The auth listener may fire late; both paths share one migration per uid
+          if (wasGuest) await ensureGuestTrainingMigration(fbUser.uid);
           setCurrentUser(userObj);
           await AsyncStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(userObj));
 
@@ -1278,7 +1282,8 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     ]);
     if (flushTimeoutId) clearTimeout(flushTimeoutId);
     if (!synced && !force) return false;
-    if (signedInUid && !(await pauseTrainingSync(signedInUid))) {
+    // Writes are blocked as soon as the barrier is set, so a forced logout proceeds on timeout
+    if (signedInUid && !(await pauseTrainingSync(signedInUid)) && !force) {
       resumeTrainingSync(signedInUid);
       return false;
     }
@@ -1292,6 +1297,16 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     SecureKeyStorage.invalidateCache();
 
     const uid = auth.currentUser?.uid;
+    // The live workout draft is discarded below; its scheduled "Rest done" must go with it
+    try {
+      const rawDraft = await AsyncStorage.getItem(
+        trainingKeyForUser(TrainingScopedBases.liveDraft, uid ?? 'guest')
+      );
+      const draftId = rawDraft ? (JSON.parse(rawDraft) as { id?: unknown }).id : null;
+      if (typeof draftId === 'string') await RestNotificationService.cancelRestEnd(draftId);
+    } catch {
+      // Best effort
+    }
     // Reminders are per user; nothing reconciles them once signed out
     await NotificationScheduler.cancelAllAndReset(uid).catch(() => {});
 

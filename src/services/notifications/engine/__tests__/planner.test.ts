@@ -422,4 +422,15 @@ describe('planNotifications registry output', () => {
     const workouts = planned.filter(p => p.type === 'workout');
     expect(workouts.length).toBe(7);
   });
+
+  it('omits only the skipped day workout reminder', () => {
+    const planned = planNotifications({
+      settings,
+      now: NOW,
+      skippedTrainingDate: '2026-10-10',
+    });
+    const ids = planned.filter(p => p.type === 'workout').map(p => p.id);
+    expect(ids).not.toContain('calori_workout_2026-10-10');
+    expect(ids).toContain('calori_workout_2026-10-11');
+  });
 });

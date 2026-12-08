@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import { useDailyLog, useGoals } from '@/context';
+import { resolveGoals } from '@/services/domain/goals';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
@@ -45,7 +46,7 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
 
   const session = useMemo(() => sessions.find(s => s.id === sessionId), [sessionId, sessions]);
   const weightUnit: WeightUnit = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
-  const bodyWeightKg = userGoals.currentWeightKg || 72;
+  const bodyWeightKg = resolveGoals(userGoals).currentWeightKg;
 
   const [editing, setEditing] = useState(false);
   const [nameDraft, setNameDraft] = useState(session?.name ?? '');
