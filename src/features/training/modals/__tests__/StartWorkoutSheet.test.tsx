@@ -54,17 +54,26 @@ describe('StartWorkoutSheet options', () => {
     mockRoutines.length = 0;
   });
 
-  it('opens the Train flow from Pick exercises and Choose a focus', async () => {
-    const onPickExercises = jest.fn();
+  it('offers one Choose exercises option that opens the focus step', async () => {
     const onPickByMuscle = jest.fn();
     const onClose = jest.fn();
-    const view = await render(sheet({ visible: true, onClose, onPickExercises, onPickByMuscle }));
+    const view = await render(sheet({ visible: true, onClose, onPickByMuscle }));
     expect(view.getByText('OR START FROM')).toBeTruthy();
-    await fireEvent.press(view.getByTestId('pick-exercises-btn'));
-    expect(onPickExercises).toHaveBeenCalled();
+    expect(view.getByText('Choose exercises')).toBeTruthy();
+    expect(view.queryByTestId('pick-exercises-btn')).toBeNull();
+    expect(view.queryByText('Choose a focus')).toBeNull();
     await fireEvent.press(view.getByTestId('pick-by-muscle-btn'));
     expect(onPickByMuscle).toHaveBeenCalled();
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts an empty workout from the small link', async () => {
+    const onClose = jest.fn();
+    const view = await render(sheet({ visible: true, onClose }));
+    expect(view.getByText('Or start an empty workout')).toBeTruthy();
+    await fireEvent.press(view.getByTestId('start-empty-btn'));
+    expect(onClose).toHaveBeenCalled();
+    expect(mockStart).toHaveBeenCalledWith({ kind: 'empty' });
   });
 
   it('lists routines with a relative last-done caption and starts one', async () => {

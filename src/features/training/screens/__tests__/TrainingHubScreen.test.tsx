@@ -189,7 +189,7 @@ describe('TrainingHubScreen internal navigation', () => {
       </SafeAreaProvider>
     );
     expect(hub.getByTestId('train-focus-screen')).toBeTruthy();
-    expect(hub.getByText('CHOOSE YOUR FOCUS')).toBeTruthy();
+    expect(hub.getByText('What do you want to train?')).toBeTruthy();
     await fireEvent.press(hub.getByTestId('train-focus-cardio'));
     expect(hub.getByTestId('train-build-screen')).toBeTruthy();
     expect(hub.getAllByText('Cardio').length).toBeGreaterThan(0);
@@ -270,9 +270,11 @@ describe('TrainingHubScreen internal navigation', () => {
       </SafeAreaProvider>
     );
     expect(hub.queryByTestId('hub-tab-library')).toBeNull();
+    expect(hub.queryByLabelText('Workout history')).toBeNull();
+    expect(hub.getByText('Training')).toBeTruthy();
     expect(hub.getByLabelText('Back to Today')).toBeTruthy();
     await fireEvent.press(hub.getByTestId('dashboard-tile-library'));
-    expect(hub.getByText('Exercise library')).toBeTruthy();
+    expect(hub.getByText('Exercises')).toBeTruthy();
     await fireEvent.press(hub.getByLabelText('Overview'));
     expect(hub.getByTestId('training-dashboard')).toBeTruthy();
     expect(onBack).not.toHaveBeenCalled();

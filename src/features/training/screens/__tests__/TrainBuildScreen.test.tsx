@@ -2,6 +2,11 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { TrainBuildScreen } from '../TrainBuildScreen';
 
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('react-native-safe-area-context'),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('react-native-svg', () => ({
   __esModule: true,
@@ -17,9 +22,15 @@ jest.mock('../../hooks/useStartWorkout', () => ({
   useStartWorkout: () => ({ start: mockStart }),
 }));
 
+let mockExperience: string | null = null;
+jest.mock('../../hooks/useLocalStore', () => ({
+  useLocalStore: () => ({ data: { experience: mockExperience }, update: jest.fn() }),
+}));
+
+const mockSessions: any[] = [];
 jest.mock('../../hooks/useTraining', () => ({
   useTraining: () => ({
-    sessions: [],
+    sessions: mockSessions,
     customExercises: [],
     exerciseOverrides: {},
     activeGym: {
@@ -45,11 +56,14 @@ const startLabel = (screen: any): string =>
   screen.getByTestId('build-start').props.accessibilityLabel;
 
 describe('TrainBuildScreen', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockExperience = null;
+  });
 
   it('auto-picks up to six exercises and labels the start button', async () => {
     const screen = await renderBuild();
-    expect(screen.getByText('SUGGESTED FOR YOU')).toBeTruthy();
+    expect(screen.getByText('Suggested for you')).toBeTruthy();
     expect(screen.getByText(/We picked a session for you/)).toBeTruthy();
     expect(startLabel(screen)).toBe('Start workout with 6 exercises');
     expect(screen.getAllByText('START · 6 EXERCISES').length).toBeGreaterThan(0);
@@ -107,5 +121,59 @@ describe('TrainBuildScreen', () => {
     expect(startLabel(screen)).toBe('Pick an exercise');
     await fireEvent.press(screen.getByTestId('build-start'));
     expect(mockStart).not.toHaveBeenCalled();
+  });
+
+  describe('beginner mode', () => {
+    beforeEach(() => {
+      mockExperience = 'new';
+    });
+
+    it('suggests four, hides the rest behind Show more exercises, and reveals them', async () => {
+      const screen = await renderBuild();
+      expect(startLabel(screen)).toBe('Start workout with 4 exercises');
+      expect(screen.getAllByRole('checkbox')).toHaveLength(4);
+      expect(screen.queryByText('More options')).toBeNull();
+      await fireEvent.press(screen.getByTestId('build-show-more'));
+      expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(4);
+      expect(screen.queryByTestId('build-show-more')).toBeNull();
+      expect(screen.getByText('More options')).toBeTruthy();
+    });
+
+    it('shows everything while searching', async () => {
+      const screen = await renderBuild();
+      await fireEvent.changeText(screen.getByTestId('build-search'), 'press');
+      expect(screen.getByText('Results')).toBeTruthy();
+      expect(screen.queryByTestId('build-show-more')).toBeNull();
+    });
+  });
+
+  it('keeps the full list and six picks when experience is unanswered', async () => {
+    const screen = await renderBuild();
+    expect(screen.queryByTestId('build-show-more')).toBeNull();
+    expect(screen.getByText('More options')).toBeTruthy();
+  });
+
+  it('opens exercise detail from the info button without toggling the pick', async () => {
+    const onOpenExercise = jest.fn();
+    const screen = await renderBuild({ onOpenExercise });
+    const firstRow = screen.getAllByRole('checkbox')[0];
+    const before = firstRow.props.accessibilityState.checked;
+    const info = screen.getAllByLabelText(/^How to do /)[0];
+    await fireEvent.press(info);
+    expect(onOpenExercise).toHaveBeenCalledTimes(1);
+    expect(startLabel(screen)).toBe('Start workout with 6 exercises');
+    expect(screen.getAllByRole('checkbox')[0].props.accessibilityState.checked).toBe(before);
+  });
+
+  it('hides the info button without onOpenExercise', async () => {
+    const screen = await renderBuild();
+    expect(screen.queryAllByLabelText(/^How to do /)).toHaveLength(0);
+  });
+
+  it('shows the session summary above the start button', async () => {
+    const screen = await renderBuild();
+    expect(screen.getByTestId('build-summary').props.children).toBe('6 exercises · ~60 min');
+    await fireEvent.press(screen.getByTestId('build-reset'));
+    expect(screen.queryByTestId('build-summary')).toBeNull();
   });
 });

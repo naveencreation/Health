@@ -24,6 +24,11 @@ jest.mock('../../hooks/useTrainingSession', () => ({
   useTrainingSession: () => ({ draft: null, expand: jest.fn() }),
 }));
 
+let mockExperience: string | null = 'new';
+jest.mock('../../hooks/useLocalStore', () => ({
+  useLocalStore: () => ({ data: { experience: mockExperience } }),
+}));
+
 const mockSkip = jest.fn();
 const mockActivate = jest.fn();
 let mockTraining: any;
@@ -45,6 +50,23 @@ const baseTraining = () => ({
         { label: 'Push', exercises: ['bench-press'] },
         { label: 'Pull', exercises: ['barbell-row'] },
       ],
+    },
+    {
+      id: 'prog_fb_beg',
+      name: 'Full Body Beginner',
+      daysPerWeek: 3,
+      level: 'Beginner',
+      days: [
+        { label: 'Day A', exercises: ['goblet-squat', 'dumbbell-bench-press', 'lat-pulldown'] },
+        { label: 'Day B', exercises: ['romanian-deadlift'] },
+      ],
+    },
+    {
+      id: 'prog_ul',
+      name: 'Upper / Lower',
+      daysPerWeek: 4,
+      level: 'Intermediate',
+      days: [{ label: 'Upper A', exercises: ['bench-press', 'barbell-row'] }],
     },
   ],
   customExercises: [],
@@ -94,16 +116,17 @@ describe('TrainingDashboardScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockTraining = baseTraining();
+    mockExperience = 'new';
   });
 
   it('shows the week strip above the hero, with no date heading', async () => {
+    mockTraining.sessions = [todaySession()];
     const screen = await renderScreen();
     expect(screen.queryByText('TODAY')).toBeNull();
     expect(screen.queryByText('This week', { exact: true })).toBeTruthy();
     const json = JSON.stringify(screen.toJSON());
     expect(json.indexOf('dashboard-week"')).toBeGreaterThan(-1);
     expect(json.indexOf('dashboard-week"')).toBeLessThan(json.indexOf('dashboard-hero'));
-    expect(screen.getByText('No workout logged')).toBeTruthy();
     expect(screen.getByTestId('dashboard-streak')).toBeTruthy();
   });
 
@@ -114,31 +137,71 @@ describe('TrainingDashboardScreen', () => {
     expect(onNavigate).toHaveBeenCalledWith('progress');
   });
 
-  it('first run: the hero asks for muscles, with the follow-a-program link and starter programs', async () => {
+  it('new user: first-workout hero, how it works and tiles; no stats, activity or snapshot', async () => {
     const onNavigate = jest.fn();
     const screen = await renderScreen(onNavigate);
 
-    expect(screen.getByTestId('dashboard-hero').props.accessibilityLabel).toBe('first');
-    expect(screen.getByText("TODAY'S FOCUS")).toBeTruthy();
-    expect(screen.getByText('Pick your muscles and log your first session')).toBeTruthy();
-    expect(screen.getByTestId('dashboard-start-btn').props.accessibilityLabel).toBe(
-      'Start workout'
-    );
     expect(screen.getByTestId('dashboard-week')).toBeTruthy();
-    expect(screen.getByText('0/3 workouts')).toBeTruthy();
-    expect(screen.getByTestId('dashboard-programs')).toBeTruthy();
-    expect(screen.getAllByTestId('dashboard-program-art').length).toBeGreaterThan(0);
-    expect(screen.getByText('Train to see your muscle balance')).toBeTruthy();
+    expect(screen.queryByText('No workout logged')).toBeNull();
+    expect(screen.getByText('YOUR FIRST WORKOUT')).toBeTruthy();
+    expect(screen.getByText('Full Body Beginner')).toBeTruthy();
+    expect(screen.getByText('3 exercises · ~30 min · made for beginners')).toBeTruthy();
+    expect(screen.getByLabelText('Start first workout')).toBeTruthy();
+    expect(screen.queryByTestId('dashboard-follow-program')).toBeNull();
+    expect(screen.getByText('How it works')).toBeTruthy();
+    expect(screen.getByText('Log every set')).toBeTruthy();
+    expect(screen.getByTestId('dashboard-tile-library')).toBeTruthy();
+    expect(screen.queryByTestId('dashboard-week-stats')).toBeNull();
+    expect(screen.queryByTestId('dashboard-streak')).toBeNull();
+    expect(screen.queryByTestId('dashboard-programs')).toBeNull();
+    expect(screen.queryByTestId('dashboard-activity')).toBeNull();
+    expect(screen.queryByTestId('dashboard-muscle-snapshot')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('dashboard-start-btn'));
+    expect(mockStart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'todayPlan',
+        day: expect.objectContaining({ label: 'Day A' }),
+      })
+    );
+    await fireEvent.press(screen.getByTestId('dashboard-choose-own'));
     expect(onNavigate).toHaveBeenCalledWith('trainFocus');
+  });
+
+  it('some experience: recommends Upper / Lower without beginner wording', async () => {
+    mockExperience = 'some';
+    const screen = await renderScreen();
+    expect(screen.getByText('YOUR FIRST WORKOUT')).toBeTruthy();
+    expect(screen.getByText('Upper / Lower')).toBeTruthy();
+    expect(screen.getByText('2 exercises · ~25 min')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('dashboard-start-btn'));
+    expect(mockStart).toHaveBeenCalledWith(
+      expect.objectContaining({ day: expect.objectContaining({ label: 'Upper A' }) })
+    );
+    expect(screen.getByText('How it works')).toBeTruthy();
+  });
+
+  it.each(['experienced', null])('experience %s: no program push', async exp => {
+    mockExperience = exp;
+    const onNavigate = jest.fn();
+    const screen = await renderScreen(onNavigate);
+    expect(screen.getByText('YOUR FIRST WORKOUT')).toBeTruthy();
+    expect(screen.getByText('Start training')).toBeTruthy();
+    expect(screen.getByText('Choose exercises or start an empty workout')).toBeTruthy();
+    expect(screen.getByText('How it works')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('dashboard-start-btn'));
+    expect(onNavigate).toHaveBeenCalledWith('trainFocus');
+    expect(mockStart).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId('dashboard-follow-program'));
     expect(onNavigate).toHaveBeenCalledWith('routines', { segment: 'programs' });
-    await fireEvent.press(screen.getByTestId('dashboard-program-p1'));
-    expect(onNavigate).toHaveBeenCalledWith(
-      'programDetail',
-      expect.objectContaining({ program: expect.objectContaining({ id: 'p1' }) })
-    );
+  });
+
+  it('tiles use plain names', async () => {
+    const screen = await renderScreen();
+    for (const label of ['Progress', 'Exercises', 'Plans', 'History', 'Tools']) {
+      expect(screen.getByText(label, { exact: true })).toBeTruthy();
+    }
+    expect(screen.getByText('Calculators and timers')).toBeTruthy();
   });
 
   it("no plan with history: the hero shows today's focus and opens the body map pre-selected", async () => {
@@ -162,8 +225,10 @@ describe('TrainingDashboardScreen', () => {
     const screen = await renderScreen(onNavigate);
 
     expect(screen.getByTestId('dashboard-hero').props.accessibilityLabel).toBe('focus');
-    expect(screen.getByText('PULL DAY')).toBeTruthy();
-    expect(screen.getByText(/Upper Back · Biceps · Traps · \d exercises/)).toBeTruthy();
+    expect(screen.getByText('SUGGESTED FOR TODAY')).toBeTruthy();
+    expect(screen.getByText('Upper back, biceps & traps')).toBeTruthy();
+    expect(screen.queryByText('PULL DAY')).toBeNull();
+    expect(screen.getByText(/\d exercises · ~\d+ min/)).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('dashboard-start-btn'));
     expect(onNavigate).toHaveBeenCalledWith('trainFocus', {
@@ -244,6 +309,8 @@ describe('TrainingDashboardScreen', () => {
     const screen = await renderScreen();
 
     expect(screen.getByTestId('dashboard-week-stats')).toBeTruthy();
+    expect(screen.getByText('LIFTED')).toBeTruthy();
+    expect(screen.getByText('RECORDS')).toBeTruthy();
     expect(screen.getByTestId('week-goal-ring')).toBeTruthy();
     expect(screen.getByText('1/3 workouts')).toBeTruthy();
     expect(screen.getByTestId('dashboard-stat-volume').props.children).toMatch(/1[, ]?000 kg/);

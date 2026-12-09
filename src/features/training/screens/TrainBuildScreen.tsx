@@ -14,6 +14,8 @@ import { ExerciseArt } from '../components/ExerciseArt';
 import { getExerciseCatalog } from '../data/exerciseCatalog';
 import { useTraining } from '../hooks/useTraining';
 import { useStartWorkout } from '../hooks/useStartWorkout';
+import { useLocalStore } from '../hooks/useLocalStore';
+import { isLiftingBeginner, prefsStore } from '../services/trainingLocal';
 import { applyExerciseVisibility, searchExercises } from '../services/exerciseSearch';
 import { MUSCLE_METADATA } from '../services/muscleAnalytics';
 import {
@@ -21,6 +23,7 @@ import {
   buildFocusPool,
   defaultPicks,
   doneExerciseIds,
+  estimateSessionMinutes,
   lastSessionSummary,
 } from '../services/sessionBuilder';
 import { EquipmentType, ExerciseDefinition, MuscleId } from '../types/training.types';
@@ -39,11 +42,14 @@ export interface TrainBuildScreenProps {
   /** Runs once the workout really started (also after the conflict sheet resolves). */
   onStarted: () => void;
   onCreateExercise: (name?: string) => void;
+  /** Opens the exercise detail without touching the picks. The info button hides when absent. */
+  onOpenExercise?: (id: string) => void;
 }
 
 type Row =
   | { type: 'header'; key: string; title: string }
-  | { type: 'exercise'; key: string; ex: ExerciseDefinition };
+  | { type: 'exercise'; key: string; ex: ExerciseDefinition }
+  | { type: 'more'; key: string };
 
 export const startLabelFor = (count: number): string =>
   count > 0 ? `START · ${count} ${count === 1 ? 'EXERCISE' : 'EXERCISES'}` : 'PICK AN EXERCISE';
@@ -56,6 +62,7 @@ export const TrainBuildScreen: React.FC<TrainBuildScreenProps> = ({
   onBack,
   onStarted,
   onCreateExercise,
+  onOpenExercise,
 }) => {
   const { sessions, customExercises, exerciseOverrides, activeGym } = useTraining();
   const { userGoals } = useGoals();
@@ -66,6 +73,9 @@ export const TrainBuildScreen: React.FC<TrainBuildScreenProps> = ({
   const [muscleFilter, setMuscleFilter] = useState<MuscleId | null>(null);
   const [equipFilter, setEquipFilter] = useState<EquipmentType | null>(null);
   const [orderOpen, setOrderOpen] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const localPrefs = useLocalStore(prefsStore);
+  const beginnerMode = isLiftingBeginner(localPrefs.data.experience);
 
   const allExercises = useMemo(
     () =>
@@ -89,8 +99,8 @@ export const TrainBuildScreen: React.FC<TrainBuildScreenProps> = ({
       const hit = pool.find(e => done.has(e.id)) ?? pool[0];
       return hit ? [hit.id] : [];
     }
-    return defaultPicks(pool, muscles, done);
-  }, [done, kind, muscles, pool]);
+    return defaultPicks(pool, muscles, done, undefined, { beginnerMode });
+  }, [beginnerMode, done, kind, muscles, pool]);
 
   const [picks, setPicks] = useState<string[]>(() => suggested);
 
@@ -132,7 +142,7 @@ export const TrainBuildScreen: React.FC<TrainBuildScreenProps> = ({
     if (visible.length === 0) return [];
     const mk = (ex: ExerciseDefinition): Row => ({ type: 'exercise', key: ex.id, ex });
     if (searching) {
-      return [{ type: 'header', key: 'h-results', title: 'RESULTS' }, ...visible.map(mk)];
+      return [{ type: 'header', key: 'h-results', title: 'Results' }, ...visible.map(mk)];
     }
     const sug = visible.filter(e => suggested.includes(e.id));
     const primary = visible.filter(
@@ -142,12 +152,19 @@ export const TrainBuildScreen: React.FC<TrainBuildScreenProps> = ({
     );
     const also = visible.filter(e => !suggested.includes(e.id) && !primary.includes(e));
     const out: Row[] = [];
+    if (beginnerMode && kind === 'focus' && sug.length > 0 && !showMore) {
+      return [
+        { type: 'header', key: 'h-sug', title: 'Suggested for you' },
+        ...sug.map(mk),
+        { type: 'more', key: 'more' },
+      ];
+    }
     if (sug.length) {
-      out.push({ type: 'header', key: 'h-sug', title: 'SUGGESTED FOR YOU' }, ...sug.map(mk));
+      out.push({ type: 'header', key: 'h-sug', title: 'Suggested for you' }, ...sug.map(mk));
     }
     if (primary.length) {
       out.push(
-        { type: 'header', key: 'h-more', title: sug.length ? 'MORE OPTIONS' : 'ALL EXERCISES' },
+        { type: 'header', key: 'h-more', title: sug.length ? 'More options' : 'All exercises' },
         ...primary.map(mk)
       );
     }
@@ -156,13 +173,13 @@ export const TrainBuildScreen: React.FC<TrainBuildScreenProps> = ({
         {
           type: 'header',
           key: 'h-also',
-          title: `ALSO WORKS ${muscles.map(m => labelOf(m).toUpperCase()).join(', ')}`,
+          title: `Also works ${muscles.map(m => labelOf(m).toLowerCase()).join(', ')}`,
         },
         ...also.map(mk)
       );
     }
     return out;
-  }, [kind, muscles, searching, suggested, visible]);
+  }, [beginnerMode, kind, muscles, searching, showMore, suggested, visible]);
 
   const handleStart = () => {
     const defs = picks.map(id => byId.get(id)).filter((e): e is ExerciseDefinition => Boolean(e));
@@ -180,6 +197,20 @@ export const TrainBuildScreen: React.FC<TrainBuildScreenProps> = ({
   const hasPicks = picks.length > 0;
 
   const renderRow = ({ item }: { item: Row }) => {
+    if (item.type === 'more') {
+      return (
+        <PressableScale
+          onPress={() => setShowMore(true)}
+          style={styles.moreBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Show more exercises"
+          testID="build-show-more"
+        >
+          <Text style={styles.moreText}>Show more exercises</Text>
+          <Ionicons name="chevron-down" size={18} color={Colors.trainingDark} />
+        </PressableScale>
+      );
+    }
     if (item.type === 'header') {
       return (
         <Text style={styles.sectionLabel} accessibilityRole="header">
@@ -208,6 +239,17 @@ export const TrainBuildScreen: React.FC<TrainBuildScreenProps> = ({
             {last}
           </Text>
         </View>
+        {onOpenExercise ? (
+          <PressableScale
+            onPress={() => onOpenExercise(ex.id)}
+            style={styles.infoBtn}
+            accessibilityRole="button"
+            accessibilityLabel={`How to do ${ex.name}`}
+            testID={`build-info-${ex.id}`}
+          >
+            <Ionicons name="information-circle-outline" size={22} color={Colors.textSecondary} />
+          </PressableScale>
+        ) : null}
         <View style={[styles.circle, on && styles.circleOn]}>
           {on ? <Ionicons name="checkmark" size={16} color={Colors.onPrimary} /> : null}
         </View>
@@ -417,6 +459,11 @@ export const TrainBuildScreen: React.FC<TrainBuildScreenProps> = ({
         windowSize={7}
       />
       <View style={styles.startBar}>
+        {hasPicks ? (
+          <Text style={styles.summary} testID="build-summary">
+            {`${picks.length} ${picks.length === 1 ? 'exercise' : 'exercises'} · ~${estimateSessionMinutes(picks.length)} min`}
+          </Text>
+        ) : null}
         <PressableScale
           onPress={handleStart}
           disabled={!hasPicks}
@@ -519,10 +566,30 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.3 },
   sectionLabel: {
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 11,
-    letterSpacing: 1,
+    fontSize: 14,
     color: Colors.textSecondary,
     marginTop: 10,
+  },
+  infoBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  moreBtn: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
+  },
+  moreText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.trainingDark },
+  summary: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    textAlign: 'center',
+    color: Colors.textSecondary,
+    marginBottom: 8,
   },
   row: {
     flexDirection: 'row',

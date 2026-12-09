@@ -16,6 +16,34 @@ export const FOCUS_FAMILIES: Record<FocusFamily, { label: string; muscles: Muscl
   legs: { label: 'LEG DAY', muscles: ['quadriceps', 'hamstring', 'gluteal', 'calves'] },
 };
 
+export interface MuscleGroup {
+  id: 'chest-back' | 'shoulders-arms' | 'core' | 'legs';
+  label: string;
+  muscles: MuscleId[];
+}
+
+/** Muscle groups for Train step 1, in display order. Together they cover every MuscleId once. */
+export const MUSCLE_GROUPS: MuscleGroup[] = [
+  {
+    id: 'chest-back',
+    label: 'Chest & back',
+    muscles: ['chest', 'upper-back', 'trapezius', 'lower-back'],
+  },
+  {
+    id: 'shoulders-arms',
+    label: 'Shoulders & arms',
+    muscles: ['deltoids', 'biceps', 'triceps', 'forearm'],
+  },
+  { id: 'core', label: 'Core', muscles: ['abs', 'obliques'] },
+  {
+    id: 'legs',
+    label: 'Legs',
+    muscles: ['quadriceps', 'hamstring', 'gluteal', 'calves', 'adductors'],
+  },
+];
+
+export const ALL_MUSCLES: MuscleId[] = MUSCLE_GROUPS.flatMap(g => g.muscles);
+
 const FAMILY_ORDER: FocusFamily[] = ['push', 'pull', 'legs'];
 
 const MUSCLE_FAMILY: Partial<Record<MuscleId, FocusFamily>> = {
@@ -106,30 +134,52 @@ export function buildFocusPool(
 }
 
 export const DEFAULT_PICK_COUNT = 6;
+export const BEGINNER_PICK_COUNT = 4;
+
+/** Rough session length: the same estimate the dashboard's planned hero shows. */
+export function estimateSessionMinutes(count: number): number {
+  return Math.max(25, count * 10);
+}
+
+const LEVEL_SCORE: Record<string, number> = { Beginner: 2, Intermediate: 1 };
+const EQUIPMENT_SCORE: Record<string, number> = {
+  Machine: 2,
+  Dumbbell: 2,
+  Bodyweight: 2,
+  Cable: 2,
+  Barbell: 0,
+};
+const friendliness = (e: ExerciseDefinition): number =>
+  (LEVEL_SCORE[e.level] ?? 0) * 10 + (EQUIPMENT_SCORE[e.equipment] ?? 1);
 
 /**
  * Auto-picked session: the best primary-muscle exercise per chosen muscle, then fill to six,
  * preferring exercises whose primary muscle was chosen. With nothing chosen nothing is picked.
+ * `beginnerMode` aims for four and prefers beginner-level, machine/dumbbell/bodyweight moves.
  */
 export function defaultPicks(
   pool: ExerciseDefinition[],
   selected: MuscleId[],
   done: Set<string>,
-  target: number = DEFAULT_PICK_COUNT
+  target: number = DEFAULT_PICK_COUNT,
+  options: { beginnerMode?: boolean } = {}
 ): string[] {
   if (selected.length === 0) return [];
-  if (pool.length <= target) return pool.map(e => e.id);
+  const beginner = Boolean(options.beginnerMode);
+  const goal = beginner ? BEGINNER_PICK_COUNT : target;
+  const ordered = beginner ? [...pool].sort((a, b) => friendliness(b) - friendliness(a)) : pool;
+  if (ordered.length <= goal) return ordered.map(e => e.id);
   const picks: string[] = [];
   for (const m of selected) {
-    if (picks.length >= target) break;
-    const best = pool.find(e => e.primaryMuscle === m && !picks.includes(e.id));
+    if (picks.length >= goal) break;
+    const best = ordered.find(e => e.primaryMuscle === m && !picks.includes(e.id));
     if (best) picks.push(best.id);
   }
   const weight = (e: ExerciseDefinition) =>
     (selected.includes(e.primaryMuscle) ? 4 : 0) + rankOf(e, done);
-  const rest = pool.filter(e => !picks.includes(e.id)).sort((a, b) => weight(b) - weight(a));
+  const rest = ordered.filter(e => !picks.includes(e.id)).sort((a, b) => weight(b) - weight(a));
   for (const e of rest) {
-    if (picks.length >= target) break;
+    if (picks.length >= goal) break;
     picks.push(e.id);
   }
   return picks;

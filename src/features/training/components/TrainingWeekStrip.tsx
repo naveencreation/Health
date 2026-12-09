@@ -30,6 +30,8 @@ export interface TrainingWeekStripProps {
   onLogPast: (dateStr: string) => void;
   /** Top-of-screen variant: no title row, the strip keeps its own padding (like TopDateStrip). */
   bare?: boolean;
+  /** Hide the selected-day line (new users have nothing to show there). */
+  hideDayLine?: boolean;
 }
 
 const addDays = (dateStr: string, days: number): string => {
@@ -52,6 +54,7 @@ export const TrainingWeekStrip: React.FC<TrainingWeekStripProps> = ({
   onOpenSession,
   onLogPast,
   bare = false,
+  hideDayLine = false,
 }) => {
   const todayStr = toDateString();
   const [selectedDate, setSelectedDate] = useState(todayStr);
@@ -157,49 +160,53 @@ export const TrainingWeekStrip: React.FC<TrainingWeekStripProps> = ({
         describeStripProgress={describeStripProgress}
       />
 
-      <View style={[styles.dayArea, bare && styles.dayAreaBare]} testID="training-week-day">
-        {daySessions.length > 0 ? (
-          daySessions.map(s => {
-            const meta = `${formatDurationMin(s.durationSec)} · ${formatVolume(s.totalVolumeKg, weightUnit)}`;
-            return (
-              <PressableScale
-                key={s.id}
-                onPress={() => onOpenSession(s.id)}
-                style={styles.sessionRow}
-                accessibilityRole="button"
-                accessibilityLabel={`${s.name}, ${meta}${
-                  s.prCount > 0 ? `, ${s.prCount} personal record${s.prCount === 1 ? '' : 's'}` : ''
-                }`}
-              >
-                <View style={styles.flex1}>
-                  <Text style={styles.sessionName} numberOfLines={1}>
-                    {s.name}
-                  </Text>
-                  <Text style={styles.sessionMeta}>{meta}</Text>
-                </View>
-                {s.prCount > 0 ? (
-                  <View style={styles.prTag}>
-                    <Text style={styles.prTagText}>{s.prCount} PR</Text>
+      {hideDayLine ? null : (
+        <View style={[styles.dayArea, bare && styles.dayAreaBare]} testID="training-week-day">
+          {daySessions.length > 0 ? (
+            daySessions.map(s => {
+              const meta = `${formatDurationMin(s.durationSec)} · ${formatVolume(s.totalVolumeKg, weightUnit)}`;
+              return (
+                <PressableScale
+                  key={s.id}
+                  onPress={() => onOpenSession(s.id)}
+                  style={styles.sessionRow}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${s.name}, ${meta}${
+                    s.prCount > 0
+                      ? `, ${s.prCount} personal record${s.prCount === 1 ? '' : 's'}`
+                      : ''
+                  }`}
+                >
+                  <View style={styles.flex1}>
+                    <Text style={styles.sessionName} numberOfLines={1}>
+                      {s.name}
+                    </Text>
+                    <Text style={styles.sessionMeta}>{meta}</Text>
                   </View>
-                ) : null}
-                <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                  {s.prCount > 0 ? (
+                    <View style={styles.prTag}>
+                      <Text style={styles.prTagText}>{s.prCount} PR</Text>
+                    </View>
+                  ) : null}
+                  <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                </PressableScale>
+              );
+            })
+          ) : (
+            <View style={styles.emptyRow}>
+              <Text style={styles.emptyText}>No workout logged</Text>
+              <PressableScale
+                onPress={() => onLogPast(selectedDate)}
+                style={styles.logLink}
+                accessibilityRole="button"
+                accessibilityLabel="Log workout"
+              >
+                <Text style={styles.logLinkText}>Log workout</Text>
               </PressableScale>
-            );
-          })
-        ) : (
-          <View style={styles.emptyRow}>
-            <Text style={styles.emptyText}>No workout logged</Text>
-            <PressableScale
-              onPress={() => onLogPast(selectedDate)}
-              style={styles.logLink}
-              accessibilityRole="button"
-              accessibilityLabel="Log workout"
-            >
-              <Text style={styles.logLinkText}>Log workout</Text>
-            </PressableScale>
-          </View>
-        )}
-      </View>
+            </View>
+          )}
+        </View>
+      )}
     </View>
   );
 };

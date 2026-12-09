@@ -11,15 +11,36 @@ import { Fonts } from '@/theme/typography';
 import { TrainingWelcomeArt } from '../components/TrainingWelcomeArt';
 import { useLocalStore } from '../hooks/useLocalStore';
 import { useTraining } from '../hooks/useTraining';
-import { prefsStore } from '../services/trainingLocal';
+import { prefsStore, TrainingExperience } from '../services/trainingLocal';
 
 export interface TrainingOnboardingScreenProps {
   /** Called when the intro is finished or skipped (the flag is already saved). */
   onDone: () => void;
 }
 
-const STEPS = ['welcome', 'places', 'goal'] as const;
+const STEPS = ['welcome', 'experience', 'places', 'goal'] as const;
 type StepId = (typeof STEPS)[number];
+
+const EXPERIENCE = [
+  {
+    id: 'new',
+    icon: 'leaf-outline',
+    label: "I'm new to this",
+    sub: 'Show me simple exercises and a starter plan',
+  },
+  {
+    id: 'some',
+    icon: 'barbell-outline',
+    label: 'Some experience',
+    sub: 'I know the main lifts',
+  },
+  {
+    id: 'experienced',
+    icon: 'trophy-outline',
+    label: 'Experienced',
+    sub: 'I train regularly and know what I want',
+  },
+] as const;
 
 const PLACES = [
   {
@@ -42,7 +63,7 @@ const PLACES = [
   },
 ] as const;
 
-/** First run inside Training: welcome, place, weekly goal. Full screen, skippable, shown once. */
+/** First run inside Training: welcome, experience, place, weekly goal. Full screen, skippable, shown once. */
 export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> = ({ onDone }) => {
   const { settings, updateSettings, gymProfiles, setActiveGymId, activeGym } = useTraining();
   const prefs = useLocalStore(prefsStore);
@@ -50,6 +71,7 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
   const reduced = useReducedMotionPref();
   const [i, setI] = useState(0);
   const step: StepId = STEPS[i];
+  const experience: TrainingExperience | null = prefs.data.experience;
   const goal = settings.weeklyWorkoutGoal;
   const last = i === STEPS.length - 1;
 
@@ -140,6 +162,41 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
                 <Text style={styles.h1}>Your training log</Text>
                 <Text style={styles.p}>Log sets in seconds and watch your strength grow.</Text>
                 <Text style={styles.caption}>Takes 20 seconds</Text>
+              </View>
+            ) : null}
+
+            {step === 'experience' ? (
+              <View style={styles.gap}>
+                <Text style={styles.h1}>How much have you lifted before?</Text>
+                <Text style={styles.p}>
+                  This shapes the exercises we suggest. Change it any time.
+                </Text>
+                {EXPERIENCE.map(e => {
+                  const on = experience === e.id;
+                  return (
+                    <PressableScale
+                      key={e.id}
+                      size="large"
+                      onPress={() => prefs.update(cur => ({ ...cur, experience: e.id }))}
+                      style={[styles.place, on && styles.placeOn]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={`${e.label}. ${e.sub}`}
+                      testID={`onb-exp-${e.id}`}
+                    >
+                      <Ionicons name={e.icon} size={24} color={Colors.trainingDark} />
+                      <View style={styles.flex1}>
+                        <Text style={styles.placeName}>{e.label}</Text>
+                        <Text style={styles.placeSub}>{e.sub}</Text>
+                      </View>
+                      <Ionicons
+                        name={on ? 'radio-button-on' : 'radio-button-off'}
+                        size={22}
+                        color={on ? Colors.training : Colors.textMuted}
+                      />
+                    </PressableScale>
+                  );
+                })}
               </View>
             ) : null}
 

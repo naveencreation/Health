@@ -23,9 +23,9 @@ export interface StartWorkoutSheetProps {
   visible: boolean;
   onClose: () => void;
   onManageRoutines?: () => void;
-  /** "Choose a focus": the body-map step of the Train flow. */
+  /** "Choose exercises": the focus step of the Train flow. */
   onPickByMuscle?: () => void;
-  /** "Pick exercises": the build-a-session step of the Train flow. */
+  /** Kept for callers; "Choose exercises" now always goes through the focus step. */
   onPickExercises?: () => void;
   /** Opens with the past-workout panel on this local day (YYYY-MM-DD). */
   presetPastDate?: string;
@@ -81,7 +81,6 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
   onClose,
   onManageRoutines,
   onPickByMuscle,
-  onPickExercises,
   presetPastDate,
 }) => {
   const {
@@ -278,23 +277,11 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
 
         <Text style={[styles.sectionEyebrow, styles.fromLabel]}>OR START FROM</Text>
         <View style={styles.actionsStack}>
-          {!backdateMode && onPickExercises ? (
-            <OptionRow
-              icon="add-circle-outline"
-              title="Pick exercises"
-              sub="Build the session one exercise at a time"
-              onPress={() => {
-                onClose();
-                onPickExercises();
-              }}
-              testID="pick-exercises-btn"
-            />
-          ) : null}
           {!backdateMode && onPickByMuscle ? (
             <OptionRow
-              icon="body-outline"
-              title="Choose a focus"
-              sub="Tap the muscles you want to train"
+              icon="barbell-outline"
+              title="Choose exercises"
+              sub="Pick what to train and we'll build the session"
               onPress={() => {
                 onClose();
                 onPickByMuscle();
@@ -303,16 +290,18 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
             />
           ) : null}
           {!backdateMode ? (
-            <OptionRow
-              icon="flash-outline"
-              title="Empty workout"
-              sub="Start the clock and add exercises as you go"
+            <PressableScale
               onPress={() => {
                 onClose();
                 start({ kind: 'empty' });
               }}
+              style={styles.emptyLinkBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Or start an empty workout"
               testID="start-empty-btn"
-            />
+            >
+              <Text style={styles.sectionLink}>Or start an empty workout</Text>
+            </PressableScale>
           ) : null}
           <OptionRow
             icon="time-outline"
@@ -584,6 +573,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
+  emptyLinkBtn: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   sectionLinkBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   sectionLink: {
     fontFamily: Fonts.urbanist.semiBold,
