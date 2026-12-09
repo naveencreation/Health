@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ScopedStorage } from './scopedStorage';
+import { eraseProgressFiles } from './progressMedia';
 import { LegacyKeys, logoutKeys, userKeys } from './keys';
 
 /**
@@ -22,7 +23,8 @@ export function userOwnedRawKeys(allKeys: readonly string[], uid: string): strin
 /**
  * Erases every per-user key on this device: the registry's per-user keys (logs, goals, custom
  * foods, Ria memory, notification settings), every ScopedStorage key for the uid (settings,
- * achievements, entitlement, cup prefs, AI usage, ...) and the legacy uid-embedded keys.
+ * achievements, entitlement, cup prefs, AI usage, training progress metadata, ...), the progress
+ * photo files and the legacy uid-embedded keys.
  * Used by account deletion; run it after the cloud purge, never before (see CLAUDE.md). The device
  * mirrors are erased separately by eraseDeviceSessionMirrors.
  */
@@ -30,6 +32,8 @@ export async function eraseUserLocalData(uid: string): Promise<void> {
   try {
     await AsyncStorage.multiRemove(userKeys(uid));
     await ScopedStorage.clearUserScope(uid);
+    // Training progress photos are files on the phone, not AsyncStorage keys
+    await eraseProgressFiles(uid);
     const rawKeys = userOwnedRawKeys(await AsyncStorage.getAllKeys(), uid);
     if (rawKeys.length) await AsyncStorage.multiRemove(rawKeys);
   } catch {

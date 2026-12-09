@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,27 +9,39 @@ import { dateKey, MONTH_NAMES } from '@/utils/dateUtils';
 import { formatSessionDate } from '../services/trainingFormat';
 import { WorkoutSession } from '../types/training.types';
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+export interface CalendarMonth {
+  year: number;
+  /** 0-based */
+  month: number;
+}
 
 export interface MonthCalendarProps {
   sessions: WorkoutSession[];
-  selectedDate: string | null;
-  onSelectDate: (dateStr: string | null) => void;
+  /** The month shown. */
+  cursor: CalendarMonth;
+  onCursorChange: (next: CalendarMonth) => void;
+  /** Called with a past or current day key. Future days are inert. */
+  onSelectDate: (dateStr: string) => void;
+  /** Local YYYY-MM-DD of today; the next arrow is disabled in this month. */
+  todayKey: string;
+  /** Rendered between the month navigation and the grid (the month stats). */
+  children?: React.ReactNode;
 }
 
 export const MonthCalendar: React.FC<MonthCalendarProps> = ({
   sessions,
-  selectedDate,
+  cursor,
+  onCursorChange,
   onSelectDate,
+  todayKey,
+  children,
 }) => {
-  const [cursor, setCursor] = useState(() => {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() };
-  });
-
   const sessionsByDate = useMemo(() => {
     const map = new Map<string, number>();
     for (const s of sessions) {
+      if (s.deleted) continue;
       map.set(s.date, (map.get(s.date) ?? 0) + 1);
     }
     return map;
@@ -48,19 +60,15 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
     return out;
   }, [cursor.month, cursor.year, sessionsByDate]);
 
-  const shiftMonth = (delta: number) => {
-    setCursor(prev => {
-      const d = new Date(prev.year, prev.month + delta, 1);
-      return { year: d.getFullYear(), month: d.getMonth() };
-    });
-  };
-
   const monthLabelAt = (delta: number) => {
     const d = new Date(cursor.year, cursor.month + delta, 1);
     return `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
   };
-  const prevMonthLabel = monthLabelAt(-1);
-  const nextMonthLabel = monthLabelAt(1);
+  const shiftMonth = (delta: number) => {
+    const d = new Date(cursor.year, cursor.month + delta, 1);
+    onCursorChange({ year: d.getFullYear(), month: d.getMonth() });
+  };
+  const atCurrentMonth = dateKey(cursor.year, cursor.month, 1).slice(0, 7) >= todayKey.slice(0, 7);
 
   return (
     <View style={styles.card} testID="month-calendar">
@@ -69,7 +77,7 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
           onPress={() => shiftMonth(-1)}
           style={styles.navBtn}
           accessibilityRole="button"
-          accessibilityLabel={`Previous month, ${prevMonthLabel}`}
+          accessibilityLabel={`Previous month, ${monthLabelAt(-1)}`}
           testID="calendar-prev"
         >
           <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
@@ -79,18 +87,22 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
         </Text>
         <PressableScale
           onPress={() => shiftMonth(1)}
-          style={styles.navBtn}
+          disabled={atCurrentMonth}
+          style={[styles.navBtn, atCurrentMonth && styles.navBtnOff]}
           accessibilityRole="button"
-          accessibilityLabel={`Next month, ${nextMonthLabel}`}
+          accessibilityState={{ disabled: atCurrentMonth }}
+          accessibilityLabel={`Next month, ${monthLabelAt(1)}`}
           testID="calendar-next"
         >
           <Ionicons name="chevron-forward" size={20} color={Colors.textPrimary} />
         </PressableScale>
       </View>
 
+      {children}
+
       <View style={styles.weekRow}>
-        {WEEKDAYS.map(w => (
-          <Text key={w} style={styles.weekday}>
+        {WEEKDAYS.map((w, i) => (
+          <Text key={i} style={styles.weekday} importantForAccessibility="no">
             {w}
           </Text>
         ))}
@@ -99,31 +111,38 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
       <View style={styles.grid}>
         {cells.map((cell, idx) => {
           if (!cell) return <View key={`blank-${idx}`} style={styles.cell} />;
-          const active = selectedDate === cell.key;
-          const hasWorkout = cell.count > 0;
+          const future = cell.key > todayKey;
+          const today = cell.key === todayKey;
+          const trained = cell.count > 0;
+          if (future) {
+            return (
+              <View key={cell.key} style={styles.cell} accessibilityElementsHidden>
+                <Text style={[styles.dayNum, styles.dayNumFuture]}>{cell.day}</Text>
+              </View>
+            );
+          }
           return (
             <PressableScale
               key={cell.key}
-              onPress={() => onSelectDate(active ? null : cell.key)}
+              onPress={() => onSelectDate(cell.key)}
               accessibilityRole="button"
-              accessibilityState={{ selected: active }}
               accessibilityLabel={`${formatSessionDate(cell.key)}, ${
-                hasWorkout
+                trained
                   ? `${cell.count} ${cell.count === 1 ? 'workout' : 'workouts'}`
                   : 'no workouts'
               }`}
-              style={[styles.cell, hasWorkout && styles.cellTrained, active && styles.cellSelected]}
+              style={styles.cell}
+              testID={`calendar-day-${cell.key}`}
             >
-              <Text
+              <View
                 style={[
-                  styles.dayNum,
-                  hasWorkout && styles.dayNumTrained,
-                  active && styles.dayNumSelected,
+                  styles.dayCircle,
+                  trained && styles.dayCircleOn,
+                  today && styles.dayCircleToday,
                 ]}
               >
-                {cell.day}
-              </Text>
-              {hasWorkout ? <View style={[styles.dot, active && styles.dotSelected]} /> : null}
+                <Text style={[styles.dayNum, trained && styles.dayNumOn]}>{cell.day}</Text>
+              </View>
             </PressableScale>
           );
         })}
@@ -156,15 +175,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  navBtnOff: { opacity: 0.35 },
   monthLabel: {
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 15,
+    fontSize: 16,
     color: Colors.textPrimary,
   },
-  weekRow: {
-    flexDirection: 'row',
-    marginBottom: 6,
-  },
+  weekRow: { flexDirection: 'row', marginTop: 12, marginBottom: 4 },
   weekday: {
     width: '14.28%',
     textAlign: 'center',
@@ -172,46 +189,31 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: Colors.textMuted,
   },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: {
     width: '14.28%',
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    marginVertical: 2,
   },
-  cellTrained: {
-    backgroundColor: Colors.trainingLight,
+  dayCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    elevation: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
-  cellSelected: {
-    backgroundColor: Colors.training,
-  },
+  dayCircleOn: { backgroundColor: Colors.training },
+  dayCircleToday: { borderColor: Colors.trainingDark },
   dayNum: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
     color: Colors.textPrimary,
     fontVariant: ['tabular-nums'],
   },
-  dayNumTrained: {
-    fontFamily: Fonts.urbanist.bold,
-    color: Colors.trainingDark,
-  },
-  dayNumSelected: {
-    color: Colors.onPrimary,
-  },
-  dot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.training,
-    marginTop: 2,
-  },
-  dotSelected: {
-    backgroundColor: Colors.onPrimary,
-  },
+  dayNumOn: { fontFamily: Fonts.urbanist.bold, color: Colors.onPrimary },
+  dayNumFuture: { color: Colors.textMuted, opacity: 0.5 },
 });

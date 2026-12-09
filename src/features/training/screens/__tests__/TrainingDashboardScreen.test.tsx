@@ -1,7 +1,6 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Colors } from '@/theme/colors';
 import { toDateString } from '@/utils/dateUtils';
 import { TrainingDashboardScreen } from '../TrainingDashboardScreen';
 
@@ -68,28 +67,53 @@ const renderScreen = (onNavigate = jest.fn()) =>
     </SafeAreaProvider>
   );
 
+const todaySession = (extra: Record<string, unknown> = {}) => ({
+  id: 'today',
+  name: 'Push day',
+  date: toDateString(),
+  startedAt: new Date().toISOString(),
+  endedAt: new Date().toISOString(),
+  durationSec: 1800,
+  totalVolumeKg: 1000,
+  completedSets: 8,
+  prCount: 1,
+  exercises: [],
+  ...extra,
+});
+
+const rotation = {
+  programId: 'p1',
+  scheduleKind: 'rotation',
+  weekdays: [],
+  rotationIndex: 0,
+  weekNumber: 1,
+  startedAt: '2026-12-01T00:00:00.000Z',
+};
+
 describe('TrainingDashboardScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockTraining = baseTraining();
   });
 
-  it('new user: one hero with a single filled primary, week card, programs with art', async () => {
+  it('first run: the hero asks for muscles, with the follow-a-program link and starter programs', async () => {
     const onNavigate = jest.fn();
     const screen = await renderScreen(onNavigate);
 
-    expect(screen.getByText('Ready for your first workout?')).toBeTruthy();
-    expect(screen.getAllByText('Start')).toHaveLength(1);
-    expect(screen.getByTestId('dashboard-start-btn')).toBeTruthy();
+    expect(screen.getByTestId('dashboard-hero').props.accessibilityLabel).toBe('first');
+    expect(screen.getByText("TODAY'S FOCUS")).toBeTruthy();
+    expect(screen.getByText('Pick your muscles and log your first session')).toBeTruthy();
+    expect(screen.getByTestId('dashboard-start-btn').props.accessibilityLabel).toBe(
+      'Start workout'
+    );
     expect(screen.getByTestId('dashboard-week')).toBeTruthy();
     expect(screen.getByText('0/3 workouts')).toBeTruthy();
-    expect(screen.queryByText(/wk streak/)).toBeNull();
     expect(screen.getByTestId('dashboard-programs')).toBeTruthy();
     expect(screen.getAllByTestId('dashboard-program-art').length).toBeGreaterThan(0);
     expect(screen.getByText('Train to see your muscle balance')).toBeTruthy();
-    expect(screen.queryByText('Start your first workout')).toBeNull();
-    expect(screen.queryByText('Browse library')).toBeNull();
 
+    await fireEvent.press(screen.getByTestId('dashboard-start-btn'));
+    expect(onNavigate).toHaveBeenCalledWith('trainFocus');
     await fireEvent.press(screen.getByTestId('dashboard-follow-program'));
     expect(onNavigate).toHaveBeenCalledWith('routines', { segment: 'programs' });
     await fireEvent.press(screen.getByTestId('dashboard-program-p1'));
@@ -99,105 +123,142 @@ describe('TrainingDashboardScreen', () => {
     );
   });
 
-  it('quick actions are outlined chips, not filled primaries', async () => {
-    const screen = await renderScreen();
-    for (const label of ['Empty', 'Routines', 'By muscle', 'Log past']) {
-      const chip = screen.getByTestId(`dashboard-chip-${label}`);
-      const style = Object.assign({}, ...[chip.props.style].flat(Infinity).filter(Boolean));
-      expect(style.backgroundColor).not.toBe(Colors.training);
-      expect(style.borderWidth).toBe(1);
-      expect(style.minHeight).toBeGreaterThanOrEqual(44);
-    }
+  it("no plan with history: the hero shows today's focus and opens the body map pre-selected", async () => {
+    mockTraining.sessions = [
+      todaySession({
+        id: 'old',
+        date: '2026-12-01',
+        startedAt: '2026-12-01T10:00:00.000Z',
+        exercises: [
+          {
+            uid: 'u1',
+            exerciseId: 'bench-press',
+            name: 'Bench press',
+            primaryMuscle: 'chest',
+            sets: [{ id: 's', kind: 'N', done: true, reps: 8 }],
+          },
+        ],
+      }),
+    ];
+    const onNavigate = jest.fn();
+    const screen = await renderScreen(onNavigate);
+
+    expect(screen.getByTestId('dashboard-hero').props.accessibilityLabel).toBe('focus');
+    expect(screen.getByText('PULL DAY')).toBeTruthy();
+    expect(screen.getByText(/Upper Back · Biceps · Traps · \d exercises/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('dashboard-start-btn'));
+    expect(onNavigate).toHaveBeenCalledWith('trainFocus', {
+      muscles: ['upper-back', 'biceps', 'trapezius'],
+    });
   });
 
-  it('formats recent sessions with human dates, durations and volume', async () => {
-    mockTraining.sessions = [
+  it('planned routine: starts the plan from the hero and offers the plan menu', async () => {
+    mockTraining.activeProgram = rotation;
+    const screen = await renderScreen();
+
+    expect(screen.getByTestId('dashboard-hero').props.accessibilityLabel).toBe('planned');
+    expect(screen.getByText("TODAY'S ROUTINE")).toBeTruthy();
+    expect(screen.getByTestId('dashboard-start-btn').props.accessibilityLabel).toBe('Start Push');
+    await fireEvent.press(screen.getByTestId('dashboard-start-btn'));
+    expect(mockStart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'todayPlan',
+        day: expect.objectContaining({ label: 'Push' }),
+      })
+    );
+    expect(screen.getByTestId('dashboard-plan-menu')).toBeTruthy();
+  });
+
+  it('offers Undo after skipping today from the plan menu and restores the programme state', async () => {
+    mockTraining.activeProgram = rotation;
+    const screen = await renderScreen();
+
+    await fireEvent.press(screen.getByTestId('dashboard-plan-menu'));
+    await fireEvent.press(screen.getByTestId('skip-today-btn'));
+    expect(mockSkip).toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('undo-toast-undo'));
+    expect(mockActivate).toHaveBeenCalledWith(rotation);
+  });
+
+  it('plan menu can start tomorrow’s workout today', async () => {
+    mockTraining.activeProgram = rotation;
+    const screen = await renderScreen();
+    await fireEvent.press(screen.getByTestId('dashboard-plan-menu'));
+    await fireEvent.press(screen.getByTestId('do-tomorrow-btn'));
+    expect(mockStart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'todayPlan',
+        day: expect.objectContaining({ label: 'Pull' }),
+      })
+    );
+  });
+
+  it('rest day: shows the next workout and Train anyway, without a plan menu', async () => {
+    const tomorrow = (new Date().getDay() + 1) % 7;
+    mockTraining.activeProgram = {
+      ...rotation,
+      scheduleKind: 'weekdays',
+      weekdays: [tomorrow],
+    };
+    const screen = await renderScreen();
+
+    expect(screen.getByTestId('dashboard-hero').props.accessibilityLabel).toBe('rest');
+    expect(screen.getByText('Rest day')).toBeTruthy();
+    expect(screen.getByText('WEEKLY PLAN')).toBeTruthy();
+    expect(screen.getByText(/Next: Push/)).toBeTruthy();
+    expect(screen.getByTestId('dashboard-start-btn').props.accessibilityLabel).toBe('Train anyway');
+    expect(screen.queryByTestId('dashboard-plan-menu')).toBeNull();
+  });
+
+  it('done today: shows Train again and nice-work copy', async () => {
+    mockTraining.sessions = [todaySession()];
+    const screen = await renderScreen();
+
+    expect(screen.getByTestId('dashboard-hero').props.accessibilityLabel).toBe('done');
+    expect(screen.getByText('Done for today · nice work')).toBeTruthy();
+    expect(screen.getAllByText('Train again').length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('dashboard-plan-menu')).toBeNull();
+  });
+
+  it('this-week tiles sum sets and PRs, and the goal ring reads workouts over goal', async () => {
+    mockTraining.sessions = [todaySession({ completedSets: 12, prCount: 2 })];
+    const screen = await renderScreen();
+
+    expect(screen.getByTestId('dashboard-week-stats')).toBeTruthy();
+    expect(screen.getByTestId('week-goal-ring')).toBeTruthy();
+    expect(screen.getByText('1/3 workouts')).toBeTruthy();
+    expect(screen.getByTestId('dashboard-stat-volume').props.children).toMatch(/1[, ]?000 kg/);
+  });
+
+  it('lists routines most recently done first and opens one in the editor', async () => {
+    mockTraining.routines = [
       {
-        id: 's1',
-        name: 'Push day',
-        date: '2026-12-04',
-        startedAt: '2026-12-04T10:00:00.000Z',
-        endedAt: '2026-12-04T11:15:00.000Z',
-        durationSec: 4500,
-        totalVolumeKg: 10500,
-        prCount: 1,
+        id: 'r1',
+        name: 'Legs',
+        archived: false,
+        exercises: [{ exerciseId: 'squat' }],
+        lastDoneAt: '2026-11-01T10:00:00.000Z',
+      },
+      {
+        id: 'r2',
+        name: 'Upper',
+        archived: false,
         exercises: [],
+        lastDoneAt: '2026-12-01T10:00:00.000Z',
       },
     ];
     const onNavigate = jest.fn();
     const screen = await renderScreen(onNavigate);
 
-    expect(screen.getByText(/Fri 4 Dec/)).toBeTruthy();
-    expect(screen.getByText(/1 h 15 min/)).toBeTruthy();
-    expect(screen.getByText(/10\.5 t/)).toBeTruthy();
-    expect(screen.getByTestId('dashboard-recent')).toBeTruthy();
-    expect(screen.queryByTestId('dashboard-programs')).toBeNull();
-    expect(screen.queryByText(/2026-12-04/)).toBeNull();
-    expect(screen.queryByText(/75:00/)).toBeNull();
-    await fireEvent.press(screen.getByLabelText(/^Push day, /));
-    expect(onNavigate).toHaveBeenCalledWith('sessionDetail', { sessionId: 's1' });
+    const ids = screen.getAllByTestId(/^dashboard-routine-/).map(n => n.props.testID as string);
+    expect(ids).toEqual(['dashboard-routine-r2', 'dashboard-routine-r1']);
+    await fireEvent.press(screen.getByTestId('dashboard-routine-r1'));
+    expect(onNavigate).toHaveBeenCalledWith('routineEditor', { routineId: 'r1' });
   });
 
-  it('offers Undo after skipping today and restores the programme state', async () => {
-    const active = {
-      programId: 'p1',
-      scheduleKind: 'rotation',
-      weekdays: [],
-      rotationIndex: 0,
-      weekNumber: 1,
-      startedAt: '2026-12-01T00:00:00.000Z',
-    };
-    mockTraining.activeProgram = active;
+  it('hides the routines strip when there are no routines', async () => {
     const screen = await renderScreen();
-
-    await fireEvent.press(screen.getByTestId('skip-today-btn'));
-    expect(mockSkip).toHaveBeenCalled();
-    await fireEvent.press(screen.getByTestId('undo-toast-undo'));
-    expect(mockActivate).toHaveBeenCalledWith(active);
-  });
-
-  it('lists the next scheduled days under Upcoming', async () => {
-    mockTraining.activeProgram = {
-      programId: 'p1',
-      scheduleKind: 'rotation',
-      weekdays: [],
-      rotationIndex: 0,
-      weekNumber: 1,
-      startedAt: '2026-12-01T00:00:00.000Z',
-    };
-    const screen = await renderScreen();
-    expect(screen.getByTestId('dashboard-upcoming')).toBeTruthy();
-    expect(screen.getByText(/Pull/)).toBeTruthy();
-  });
-
-  it('hero label reads Start before any session today', async () => {
-    const screen = await renderScreen();
-    expect(screen.getByTestId('dashboard-start-btn').props.accessibilityLabel).toBe(
-      'Start workout'
-    );
-    expect(screen.queryByText('Train again')).toBeNull();
-  });
-
-  it('hero label reads Train again once a session exists today', async () => {
-    mockTraining.sessions = [
-      {
-        id: 'today',
-        name: 'Push day',
-        date: toDateString(),
-        startedAt: new Date().toISOString(),
-        endedAt: new Date().toISOString(),
-        durationSec: 1800,
-        totalVolumeKg: 1000,
-        prCount: 0,
-        exercises: [],
-      },
-    ];
-    const screen = await renderScreen();
-    expect(screen.getAllByText('Train again').length).toBeGreaterThan(0);
-  });
-
-  it('shows the weekly goal ring on the week card', async () => {
-    const screen = await renderScreen();
-    expect(screen.getByTestId('week-goal-ring')).toBeTruthy();
+    expect(screen.queryByTestId('dashboard-routines')).toBeNull();
   });
 });

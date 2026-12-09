@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { PressableScale } from '@/components/motion';
+import { ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PressableScale, StaggerIn } from '@/components/motion';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import { useDailyLog, useGoals } from '@/context';
@@ -15,7 +15,9 @@ import { SubScreenHeader } from '@/components/profile/ProfileUI';
 import { calculateSessionVolumeKg, estimateWorkoutCalories } from '@/services/domain/trainingMath';
 import { toDateString } from '@/utils/dateUtils';
 import { displayToKg, kgToDisplay, WeightUnit } from '@/utils/units';
-import { getExerciseCatalog } from '../data/exerciseCatalog';
+import { getCatalogExerciseById, getExerciseCatalog } from '../data/exerciseCatalog';
+import { ExerciseArt } from '../components/ExerciseArt';
+import { OverflowAction, OverflowMenu } from '../components/OverflowMenu';
 import { KcalExplainerSheet } from '../components/KcalExplainerSheet';
 import { useTraining } from '../hooks/useTraining';
 import { useStartWorkout } from '../hooks/useStartWorkout';
@@ -179,6 +181,29 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
     setEditing(false);
   };
 
+  const beginEdit = () => {
+    setNameDraft(session.name);
+    setNoteDraft(session.note ?? '');
+    setExDraft(session.exercises);
+    setRawInputs({});
+    setEditing(true);
+  };
+
+  const copyAsText = () => {
+    const lines = [`${session.name} · ${formatSessionDate(session.date)}`];
+    for (const ex of session.exercises) {
+      const sets = ex.sets
+        .filter(x => x.done)
+        .map(x =>
+          x.weightKg != null
+            ? `${+kgToDisplay(x.weightKg, weightUnit).toFixed(1)} ${weightUnit} × ${x.reps ?? 0}`
+            : `${x.reps ?? x.durationSec ?? 0}`
+        );
+      lines.push(`${ex.name}: ${sets.join(', ')}`);
+    }
+    Share.share({ message: lines.join('\n') }).catch(() => {});
+  };
+
   const displayedExercises = editing ? exDraft : session.exercises;
 
   const handleRepeatWorkout = () => {
@@ -202,10 +227,60 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
   };
 
   const prSetIds = new Set((session.prRecords ?? []).map(pr => pr.setId));
+  const prExerciseIds = new Set((session.prRecords ?? []).map(pr => pr.exerciseId));
+
+  const menuActions: OverflowAction[] = editing
+    ? []
+    : [
+        {
+          label: 'Repeat workout',
+          icon: 'repeat-outline',
+          onPress: handleRepeatWorkout,
+          testID: 'session-menu-repeat',
+        },
+        {
+          label: 'Rename',
+          icon: 'create-outline',
+          onPress: beginEdit,
+          testID: 'session-menu-rename',
+        },
+        {
+          label: 'Copy as text',
+          icon: 'copy-outline',
+          onPress: copyAsText,
+          testID: 'session-menu-copy',
+        },
+        {
+          label: 'Delete workout',
+          icon: 'trash-outline',
+          destructive: true,
+          onPress: () => setConfirmDelete(true),
+          testID: 'session-menu-delete',
+        },
+      ];
+  const exerciseVolumeKg = (ex: SessionExercise) =>
+    ex.sets.reduce(
+      (a, x) => a + (x.done && x.kind !== 'W' ? (x.weightKg ?? 0) * (x.reps ?? 0) : 0),
+      0
+    );
 
   return (
     <KeyboardAvoidingView style={styles.container} behavior="padding">
-      <SubScreenHeader title={session.name} backLabel={backLabel} onBack={onBack} />
+      <SubScreenHeader
+        title={session.name}
+        backLabel={backLabel}
+        onBack={onBack}
+        right={
+          menuActions.length ? (
+            <OverflowMenu
+              label="Workout options"
+              title={session.name}
+              actions={menuActions}
+              testID="session-overflow-btn"
+            />
+          ) : undefined
+        }
+      />
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -227,8 +302,12 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
             ) : null}
           </View>
           <View style={styles.metricsRow}>
-            <Metric label="Volume" value={formatVolume(session.totalVolumeKg, weightUnit)} />
-            <Metric label="Sets" value={String(session.completedSets)} />
+            <Metric label="EXERCISES" value={String(session.exercises.length)} />
+            <Metric label="SETS" value={String(session.completedSets)} />
+            <Metric label="VOLUME" value={formatVolume(session.totalVolumeKg, weightUnit)} />
+            <Metric label="TIME" value={`${Math.round(session.durationSec / 60)}m`} />
+          </View>
+          <View style={styles.metricsRow}>
             <Metric
               label="Est. burned"
               value={`~${session.estimatedNetKcal} kcal`}
@@ -264,11 +343,7 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
                 if (editing) {
                   handleSaveEdits();
                 } else {
-                  setNameDraft(session.name);
-                  setNoteDraft(session.note ?? '');
-                  setExDraft(session.exercises);
-                  setRawInputs({});
-                  setEditing(true);
+                  beginEdit();
                 }
               }}
               testID="session-edit-save-btn"
@@ -313,116 +388,179 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
           </View>
         ) : null}
 
-        {displayedExercises.map(ex => (
-          <View key={ex.uid} style={styles.exCard}>
-            <Text style={styles.exTitle}>{ex.name}</Text>
-            {ex.sets.map((s, idx) => (
-              <View key={s.id} style={styles.setRow}>
-                <View style={styles.setIdxWrap}>
-                  <Text style={styles.setIdx}>Set {idx + 1}</Text>
-                  {KIND_BADGE[s.kind] ? (
-                    <View style={styles.kindBadge}>
-                      <Text style={styles.kindBadgeText}>{KIND_BADGE[s.kind]}</Text>
-                    </View>
-                  ) : null}
-                  {prSetIds.has(s.id) ? (
-                    <View style={styles.prBadge} accessibilityLabel="Personal record">
-                      <Ionicons name="trophy" size={16} color={Colors.warningDark} />
-                      <Text style={styles.prBadgeText}>PR</Text>
-                    </View>
-                  ) : null}
-                </View>
-                {editing ? (
-                  ex.exerciseType === 'duration' ? (
-                    <View style={styles.editInputs}>
-                      <TextInput
-                        keyboardType="number-pad"
-                        value={
-                          rawInputs[`${ex.uid}:${s.id}:duration`] ??
-                          (s.durationSec != null ? String(s.durationSec) : '')
-                        }
-                        onChangeText={v => updateSetField(ex.uid, s.id, 'duration', v)}
-                        placeholder="sec"
-                        placeholderTextColor={Colors.textMuted}
-                        style={styles.smallInput}
-                      />
-                    </View>
-                  ) : ex.exerciseType === 'distance_duration' ? (
-                    <View style={styles.editInputs}>
-                      <TextInput
-                        keyboardType="decimal-pad"
-                        value={
-                          rawInputs[`${ex.uid}:${s.id}:distance`] ??
-                          (s.distanceKm != null ? String(s.distanceKm) : '')
-                        }
-                        onChangeText={v => updateSetField(ex.uid, s.id, 'distance', v)}
-                        placeholder="km"
-                        placeholderTextColor={Colors.textMuted}
-                        style={styles.smallInput}
-                      />
-                      <Text style={styles.xText}>·</Text>
-                      <TextInput
-                        keyboardType="number-pad"
-                        value={
-                          rawInputs[`${ex.uid}:${s.id}:duration`] ??
-                          (s.durationSec != null ? String(s.durationSec) : '')
-                        }
-                        onChangeText={v => updateSetField(ex.uid, s.id, 'duration', v)}
-                        placeholder="sec"
-                        placeholderTextColor={Colors.textMuted}
-                        style={styles.smallInput}
-                      />
-                    </View>
-                  ) : (
-                    <View style={styles.editInputs}>
-                      <TextInput
-                        keyboardType="decimal-pad"
-                        value={
-                          rawInputs[`${ex.uid}:${s.id}:weight`] ??
-                          (s.weightKg != null
-                            ? String(
-                                ex.exerciseType === 'assisted'
-                                  ? Math.abs(kgToDisplay(s.weightKg, weightUnit))
-                                  : kgToDisplay(s.weightKg, weightUnit)
-                              )
-                            : '')
-                        }
-                        onChangeText={v => updateSetField(ex.uid, s.id, 'weight', v)}
-                        placeholder={ex.exerciseType === 'assisted' ? `-${weightUnit}` : weightUnit}
-                        placeholderTextColor={Colors.textMuted}
-                        style={styles.smallInput}
-                      />
-                      <Text style={styles.xText}>×</Text>
-                      <TextInput
-                        keyboardType="number-pad"
-                        value={
-                          rawInputs[`${ex.uid}:${s.id}:reps`] ??
-                          (s.reps != null ? String(s.reps) : '')
-                        }
-                        onChangeText={v => updateSetField(ex.uid, s.id, 'reps', v)}
-                        placeholder="reps"
-                        placeholderTextColor={Colors.textMuted}
-                        style={styles.smallInput}
-                      />
-                    </View>
-                  )
-                ) : (
-                  <Text style={styles.setVal}>
-                    {ex.exerciseType === 'bodyweight_reps'
-                      ? Number(s.weightKg) > 0
-                        ? `+${kgToDisplay(s.weightKg!, weightUnit)} ${weightUnit} × ${s.reps ?? 0} reps`
-                        : `BW × ${s.reps ?? 0} reps`
-                      : ex.exerciseType === 'assisted'
-                        ? `−${kgToDisplay(Math.abs(s.weightKg ?? 0), weightUnit)} ${weightUnit} assisted × ${s.reps ?? 0} reps`
-                        : `${s.weightKg != null ? `${kgToDisplay(s.weightKg, weightUnit)} ${weightUnit}` : 'BW'} × ${
-                            s.reps ?? s.durationSec ?? 0
-                          } ${s.durationSec && !s.reps ? 'sec' : 'reps'}`}
-                  </Text>
-                )}
-              </View>
-            ))}
+        {!editing && session.prCount > 0 ? (
+          <View style={styles.prBanner} testID="session-pr-banner">
+            <Ionicons name="trophy" size={16} color={Colors.warningDark} />
+            <Text style={styles.prBannerText}>
+              {session.prCount} personal {session.prCount === 1 ? 'record' : 'records'} in this
+              workout
+            </Text>
           </View>
-        ))}
+        ) : null}
+
+        {!editing && session.exercises.length > 0 ? (
+          <Text style={styles.fixHint}>Tap an exercise to fix its sets.</Text>
+        ) : null}
+
+        <StaggerIn style={styles.exList}>
+          {displayedExercises.map(ex => {
+            const def = getCatalogExerciseById(ex.exerciseId, customExercises);
+            let workingNo = 0;
+            return (
+              <View key={ex.uid} style={styles.exCard}>
+                <PressableScale
+                  onPress={editing ? undefined : beginEdit}
+                  disabled={editing}
+                  style={styles.exHead}
+                  accessibilityRole="button"
+                  accessibilityLabel={editing ? ex.name : `Edit ${ex.name}`}
+                  testID={`session-ex-${ex.uid}`}
+                >
+                  <ExerciseArt
+                    slug={def?.slug}
+                    equipment={def?.equipment}
+                    name={ex.name}
+                    size={40}
+                  />
+                  <View style={styles.exHeadText}>
+                    <Text style={styles.exTitle} numberOfLines={1}>
+                      {ex.name}
+                    </Text>
+                    <Text style={styles.exSub}>
+                      {ex.sets.filter(x => x.done && x.kind !== 'W').length} sets
+                      {exerciseVolumeKg(ex) > 0
+                        ? ` · ${formatVolume(exerciseVolumeKg(ex), weightUnit)}`
+                        : ''}
+                    </Text>
+                  </View>
+                  {prExerciseIds.has(ex.exerciseId) && !editing ? (
+                    <View style={styles.prPill}>
+                      <Ionicons name="trophy" size={12} color={Colors.warningDark} />
+                      <Text style={styles.prPillText}>PR</Text>
+                    </View>
+                  ) : null}
+                  {!editing ? (
+                    <Ionicons name="create-outline" size={18} color={Colors.textMuted} />
+                  ) : null}
+                </PressableScale>
+                {ex.sets.map((s, idx) => (
+                  <View key={s.id} style={styles.setRow}>
+                    <View style={styles.setIdxWrap}>
+                      <View style={[styles.bubble, s.kind !== 'N' && styles.bubbleKind]}>
+                        <Text style={styles.bubbleText}>
+                          {s.kind === 'N' ? ++workingNo : s.kind}
+                        </Text>
+                      </View>
+                      <Text style={styles.setIdx} accessibilityLabel={`Set ${idx + 1}`}>
+                        Set {idx + 1}
+                      </Text>
+                      {KIND_BADGE[s.kind] ? (
+                        <View style={styles.kindBadge}>
+                          <Text style={styles.kindBadgeText}>{KIND_BADGE[s.kind]}</Text>
+                        </View>
+                      ) : null}
+                      {prSetIds.has(s.id) ? (
+                        <View style={styles.prBadge} accessibilityLabel="Personal record">
+                          <Ionicons name="trophy" size={16} color={Colors.warningDark} />
+                          <Text style={styles.prBadgeText}>PR</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    {editing ? (
+                      ex.exerciseType === 'duration' ? (
+                        <View style={styles.editInputs}>
+                          <TextInput
+                            keyboardType="number-pad"
+                            value={
+                              rawInputs[`${ex.uid}:${s.id}:duration`] ??
+                              (s.durationSec != null ? String(s.durationSec) : '')
+                            }
+                            onChangeText={v => updateSetField(ex.uid, s.id, 'duration', v)}
+                            placeholder="sec"
+                            placeholderTextColor={Colors.textMuted}
+                            style={styles.smallInput}
+                          />
+                        </View>
+                      ) : ex.exerciseType === 'distance_duration' ? (
+                        <View style={styles.editInputs}>
+                          <TextInput
+                            keyboardType="decimal-pad"
+                            value={
+                              rawInputs[`${ex.uid}:${s.id}:distance`] ??
+                              (s.distanceKm != null ? String(s.distanceKm) : '')
+                            }
+                            onChangeText={v => updateSetField(ex.uid, s.id, 'distance', v)}
+                            placeholder="km"
+                            placeholderTextColor={Colors.textMuted}
+                            style={styles.smallInput}
+                          />
+                          <Text style={styles.xText}>·</Text>
+                          <TextInput
+                            keyboardType="number-pad"
+                            value={
+                              rawInputs[`${ex.uid}:${s.id}:duration`] ??
+                              (s.durationSec != null ? String(s.durationSec) : '')
+                            }
+                            onChangeText={v => updateSetField(ex.uid, s.id, 'duration', v)}
+                            placeholder="sec"
+                            placeholderTextColor={Colors.textMuted}
+                            style={styles.smallInput}
+                          />
+                        </View>
+                      ) : (
+                        <View style={styles.editInputs}>
+                          <TextInput
+                            keyboardType="decimal-pad"
+                            value={
+                              rawInputs[`${ex.uid}:${s.id}:weight`] ??
+                              (s.weightKg != null
+                                ? String(
+                                    ex.exerciseType === 'assisted'
+                                      ? Math.abs(kgToDisplay(s.weightKg, weightUnit))
+                                      : kgToDisplay(s.weightKg, weightUnit)
+                                  )
+                                : '')
+                            }
+                            onChangeText={v => updateSetField(ex.uid, s.id, 'weight', v)}
+                            placeholder={
+                              ex.exerciseType === 'assisted' ? `-${weightUnit}` : weightUnit
+                            }
+                            placeholderTextColor={Colors.textMuted}
+                            style={styles.smallInput}
+                          />
+                          <Text style={styles.xText}>×</Text>
+                          <TextInput
+                            keyboardType="number-pad"
+                            value={
+                              rawInputs[`${ex.uid}:${s.id}:reps`] ??
+                              (s.reps != null ? String(s.reps) : '')
+                            }
+                            onChangeText={v => updateSetField(ex.uid, s.id, 'reps', v)}
+                            placeholder="reps"
+                            placeholderTextColor={Colors.textMuted}
+                            style={styles.smallInput}
+                          />
+                        </View>
+                      )
+                    ) : (
+                      <Text style={styles.setVal}>
+                        {ex.exerciseType === 'bodyweight_reps'
+                          ? Number(s.weightKg) > 0
+                            ? `+${kgToDisplay(s.weightKg!, weightUnit)} ${weightUnit} × ${s.reps ?? 0} reps`
+                            : `BW × ${s.reps ?? 0} reps`
+                          : ex.exerciseType === 'assisted'
+                            ? `−${kgToDisplay(Math.abs(s.weightKg ?? 0), weightUnit)} ${weightUnit} assisted × ${s.reps ?? 0} reps`
+                            : `${s.weightKg != null ? `${kgToDisplay(s.weightKg, weightUnit)} ${weightUnit}` : 'BW'} × ${
+                                s.reps ?? s.durationSec ?? 0
+                              } ${s.durationSec && !s.reps ? 'sec' : 'reps'}`}
+                      </Text>
+                    )}
+                  </View>
+                ))}
+              </View>
+            );
+          })}
+        </StaggerIn>
 
         {!editing ? (
           <PressableScale
@@ -623,12 +761,54 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 6,
   },
+  exList: { gap: 12 },
+  exHead: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
+  exHeadText: { flex: 1, minWidth: 0 },
   exTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 15,
     color: Colors.textPrimary,
-    marginBottom: 4,
   },
+  exSub: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  bubble: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    elevation: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.trainingLight,
+  },
+  bubbleKind: { backgroundColor: Colors.surfaceInset },
+  bubbleText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 12,
+    color: Colors.trainingDark,
+    fontVariant: ['tabular-nums'],
+  },
+  prBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.warningLight,
+  },
+  prBannerText: {
+    flex: 1,
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.warningDark,
+  },
+  fixHint: { fontFamily: Fonts.urbanist.medium, fontSize: 12, color: Colors.textSecondary },
   setRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

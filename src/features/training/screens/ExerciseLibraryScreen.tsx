@@ -1,9 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
-import { Fonts, Typography } from '@/theme/typography';
+import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
 import { BottomSheet } from '@/components/common/BottomSheet';
 import { Button } from '@/components/common/Button';
@@ -11,6 +20,7 @@ import { Chip } from '@/components/common/Chip';
 import { EmptyState } from '@/components/common/EmptyState';
 import { HeaderIconButton, SubScreenHeader } from '@/components/profile/ProfileUI';
 import { getExerciseCatalog } from '../data/exerciseCatalog';
+import { MUSCLE_ZONES } from '../data/muscleZones';
 import { applyExerciseVisibility, searchExercises } from '../services/exerciseSearch';
 import { MUSCLE_METADATA } from '../services/muscleAnalytics';
 import { ExerciseRow } from '../components/ExerciseRow';
@@ -20,6 +30,7 @@ import {
   ExerciseDefinition,
   ExerciseLevel,
   MuscleId,
+  TrackingType,
 } from '../types/training.types';
 
 const EQUIPMENT_LIST: EquipmentType[] = [
@@ -33,11 +44,27 @@ const EQUIPMENT_LIST: EquipmentType[] = [
   'Cardio',
 ];
 
-/** Recent section size, and the fixed row geometry (row 76 + 8 gap) getItemLayout relies on. */
-const RECENT_LIMIT = 8;
-const ROW_STRIDE = 84;
-
 const LEVEL_LIST: ExerciseLevel[] = ['Beginner', 'Intermediate', 'Advanced'];
+
+const TYPE_LABELS: { id: TrackingType; label: string }[] = [
+  { id: 'weight_reps', label: 'Reps & weight' },
+  { id: 'bodyweight_reps', label: 'Bodyweight reps' },
+  { id: 'assisted', label: 'Assisted' },
+  { id: 'duration', label: 'Time' },
+  { id: 'distance_duration', label: 'Distance & time' },
+];
+
+const RECENT_LIMIT = 8;
+const TOP_BUTTON_AFTER = 500;
+
+const MUSCLE_LABELS = new Map(MUSCLE_METADATA.map(m => [m.id, m.label]));
+const MUSCLE_ORDER = MUSCLE_METADATA.map(m => m.id);
+
+interface ExerciseGroup {
+  muscle: MuscleId;
+  label: string;
+  items: ExerciseDefinition[];
+}
 
 export interface ExerciseLibraryScreenProps {
   mode?: 'browse' | 'pick';
@@ -54,6 +81,10 @@ export interface ExerciseLibraryScreenProps {
   onOpenCustomExercise?: (initialName?: string) => void;
   headerNav?: React.ReactNode;
   hideHeader?: boolean;
+}
+
+function toggleIn<T>(arr: T[], val: T): T[] {
+  return arr.includes(val) ? arr.filter(x => x !== val) : [...arr, val];
 }
 
 export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
@@ -74,44 +105,88 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
   const { customExercises, activeGym, exerciseOverrides, sessions } = useTraining();
   const [query, setQuery] = useState('');
   const [muscles, setMuscles] = useState<MuscleId[]>(initialMuscles);
+  const [types, setTypes] = useState<TrackingType[]>([]);
   const [equipment, setEquipment] = useState<EquipmentType[]>([]);
+  const [noKit, setNoKit] = useState(false);
   const [levels, setLevels] = useState<ExerciseLevel[]>([]);
   const [myGymOnly, setMyGymOnly] = useState(initialMyGymOnly);
   const [sortBeginnerFirst, setSortBeginnerFirst] = useState(beginnerFirst);
+  const [onlyMine, setOnlyMine] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [filterKind, setFilterKind] = useState<'muscle' | 'equipment' | 'level' | null>(null);
+  const [sheet, setSheet] = useState<'area' | 'filters' | null>(null);
+  const [showTop, setShowTop] = useState(false);
+  const listRef = useRef<FlatList<ExerciseGroup>>(null);
 
   const allExercises = useMemo(
     () => applyExerciseVisibility([...customExercises, ...getExerciseCatalog()], exerciseOverrides),
     [customExercises, exerciseOverrides]
   );
 
-  const results = useMemo(
-    () =>
-      searchExercises({
-        exercises: allExercises,
-        query,
-        muscles,
-        equipment,
-        levels,
-        myGymOnly,
-        gym: activeGym,
-        includeArchived: showArchived,
-        beginnerFirst: sortBeginnerFirst,
-      }),
-    [
-      allExercises,
+  const results = useMemo(() => {
+    const base = searchExercises({
+      exercises: allExercises,
       query,
       muscles,
       equipment,
       levels,
       myGymOnly,
-      activeGym,
-      showArchived,
-      sortBeginnerFirst,
-    ]
+      gym: activeGym,
+      includeArchived: showArchived,
+      beginnerFirst: sortBeginnerFirst,
+    });
+    return base.filter(
+      ex =>
+        (!showArchived || ex.archived) &&
+        (!noKit || ex.equipment === 'Bodyweight') &&
+        (!onlyMine || ex.isCustom) &&
+        (types.length === 0 || types.includes(ex.exerciseType))
+    );
+  }, [
+    allExercises,
+    query,
+    muscles,
+    equipment,
+    levels,
+    myGymOnly,
+    activeGym,
+    showArchived,
+    sortBeginnerFirst,
+    noKit,
+    onlyMine,
+    types,
+  ]);
+
+  const visibleTotal = useMemo(
+    () => allExercises.filter(e => !e.deleted && !e.archived).length,
+    [allExercises]
   );
+
+  const sheetFilterCount =
+    (types.length ? 1 : 0) +
+    (equipment.length ? 1 : 0) +
+    (levels.length ? 1 : 0) +
+    (noKit ? 1 : 0) +
+    (onlyMine ? 1 : 0) +
+    (showArchived ? 1 : 0) +
+    (myGymOnly ? 1 : 0);
+  const anyFilter = sheetFilterCount > 0 || muscles.length > 0 || query.trim().length > 0;
+
+  const groups = useMemo<ExerciseGroup[]>(() => {
+    const by = new Map<MuscleId, ExerciseDefinition[]>();
+    for (const ex of results) {
+      const list = by.get(ex.primaryMuscle) ?? [];
+      list.push(ex);
+      by.set(ex.primaryMuscle, list);
+    }
+    return MUSCLE_ORDER.filter(m => by.has(m))
+      .sort((a, b) => {
+        const wa = muscles.includes(a) ? 0 : 1;
+        const wb = muscles.includes(b) ? 0 : 1;
+        return wa - wb || MUSCLE_ORDER.indexOf(a) - MUSCLE_ORDER.indexOf(b);
+      })
+      .map(m => ({ muscle: m, label: MUSCLE_LABELS.get(m) ?? m, items: by.get(m) ?? [] }));
+  }, [results, muscles]);
 
   // The last distinct exercises done, newest first
   const recentIds = useMemo(() => {
@@ -130,7 +205,16 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
   }, [recentIdsProp, sessions]);
 
   const recentExercises = useMemo(() => {
-    if (query || muscles.length || equipment.length || levels.length || recentIds.length === 0) {
+    if (
+      query ||
+      muscles.length ||
+      equipment.length ||
+      levels.length ||
+      types.length ||
+      noKit ||
+      onlyMine ||
+      recentIds.length === 0
+    ) {
       return [];
     }
     return recentIds
@@ -141,9 +225,12 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
     equipment.length,
     levels.length,
     muscles.length,
+    noKit,
+    onlyMine,
     query,
     recentIds,
     showArchived,
+    types.length,
   ]);
 
   const togglePick = useCallback((id: string) => {
@@ -163,26 +250,117 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
     [mode, togglePick]
   );
 
-  // getItemLayout needs the list header's height (it varies with the Recent section)
-  const [headerHeight, setHeaderHeight] = useState(0);
-  const getItemLayout = useCallback(
-    (_data: ArrayLike<ExerciseDefinition> | null | undefined, index: number) => ({
-      length: ROW_STRIDE,
-      offset: headerHeight + ROW_STRIDE * index,
-      index,
-    }),
-    [headerHeight]
+  const clearFilters = () => {
+    setQuery('');
+    setMuscles([]);
+    setTypes([]);
+    setEquipment([]);
+    setNoKit(false);
+    setLevels([]);
+    setMyGymOnly(false);
+    setOnlyMine(false);
+    setShowArchived(false);
+    setSheet(null);
+  };
+  const clearSheetFilters = () => {
+    setTypes([]);
+    setEquipment([]);
+    setNoKit(false);
+    setLevels([]);
+    setMyGymOnly(false);
+    setOnlyMine(false);
+    setShowArchived(false);
+  };
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const past = e.nativeEvent.contentOffset.y > TOP_BUTTON_AFTER;
+    setShowTop(prev => (prev === past ? prev : past));
+  };
+
+  // By area: a single muscle, a whole zone, or a custom multi-pick (from initialMuscles)
+  const areaLabel = useMemo(() => {
+    if (muscles.length === 0) return 'By area';
+    if (muscles.length === 1) return MUSCLE_LABELS.get(muscles[0]) ?? 'By area';
+    const zone = MUSCLE_ZONES.find(
+      z => z.muscles.length === muscles.length && z.muscles.every(m => muscles.includes(m))
+    );
+    return zone ? zone.label : `Area (${muscles.length})`;
+  }, [muscles]);
+
+  const countFor = useCallback(
+    (ms: MuscleId[]) =>
+      allExercises.filter(
+        e =>
+          !e.deleted &&
+          !e.archived &&
+          ms.some(m => e.primaryMuscle === m || e.secondaryMuscles.includes(m))
+      ).length,
+    [allExercises]
   );
 
-  const toggleItem = <T,>(arr: T[], val: T, setter: React.Dispatch<React.SetStateAction<T[]>>) => {
-    setter(arr.includes(val) ? arr.filter(x => x !== val) : [...arr, val]);
-  };
+  const subtitle =
+    results.length === visibleTotal
+      ? `${visibleTotal} exercises in your library`
+      : `${results.length} of ${visibleTotal} exercises`;
+
+  const removable: { key: string; label: string; onRemove: () => void }[] = [];
+  if (types.length)
+    removable.push({
+      key: 'type',
+      label: types.map(t => TYPE_LABELS.find(x => x.id === t)?.label ?? t).join(', '),
+      onRemove: () => setTypes([]),
+    });
+  if (noKit) removable.push({ key: 'nokit', label: 'No kit', onRemove: () => setNoKit(false) });
+  if (equipment.length)
+    removable.push({
+      key: 'equip',
+      label: equipment.join(', '),
+      onRemove: () => setEquipment([]),
+    });
+  if (levels.length)
+    removable.push({ key: 'level', label: levels.join(', '), onRemove: () => setLevels([]) });
+  if (myGymOnly)
+    removable.push({ key: 'gym', label: 'My gym', onRemove: () => setMyGymOnly(false) });
+  if (onlyMine)
+    removable.push({ key: 'mine', label: 'Created by you', onRemove: () => setOnlyMine(false) });
+  if (showArchived)
+    removable.push({ key: 'arch', label: 'Archived', onRemove: () => setShowArchived(false) });
+
+  const createButton =
+    mode === 'browse' && onOpenCustomExercise ? (
+      <HeaderIconButton
+        icon="add"
+        label="Create custom exercise"
+        onPress={() => onOpenCustomExercise(query)}
+      />
+    ) : null;
+
+  const listHeader = (
+    <View style={styles.listHeader}>
+      {recentExercises.length > 0 ? (
+        <View style={styles.recentWrap}>
+          <Text style={styles.sectionCap}>Recent</Text>
+          <View style={styles.recentList}>
+            {recentExercises.map(ex => (
+              <ExerciseRow
+                key={`rec_${ex.id}`}
+                exercise={ex}
+                pickMode={mode === 'pick'}
+                selected={selectedIds.includes(ex.id)}
+                onPress={handleRowPress}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
 
   return (
     <View style={styles.root} testID="exercise-library-screen">
       {!hideHeader ? (
         <SubScreenHeader
-          title={mode === 'pick' ? 'Select exercises' : 'Exercise library'}
+          title={mode === 'pick' ? 'Select exercises' : 'Exercises'}
           onBack={onBack}
           backLabel={backLabel}
           right={
@@ -195,13 +373,7 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
                     onPress={onOpenBodyMap}
                   />
                 ) : null}
-                {onOpenCustomExercise ? (
-                  <HeaderIconButton
-                    icon="add"
-                    label="Create custom exercise"
-                    onPress={() => onOpenCustomExercise(query)}
-                  />
-                ) : null}
+                {createButton}
               </View>
             ) : null
           }
@@ -211,16 +383,20 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
       {mode === 'browse' ? headerNav : null}
 
       <View style={styles.searchSection}>
+        <Text style={styles.subtitle} testID="library-subtitle">
+          {subtitle}
+        </Text>
         <View style={styles.searchRow}>
           <View style={styles.searchWrap}>
             <Ionicons name="search-outline" size={18} color={Colors.textMuted} />
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search (e.g. bench, rdl, inc db)…"
+              placeholder="Search exercises"
               placeholderTextColor={Colors.textMuted}
               style={styles.searchInput}
               returnKeyType="search"
+              accessibilityLabel="Search exercises"
               testID="library-search-input"
             />
             {query ? (
@@ -267,58 +443,35 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
           contentContainerStyle={styles.filterRow}
         >
           <Chip
-            label="My gym"
-            hitTarget
-            selected={myGymOnly}
-            tone={myGymOnly ? 'training' : 'neutral'}
-            onPress={() => setMyGymOnly(prev => !prev)}
-            testID="library-my-gym-chip"
-          />
-          <Chip
-            label="Beginner first"
-            hitTarget
-            selected={sortBeginnerFirst}
-            tone={sortBeginnerFirst ? 'training' : 'neutral'}
-            onPress={() => setSortBeginnerFirst(prev => !prev)}
-            testID="library-beginner-first-chip"
-          />
-          {mode === 'browse' ? (
-            <Chip
-              label="Show archived"
-              hitTarget
-              selected={showArchived}
-              onPress={() => setShowArchived(prev => !prev)}
-            />
-          ) : null}
-          <Chip
-            label={muscles.length ? `Muscle (${muscles.length})` : 'Muscle'}
+            label={areaLabel}
             hitTarget
             selected={muscles.length > 0}
-            onPress={() => setFilterKind('muscle')}
+            tone={muscles.length > 0 ? 'trainingSolid' : 'neutral'}
+            onPress={() => setSheet('area')}
+            testID="library-area-chip"
           />
           <Chip
-            label={equipment.length ? `Equipment (${equipment.length})` : 'Equipment'}
+            label={sheetFilterCount ? `Filters · ${sheetFilterCount}` : 'Filters'}
+            icon="options-outline"
             hitTarget
-            selected={equipment.length > 0}
-            onPress={() => setFilterKind('equipment')}
+            selected={sheetFilterCount > 0}
+            tone={sheetFilterCount > 0 ? 'trainingSolid' : 'neutral'}
+            onPress={() => setSheet('filters')}
+            testID="library-filters-chip"
           />
-          <Chip
-            label={levels.length ? `Level (${levels.length})` : 'Level'}
-            hitTarget
-            selected={levels.length > 0}
-            onPress={() => setFilterKind('level')}
-          />
-          {muscles.length || equipment.length || levels.length ? (
+          {removable.map(r => (
             <Chip
-              label="Clear"
+              key={r.key}
+              label={r.label}
               icon="close"
               hitTarget
-              onPress={() => {
-                setMuscles([]);
-                setEquipment([]);
-                setLevels([]);
-              }}
+              selected
+              tone="training"
+              onPress={r.onRemove}
             />
+          ))}
+          {anyFilter && !(query.trim() && sheetFilterCount === 0 && muscles.length === 0) ? (
+            <Chip label="Clear filters" hitTarget onPress={clearFilters} />
           ) : null}
         </ScrollView>
       </View>
@@ -327,22 +480,22 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
         <View style={styles.emptyWrap}>
           <EmptyState
             icon="search-outline"
-            title={query ? `No exercise called “${query}”` : 'No matching exercises'}
-            body="Try clearing equipment filters or create your own custom exercise."
+            title="No exercises found"
+            body="Try a different search or clear your filters."
             actions={[
-              ...(myGymOnly
+              ...(anyFilter
                 ? [
                     {
-                      label: 'Show all equipment',
+                      label: 'Clear filters',
                       variant: 'secondary' as const,
-                      onPress: () => setMyGymOnly(false),
+                      onPress: clearFilters,
                     },
                   ]
                 : []),
               ...(onOpenCustomExercise
                 ? [
                     {
-                      label: 'Create custom exercise',
+                      label: query.trim() ? `Create “${query.trim()}”` : 'Create custom exercise',
                       variant: 'training' as const,
                       onPress: () => onOpenCustomExercise(query),
                     },
@@ -353,55 +506,54 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
         </View>
       ) : (
         <FlatList
-          data={results}
+          ref={listRef}
+          data={groups}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          getItemLayout={getItemLayout}
-          keyExtractor={item => item.id}
-          initialNumToRender={12}
-          maxToRenderPerBatch={12}
+          keyExtractor={g => g.muscle}
+          initialNumToRender={6}
           windowSize={7}
-          removeClippedSubviews
+          onScroll={onScroll}
+          scrollEventThrottle={64}
           contentContainerStyle={[
             styles.listContent,
             mode === 'pick' && selectedIds.length > 0 && styles.listWithStickyBar,
           ]}
-          ListHeaderComponent={
-            <View
-              style={styles.listHeader}
-              onLayout={e => setHeaderHeight(e.nativeEvent.layout.height)}
-            >
-              {recentExercises.length > 0 ? (
-                <View style={styles.recentWrap}>
-                  <Text style={styles.sectionCap}>Recent</Text>
-                  <View style={styles.recentList}>
-                    {recentExercises.map(ex => (
-                      <ExerciseRow
-                        key={`rec_${ex.id}`}
-                        exercise={ex}
-                        pickMode={mode === 'pick'}
-                        selected={selectedIds.includes(ex.id)}
-                        onPress={handleRowPress}
-                      />
-                    ))}
-                  </View>
-                </View>
-              ) : null}
-              <Text style={styles.sectionCap}>All exercises ({results.length})</Text>
-            </View>
-          }
+          ListHeaderComponent={listHeader}
           renderItem={({ item }) => (
-            <View style={styles.rowWrap}>
-              <ExerciseRow
-                exercise={item}
-                pickMode={mode === 'pick'}
-                selected={selectedIds.includes(item.id)}
-                onPress={handleRowPress}
-              />
+            <View style={styles.group} testID={`library-group-${item.muscle}`}>
+              <View style={styles.groupHead}>
+                <Text style={styles.sectionCap}>{item.label.toUpperCase()}</Text>
+                <Text style={styles.groupCount}>{item.items.length}</Text>
+              </View>
+              <View style={styles.groupCard}>
+                {item.items.map((ex, i) => (
+                  <ExerciseRow
+                    key={ex.id}
+                    exercise={ex}
+                    grouped
+                    divider={i > 0}
+                    pickMode={mode === 'pick'}
+                    selected={selectedIds.includes(ex.id)}
+                    onPress={handleRowPress}
+                  />
+                ))}
+              </View>
             </View>
           )}
         />
       )}
+
+      {showTop ? (
+        <PressableScale
+          onPress={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })}
+          accessibilityRole="button"
+          accessibilityLabel="Back to top"
+          style={[styles.topBtn, mode === 'pick' && selectedIds.length > 0 && styles.topBtnPick]}
+        >
+          <Ionicons name="arrow-up" size={20} color={Colors.training} />
+        </PressableScale>
+      ) : null}
 
       {mode === 'pick' && selectedIds.length > 0 ? (
         <View style={styles.pickFooter}>
@@ -415,67 +567,198 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
         </View>
       ) : null}
 
-      <BottomSheet
-        visible={filterKind !== null}
-        onClose={() => setFilterKind(null)}
-        title={
-          filterKind === 'muscle'
-            ? 'Filter by muscle'
-            : filterKind === 'equipment'
-              ? 'Filter by equipment'
-              : 'Filter by level'
-        }
-      >
+      <BottomSheet visible={sheet === 'area'} onClose={() => setSheet(null)} title="By area">
+        {MUSCLE_ZONES.map(zone => {
+          const zoneCount = countFor(zone.muscles);
+          const zoneOn =
+            muscles.length === zone.muscles.length && zone.muscles.every(m => muscles.includes(m));
+          if (zone.muscles.length === 1) {
+            const m = zone.muscles[0];
+            return (
+              <View key={zone.id} style={styles.areaGrid}>
+                <AreaCard
+                  label={MUSCLE_LABELS.get(m) ?? zone.label}
+                  count={zoneCount}
+                  on={zoneOn}
+                  onPress={() => {
+                    setMuscles([m]);
+                    setSheet(null);
+                  }}
+                />
+              </View>
+            );
+          }
+          return (
+            <View key={zone.id} style={styles.areaBlock}>
+              <View style={styles.areaHead}>
+                <Text style={styles.sectionCap}>{zone.label.toUpperCase()}</Text>
+                <PressableScale
+                  onPress={() => {
+                    setMuscles([...zone.muscles]);
+                    setSheet(null);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`All ${zone.label}, ${zoneCount} exercises`}
+                  style={styles.areaAll}
+                >
+                  <Text style={styles.areaAllText}>All · {zoneCount}</Text>
+                </PressableScale>
+              </View>
+              <View style={styles.areaGrid}>
+                {zone.muscles.map(m => (
+                  <AreaCard
+                    key={m}
+                    label={MUSCLE_LABELS.get(m) ?? m}
+                    count={countFor([m])}
+                    on={muscles.length === 1 && muscles[0] === m}
+                    onPress={() => {
+                      setMuscles([m]);
+                      setSheet(null);
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+          );
+        })}
+        {muscles.length > 0 ? (
+          <View style={styles.sheetActions}>
+            <Button
+              label="Clear area"
+              variant="ghost"
+              fullWidth
+              onPress={() => {
+                setMuscles([]);
+                setSheet(null);
+              }}
+            />
+          </View>
+        ) : null}
+      </BottomSheet>
+
+      <BottomSheet visible={sheet === 'filters'} onClose={() => setSheet(null)} title="Filters">
+        <Text style={styles.sheetLabel}>Type</Text>
         <View style={styles.sheetChips}>
-          {filterKind === 'muscle'
-            ? MUSCLE_METADATA.map(m => (
-                <Chip
-                  key={m.id}
-                  label={m.label}
-                  hitTarget
-                  selected={muscles.includes(m.id)}
-                  tone={muscles.includes(m.id) ? 'trainingSolid' : 'neutral'}
-                  onPress={() => toggleItem(muscles, m.id, setMuscles)}
-                />
-              ))
-            : null}
-          {filterKind === 'equipment'
-            ? EQUIPMENT_LIST.map(eq => (
-                <Chip
-                  key={eq}
-                  label={eq}
-                  hitTarget
-                  selected={equipment.includes(eq)}
-                  tone={equipment.includes(eq) ? 'trainingSolid' : 'neutral'}
-                  onPress={() => toggleItem(equipment, eq, setEquipment)}
-                />
-              ))
-            : null}
-          {filterKind === 'level'
-            ? LEVEL_LIST.map(lvl => (
-                <Chip
-                  key={lvl}
-                  label={lvl}
-                  hitTarget
-                  selected={levels.includes(lvl)}
-                  tone={levels.includes(lvl) ? 'trainingSolid' : 'neutral'}
-                  onPress={() => toggleItem(levels, lvl, setLevels)}
-                />
-              ))
-            : null}
+          {TYPE_LABELS.map(t => (
+            <Chip
+              key={t.id}
+              label={t.label}
+              hitTarget
+              selected={types.includes(t.id)}
+              tone={types.includes(t.id) ? 'trainingSolid' : 'neutral'}
+              onPress={() => setTypes(prev => toggleIn(prev, t.id))}
+            />
+          ))}
+        </View>
+        <Text style={styles.sheetLabel}>Equipment</Text>
+        <View style={styles.sheetChips}>
+          <Chip
+            label="No kit"
+            hitTarget
+            selected={noKit}
+            tone={noKit ? 'trainingSolid' : 'neutral'}
+            onPress={() => setNoKit(prev => !prev)}
+          />
+          {EQUIPMENT_LIST.map(eq => (
+            <Chip
+              key={eq}
+              label={eq}
+              hitTarget
+              selected={equipment.includes(eq)}
+              tone={equipment.includes(eq) ? 'trainingSolid' : 'neutral'}
+              onPress={() => setEquipment(prev => toggleIn(prev, eq))}
+            />
+          ))}
+        </View>
+        <Text style={styles.sheetLabel}>Level</Text>
+        <View style={styles.sheetChips}>
+          {LEVEL_LIST.map(lvl => (
+            <Chip
+              key={lvl}
+              label={lvl}
+              hitTarget
+              selected={levels.includes(lvl)}
+              tone={levels.includes(lvl) ? 'trainingSolid' : 'neutral'}
+              onPress={() => setLevels(prev => toggleIn(prev, lvl))}
+            />
+          ))}
+        </View>
+        <Text style={styles.sheetLabel}>Show</Text>
+        <View style={styles.sheetChips}>
+          <Chip
+            label="My gym"
+            hitTarget
+            selected={myGymOnly}
+            tone={myGymOnly ? 'trainingSolid' : 'neutral'}
+            onPress={() => setMyGymOnly(prev => !prev)}
+            testID="library-my-gym-chip"
+          />
+          <Chip
+            label="Beginner first"
+            hitTarget
+            selected={sortBeginnerFirst}
+            tone={sortBeginnerFirst ? 'trainingSolid' : 'neutral'}
+            onPress={() => setSortBeginnerFirst(prev => !prev)}
+            testID="library-beginner-first-chip"
+          />
+          <Chip
+            label="Created by you"
+            hitTarget
+            selected={onlyMine}
+            tone={onlyMine ? 'trainingSolid' : 'neutral'}
+            onPress={() => setOnlyMine(prev => !prev)}
+          />
+          {mode === 'browse' ? (
+            <Chip
+              label="Archived"
+              hitTarget
+              selected={showArchived}
+              tone={showArchived ? 'trainingSolid' : 'neutral'}
+              onPress={() => setShowArchived(prev => !prev)}
+            />
+          ) : null}
         </View>
         <View style={styles.sheetActions}>
           <Button
-            label="Apply filters"
+            label={`${results.length} ${results.length === 1 ? 'exercise' : 'exercises'} in your library`}
             variant="training"
             fullWidth
-            onPress={() => setFilterKind(null)}
+            onPress={() => setSheet(null)}
+            testID="library-filters-done"
           />
+          <PressableScale
+            onPress={clearSheetFilters}
+            accessibilityRole="button"
+            accessibilityLabel="Clear filters"
+            style={styles.clearLink}
+          >
+            <Text style={styles.clearLinkText}>Clear filters</Text>
+          </PressableScale>
         </View>
       </BottomSheet>
     </View>
   );
 };
+
+const AreaCard: React.FC<{
+  label: string;
+  count: number;
+  on: boolean;
+  onPress: () => void;
+}> = ({ label, count, on, onPress }) => (
+  <PressableScale
+    onPress={onPress}
+    accessibilityRole="button"
+    accessibilityState={{ selected: on }}
+    accessibilityLabel={`${label}, ${count} ${count === 1 ? 'exercise' : 'exercises'}`}
+    style={[styles.areaCard, on && styles.areaCardOn]}
+  >
+    <Text style={[styles.areaCardTitle, on && styles.areaCardTitleOn]}>{label}</Text>
+    <Text style={styles.areaCardSub}>
+      {count} {count === 1 ? 'exercise' : 'exercises'}
+    </Text>
+  </PressableScale>
+);
 
 const styles = StyleSheet.create({
   root: {
@@ -491,6 +774,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 10,
     gap: 10,
+  },
+  subtitle: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 13,
+    color: Colors.textSecondary,
   },
   searchRow: {
     flexDirection: 'row',
@@ -550,11 +838,11 @@ const styles = StyleSheet.create({
   },
   listHeader: {
     paddingTop: 8,
-    paddingBottom: 8,
     gap: 12,
   },
   recentWrap: {
     gap: 8,
+    paddingBottom: 4,
   },
   recentList: {
     gap: 8,
@@ -565,11 +853,48 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     color: Colors.textSecondary,
   },
-  rowWrap: {
-    paddingBottom: 8,
+  group: {
+    marginTop: 14,
+    gap: 8,
+  },
+  groupHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+  },
+  groupCount: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
+  groupCard: {
+    backgroundColor: Colors.card,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    overflow: 'hidden',
   },
   emptyWrap: {
     padding: 16,
+  },
+  topBtn: {
+    position: 'absolute',
+    right: 16,
+    bottom: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.trainingBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 0,
+  },
+  topBtnPick: {
+    bottom: 96,
   },
   pickFooter: {
     position: 'absolute',
@@ -581,6 +906,14 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.border,
     padding: 16,
   },
+  sheetLabel: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 11,
+    letterSpacing: 0.6,
+    color: Colors.textSecondary,
+    marginTop: 14,
+    marginBottom: 8,
+  },
   sheetChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -588,8 +921,72 @@ const styles = StyleSheet.create({
   },
   sheetActions: {
     marginTop: 18,
+    gap: 4,
   },
-  _typeDummy: {
-    ...Typography.bodyMd,
+  clearLink: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearLinkText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 14,
+    color: Colors.danger,
+  },
+  areaBlock: {
+    marginTop: 12,
+  },
+  areaHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  areaAll: {
+    minHeight: 44,
+    paddingHorizontal: 8,
+    justifyContent: 'center',
+  },
+  areaAllText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.training,
+  },
+  areaGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  areaCard: {
+    flexGrow: 1,
+    flexBasis: '30%',
+    minHeight: 56,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
+    justifyContent: 'center',
+  },
+  areaCardOn: {
+    backgroundColor: Colors.trainingLight,
+    borderColor: Colors.training,
+  },
+  areaCardTitle: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 14,
+    color: Colors.textPrimary,
+  },
+  areaCardTitleOn: {
+    color: Colors.trainingDark,
+  },
+  areaCardSub: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 2,
   },
 });

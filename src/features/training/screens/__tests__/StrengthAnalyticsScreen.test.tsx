@@ -1,7 +1,6 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { WorkoutSession } from '../../types/training.types';
-import { ExerciseProgressScreen } from '../ExerciseProgressScreen';
 import { StrengthAnalyticsScreen } from '../StrengthAnalyticsScreen';
 
 jest.mock('@expo/vector-icons', () => ({
@@ -47,7 +46,7 @@ const makeRecentDate = (daysAgo: number) => {
   };
 };
 
-describe('StrengthAnalyticsScreen & ExerciseProgressScreen', () => {
+describe('StrengthAnalyticsScreen', () => {
   beforeEach(() => {
     mockWeightUnit = 'kg';
     mockMuscleTarget = 12;
@@ -149,30 +148,5 @@ describe('StrengthAnalyticsScreen & ExerciseProgressScreen', () => {
     expect(getByText('Best weight: 85 kg')).toBeTruthy();
     await fireEvent.press(getByText('Bench Press'));
     expect(onSelectEx).toHaveBeenCalledWith('bench-press');
-  });
-
-  it('renders ExerciseProgressScreen e1RM trend and switches timeframe windows', async () => {
-    const { getByText, getByTestId } = await render(
-      <ExerciseProgressScreen exerciseId="bench-press" onBack={jest.fn()} />
-    );
-
-    expect(getByText('Estimated 1RM (kg)')).toBeTruthy();
-    expect(getByText(/Peak 85 kg/)).toBeTruthy();
-    // Tap-readout echoes the selected point (latest by default), dates use short formatting
-    expect(getByTestId('progress-readout').props.children.join('')).toMatch(
-      /\d{1,2} [A-Z][a-z]{2} · .* kg/
-    );
-
-    await fireEvent.press(getByText('3 months'));
-    expect(getByText(/Peak 85 kg/)).toBeTruthy();
-
-    await fireEvent.press(getByText('12 months'));
-    expect(getByText(/Peak 80 kg/)).toBeTruthy();
-
-    mockSessions = [];
-    const emptyProgress = await render(
-      <ExerciseProgressScreen exerciseId="bench-press" onBack={jest.fn()} />
-    );
-    expect(emptyProgress.getByText('No data in window')).toBeTruthy();
   });
 });

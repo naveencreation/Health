@@ -8,10 +8,11 @@ import { ControlRadii } from '@/theme/controls';
 import { BottomSheet } from '@/components/common/BottomSheet';
 import { Button } from '@/components/common/Button';
 import { Chip } from '@/components/common/Chip';
-import { pad2, shiftDateClamped, toDateString } from '@/utils/dateUtils';
+import { pad2, parseDateString, shiftDateClamped, toDateString } from '@/utils/dateUtils';
 import { defaultBackdatedTime } from '../services/backdate';
 import { formatTime12h } from '@/utils/format';
 import { formatSessionDate } from '../services/trainingFormat';
+import { formatLongDate, relativeDayLabel } from '../services/sessionBuilder';
 import { useTraining } from '../hooks/useTraining';
 import { useTrainingSession } from '../hooks/useTrainingSession';
 import { useStartWorkout } from '../hooks/useStartWorkout';
@@ -22,7 +23,10 @@ export interface StartWorkoutSheetProps {
   visible: boolean;
   onClose: () => void;
   onManageRoutines?: () => void;
+  /** "Choose a focus": the body-map step of the Train flow. */
   onPickByMuscle?: () => void;
+  /** "Pick exercises": the build-a-session step of the Train flow. */
+  onPickExercises?: () => void;
   /** Opens with the past-workout panel on this local day (YYYY-MM-DD). */
   presetPastDate?: string;
 }
@@ -47,11 +51,37 @@ function stepTime(timeStr: string, deltaMinutes: number): string {
   return `${pad2(Math.floor(total / 60))}:${pad2(total % 60)}`;
 }
 
+const OptionRow: React.FC<{
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  sub: string;
+  onPress: () => void;
+  testID?: string;
+}> = ({ icon, title, sub, onPress, testID }) => (
+  <PressableScale
+    onPress={onPress}
+    style={styles.optionRow}
+    accessibilityRole="button"
+    accessibilityLabel={`${title}. ${sub}`}
+    testID={testID}
+  >
+    <View style={styles.optionIcon}>
+      <Ionicons name={icon} size={20} color={Colors.trainingDark} />
+    </View>
+    <View style={styles.flex1}>
+      <Text style={styles.optionTitle}>{title}</Text>
+      <Text style={styles.optionSub}>{sub}</Text>
+    </View>
+    <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+  </PressableScale>
+);
+
 export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
   visible,
   onClose,
   onManageRoutines,
   onPickByMuscle,
+  onPickExercises,
   presetPastDate,
 }) => {
   const {
@@ -100,7 +130,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
     <BottomSheet
       visible={visible}
       onClose={onClose}
-      title="Start workout"
+      title={backdateMode ? 'Log a workout' : 'Start workout'}
       scrollable={false}
       testID="start-workout-sheet"
     >
@@ -163,7 +193,15 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
           </View>
         ) : null}
 
-        {scheduledDay ? (
+        <Text style={styles.dateLine} testID="start-date-line">
+          {formatLongDate(backdateMode ? parseDateString(pastDate) : new Date())}
+        </Text>
+
+        {backdateMode ? (
+          <Text style={styles.logHint}>No timer, just fill in what you did.</Text>
+        ) : null}
+
+        {!backdateMode && scheduledDay ? (
           <PressableScale
             onPress={() => {
               onClose();
@@ -174,72 +212,89 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
             accessibilityLabel={`Start today's plan, ${scheduledDay.label}`}
             testID="start-todays-plan"
           >
-            <View style={styles.planBadge}>
-              <Text style={styles.planBadgeText}>Today’s plan</Text>
+            <View style={styles.flex1}>
+              <Text style={styles.planEyebrow}>TODAY’S ROUTINE</Text>
+              <Text style={styles.planTitle}>{scheduledDay.label}</Text>
+              <Text style={styles.planMeta}>{scheduledDay.exercises.length} exercises queued</Text>
             </View>
-            <Text style={styles.planTitle}>{scheduledDay.label}</Text>
-            <Text style={styles.planMeta}>{scheduledDay.exercises.length} exercises queued</Text>
+            <View style={styles.planPlay}>
+              <Ionicons name="play" size={18} color={Colors.onPrimary} />
+            </View>
           </PressableScale>
         ) : null}
 
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>My routines</Text>
-          {onManageRoutines ? (
-            <PressableScale
+        {!backdateMode ? (
+          <>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionEyebrow}>YOUR ROUTINES</Text>
+              {onManageRoutines ? (
+                <PressableScale
+                  onPress={() => {
+                    onClose();
+                    onManageRoutines();
+                  }}
+                  style={styles.sectionLinkBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Manage routines"
+                >
+                  <Text style={styles.sectionLink}>Manage</Text>
+                </PressableScale>
+              ) : null}
+            </View>
+
+            {activeRoutines.length === 0 ? (
+              <Text style={styles.emptyHint}>
+                No saved routines yet. Start an empty workout or build one.
+              </Text>
+            ) : (
+              <View style={styles.routineList}>
+                {activeRoutines.map(r => {
+                  const last = r.lastDoneAt ? relativeDayLabel(r.lastDoneAt) : '';
+                  return (
+                    <PressableScale
+                      key={r.id}
+                      onPress={() => {
+                        onClose();
+                        start({ kind: 'routine', routine: r });
+                      }}
+                      style={styles.routineRow}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Start ${r.name}`}
+                    >
+                      <View style={styles.flex1}>
+                        <Text style={styles.routineName}>{r.name}</Text>
+                        <Text style={styles.routineMeta}>
+                          {r.exercises.length} exercises{last ? ` · ${last}` : ''}
+                        </Text>
+                      </View>
+                      <Ionicons name="play-outline" size={20} color={Colors.textMuted} />
+                    </PressableScale>
+                  );
+                })}
+              </View>
+            )}
+          </>
+        ) : null}
+
+        <Text style={[styles.sectionEyebrow, styles.fromLabel]}>OR START FROM</Text>
+        <View style={styles.actionsStack}>
+          {!backdateMode && onPickExercises ? (
+            <OptionRow
+              icon="add-circle-outline"
+              title="Pick exercises"
+              sub="Build the session one exercise at a time"
               onPress={() => {
                 onClose();
-                onManageRoutines();
+                onPickExercises();
               }}
-              style={styles.sectionLinkBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Manage routines"
-            >
-              <Text style={styles.sectionLink}>Manage</Text>
-            </PressableScale>
+              testID="pick-exercises-btn"
+            />
           ) : null}
-        </View>
-
-        {activeRoutines.length === 0 ? (
-          <Text style={styles.emptyHint}>
-            No saved routines yet. Start an empty workout or build one.
-          </Text>
-        ) : (
-          <View style={styles.routineList}>
-            {activeRoutines.slice(0, 4).map(r => (
-              <PressableScale
-                key={r.id}
-                onPress={() => {
-                  onClose();
-                  start({ kind: 'routine', routine: r });
-                }}
-                style={styles.routineRow}
-                accessibilityRole="button"
-                accessibilityLabel={`Start ${r.name}`}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.routineName}>{r.name}</Text>
-                  <Text style={styles.routineMeta}>{r.exercises.length} exercises</Text>
-                </View>
-                <Ionicons name="play-circle" size={24} color={Colors.training} />
-              </PressableScale>
-            ))}
-          </View>
-        )}
-
-        <View style={styles.actionsStack}>
-          <Button
-            variant="training"
-            label="Start empty workout"
-            onPress={() => {
-              onClose();
-              start({ kind: 'empty' });
-            }}
-          />
-          {onPickByMuscle ? (
-            <Button
-              variant="trainingTint"
+          {!backdateMode && onPickByMuscle ? (
+            <OptionRow
               icon="body-outline"
-              label="Pick by muscle"
+              title="Choose a focus"
+              sub="Tap the muscles you want to train"
               onPress={() => {
                 onClose();
                 onPickByMuscle();
@@ -247,10 +302,28 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
               testID="pick-by-muscle-btn"
             />
           ) : null}
-          <Button
-            variant="secondary"
-            label={backdateMode ? 'Hide past date options' : 'Log a past workout'}
+          {!backdateMode ? (
+            <OptionRow
+              icon="flash-outline"
+              title="Empty workout"
+              sub="Start the clock and add exercises as you go"
+              onPress={() => {
+                onClose();
+                start({ kind: 'empty' });
+              }}
+              testID="start-empty-btn"
+            />
+          ) : null}
+          <OptionRow
+            icon="time-outline"
+            title={backdateMode ? 'Back to starting now' : 'Log a past workout'}
+            sub={
+              backdateMode
+                ? 'Hide the date and time options'
+                : 'Pick the day, then fill in what you did'
+            }
             onPress={() => setBackdateMode(v => !v)}
+            testID="log-past-toggle"
           />
         </View>
 
@@ -369,7 +442,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
             </View>
             {activeRoutines.length > 0 ? (
               <View style={styles.pastRoutineChips}>
-                {activeRoutines.slice(0, 3).map(r => {
+                {activeRoutines.map(r => {
                   const picked = r.id === selectedPastRoutineId;
                   return (
                     <PressableScale
@@ -421,31 +494,43 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.trainingDark,
   },
+  flex1: { flex: 1 },
+  dateLine: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: -4,
+    marginBottom: 12,
+  },
+  logHint: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginBottom: 12,
+  },
   planCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     backgroundColor: Colors.trainingLight,
     borderColor: Colors.trainingBorder,
     borderWidth: 1,
     borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
     padding: 14,
     marginBottom: 14,
   },
-  planBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: Colors.training,
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    marginBottom: 6,
-  },
-  planBadgeText: {
+  planEyebrow: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 11,
-    color: Colors.onPrimary,
+    letterSpacing: 1,
+    color: Colors.trainingDark,
   },
   planTitle: {
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 16,
+    fontSize: 18,
     color: Colors.textPrimary,
+    marginTop: 2,
   },
   planMeta: {
     fontFamily: Fonts.urbanist.medium,
@@ -453,16 +538,51 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginTop: 2,
   },
+  planPlay: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    elevation: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.training,
+  },
+  sectionEyebrow: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 11,
+    letterSpacing: 1,
+    color: Colors.textSecondary,
+  },
+  fromLabel: { marginTop: 14, marginBottom: 8 },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 60,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
+  },
+  optionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.trainingLight,
+  },
+  optionTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.textPrimary },
+  optionSub: { fontFamily: Fonts.urbanist.medium, fontSize: 12, color: Colors.textSecondary },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
-  },
-  sectionTitle: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 14,
-    color: Colors.textPrimary,
   },
   sectionLinkBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   sectionLink: {
@@ -483,9 +603,12 @@ const styles = StyleSheet.create({
   routineRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surfaceContainer,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderCurve: 'continuous',
     borderRadius: ControlRadii.card,
-    minHeight: 48,
+    minHeight: 56,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },

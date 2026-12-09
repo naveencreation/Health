@@ -6,11 +6,19 @@ import { Colors } from '@/theme/colors';
 import { Fonts, ArchitecturalSurfaces } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
 import { haptics } from '@/utils/haptics';
-import { LabelMorph, PressableScale, StaggerIn } from '@/components/motion';
+import { BottomSheet } from '@/components/common/BottomSheet';
+import {
+  CountUp,
+  LabelMorph,
+  PressableScale,
+  ProgressRing,
+  StaggerIn,
+  StreakFlame,
+} from '@/components/motion';
 import { SubScreenHeader } from '@/components/profile/ProfileUI';
 import { useUndoToast } from '@/hooks/useUndoToast';
 import { toDateString } from '@/utils/dateUtils';
-import { kgToDisplay, WeightUnit } from '@/utils/units';
+import { WeightUnit } from '@/utils/units';
 import { StartWorkoutSheet } from '../modals/StartWorkoutSheet';
 import { BodyMap } from '../components/BodyMap';
 import { TrainingWeekStrip } from '../components/TrainingWeekStrip';
@@ -26,15 +34,24 @@ import {
   MUSCLE_METADATA,
 } from '../services/muscleAnalytics';
 import { resolveScheduledProgramDay, resolveTomorrowProgramDay } from '../services/schedule';
-import { computeStrengthHighlight } from '../services/strengthHighlight';
+import {
+  ActivityLevel,
+  buildActivityGrid,
+  buildFocusPool,
+  computeWeekStats,
+  doneExerciseIds,
+  formatLongDate,
+  relativeDayLabel,
+  suggestFocus,
+} from '../services/sessionBuilder';
 import {
   buildWeeklyWorkoutBuckets,
   computeWeeklyTrainingStreak,
 } from '../services/trainingAnalytics';
-import { formatDurationMin, formatSessionDate, formatVolume } from '../services/trainingFormat';
-import { buildUpcomingDays } from '../services/upcomingSchedule';
+import { formatVolume } from '../services/trainingFormat';
 import {
   ActiveProgramState,
+  ExerciseDefinition,
   MuscleId,
   TrainingHubRoute,
   TrainingProgram,
@@ -44,7 +61,11 @@ export interface DashboardNavParams {
   sessionId?: string;
   program?: TrainingProgram;
   exerciseId?: string;
+  routineId?: string;
   segment?: 'routines' | 'programs';
+  /** Train flow: muscles that arrive selected. */
+  muscles?: MuscleId[];
+  trainKind?: 'focus' | 'cardio';
 }
 
 export interface TrainingDashboardScreenProps {
@@ -52,6 +73,30 @@ export interface TrainingDashboardScreenProps {
   onNavigate: (route: TrainingHubRoute, params?: DashboardNavParams) => void;
   hideHeader?: boolean;
 }
+
+type HeroKey = 'resume' | 'planned' | 'done' | 'rest' | 'focus' | 'first';
+
+interface HeroModel {
+  key: HeroKey;
+  eyebrow: string;
+  title: string;
+  sub: string;
+  button: string;
+  /** Muted (raised) button for the secondary states. */
+  muted: boolean;
+  muscles: MuscleId[];
+  showMenu: boolean;
+}
+
+const HEAT_FILL: Record<ActivityLevel, string> = {
+  0: Colors.trainingHeat0,
+  1: Colors.trainingBorder,
+  2: Colors.trainingHeat2,
+  3: Colors.trainingSecondary,
+  4: Colors.training,
+};
+
+const labelOf = (id: MuscleId) => MUSCLE_METADATA.find(m => m.id === id)?.label ?? id;
 
 export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = ({
   onBack,
@@ -65,7 +110,6 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
     programs,
     customExercises,
     activeProgram,
-    activeGym,
     settings,
     skipTodayProgramDay,
     activateProgram,
@@ -74,6 +118,7 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
   const { start } = useStartWorkout();
 
   const [startSheetOpen, setStartSheetOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [pastPreset, setPastPreset] = useState<string | undefined>();
   const skipUndo = useUndoToast<{ before: ActiveProgramState }>();
 
@@ -91,49 +136,52 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
     () => computeWeeklyTrainingStreak(activeSessions, goal),
     [activeSessions, goal]
   );
+  const weekStats = useMemo(() => computeWeekStats(activeSessions), [activeSessions]);
+  const activity = useMemo(() => buildActivityGrid(activeSessions, 12), [activeSessions]);
 
   const scheduledDay = useMemo(
     () => resolveScheduledProgramDay(programs, activeProgram, todayStr, routines),
     [activeProgram, programs, routines, todayStr]
   );
-
   const tomorrowDay = useMemo(
     () => resolveTomorrowProgramDay(programs, activeProgram, todayStr, routines),
     [activeProgram, programs, routines, todayStr]
   );
 
-  const upcoming = useMemo(
-    () => buildUpcomingDays(programs, activeProgram, routines, todayStr, 3),
-    [activeProgram, programs, routines, todayStr]
+  const strengthSessionsToday = activeSessions.filter(s => s.date === todayStr);
+  const trainedToday = strengthSessionsToday.length > 0;
+
+  const focus = useMemo(() => suggestFocus(activeSessions), [activeSessions]);
+  const done = useMemo(() => doneExerciseIds(activeSessions), [activeSessions]);
+  const allExercises = useMemo(
+    () => [...getExerciseCatalog(), ...customExercises.filter(c => !c.deleted)],
+    [customExercises]
   );
 
-  const strengthHighlight = useMemo(
-    () => computeStrengthHighlight(activeSessions),
-    [activeSessions]
-  );
-
-  const scheduledMuscles = useMemo(() => {
+  const scheduledMuscles = useMemo<MuscleId[]>(() => {
     if (!scheduledDay) return [];
-    const seen = new Set<string>();
-    const labels: string[] = [];
+    const seen = new Set<MuscleId>();
     for (const exId of scheduledDay.exercises) {
       const ex = getCatalogExerciseById(exId, customExercises);
-      if (ex && !seen.has(ex.primaryMuscle)) {
-        seen.add(ex.primaryMuscle);
-        const label =
-          MUSCLE_METADATA.find(m => m.id === ex.primaryMuscle)?.label ?? ex.primaryMuscle;
-        labels.push(label);
-      }
-      if (labels.length >= 3) break;
+      if (ex) seen.add(ex.primaryMuscle);
     }
-    return labels;
+    return Array.from(seen);
   }, [customExercises, scheduledDay]);
+
+  const focusPool = useMemo(
+    () => buildFocusPool(allExercises, focus.muscles, done),
+    [allExercises, done, focus.muscles]
+  );
+  const recommended = useMemo<ExerciseDefinition[]>(
+    () => focusPool.filter(e => e.equipment !== 'Cardio').slice(0, 8),
+    [focusPool]
+  );
 
   const [referenceMs] = useState(() => Date.now());
 
   const muscleSnapshot = useMemo(() => {
     const lookup: Record<string, { primaryMuscle: MuscleId; secondaryMuscles: MuscleId[] }> = {};
-    for (const ex of [...getExerciseCatalog(), ...customExercises.filter(c => !c.deleted)]) {
+    for (const ex of allExercises) {
       lookup[ex.id] = { primaryMuscle: ex.primaryMuscle, secondaryMuscles: ex.secondaryMuscles };
     }
     const effectiveNowMs = Math.max(
@@ -157,25 +205,25 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
       if (st.sets > 0 && (!most || st.sets > most.sets)) most = st;
       if (!least || st.sets < least.sets) least = st;
     }
-    const labelOf = (id: MuscleId) => MUSCLE_METADATA.find(m => m.id === id)?.label ?? id;
     return {
       heatTiers,
       trainedGroups,
       mostTrained: most ? `${labelOf(most.id)} (${Math.round(most.sets * 10) / 10} sets)` : null,
       needsFocus: most && least ? labelOf(least.id) : null,
     };
-  }, [activeSessions, customExercises, referenceMs, settings.muscleSetTarget]);
+  }, [activeSessions, allExercises, referenceMs, settings.muscleSetTarget]);
 
-  const recentSessions = useMemo(
+  const routineTiles = useMemo(
     () =>
-      [...activeSessions]
-        .sort((a, b) => (Date.parse(b.startedAt) || 0) - (Date.parse(a.startedAt) || 0))
-        .slice(0, 3),
-    [activeSessions]
+      routines
+        .filter(r => !r.deleted && !r.archived)
+        .sort((a, b) => (b.lastDoneAt ?? '').localeCompare(a.lastDoneAt ?? '')),
+    [routines]
   );
 
   const handleSkipToday = () => {
     if (!activeProgram) return;
+    setMenuOpen(false);
     skipUndo.show({ before: activeProgram });
     skipTodayProgramDay(todayStr);
   };
@@ -192,41 +240,138 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
   const programName = activeProgram
     ? programs.find(pr => pr.id === activeProgram.programId)?.name
     : undefined;
-  const heroEyebrow = programName
-    ? `${programName} · Week ${activeProgram?.weekNumber ?? 1}`
-    : draft
-      ? 'In progress'
-      : 'Ready to train';
 
-  const trainedToday = activeSessions.some(s => s.date === todayStr);
-  const heroLabel = draft ? 'Resume' : trainedToday ? 'Train again' : 'Start';
+  // The hero's five states (plus a live workout), in priority order
+  const hero = useMemo<HeroModel>(() => {
+    if (draft) {
+      return {
+        key: 'resume',
+        eyebrow: 'IN PROGRESS',
+        title: draft.name,
+        sub: 'Workout in progress',
+        button: 'Resume',
+        muted: false,
+        muscles: [],
+        showMenu: false,
+      };
+    }
+    if (trainedToday) {
+      const last = strengthSessionsToday[strengthSessionsToday.length - 1];
+      return {
+        key: 'done',
+        eyebrow: "TODAY'S ROUTINE",
+        title: last.name,
+        sub: 'Done for today · nice work',
+        button: 'Train again',
+        muted: true,
+        muscles: [],
+        showMenu: false,
+      };
+    }
+    if (scheduledDay) {
+      const n = scheduledDay.exercises.length;
+      const week = programName && activeProgram ? ` · Week ${activeProgram.weekNumber ?? 1}` : '';
+      return {
+        key: 'planned',
+        eyebrow: "TODAY'S ROUTINE",
+        title: scheduledDay.label,
+        sub: `${n} exercises · ~${Math.max(25, n * 10)} min${week}`,
+        button: 'Start workout',
+        muted: false,
+        muscles: scheduledMuscles,
+        showMenu: true,
+      };
+    }
+    if (activeProgram) {
+      return {
+        key: 'rest',
+        eyebrow: activeProgram.scheduleKind === 'rotation' ? 'ROTATION' : 'WEEKLY PLAN',
+        title: 'Rest day',
+        sub: tomorrowDay ? `Next: ${tomorrowDay.label}` : 'Recover and come back strong',
+        button: 'Train anyway',
+        muted: true,
+        muscles: [],
+        showMenu: false,
+      };
+    }
+    if (focus.hasHistory) {
+      const count = Math.min(6, focusPool.length);
+      return {
+        key: 'focus',
+        eyebrow: "TODAY'S FOCUS",
+        title: focus.label,
+        sub: `${focus.muscles.slice(0, 3).map(labelOf).join(' · ')} · ${count} exercises`,
+        button: 'Start workout',
+        muted: false,
+        muscles: focus.muscles,
+        showMenu: false,
+      };
+    }
+    return {
+      key: 'first',
+      eyebrow: "TODAY'S FOCUS",
+      title: focus.label,
+      sub: 'Pick your muscles and log your first session',
+      button: 'Start workout',
+      muted: false,
+      muscles: focus.muscles,
+      showMenu: false,
+    };
+  }, [
+    activeProgram,
+    draft,
+    focus,
+    focusPool.length,
+    programName,
+    scheduledDay,
+    scheduledMuscles,
+    strengthSessionsToday,
+    tomorrowDay,
+    trainedToday,
+  ]);
 
   const startHero = () => {
-    if (draft) expand();
-    else if (scheduledDay) start({ kind: 'todayPlan', day: scheduledDay });
-    else setStartSheetOpen(true);
+    switch (hero.key) {
+      case 'resume':
+        expand();
+        break;
+      case 'planned':
+        if (scheduledDay) start({ kind: 'todayPlan', day: scheduledDay });
+        break;
+      case 'done': {
+        const last = strengthSessionsToday[strengthSessionsToday.length - 1];
+        const routine = routines.find(r => r.id === last?.routineId && !r.deleted && !r.archived);
+        if (scheduledDay) start({ kind: 'todayPlan', day: scheduledDay });
+        else if (routine) start({ kind: 'routine', routine });
+        else setStartSheetOpen(true);
+        break;
+      }
+      case 'rest':
+        setStartSheetOpen(true);
+        break;
+      case 'focus':
+        onNavigate('trainFocus', { muscles: focus.muscles });
+        break;
+      case 'first':
+        onNavigate('trainFocus');
+        break;
+    }
   };
 
-  const quickAction = (
-    label: string,
-    icon: keyof typeof Ionicons.glyphMap,
-    onPress: () => void
-  ) => (
-    <PressableScale
-      key={label}
-      onPress={() => {
-        haptics.selection();
-        onPress();
-      }}
-      style={styles.chip}
-      accessibilityRole="button"
-      accessibilityLabel={label === 'By muscle' ? 'Pick by muscle' : label}
-      testID={`dashboard-chip-${label}`}
-    >
-      <Ionicons name={icon} size={18} color={Colors.textSecondary} />
-      <Text style={styles.chipText}>{label}</Text>
-    </PressableScale>
-  );
+  const heroLabel = hero.button;
+  const heroA11y =
+    hero.key === 'resume'
+      ? `Resume ${hero.title}`
+      : hero.key === 'planned'
+        ? `Start ${hero.title}`
+        : hero.key === 'done'
+          ? 'Train again'
+          : hero.key === 'rest'
+            ? 'Train anyway'
+            : 'Start workout';
+
+  const heroMuscles = hero.muscles;
+  const heroIcon: keyof typeof Ionicons.glyphMap = 'play';
 
   const tiles: {
     label: string;
@@ -236,21 +381,21 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
   }[] = [
     {
       label: 'Exercise library',
-      sub: `${getExerciseCatalog().length + customExercises.filter(c => !c.deleted).length} exercises`,
+      sub: `${allExercises.length} exercises`,
       icon: 'library-outline',
       route: 'library',
     },
     {
       label: 'Routines & plans',
-      sub: `${routines.filter(r => !r.deleted && !r.archived).length} routines · ${programs.length} plans`,
+      sub: `${routineTiles.length} routines · ${programs.length} plans`,
       icon: 'clipboard-outline',
       route: 'routines',
     },
     {
-      label: 'Strength progress',
-      sub: 'e1RM, volume, PRs',
-      icon: 'stats-chart-outline',
-      route: 'progress',
+      label: 'Gym tools',
+      sub: 'Plates, 1RM, warm-up',
+      icon: 'construct-outline',
+      route: 'tools',
     },
     {
       label: 'Workout history',
@@ -260,6 +405,31 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
     },
   ];
 
+  const menuRow = (
+    label: string,
+    sub: string,
+    icon: keyof typeof Ionicons.glyphMap,
+    onPress: () => void,
+    testID: string
+  ) => (
+    <PressableScale
+      key={testID}
+      onPress={onPress}
+      style={styles.menuRow}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      testID={testID}
+    >
+      <View style={styles.menuIcon}>
+        <Ionicons name={icon} size={20} color={Colors.trainingDark} />
+      </View>
+      <View style={styles.flex1}>
+        <Text style={styles.labelLg}>{label}</Text>
+        <Text style={styles.mutedSm}>{sub}</Text>
+      </View>
+    </PressableScale>
+  );
+
   return (
     <View style={styles.container} testID="training-dashboard">
       {!hideHeader ? (
@@ -268,89 +438,90 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
 
       <ScrollView contentContainerStyle={styles.content}>
         <StaggerIn style={styles.stack} testID="dashboard-stack">
-          {/* 1. Hero */}
-          <View style={styles.heroCard} testID="dashboard-hero">
-            <View style={styles.heroTop}>
-              <View style={styles.flex1}>
-                {isNewUser && !draft ? (
-                  <>
-                    <Text style={styles.heroEyebrow}>GET STARTED</Text>
-                    <Text style={styles.heroTitle}>Ready for your first workout?</Text>
-                    <Text style={styles.heroMeta}>
-                      Log a session in seconds or follow a guided plan.
-                    </Text>
-                  </>
-                ) : draft ? (
-                  <>
-                    <Text style={styles.heroEyebrow}>{heroEyebrow.toUpperCase()}</Text>
-                    <Text style={styles.heroTitle} numberOfLines={2}>
-                      {draft.name}
-                    </Text>
-                    <Text style={styles.heroMeta}>Workout in progress</Text>
-                  </>
-                ) : scheduledDay ? (
-                  <>
-                    <Text style={styles.heroEyebrow}>{heroEyebrow.toUpperCase()}</Text>
-                    <Text style={styles.heroTitle}>{scheduledDay.label}</Text>
-                    <Text style={styles.heroMeta}>
-                      {scheduledDay.exercises.length} exercises · ~
-                      {Math.max(25, scheduledDay.exercises.length * 10)} min
-                    </Text>
-                  </>
-                ) : activeProgram ? (
-                  <>
-                    <Text style={styles.heroEyebrow}>{heroEyebrow.toUpperCase()}</Text>
-                    <Text style={styles.heroTitle}>Rest day</Text>
-                    <Text style={styles.heroMeta}>
-                      {tomorrowDay ? `Next: ${tomorrowDay.label}` : 'Recover and come back strong'}
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Text style={styles.heroEyebrow}>READY TO TRAIN</Text>
-                    <Text style={styles.heroTitle}>Start a workout</Text>
-                    <Text style={styles.heroMeta}>
-                      {activeGym.name} · Pick a routine or go freeform
-                    </Text>
-                  </>
-                )}
+          {/* 1. Top bar: date and week streak */}
+          <View style={styles.topBar}>
+            <View style={styles.flex1}>
+              <Text style={styles.eyebrow}>TODAY</Text>
+              <Text style={styles.dateText} numberOfLines={1} adjustsFontSizeToFit>
+                {formatLongDate()}
+              </Text>
+            </View>
+            <PressableScale
+              onPress={() => onNavigate('progress')}
+              style={styles.streakPill}
+              accessibilityRole="button"
+              accessibilityLabel={`${streakWeeks} week streak. Open progress`}
+              testID="dashboard-streak"
+            >
+              <StreakFlame streak={streakWeeks} size={18} color={Colors.trainingDark} />
+              <Text style={styles.streakUnit}>wk</Text>
+            </PressableScale>
+          </View>
+
+          {/* 2. Hero */}
+          <View style={styles.heroCard} testID="dashboard-hero" accessibilityLabel={hero.key}>
+            {heroMuscles.length > 0 ? (
+              <View style={styles.heroFigure} pointerEvents="none" testID="dashboard-hero-figure">
+                <BodyMap
+                  sex={settings.bodyMapSex}
+                  side="front"
+                  mode="highlight"
+                  primaryMuscle={heroMuscles[0]}
+                  secondaryMuscles={heroMuscles.slice(1)}
+                  height={112}
+                />
               </View>
-              {scheduledDay || draft || !activeProgram ? (
+            ) : null}
+            <View style={styles.heroEyebrowRow}>
+              {hero.key === 'done' ? (
+                <View style={styles.checkBadge}>
+                  <Ionicons name="checkmark" size={13} color={Colors.onPrimary} />
+                </View>
+              ) : hero.key === 'rest' ? (
+                <Ionicons name="bed-outline" size={18} color={Colors.trainingDark} />
+              ) : null}
+              <Text style={styles.heroEyebrow}>{hero.eyebrow}</Text>
+            </View>
+            <Text
+              style={[styles.heroTitle, heroMuscles.length > 0 && styles.heroTitlePad]}
+              numberOfLines={2}
+            >
+              {hero.title}
+            </Text>
+            <Text style={styles.heroMeta}>{hero.sub}</Text>
+            <View style={styles.heroButtons}>
+              <PressableScale
+                onPress={startHero}
+                style={[styles.startBtn, hero.muted && styles.startBtnMuted]}
+                size="large"
+                haptic="medium"
+                accessibilityRole="button"
+                accessibilityLabel={heroA11y}
+                testID="dashboard-start-btn"
+              >
+                <Ionicons
+                  name={heroIcon}
+                  size={18}
+                  color={hero.muted ? Colors.textPrimary : Colors.onPrimary}
+                />
+                <LabelMorph
+                  label={heroLabel}
+                  style={[styles.startText, hero.muted && styles.startTextMuted]}
+                  testID="dashboard-start-label"
+                />
+              </PressableScale>
+              {hero.showMenu ? (
                 <PressableScale
-                  onPress={startHero}
-                  style={styles.startBtn}
-                  size="large"
-                  haptic="medium"
+                  onPress={() => setMenuOpen(true)}
+                  style={styles.roundBtn}
                   accessibilityRole="button"
-                  accessibilityLabel={
-                    draft
-                      ? `Resume ${draft.name}`
-                      : scheduledDay
-                        ? `Start ${scheduledDay.label}`
-                        : 'Start workout'
-                  }
-                  testID="dashboard-start-btn"
+                  accessibilityLabel="Today's plan menu"
+                  testID="dashboard-plan-menu"
                 >
-                  <Ionicons name="play" size={18} color={Colors.onPrimary} />
-                  <LabelMorph
-                    label={heroLabel}
-                    style={styles.startText}
-                    testID="dashboard-start-label"
-                  />
+                  <Ionicons name="ellipsis-horizontal" size={22} color={Colors.textPrimary} />
                 </PressableScale>
               ) : null}
             </View>
-
-            {!draft && scheduledDay && scheduledMuscles.length > 0 ? (
-              <View style={styles.chipWrap}>
-                {scheduledMuscles.map(m => (
-                  <View key={m} style={styles.muscleChip}>
-                    <Text style={styles.muscleChipText}>{m}</Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-
             {isNewUser && !draft ? (
               <PressableScale
                 onPress={() => onNavigate('routines', { segment: 'programs' })}
@@ -362,53 +533,13 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
                 <Text style={styles.linkText}>or follow a program</Text>
               </PressableScale>
             ) : null}
-
-            {!draft && scheduledDay ? (
-              <View style={styles.planActions}>
-                <PressableScale
-                  onPress={handleSkipToday}
-                  style={styles.ghostBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel="Skip today's workout"
-                  testID="skip-today-btn"
-                >
-                  <Text style={styles.ghostText}>Skip today</Text>
-                </PressableScale>
-                {tomorrowDay ? (
-                  <PressableScale
-                    onPress={() => start({ kind: 'todayPlan', day: tomorrowDay })}
-                    style={styles.ghostBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel="Do tomorrow's workout today"
-                    testID="do-tomorrow-btn"
-                  >
-                    <Text style={styles.linkText}>Do tomorrow’s</Text>
-                  </PressableScale>
-                ) : null}
-              </View>
-            ) : null}
-
-            {!draft && !scheduledDay && activeProgram ? (
-              <PressableScale
-                onPress={() => setStartSheetOpen(true)}
-                style={styles.outlineBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Train anyway"
-                testID="dashboard-train-anyway"
-              >
-                <Text style={styles.outlineText}>Train anyway</Text>
-              </PressableScale>
-            ) : null}
           </View>
 
-          {/* 2. This week */}
+          {/* 3. Week strip */}
           <View style={styles.card} testID="dashboard-week">
             <TrainingWeekStrip
               sessions={activeSessions}
               weightUnit={weightUnit}
-              workoutsThisWeek={thisWeek.workouts}
-              weeklyGoal={goal}
-              streakWeeks={streakWeeks}
               onOpenSession={sessionId => onNavigate('sessionDetail', { sessionId })}
               onLogPast={dateStr => {
                 setPastPreset(dateStr);
@@ -417,42 +548,143 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
             />
           </View>
 
-          {/* 3. Quick actions */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.bleed}
-            contentContainerStyle={styles.chipStrip}
-          >
-            {quickAction('Empty', 'add-outline', () =>
-              draft ? expand() : start({ kind: 'empty' })
-            )}
-            {quickAction('Routines', 'layers-outline', () => onNavigate('routines'))}
-            {quickAction('By muscle', 'body-outline', () => onNavigate('bodyMap'))}
-            {quickAction('Log past', 'time-outline', () => {
-              setPastPreset(undefined);
-              setStartSheetOpen(true);
-            })}
-          </ScrollView>
+          {/* 4. This week */}
+          <Text style={styles.sectionTitle}>This week</Text>
+          <View style={[styles.card, styles.statsCard]} testID="dashboard-week-stats">
+            <View style={styles.stat}>
+              <Text style={styles.statKey}>VOLUME</Text>
+              <Text style={styles.statVal} testID="dashboard-stat-volume">
+                {weekStats.volumeKg > 0 ? formatVolume(weekStats.volumeKg, weightUnit) : '0'}
+              </Text>
+            </View>
+            <View style={styles.stat}>
+              <Text style={styles.statKey}>SETS</Text>
+              <CountUp to={weekStats.sets} style={styles.statVal} testID="dashboard-stat-sets" />
+            </View>
+            <View style={styles.stat}>
+              <Text style={styles.statKey}>PRS</Text>
+              <CountUp to={weekStats.prs} style={styles.statVal} testID="dashboard-stat-prs" />
+            </View>
+            <View
+              style={styles.ringWrap}
+              accessible
+              accessibilityLabel={`Weekly goal: ${thisWeek.workouts} of ${goal} workouts`}
+            >
+              <ProgressRing
+                progress={Math.min(1, thisWeek.workouts / goal)}
+                size={48}
+                strokeWidth={5}
+                testID="week-goal-ring"
+              />
+              <Text style={styles.ringLabel}>
+                {thisWeek.workouts}/{goal} workouts
+              </Text>
+            </View>
+          </View>
 
-          {/* 4. New user: programs + explore */}
-          {isNewUser ? (
-            <>
-              <ProgramStarters
-                programs={programs}
-                customExercises={customExercises}
-                onOpenProgram={program => onNavigate('programDetail', { program })}
-                onSeeAll={() => onNavigate('routines', { segment: 'programs' })}
-              />
-              <ExploreExercises
-                customExercises={customExercises}
-                onOpenExercise={exerciseId => onNavigate('exerciseDetail', { exerciseId })}
-                onSeeAll={() => onNavigate('library')}
-              />
-            </>
+          {/* 5. Routines */}
+          {routineTiles.length > 0 ? (
+            <View style={styles.section} testID="dashboard-routines">
+              <View style={styles.rowBetween}>
+                <Text style={styles.sectionTitle}>Routines</Text>
+                <PressableScale
+                  onPress={() => onNavigate('routines')}
+                  style={styles.linkBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="See all routines"
+                >
+                  <Text style={styles.linkText}>See all</Text>
+                </PressableScale>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.bleed}
+                contentContainerStyle={styles.tileStrip}
+              >
+                {routineTiles.map(r => {
+                  const last = r.lastDoneAt ? relativeDayLabel(r.lastDoneAt) : '';
+                  return (
+                    <PressableScale
+                      key={r.id}
+                      onPress={() => {
+                        haptics.selection();
+                        onNavigate('routineEditor', { routineId: r.id });
+                      }}
+                      style={styles.folderTile}
+                      size="large"
+                      accessibilityRole="button"
+                      accessibilityLabel={`${r.name}, ${r.exercises.length} exercises. Open routine`}
+                      testID={`dashboard-routine-${r.id}`}
+                    >
+                      <View style={styles.rowBetween}>
+                        <Text style={styles.labelLg} numberOfLines={1}>
+                          {r.name}
+                        </Text>
+                        <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                      </View>
+                      <Text style={styles.mutedSm} numberOfLines={1}>
+                        {r.exercises.length} exercises{last ? ` · ${last}` : ''}
+                      </Text>
+                    </PressableScale>
+                  );
+                })}
+              </ScrollView>
+            </View>
           ) : null}
 
-          {/* 5. Muscle snapshot */}
+          {/* 6. New user: programs */}
+          {isNewUser ? (
+            <ProgramStarters
+              programs={programs}
+              customExercises={customExercises}
+              onOpenProgram={program => onNavigate('programDetail', { program })}
+              onSeeAll={() => onNavigate('routines', { segment: 'programs' })}
+            />
+          ) : null}
+
+          {/* 7. Activity */}
+          <View style={styles.section} testID="dashboard-activity">
+            <View style={styles.rowBetween}>
+              <Text style={styles.sectionTitle}>Activity</Text>
+              <PressableScale
+                onPress={() => onNavigate('progress')}
+                style={styles.linkBtn}
+                accessibilityRole="button"
+                accessibilityLabel="See all activity"
+              >
+                <Text style={styles.linkText}>See all</Text>
+              </PressableScale>
+            </View>
+            <View
+              style={styles.card}
+              accessible
+              accessibilityLabel={`Last 12 weeks, ${activity.sessionCount} sessions`}
+            >
+              <View style={styles.heatGrid}>
+                {activity.columns.map((col, ci) => (
+                  <View key={ci} style={styles.heatCol}>
+                    {col.map(cell => (
+                      <View
+                        key={cell.date}
+                        style={[
+                          styles.heatCell,
+                          { backgroundColor: HEAT_FILL[cell.level] },
+                          cell.future && styles.heatFuture,
+                        ]}
+                      />
+                    ))}
+                  </View>
+                ))}
+              </View>
+              <View style={styles.rowBetween}>
+                <Text style={styles.mutedSm}>Last 12 weeks</Text>
+                <Text style={styles.mutedSm}>{activity.sessionCount} sessions</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* 8. Muscle snapshot */}
           <PressableScale
             onPress={() => onNavigate('muscleHeatmap')}
             style={styles.card}
@@ -501,140 +733,16 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
             </View>
           </PressableScale>
 
-          {/* 6. Recent workouts */}
-          {hasHistory ? (
-            <View style={styles.card} testID="dashboard-recent">
-              <View style={styles.rowBetween}>
-                <Text style={styles.cardTitle}>Recent workouts</Text>
-                <PressableScale
-                  onPress={() => onNavigate('history')}
-                  style={styles.linkBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel="View all sessions"
-                >
-                  <Text style={styles.linkText}>See all</Text>
-                </PressableScale>
-              </View>
-              <View style={styles.recentList}>
-                {recentSessions.map(s => {
-                  const meta = `${formatSessionDate(s.date)} · ${formatDurationMin(s.durationSec)} · ${formatVolume(s.totalVolumeKg, weightUnit)}`;
-                  return (
-                    <PressableScale
-                      key={s.id}
-                      onPress={() => onNavigate('sessionDetail', { sessionId: s.id })}
-                      style={styles.recentRow}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${s.name}, ${meta}${
-                        s.prCount > 0
-                          ? `, ${s.prCount} personal record${s.prCount === 1 ? '' : 's'}`
-                          : ''
-                      }`}
-                    >
-                      <View style={styles.flex1}>
-                        <Text style={styles.labelLg}>{s.name}</Text>
-                        <Text style={styles.mutedSm}>{meta}</Text>
-                      </View>
-                      {s.prCount > 0 ? (
-                        <View style={styles.prTag}>
-                          <Text style={styles.prTagText}>{s.prCount} PR</Text>
-                        </View>
-                      ) : null}
-                      <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-                    </PressableScale>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
+          {/* 9. Recommended */}
+          <ExploreExercises
+            customExercises={customExercises}
+            exercises={isNewUser || recommended.length === 0 ? undefined : recommended}
+            title={isNewUser || recommended.length === 0 ? 'Explore exercises' : 'Recommended'}
+            onOpenExercise={exerciseId => onNavigate('exerciseDetail', { exerciseId })}
+            onSeeAll={() => onNavigate('library')}
+          />
 
-          {/* 7. Strength highlight */}
-          {strengthHighlight ? (
-            <PressableScale
-              onPress={() => onNavigate('progress')}
-              style={[styles.card, styles.rowBetween]}
-              size="large"
-              accessibilityRole="button"
-              accessibilityLabel={`Strength highlight: ${strengthHighlight.name}, estimated one rep max up ${kgToDisplay(strengthHighlight.deltaKg, weightUnit)} ${weightUnit}. Open progress`}
-              testID="dashboard-strength-highlight"
-            >
-              <View style={styles.flex1}>
-                <Text style={styles.mutedSm}>Strength highlight</Text>
-                <Text style={styles.cardTitle}>
-                  {strengthHighlight.name} e1RM {kgToDisplay(strengthHighlight.e1rmKg, weightUnit)}{' '}
-                  {weightUnit}
-                </Text>
-                <Text style={styles.successText}>
-                  ↑ {kgToDisplay(strengthHighlight.deltaKg, weightUnit)} {weightUnit} since your
-                  last best
-                </Text>
-              </View>
-              <Ionicons name="trending-up-outline" size={24} color={Colors.textSecondary} />
-            </PressableScale>
-          ) : null}
-
-          {/* 8. Upcoming */}
-          {upcoming.length > 0 ? (
-            <View style={styles.card} testID="dashboard-upcoming">
-              <Text style={styles.cardTitle}>Upcoming</Text>
-              <View style={styles.upcomingList}>
-                {upcoming.map((u, idx) => (
-                  <View key={`${u.dateStr ?? idx}-${u.label}`} style={styles.rowBetween}>
-                    <Text style={styles.bodyText} numberOfLines={1}>
-                      {u.dateStr ? formatSessionDate(u.dateStr) : idx === 0 ? 'Next' : 'Then'} ·{' '}
-                      {u.label}
-                    </Text>
-                    <Text style={styles.mutedSm}>{u.exerciseCount} exercises</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-          {/* 9. Gym tools */}
-          <View style={styles.card} testID="dashboard-tools">
-            <View style={styles.rowBetween}>
-              <Text style={styles.cardTitle}>Gym tools</Text>
-              <PressableScale
-                onPress={() => onNavigate('tools')}
-                style={styles.linkBtn}
-                accessibilityRole="button"
-                accessibilityLabel="All tools"
-              >
-                <Text style={styles.linkText}>All tools</Text>
-              </PressableScale>
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.toolStrip}
-            >
-              {(
-                [
-                  ['Plates', 'disc-outline'],
-                  ['Warm-up', 'flame-outline'],
-                  ['1RM', 'calculator-outline'],
-                  ['RPE', 'speedometer-outline'],
-                ] as const
-              ).map(([label, icon]) => (
-                <PressableScale
-                  key={label}
-                  onPress={() => {
-                    haptics.selection();
-                    onNavigate('tools');
-                  }}
-                  style={styles.chip}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${label} calculator`}
-                  testID={`dashboard-tool-${label}`}
-                >
-                  <Ionicons name={icon} size={18} color={Colors.textSecondary} />
-                  <Text style={styles.chipText}>{label}</Text>
-                </PressableScale>
-              ))}
-            </ScrollView>
-          </View>
-
-          {/* 10. Shortcut tiles */}
+          {/* 10. Folder tiles */}
           <View style={styles.tileGrid}>
             {tiles.map(t => (
               <PressableScale
@@ -659,6 +767,57 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
         <UndoToast message="Today’s workout skipped" onUndo={handleUndoSkip} />
       ) : null}
 
+      <BottomSheet
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        title={scheduledDay?.label ?? 'Today’s plan'}
+        testID="dashboard-plan-sheet"
+      >
+        <View style={styles.menuStack}>
+          {menuRow(
+            'Skip today',
+            'Your plan moves on. You can undo it.',
+            'play-skip-forward-outline',
+            handleSkipToday,
+            'skip-today-btn'
+          )}
+          {tomorrowDay
+            ? menuRow(
+                'Do tomorrow’s workout today',
+                tomorrowDay.label,
+                'swap-horizontal',
+                () => {
+                  setMenuOpen(false);
+                  start({ kind: 'todayPlan', day: tomorrowDay });
+                },
+                'do-tomorrow-btn'
+              )
+            : null}
+          {scheduledDay?.routineId
+            ? menuRow(
+                'Edit',
+                'Change exercises, sets and notes',
+                'create-outline',
+                () => {
+                  setMenuOpen(false);
+                  onNavigate('routineEditor', { routineId: scheduledDay.routineId });
+                },
+                'edit-routine-btn'
+              )
+            : null}
+          {menuRow(
+            'Weekly plan',
+            'See which routine lands on which day',
+            'calendar-outline',
+            () => {
+              setMenuOpen(false);
+              onNavigate('routines');
+            },
+            'weekly-plan-btn'
+          )}
+        </View>
+      </BottomSheet>
+
       <StartWorkoutSheet
         visible={startSheetOpen}
         onClose={() => {
@@ -667,11 +826,14 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
         }}
         presetPastDate={pastPreset}
         onManageRoutines={() => onNavigate('routines')}
-        onPickByMuscle={() => onNavigate('bodyMap')}
+        onPickByMuscle={() => onNavigate('trainFocus')}
+        onPickExercises={() => onNavigate('trainBuild', { muscles: [], trainKind: 'focus' })}
       />
     </View>
   );
 };
+
+const CELL = 14;
 
 const styles = StyleSheet.create({
   flex1: { flex: 1 },
@@ -679,6 +841,7 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 120 },
   stack: { gap: 14 },
   bleed: { marginHorizontal: -16, flexGrow: 0 },
+  section: { gap: 4 },
   card: {
     ...ArchitecturalSurfaces.card,
     backgroundColor: Colors.card,
@@ -686,92 +849,135 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 10,
   },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  eyebrow: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 11,
+    letterSpacing: 1,
+    color: Colors.textSecondary,
+  },
+  dateText: { fontFamily: Fonts.urbanist.bold, fontSize: 28, color: Colors.textPrimary },
+  streakPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: ControlRadii.pill,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.trainingBorder,
+    backgroundColor: Colors.trainingLight,
+  },
+  streakUnit: { fontFamily: Fonts.urbanist.bold, fontSize: 12, color: Colors.trainingDark },
   heroCard: {
     ...ArchitecturalSurfaces.card,
     backgroundColor: Colors.card,
     borderColor: Colors.trainingBorder,
-    borderWidth: 1,
     padding: 16,
-    gap: 12,
+    gap: 4,
+    overflow: 'hidden',
   },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroFigure: { position: 'absolute', right: 12, top: 12, opacity: 0.85 },
+  heroEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 20 },
+  checkBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    elevation: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.successDark,
+  },
   heroEyebrow: {
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 12,
-    letterSpacing: 0.5,
+    fontSize: 11,
+    letterSpacing: 1,
     color: Colors.trainingDark,
   },
   heroTitle: {
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 28,
+    lineHeight: 34,
     color: Colors.textPrimary,
-    marginTop: 4,
+    marginTop: 2,
   },
+  heroTitlePad: { paddingRight: 64 },
   heroMeta: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 14,
     color: Colors.textSecondary,
-    marginTop: 2,
+    paddingRight: 64,
   },
+  heroButtons: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
   startBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    minHeight: 56,
-    minWidth: 104,
-    paddingHorizontal: 20,
-    borderRadius: 12,
+    gap: 8,
+    minHeight: 52,
+    borderRadius: ControlRadii.card,
     borderCurve: 'continuous',
     backgroundColor: Colors.training,
   },
-  startText: { fontFamily: Fonts.urbanist.bold, fontSize: 16, color: Colors.onPrimary },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  muscleChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: ControlRadii.pill,
-    backgroundColor: Colors.trainingLight,
-    borderWidth: 1,
-    borderColor: Colors.trainingBorder,
-  },
-  muscleChipText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
-    color: Colors.trainingDark,
-  },
-  planActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  ghostBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
-  ghostText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.textSecondary },
-  outlineBtn: {
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 12,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.trainingBorder,
-    backgroundColor: Colors.card,
-  },
-  outlineText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 15, color: Colors.trainingDark },
-  linkBtn: { minHeight: 44, justifyContent: 'center' },
-  linkText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.trainingDark },
-  cardTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 18, color: Colors.textPrimary },
-  chipStrip: { paddingHorizontal: 16, gap: 8 },
-  toolStrip: { gap: 8, paddingTop: 2, paddingRight: 4 },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: ControlRadii.pill,
-    backgroundColor: Colors.card,
+  startBtnMuted: {
+    backgroundColor: Colors.surfaceContainer,
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  chipText: { fontFamily: Fonts.urbanist.medium, fontSize: 16, color: Colors.textPrimary },
+  startText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 15,
+    letterSpacing: 0.5,
+    color: Colors.onPrimary,
+  },
+  startTextMuted: { color: Colors.textPrimary },
+  roundBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    elevation: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
+  },
+  linkBtn: { minHeight: 44, justifyContent: 'center' },
+  linkText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.trainingDark },
+  sectionTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 16, color: Colors.textSecondary },
+  cardTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 18, color: Colors.textPrimary },
+  statsCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stat: { flex: 1, gap: 2 },
+  statKey: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 10,
+    letterSpacing: 0.8,
+    color: Colors.textSecondary,
+  },
+  statVal: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 22,
+    color: Colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  ringWrap: { alignItems: 'center', gap: 4 },
+  ringLabel: { fontFamily: Fonts.urbanist.medium, fontSize: 11, color: Colors.textSecondary },
+  tileStrip: { paddingHorizontal: 16, gap: 10 },
+  folderTile: {
+    ...ArchitecturalSurfaces.card,
+    backgroundColor: Colors.card,
+    borderColor: Colors.trainingBorder,
+    width: 168,
+    minHeight: 76,
+    padding: 12,
+    gap: 6,
+  },
+  heatGrid: { flexDirection: 'row', justifyContent: 'space-between' },
+  heatCol: { gap: 4 },
+  heatCell: { width: CELL, height: CELL, borderRadius: 4, borderCurve: 'continuous' },
+  heatFuture: { opacity: 0.4 },
   rowBetween: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -784,25 +990,35 @@ const styles = StyleSheet.create({
   mutedSm: { fontFamily: Fonts.urbanist.medium, fontSize: 12, color: Colors.textSecondary },
   mutedBody: { fontFamily: Fonts.urbanist.medium, fontSize: 14, color: Colors.textSecondary },
   labelMd: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.textPrimary },
-  labelLg: { fontFamily: Fonts.urbanist.semiBold, fontSize: 16, color: Colors.textPrimary },
-  bodyText: { flex: 1, fontFamily: Fonts.urbanist.medium, fontSize: 14, color: Colors.textPrimary },
-  successText: { fontFamily: Fonts.urbanist.medium, fontSize: 12, color: Colors.successDark },
-  recentList: { gap: 4 },
-  recentRow: {
+  labelLg: {
+    flexShrink: 1,
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 16,
+    color: Colors.textPrimary,
+  },
+  menuStack: { gap: 8 },
+  menuRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    minHeight: 52,
-    paddingVertical: 4,
+    gap: 12,
+    minHeight: 60,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
   },
-  prTag: {
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 8,
-    backgroundColor: Colors.warningLight,
+  menuIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.trainingLight,
   },
-  prTagText: { fontFamily: Fonts.urbanist.bold, fontSize: 11, color: Colors.warningDark },
-  upcomingList: { gap: 8 },
   tileGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile: { flexBasis: '47%', flexGrow: 1, minHeight: 96, padding: 14, gap: 4 },
 });

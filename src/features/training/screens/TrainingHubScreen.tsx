@@ -22,6 +22,8 @@ import { TrainingDashboardScreen, DashboardNavParams } from './TrainingDashboard
 import { ExerciseLibraryScreen } from './ExerciseLibraryScreen';
 import { ExerciseDetailScreen } from './ExerciseDetailScreen';
 import { BodyMapExplorerScreen } from './BodyMapExplorerScreen';
+import { TrainFocusScreen } from './TrainFocusScreen';
+import { TrainBuildScreen, TrainBuildKind } from './TrainBuildScreen';
 import { CustomExerciseScreen } from './CustomExerciseScreen';
 import { MuscleHeatmapScreen } from './MuscleHeatmapScreen';
 import { RoutinesProgramsScreen } from './RoutinesProgramsScreen';
@@ -30,12 +32,32 @@ import { ProgramDetailScreen } from './ProgramDetailScreen';
 import { WorkoutHistoryScreen } from './WorkoutHistoryScreen';
 import { SessionDetailScreen } from './SessionDetailScreen';
 import { StrengthAnalyticsScreen } from './StrengthAnalyticsScreen';
+import { ProgressScreen } from './ProgressScreen';
+import { BodyweightScreen } from './BodyweightScreen';
+import { BodyweightTrendScreen } from './BodyweightTrendScreen';
+import { TimelineScreen } from './TimelineScreen';
+import { CompareScreen } from './CompareScreen';
+import { MomentsScreen } from './MomentsScreen';
+import { MonthlyRecapScreen } from './MonthlyRecapScreen';
+import { MedalsScreen } from './MedalsScreen';
+import { MeasurementsScreen } from './MeasurementsScreen';
 import { ExerciseProgressScreen } from './ExerciseProgressScreen';
 import { TrainingToolsScreen } from './TrainingToolsScreen';
 import { TrainingSettingsScreen } from './TrainingSettingsScreen';
 import { GymProfilesScreen } from './GymProfilesScreen';
 import { GymProfileEditorScreen } from './GymProfileEditorScreen';
 import { ExerciseLicencesScreen } from './ExerciseLicencesScreen';
+import { ToolDetailScreen } from './ToolDetailScreen';
+import { TrainingProfileScreen } from './TrainingProfileScreen';
+import { GymPassScreen } from './GymPassScreen';
+import { NotesScreen } from './NotesScreen';
+import { NoteEditorScreen } from './NoteEditorScreen';
+import { CircuitsScreen } from './CircuitsScreen';
+import { RecoveryScreen } from './RecoveryScreen';
+import { TrainingOnboardingScreen } from './TrainingOnboardingScreen';
+import { useLocalStore } from '../hooks/useLocalStore';
+import { prefsStore } from '../services/trainingLocal';
+import type { ToolId } from '../services/toolsCatalog';
 
 interface HubStackEntry {
   route: TrainingHubRoute;
@@ -50,6 +72,11 @@ interface HubStackEntry {
   initialExerciseId?: string;
   initialSegment?: 'routines' | 'programs';
   initialCustomName?: string;
+  trainKind?: TrainBuildKind;
+  toolId?: ToolId;
+  noteId?: string;
+  noteDate?: string;
+  folderId?: string;
 }
 
 type TabRoute = 'dashboard' | 'library' | 'routines' | 'history' | 'progress' | 'tools';
@@ -81,10 +108,14 @@ const BACK_LABELS: Partial<Record<TrainingHubRoute, string>> = {
   tools: 'Back to tools',
   exerciseDetail: 'Back to exercise',
   bodyMap: 'Back to body map',
+  trainFocus: 'Back to focus',
+  trainBuild: 'Back to session',
   muscleHeatmap: 'Back to heatmap',
   settings: 'Back to settings',
   routineEditor: 'Back to routine',
   programDetail: 'Back to program',
+  profile: 'Back to profile',
+  notes: 'Back to journal',
 };
 
 export interface TrainingHubScreenProps {
@@ -115,6 +146,10 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
     sessionId: initialSessionId,
   }));
   const [entries, setEntries] = useState<Record<string, HubStackEntry>>({});
+  const localPrefs = useLocalStore(prefsStore);
+  const [intro, setIntro] = useState(false);
+  const showIntro =
+    intro || (!initialScreen && localPrefs.loaded && !localPrefs.data.onboardingDone);
   const layerCounter = useRef(0);
   const layers = useSubScreenStack<string>();
   const openLayer = layers.open;
@@ -145,6 +180,9 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
           sessionId: params?.sessionId,
           program: params?.program,
           exerciseId: params?.exerciseId,
+          muscles: params?.muscles,
+          trainKind: params?.trainKind,
+          routineId: params?.routineId,
         });
     },
     [push, switchRootTab]
@@ -174,9 +212,40 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
     start({ kind: 'empty', initialExercises: [ex] });
   };
 
+  // Latest layer state for callbacks that fire later (a start that waits on the conflict sheet)
+  const stackRef = useRef<string[]>([]);
+  const entriesRef = useRef(entries);
+  useEffect(() => {
+    stackRef.current = layers.stack;
+    entriesRef.current = entries;
+  }, [layers.stack, entries]);
+
+  /** A workout started from the Train flow: leave focus + build together, no extra slide. */
+  const leaveTrainFlow = useCallback(
+    (isRoot: boolean) => {
+      // A hub opened on the focus screen (Today card) closes whole: the focus root would remain
+      if (isRoot || root.route === 'trainFocus') {
+        onBack();
+        return;
+      }
+      const stack = stackRef.current;
+      const lower = stack.slice(0, -1).filter(k => entriesRef.current[k]?.route === 'trainFocus');
+      for (const k of lower) layers.handleClosed(k);
+      if (lower.length > 0) {
+        setEntries(prev => {
+          const next = { ...prev };
+          for (const k of lower) delete next[k];
+          return next;
+        });
+      }
+      layers.close();
+    },
+    [layers, onBack, root.route]
+  );
+
   const renderScreen = (
     entry: HubStackEntry,
-    opts: { pop: () => void; hideHeader: boolean; backLabel: string }
+    opts: { pop: () => void; hideHeader: boolean; backLabel: string; isRoot?: boolean }
   ) => {
     const { pop, hideHeader, backLabel } = opts;
     switch (entry.route) {
@@ -258,6 +327,27 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
             }
           />
         );
+      case 'trainFocus':
+        return (
+          <TrainFocusScreen
+            initialMuscles={entry.muscles}
+            backLabel={backLabel}
+            onBack={pop}
+            onContinue={muscles => push({ route: 'trainBuild', muscles, trainKind: 'focus' })}
+            onCardio={() => push({ route: 'trainBuild', muscles: [], trainKind: 'cardio' })}
+          />
+        );
+      case 'trainBuild':
+        return (
+          <TrainBuildScreen
+            muscles={entry.muscles}
+            kind={entry.trainKind}
+            backLabel={backLabel}
+            onBack={pop}
+            onStarted={() => leaveTrainFlow(Boolean(opts.isRoot))}
+            onCreateExercise={name => push({ route: 'customExercise', initialCustomName: name })}
+          />
+        );
       case 'customExercise':
         return (
           <CustomExerciseScreen
@@ -314,19 +404,101 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
         return <SessionDetailScreen sessionId={entry.sessionId ?? ''} onBack={pop} />;
       case 'progress':
         return (
-          <StrengthAnalyticsScreen
+          <ProgressScreen
             hideHeader={hideHeader}
+            onBack={pop}
+            onOpen={(target, exId) => push({ route: target, exerciseId: exId })}
+            onStartWorkout={() => start({ kind: 'empty' })}
+          />
+        );
+      case 'strengthAnalytics':
+        return (
+          <StrengthAnalyticsScreen
+            hideHeader={false}
             onBack={pop}
             onSelectExerciseProgress={exId => push({ route: 'exerciseProgress', exerciseId: exId })}
             onOpenHeatmap={() => push({ route: 'muscleHeatmap' })}
           />
         );
+      case 'bodyweight':
+        return (
+          <BodyweightScreen onBack={pop} onOpenTrend={() => push({ route: 'bodyweightTrend' })} />
+        );
+      case 'bodyweightTrend':
+        return <BodyweightTrendScreen onBack={pop} />;
+      case 'timeline':
+        return <TimelineScreen onBack={pop} onCompare={() => push({ route: 'compare' })} />;
+      case 'compare':
+        return <CompareScreen onBack={pop} />;
+      case 'moments':
+        return <MomentsScreen onBack={pop} />;
+      case 'recap':
+        return <MonthlyRecapScreen onBack={pop} />;
+      case 'medals':
+        return <MedalsScreen onBack={pop} />;
+      case 'measurements':
+        return <MeasurementsScreen onBack={pop} />;
       case 'exerciseProgress':
         return (
           <ExerciseProgressScreen exerciseId={entry.exerciseId ?? 'bench-press'} onBack={pop} />
         );
       case 'tools':
-        return <TrainingToolsScreen hideHeader={hideHeader} onBack={pop} />;
+        return (
+          <TrainingToolsScreen
+            hideHeader={hideHeader}
+            onBack={pop}
+            onOpenTool={toolId => push({ route: 'tool', toolId })}
+            onOpenRoute={route => push({ route })}
+          />
+        );
+      case 'tool':
+        return (
+          <ToolDetailScreen toolId={entry.toolId ?? 'rm'} onBack={pop} backLabel={backLabel} />
+        );
+      case 'profile':
+        return (
+          <TrainingProfileScreen
+            onBack={pop}
+            backLabel={backLabel}
+            onOpenRoute={route => push({ route })}
+          />
+        );
+      case 'gymPass':
+        return <GymPassScreen onBack={pop} backLabel={backLabel} />;
+      case 'notes':
+        return (
+          <NotesScreen
+            onBack={pop}
+            backLabel={backLabel}
+            exerciseId={entry.exerciseId}
+            folderId={entry.folderId}
+            onOpenEditor={p =>
+              push({
+                route: 'noteEditor',
+                noteId: p.noteId,
+                noteDate: p.date,
+                folderId: p.folderId,
+                exerciseId: p.exerciseId,
+              })
+            }
+            onOpenFolder={folderId => push({ route: 'notes', folderId })}
+          />
+        );
+      case 'noteEditor':
+        return (
+          <NoteEditorScreen
+            onBack={pop}
+            backLabel={backLabel}
+            noteId={entry.noteId}
+            date={entry.noteDate}
+            folderId={entry.folderId}
+            exerciseId={entry.exerciseId}
+          />
+        );
+      case 'circuits':
+        return <CircuitsScreen onBack={pop} backLabel={backLabel} />;
+      case 'recovery':
+        return <RecoveryScreen onBack={pop} backLabel={backLabel} />;
       case 'settings':
         return (
           <TrainingSettingsScreen
@@ -334,6 +506,8 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
             onBack={pop}
             onOpenGymProfiles={() => push({ route: 'gymProfiles' })}
             onOpenLicences={() => push({ route: 'licences' })}
+            onOpenRoute={route => push({ route })}
+            onReplayIntro={() => setIntro(true)}
           />
         );
       case 'gymProfiles':
@@ -368,6 +542,11 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
                   icon="calendar-outline"
                   label="Workout history"
                   onPress={() => switchRootTab('history')}
+                />
+                <HeaderIconButton
+                  icon="person-outline"
+                  label="Training profile"
+                  onPress={() => push({ route: 'profile' })}
                 />
                 <HeaderIconButton
                   icon="settings-outline"
@@ -425,6 +604,7 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
           pop: onBack,
           hideHeader: rootIsTab,
           backLabel: 'Back to Today',
+          isRoot: true,
         })}
       </View>
 
@@ -461,6 +641,7 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
           </SlideInSubScreen>
         );
       })}
+      {showIntro ? <TrainingOnboardingScreen onDone={() => setIntro(false)} /> : null}
     </View>
   );
 };

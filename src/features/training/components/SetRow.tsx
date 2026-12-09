@@ -8,13 +8,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
-import { Fonts, Typography } from '@/theme/typography';
+import { Fonts } from '@/theme/typography';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { SwipeRow } from '@/components/motion/SwipeRow';
 import { TickRing } from '@/components/motion/TickRing';
 import { kgToDisplay, WeightUnit } from '@/utils/units';
 import { KeypadField } from './NumericKeypadSheet';
+import { SetStepper } from './SetStepper';
 import { SetKind, TrackingType, WorkoutSet } from '../types/training.types';
 
 /** Kind badge colours (spec 4.1): amber warm-up, training drop, red failure. */
@@ -44,10 +45,13 @@ export interface SetRowProps {
   isPr?: boolean;
   /** The next set to do: gets the 2 px training accent. */
   isHighlighted?: boolean;
+  /** Number shown on a working set's badge: working sets so far, warm-ups not counted. */
+  workingNumber?: number;
   /** Every callback is keyed by set id so the parent can pass one stable function per prop. */
   onToggleDone: (setId: string) => void;
   onOpenKeypad: (setId: string, field: KeypadField) => void;
-  onCopyPrev: (setId: string) => void;
+  /** Step the primary (weight / time) or secondary (reps / distance) value. False = at a limit. */
+  onStep: (setId: string, cell: 'primary' | 'secondary', dir: 1 | -1) => boolean;
   /** Kind badge tap and row long-press: Duplicate, Set kind, Rest for this set, Delete. */
   onOpenMenu: (setId: string) => void;
   /** Swipe-left delete (M11). Must run the same delete + undo path as the ⋯ menu. Omit to disable. */
@@ -88,9 +92,10 @@ function SetRowImpl({
   rpeMode,
   isPr,
   isHighlighted = false,
+  workingNumber,
   onToggleDone,
   onOpenKeypad,
-  onCopyPrev,
+  onStep,
   onOpenMenu,
   onDelete,
 }: SetRowProps) {
@@ -102,7 +107,8 @@ function SetRowImpl({
   const isDistance = exerciseType === 'distance_duration';
   const isAssisted = exerciseType === 'assisted';
   const kind = KIND_STYLE[set.kind];
-  const badgeLabel = set.kind === 'N' ? String(index + 1) : set.kind;
+  const num = workingNumber ?? index + 1;
+  const badgeLabel = set.kind === 'N' ? String(num) : set.kind === 'W' ? 'W' : `${num}·${set.kind}`;
   const prevText = formatPrev(set, exerciseType, weightUnit);
   const hasPrev = prevText !== '—';
 
@@ -173,7 +179,14 @@ function SetRowImpl({
   const handleDone = useCallback(() => onToggleDone(set.id), [onToggleDone, set.id]);
   const handleDelete = useCallback(() => onDelete?.(set.id), [onDelete, set.id]);
   const handleMenu = useCallback(() => onOpenMenu(set.id), [onOpenMenu, set.id]);
-  const handleCopy = useCallback(() => onCopyPrev(set.id), [onCopyPrev, set.id]);
+  const stepPrimary = useCallback(
+    (dir: 1 | -1) => onStep(set.id, 'primary', dir),
+    [onStep, set.id]
+  );
+  const stepSecondary = useCallback(
+    (dir: 1 | -1) => onStep(set.id, 'secondary', dir),
+    [onStep, set.id]
+  );
 
   const valueColor = set.done ? Colors.trainingDark : Colors.textPrimary;
   const rpeShown =
@@ -194,22 +207,6 @@ function SetRowImpl({
   ]
     .filter(Boolean)
     .join(', ');
-
-  const prevNode = (
-    <Pressable
-      onPress={handleCopy}
-      disabled={!hasPrev}
-      hitSlop={{ top: 6, bottom: 6 }}
-      style={[styles.prevCell, large && styles.prevCellLarge]}
-      accessibilityRole="button"
-      accessibilityLabel={hasPrev ? `Copy previous ${prevText}` : 'No previous set'}
-      testID={`set-prev-${set.id}`}
-    >
-      <Text style={styles.prevText} numberOfLines={1}>
-        {prevText}
-      </Text>
-    </Pressable>
-  );
 
   const badgeNode = (
     <Pressable
@@ -238,64 +235,38 @@ function SetRowImpl({
       >
         {isHighlighted && !set.done ? <View style={styles.accent} pointerEvents="none" /> : null}
 
-        {large ? (
-          <View style={styles.leftStack}>
-            {badgeNode}
-            {prevNode}
-          </View>
-        ) : (
-          <>
-            {badgeNode}
-            {prevNode}
-          </>
-        )}
+        {badgeNode}
 
-        <Pressable
-          onPress={handlePrimary}
-          style={[styles.input, large && styles.inputLarge]}
-          accessibilityRole="button"
-          accessibilityLabel={
+        <SetStepper
+          display={weightText}
+          onStep={stepPrimary}
+          onPressValue={handlePrimary}
+          valueColor={valueColor}
+          label={
             isTimeOnly || isDistance
-              ? 'Edit duration'
+              ? 'duration'
               : isAssisted
-                ? `Edit assisted weight in ${weightUnit}`
-                : `Edit weight in ${weightUnit}`
+                ? `assist in ${weightUnit}`
+                : weightWord
           }
-          testID={`set-primary-${set.id}`}
-        >
-          <Text
-            style={[styles.inputText, { color: valueColor }]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.7}
-          >
-            {weightText}
-          </Text>
-        </Pressable>
+          done={set.done}
+          large={large}
+          valueTestID={`set-primary-${set.id}`}
+        />
 
         {!isTimeOnly ? (
-          <Pressable
-            onPress={handleSecondary}
-            style={[styles.input, large && styles.inputLarge]}
-            accessibilityRole="button"
-            accessibilityLabel={isDistance ? 'Edit distance' : 'Edit reps'}
-            testID={`set-secondary-${set.id}`}
-          >
-            <Text
-              style={[styles.inputText, { color: valueColor }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-            >
-              {repsText}
-            </Text>
-            {rpeShown != null ? (
-              <Text style={styles.rpeTag} testID={`set-rpe-${set.id}`}>
-                {rpeMode === 'rir' ? 'RIR' : '@'}
-                {rpeShown}
-              </Text>
-            ) : null}
-          </Pressable>
+          <SetStepper
+            display={repsText}
+            onStep={stepSecondary}
+            onPressValue={handleSecondary}
+            valueColor={valueColor}
+            label={isDistance ? 'distance' : 'reps'}
+            done={set.done}
+            large={large}
+            tag={rpeShown != null ? `${rpeMode === 'rir' ? 'RIR' : '@'}${rpeShown}` : undefined}
+            tagTestID={`set-rpe-${set.id}`}
+            valueTestID={`set-secondary-${set.id}`}
+          />
         ) : null}
 
         {isPr ? (
@@ -357,11 +328,6 @@ const styles = StyleSheet.create({
     width: 2,
     backgroundColor: Colors.training,
   },
-  leftStack: {
-    width: 56,
-    alignItems: 'center',
-    gap: 2,
-  },
   kindBadge: {
     width: 28,
     height: 28,
@@ -374,53 +340,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.bold,
     fontSize: 11,
     letterSpacing: 0.4,
-  },
-  prevCell: {
-    width: 52,
-    minHeight: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  prevCellLarge: {
-    width: 56,
-    minHeight: 24,
-  },
-  prevText: {
-    ...Typography.bodySm,
-    color: Colors.textMuted,
-    fontVariant: ['tabular-nums'],
-  },
-  input: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 72,
-    minWidth: 56,
-    height: 40,
-    borderRadius: 8,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    backgroundColor: Colors.surfaceLow,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  inputLarge: {
-    height: 48,
-  },
-  inputText: {
-    ...Typography.telemetryMacro,
-    fontVariant: ['tabular-nums'],
-    textAlign: 'center',
-    alignSelf: 'stretch',
-  },
-  rpeTag: {
-    position: 'absolute',
-    right: 4,
-    bottom: 1,
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 10,
-    color: Colors.trainingDark,
   },
   prChip: {
     position: 'absolute',

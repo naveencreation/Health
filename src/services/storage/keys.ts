@@ -37,6 +37,18 @@ export const ScopedBases = {
   trainingMeta: 'training_meta_v1',
   trainingSyncQueue: 'training_sync_queue_v1',
   trainingLiveDraft: 'training_live_draft_v1',
+  /** Training progress, on the phone only (never synced): photo-day metadata, files live in progressMedia */
+  trainingProgressPhotos: 'training_progress_photos_v1',
+  trainingMoments: 'training_moments_v1',
+  trainingMeasurements: 'training_measurements_v1',
+  trainingMedalsSeen: 'training_medals_seen_v1',
+  trainingProgressPrefs: 'training_progress_prefs_v1',
+  /** Training profile extras, on the phone only (never synced) */
+  trainingNotes: 'training_notes_v1',
+  trainingGymPass: 'training_gym_pass_v1',
+  trainingCircuits: 'training_circuits_v1',
+  trainingRecovery: 'training_recovery_v1',
+  trainingLocalPrefs: 'training_local_prefs_v1',
   /** One key per local day: `ai_daily_usage_<YYYY-MM-DD>` */
   aiDailyUsage: (date: string) => `ai_daily_usage_${date}`,
 } as const;

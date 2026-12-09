@@ -5,6 +5,11 @@ import { SessionDetailScreen } from '../SessionDetailScreen';
 const mockDelete = jest.fn();
 const mockSave = jest.fn();
 
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+  SafeAreaProvider: ({ children }: any) => children,
+  SafeAreaView: ({ children }: any) => children,
+}));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('@/context', () => ({
   useGoals: () => ({ userGoals: { weightUnit: 'kg', currentWeightKg: 80 } }),
@@ -97,6 +102,19 @@ describe('SessionDetailScreen', () => {
     expect(view.getByLabelText('Personal record')).toBeTruthy();
     expect(view.getByText('Fri 4 Dec · 52 min')).toBeTruthy();
     expect(view.getByText('10.5 t')).toBeTruthy();
+  });
+
+  it('shows the tiles, PR banner and the fix-a-set hint', async () => {
+    const view = await render(<SessionDetailScreen sessionId="s1" onBack={jest.fn()} />);
+    ['EXERCISES', 'SETS', 'VOLUME', 'TIME'].forEach(l => expect(view.getByText(l)).toBeTruthy());
+    expect(view.getByText(/1 personal record in this/)).toBeTruthy();
+    expect(view.getByText('Tap an exercise to fix its sets.')).toBeTruthy();
+  });
+
+  it('tapping an exercise opens the set editor', async () => {
+    const view = await render(<SessionDetailScreen sessionId="s1" onBack={jest.fn()} />);
+    await fireEvent.press(view.getByTestId('session-ex-e1'));
+    expect(view.getByTestId('session-cancel-edit-btn')).toBeTruthy();
   });
 
   it('keeps Delete out of the edit controls while editing', async () => {

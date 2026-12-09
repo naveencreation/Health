@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { NumberRoll, PressableScale } from '@/components/motion';
+import { NumberRoll, PressableScale, StaggerIn } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { useGoals } from '@/context';
 import { resolveGoals } from '@/services/domain/goals';
@@ -17,7 +17,6 @@ import { Fonts, Typography } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
 import { BottomSheet } from '@/components/common/BottomSheet';
 import { Button } from '@/components/common/Button';
-import { Chip } from '@/components/common/Chip';
 import { EmptyState } from '@/components/common/EmptyState';
 import { SegmentedControl } from '@/components/common/SegmentedControl';
 import { Stepper } from '@/components/common/Stepper';
@@ -28,12 +27,22 @@ import {
   resolveDefaultRestSec,
 } from '@/services/domain/trainingMath';
 import { kgToDisplay } from '@/utils/units';
-import { getCatalogExerciseById } from '../data/exerciseCatalog';
+import { getCatalogExerciseById, getExerciseCatalog } from '../data/exerciseCatalog';
 import { MUSCLE_METADATA } from '../services/muscleAnalytics';
+import { applyExerciseVisibility } from '../services/exerciseSearch';
+import { suggestNextTarget } from '../services/progressionEngine';
+import {
+  buildExerciseSessionStats,
+  ExerciseSessionStat,
+  filterByRange,
+  TREND_RANGES,
+  TrendRange,
+} from '../services/exerciseSessionStats';
 import { ExerciseArt } from '../components/ExerciseArt';
 import { BodyMap } from '../components/BodyMap';
 import { OverflowAction, OverflowMenu } from '../components/OverflowMenu';
-import { formatSessionDate } from '../services/trainingFormat';
+import { TrainingLineChart } from '../components/TrainingLineChart';
+import { formatSessionDate, formatVolume } from '../services/trainingFormat';
 import { useTraining } from '../hooks/useTraining';
 import {
   ExerciseDefinition,
@@ -42,8 +51,11 @@ import {
   WorkoutSet,
 } from '../types/training.types';
 
-/** Past sessions listed before "Show all". */
-const HISTORY_PREVIEW = 20;
+/** Sessions listed in the History section before "See all". */
+const HISTORY_PREVIEW = 5;
+/** Sessions listed in the history sheet before "+N more". */
+const SHEET_PREVIEW = 6;
+const SIMILAR_LIMIT = 4;
 const NOTE_SAVE_MS = 600;
 
 const MUSCLE_LABELS = new Map(MUSCLE_METADATA.map(m => [m.id, m.label]));
@@ -54,6 +66,14 @@ const PR_KIND_LABELS: Record<PrRecordKind, string> = {
   volume: 'Volume PR',
   rep_ladder: 'Rep Ladder PR',
   bw_reps: 'BW Reps PR',
+};
+
+const NEXT_REASONS: Record<string, string> = {
+  increase_weight: 'you hit every rep',
+  add_rep: 'one more rep than last time',
+  rpe_hold: 'last session was close to max effort',
+  deload_stall: 'progress has stalled',
+  baseline: 'a starting point',
 };
 
 export interface ExerciseDetailScreenProps {
@@ -69,6 +89,31 @@ export interface ExerciseDetailScreenProps {
   onOpenProgressChart?: (exerciseId: string) => void;
   onEditCustomExercise?: (exercise: ExerciseDefinition) => void;
 }
+
+interface FoldProps {
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+  testID?: string;
+  children: React.ReactNode;
+}
+
+const Fold: React.FC<FoldProps> = ({ title, open, onToggle, testID, children }) => (
+  <View style={styles.card}>
+    <PressableScale
+      onPress={onToggle}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ expanded: open }}
+      style={styles.foldHead}
+      testID={testID}
+    >
+      <Text style={styles.foldTitle}>{title}</Text>
+      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.textMuted} />
+    </PressableScale>
+    {open ? <View style={styles.foldBody}>{children}</View> : null}
+  </View>
+);
 
 export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
   exerciseId,
@@ -93,20 +138,35 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
     saveCustomExercise,
   } = useTraining();
 
-  const [tab, setTab] = useState<'overview' | 'history' | 'records'>('overview');
+  // Tapping a Similar row swaps the shown exercise in place; Back still leaves the screen.
+  const [swap, setSwap] = useState<{ base: string; id: string } | null>(null);
+  const activeId = swap && swap.base === exerciseId ? swap.id : exerciseId;
   const [routineSheetOpen, setRoutineSheetOpen] = useState(false);
-  const [showAllHistory, setShowAllHistory] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyRange, setHistoryRange] = useState<TrendRange>('90D');
+  const [historyMore, setHistoryMore] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
+  const [musclesOpen, setMusclesOpen] = useState(false);
+  const [similarOpen, setSimilarOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
 
   const exercise = useMemo(
-    () => getCatalogExerciseById(exerciseId, customExercises),
-    [exerciseId, customExercises]
+    () => getCatalogExerciseById(activeId, customExercises),
+    [activeId, customExercises]
   );
 
   const activeRoutines = useMemo(
     () => (routines ?? []).filter(r => !r.deleted && !r.archived),
     [routines]
+  );
+  const routineCount = useMemo(
+    () =>
+      exercise
+        ? activeRoutines.filter(r => r.exercises.some(e => e.exerciseId === exercise.id)).length
+        : 0,
+    [activeRoutines, exercise]
   );
 
   const units: 'kg' | 'lbs' = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
@@ -169,19 +229,12 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
     []
   );
 
-  const matchingHistory = useMemo(() => {
-    if (!exercise) return [];
-    return sessions
-      .filter(s => !s.deleted)
-      .map(s => {
-        const match = s.exercises.find(e => e.exerciseId === exercise.id);
-        return match ? { session: s, sets: match.sets.filter(st => st.done) } : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null && x.sets.length > 0)
-      .sort((a, b) =>
-        a.session.date < b.session.date ? 1 : a.session.date > b.session.date ? -1 : 0
-      );
-  }, [exercise, sessions]);
+  /** Oldest first. */
+  const stats = useMemo(
+    () => (exercise ? buildExerciseSessionStats(exercise, sessions ?? [], bodyWeightKg) : []),
+    [bodyWeightKg, exercise, sessions]
+  );
+  const historyDesc = useMemo(() => [...stats].reverse(), [stats]);
 
   const records = useMemo(() => {
     if (!exercise) return null;
@@ -190,52 +243,68 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
     let bestVol = 0;
     let bestBwReps = 0;
     let usedFallbackBw = false;
+    let bestSet: { set: WorkoutSet; date: string; score: number } | null = null;
     const repLadder: Record<string, number> = {};
     const persistedPrs: { date: string; pr: PersistedPrRecord }[] = [];
 
     const isBwOrAssisted =
       exercise.exerciseType === 'bodyweight_reps' || exercise.exerciseType === 'assisted';
+    const weighted =
+      exercise.exerciseType !== 'assisted' &&
+      exercise.exerciseType !== 'duration' &&
+      exercise.exerciseType !== 'distance_duration';
 
-    for (const item of matchingHistory) {
-      const hasRecordedBw = item.session.bodyWeightKg != null && item.session.bodyWeightKg > 0;
-      const effectiveBw = hasRecordedBw ? item.session.bodyWeightKg! : bodyWeightKg;
-      if (!hasRecordedBw && isBwOrAssisted) {
-        usedFallbackBw = true;
-      }
-
-      if (Array.isArray(item.session.prRecords)) {
-        for (const pr of item.session.prRecords) {
-          if (pr.exerciseId === exercise.id) {
-            persistedPrs.push({ date: item.session.date, pr });
-          }
+    for (const stat of stats) {
+      const effectiveBw = stat.bodyWeightKg ?? bodyWeightKg;
+      if (stat.usedFallbackBw && isBwOrAssisted) usedFallbackBw = true;
+      const session = sessions.find(s => s.id === stat.sessionId);
+      if (session && Array.isArray(session.prRecords)) {
+        for (const pr of session.prRecords) {
+          if (pr.exerciseId === exercise.id) persistedPrs.push({ date: stat.date, pr });
         }
       }
-
-      for (const s of item.sets) {
-        if (s.kind === 'W') continue;
+      for (const s of stat.sets) {
         const w = Math.max(0, Number(s.weightKg) || 0);
         const r = Math.floor(Number(s.reps) || 0);
         const vol = calculateSetVolumeKg(s, exercise.exerciseType, effectiveBw, exercise.bwFactor);
         if (vol > bestVol) bestVol = vol;
-
         if (exercise.exerciseType === 'bodyweight_reps' && w === 0 && r > bestBwReps) {
           bestBwReps = r;
         }
-
-        if (
-          exercise.exerciseType !== 'assisted' &&
-          exercise.exerciseType !== 'duration' &&
-          exercise.exerciseType !== 'distance_duration'
-        ) {
+        let score = 0;
+        if (weighted) {
           if (w > bestWeight) bestWeight = w;
           const e1 = calculateE1rm(w, r, s.rpe);
           if (e1 > bestE1rm) bestE1rm = e1;
           if (r > 0 && w > 0) {
-            const weightKey = w.toFixed(2);
-            repLadder[weightKey] = Math.max(r, repLadder[weightKey] ?? 0);
+            const key = w.toFixed(2);
+            repLadder[key] = Math.max(r, repLadder[key] ?? 0);
           }
+          score = exercise.exerciseType === 'weight_reps' ? e1 : vol;
+        } else if (exercise.exerciseType === 'duration') {
+          score = s.durationSec ?? 0;
+        } else if (exercise.exerciseType === 'distance_duration') {
+          score = s.distanceKm ?? 0;
+        } else {
+          score = r;
         }
+        if (score > (bestSet?.score ?? 0)) bestSet = { set: s, date: stat.date, score };
       }
+    }
+    // Best workout: the session with the largest total for this exercise
+    const sessionTotal = (st: ExerciseSessionStat) => {
+      if (exercise.exerciseType === 'duration') {
+        return st.sets.reduce((a, s) => a + (s.durationSec ?? 0), 0);
+      }
+      if (exercise.exerciseType === 'distance_duration') {
+        return st.sets.reduce((a, s) => a + (s.distanceKm ?? 0), 0);
+      }
+      return st.volumeKg;
+    };
+    let bestWorkout: { total: number; date: string } | null = null;
+    for (const st of stats) {
+      const total = sessionTotal(st);
+      if (total > (bestWorkout?.total ?? 0)) bestWorkout = { total, date: st.date };
     }
     return {
       bestWeight,
@@ -245,8 +314,35 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
       usedFallbackBw,
       repLadder,
       persistedPrs,
+      bestSet: bestSet as { set: WorkoutSet; date: string; score: number } | null,
+      bestWorkout: bestWorkout as { total: number; date: string } | null,
     };
-  }, [bodyWeightKg, exercise, matchingHistory]);
+  }, [bodyWeightKg, exercise, sessions, stats]);
+
+  const next = useMemo(() => {
+    if (!exercise || exercise.exerciseType !== 'weight_reps' || stats.length === 0) return null;
+    return suggestNextTarget({
+      exerciseId: exercise.id,
+      history: sessions,
+      weightStepKg: settings.weightStepKg,
+      weightUnit: units,
+    });
+  }, [exercise, sessions, settings.weightStepKg, stats.length, units]);
+
+  const similar = useMemo(() => {
+    if (!exercise) return [];
+    return applyExerciseVisibility([...customExercises, ...getExerciseCatalog()], exerciseOverrides)
+      .filter(
+        e =>
+          e.id !== exercise.id &&
+          e.primaryMuscle === exercise.primaryMuscle &&
+          !e.archived &&
+          !e.deleted
+      )
+      .slice(0, SIMILAR_LIMIT);
+  }, [customExercises, exercise, exerciseOverrides]);
+
+  const rangeStats = useMemo(() => filterByRange(stats, historyRange), [historyRange, stats]);
 
   if (!exercise) {
     return (
@@ -259,35 +355,24 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
     );
   }
 
-  const isBwOrAssisted =
-    exercise.exerciseType === 'bodyweight_reps' || exercise.exerciseType === 'assisted';
+  const type = exercise.exerciseType;
+  const isBwOrAssisted = type === 'bodyweight_reps' || type === 'assisted';
+  const secondary = exercise.secondaryMuscles.map(m => MUSCLE_LABELS.get(m) ?? m).join(', ');
 
   const describeSet = (set: WorkoutSet) => {
-    if (exercise.exerciseType === 'duration') return `${set.durationSec ?? 0} s`;
-    if (exercise.exerciseType === 'distance_duration') {
+    if (type === 'duration') return `${set.durationSec ?? 0} s`;
+    if (type === 'distance_duration') {
       return `${set.distanceKm ?? 0} km · ${set.durationSec ?? 0} s`;
     }
-    if (exercise.exerciseType === 'bodyweight_reps') {
+    if (type === 'bodyweight_reps') {
       const added = Math.max(0, Number(set.weightKg) || 0);
       return added > 0 ? `+${fmtCompactW(added)} × ${set.reps ?? 0}` : `BW × ${set.reps ?? 0}`;
     }
-    if (exercise.exerciseType === 'assisted') {
+    if (type === 'assisted') {
       const assist = Math.abs(Number(set.weightKg) || 0);
       return `−${fmtCompactW(assist)} assisted × ${set.reps ?? 0}`;
     }
     return `${set.weightKg != null ? fmtW(set.weightKg) : 'BW'} × ${set.reps ?? 0}`;
-  };
-
-  const bestSessionSet = (sets: WorkoutSet[], sessionBw?: number) => {
-    const working = sets.filter(s => s.kind !== 'W');
-    if (!working.length) return null;
-    const effectiveBw = sessionBw != null && sessionBw > 0 ? sessionBw : bodyWeightKg;
-    const score = (set: WorkoutSet) => {
-      if (exercise.exerciseType === 'duration') return set.durationSec ?? 0;
-      if (exercise.exerciseType === 'distance_duration') return set.distanceKm ?? 0;
-      return calculateSetVolumeKg(set, exercise.exerciseType, effectiveBw, exercise.bwFactor);
-    };
-    return working.reduce((best, set) => (score(set) > score(best) ? set : best));
   };
 
   const formatPrSummary = (pr: PersistedPrRecord) => {
@@ -296,6 +381,59 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
     if (pr.kind === 'volume') return `${fmtW(pr.value)} vol`;
     return `${fmtW(pr.value)}`;
   };
+
+  const hasRecords =
+    !!records &&
+    (records.bestWeight > 0 ||
+      records.bestE1rm > 0 ||
+      records.bestVol > 0 ||
+      records.bestBwReps > 0 ||
+      records.bestSet !== null);
+
+  // The headline number of the PERSONAL RECORD card, by exercise type
+  const prHeadline = (() => {
+    if (!records) return null;
+    if (type === 'bodyweight_reps' && records.bestBwReps > 0) {
+      return {
+        value: records.bestBwReps,
+        format: (n: number) => `${n} reps`,
+        detail: 'Best pure BW reps',
+      };
+    }
+    if (records.bestWeight > 0 && (type === 'weight_reps' || type === 'bodyweight_reps')) {
+      return {
+        value: records.bestWeight,
+        format: fmtW,
+        detail: `1RM est. ${fmtW(records.bestE1rm)}`,
+      };
+    }
+    if (type === 'duration' && records.bestSet) {
+      return {
+        value: records.bestSet.score,
+        format: (n: number) => `${n} s`,
+        detail: 'Longest hold',
+      };
+    }
+    if (type === 'distance_duration' && records.bestSet) {
+      return {
+        value: records.bestSet.score,
+        format: (n: number) => `${n} km`,
+        detail: 'Longest distance',
+      };
+    }
+    if (records.bestSet) {
+      return {
+        value: records.bestSet.score,
+        format: (n: number) => `${n} reps`,
+        detail: 'Best set',
+      };
+    }
+    return null;
+  })();
+  const relStrength =
+    type === 'weight_reps' && records && records.bestE1rm > 0 && bodyWeightKg > 0
+      ? Math.round((records.bestE1rm / bodyWeightKg) * 100) / 100
+      : null;
 
   const canAddToRoutine = Boolean(onAddToRoutine || onCreateRoutineWithExercise);
 
@@ -332,9 +470,31 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
     });
   }
 
-  const visibleHistory = showAllHistory
-    ? matchingHistory
-    : matchingHistory.slice(0, HISTORY_PREVIEW);
+  const rangeDesc = rangeStats.slice().reverse();
+  const sheetRows = historyMore ? rangeDesc : rangeDesc.slice(0, SHEET_PREVIEW);
+  const chartKind = type === 'weight_reps' ? 'e1rm' : 'reps';
+  const chartPoints = rangeStats.map((s, i) => ({
+    key: `${s.sessionId}_${i}`,
+    label: formatSessionDate(s.date).replace(/ \d{4}$/, ''),
+    value: chartKind === 'e1rm' ? kgToDisplay(s.bestE1rmKg, units) : s.bestReps,
+  }));
+  const hasChart = chartPoints.length >= 2 && chartPoints.some(p => p.value > 0);
+
+  const bwNote = (stat: ExerciseSessionStat) =>
+    stat.usedFallbackBw
+      ? 'Past BW not recorded · est. @ current BW'
+      : `Logged @ ${fmtW(stat.bodyWeightKg ?? bodyWeightKg)} BW`;
+
+  const rightValue = (stat: ExerciseSessionStat) => {
+    if (type === 'weight_reps') return fmtCompactW(stat.heaviestKg);
+    if (type === 'duration') {
+      return `${stat.sets.reduce((a, s) => a + (s.durationSec ?? 0), 0)} s`;
+    }
+    if (type === 'distance_duration') {
+      return `${stat.sets.reduce((a, s) => a + (s.distanceKm ?? 0), 0)} km`;
+    }
+    return `${stat.totalReps} reps`;
+  };
 
   return (
     <KeyboardAvoidingView
@@ -357,6 +517,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
       />
 
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -366,67 +527,150 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
             slug={exercise.slug}
             equipment={exercise.equipment}
             name={exercise.name}
-            size={128}
+            size={176}
             animated
           />
-          <View style={styles.heroInfo}>
-            <Text style={Typography.headlineSm}>{exercise.name}</Text>
-            <View style={styles.chipsWrap}>
-              <Chip
-                label={MUSCLE_LABELS.get(exercise.primaryMuscle) ?? exercise.primaryMuscle}
-                tone="training"
-              />
-              <Chip label={exercise.equipment} tone="muted" />
-              <Chip label={exercise.level} tone="muted" />
-            </View>
+        </View>
+
+        <View style={styles.titleBlock}>
+          <Text style={Typography.headlineMd} accessibilityRole="header">
+            {exercise.name}
+          </Text>
+          {exercise.aliases.length > 0 ? (
+            <Text style={styles.alias}>Also: {exercise.aliases.join(', ')}</Text>
+          ) : null}
+        </View>
+
+        <View style={styles.metaTrio}>
+          <View style={styles.metaCell}>
+            <Text style={styles.eyebrow}>PRIMARY</Text>
+            <Text style={styles.metaValue}>
+              {MUSCLE_LABELS.get(exercise.primaryMuscle) ?? exercise.primaryMuscle}
+            </Text>
+          </View>
+          <View style={styles.metaCell}>
+            <Text style={styles.eyebrow}>SECONDARY</Text>
+            <Text style={styles.metaValue}>{secondary || 'None'}</Text>
+          </View>
+          <View style={styles.metaCell}>
+            <Text style={styles.eyebrow}>EQUIPMENT</Text>
+            <Text style={styles.metaValue}>{exercise.equipment}</Text>
           </View>
         </View>
 
-        <SegmentedControl
-          value={tab}
-          onChange={setTab}
-          options={[
-            { label: 'Overview', value: 'overview' },
-            { label: 'History', value: 'history' },
-            { label: 'Records', value: 'records' },
-          ]}
-        />
+        {exercise.archived ? (
+          <View style={[styles.card, styles.banner]} testID="detail-archived-banner">
+            <Text style={[styles.flex1, styles.bannerText]}>
+              Archived. It stays out of lists and suggestions; your history is kept.
+            </Text>
+          </View>
+        ) : null}
 
-        {tab === 'overview' ? (
-          <View style={styles.sectionStack}>
-            <View style={styles.card}>
-              <Text style={Typography.headlineSm}>Muscles worked</Text>
-              <View style={styles.bodyMapRow}>
-                <BodyMap
-                  sex={settings.bodyMapSex}
-                  side="front"
-                  mode="highlight"
-                  primaryMuscle={exercise.primaryMuscle}
-                  secondaryMuscles={exercise.secondaryMuscles}
-                  height={144}
-                />
-                <BodyMap
-                  sex={settings.bodyMapSex}
-                  side="back"
-                  mode="highlight"
-                  primaryMuscle={exercise.primaryMuscle}
-                  secondaryMuscles={exercise.secondaryMuscles}
-                  height={144}
-                />
+        <StaggerIn style={styles.sectionStack}>
+          {canAddToRoutine ? (
+            <PressableScale
+              key="routine"
+              onPress={() => setRoutineSheetOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Routines for this exercise"
+              style={[styles.card, styles.rowCard]}
+              testID="detail-add-to-routine-row"
+            >
+              <View style={styles.rowIcon}>
+                <Ionicons name="albums-outline" size={20} color={Colors.training} />
               </View>
-              <View style={styles.chipsWrap}>
-                <Chip
-                  label={`Primary: ${MUSCLE_LABELS.get(exercise.primaryMuscle) ?? exercise.primaryMuscle}`}
-                  tone="trainingSolid"
+              <View style={styles.flex1}>
+                <Text style={styles.rowTitle}>Routines</Text>
+                <Text style={styles.rowSub}>
+                  {routineCount > 0
+                    ? `In ${routineCount} ${routineCount === 1 ? 'routine' : 'routines'}`
+                    : 'Not in any routine yet'}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
+            </PressableScale>
+          ) : null}
+
+          {hasRecords && records && prHeadline ? (
+            <PressableScale
+              key="pr"
+              onPress={() => setHistoryOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Personal record, open history"
+              style={styles.card}
+              testID="detail-pr-card"
+            >
+              <View style={styles.eyebrowRow}>
+                <Ionicons name="trophy-outline" size={13} color={Colors.trainingDark} />
+                <Text style={styles.eyebrow}>PERSONAL RECORD</Text>
+              </View>
+              <NumberRoll
+                value={prHeadline.value}
+                format={prHeadline.format}
+                style={[Typography.headlineMd, styles.tnum, styles.trainingText]}
+              />
+              <Text style={styles.rowSub}>{prHeadline.detail}</Text>
+              {relStrength != null ? (
+                <Text style={styles.rowSub}>
+                  Your estimated 1RM is {relStrength}× your body weight
+                </Text>
+              ) : null}
+              <View style={styles.cells}>
+                <View style={styles.cell}>
+                  <Text style={styles.eyebrow}>BEST SET</Text>
+                  <Text style={[styles.cellValue, styles.tnum]}>
+                    {records.bestSet ? describeSet(records.bestSet.set) : '–'}
+                  </Text>
+                  <Text style={styles.rowSub}>
+                    {records.bestSet ? formatSessionDate(records.bestSet.date) : ''}
+                  </Text>
+                </View>
+                <View style={styles.cell}>
+                  <Text style={styles.eyebrow}>BEST WORKOUT</Text>
+                  <Text style={[styles.cellValue, styles.tnum]}>
+                    {records.bestWorkout
+                      ? type === 'duration'
+                        ? `${records.bestWorkout.total} s`
+                        : type === 'distance_duration'
+                          ? `${records.bestWorkout.total} km`
+                          : formatVolume(records.bestWorkout.total, units)
+                      : '–'}
+                  </Text>
+                  <Text style={styles.rowSub}>
+                    {records.bestWorkout ? formatSessionDate(records.bestWorkout.date) : ''}
+                  </Text>
+                </View>
+              </View>
+            </PressableScale>
+          ) : null}
+
+          {next ? (
+            <View key="next" style={styles.card} testID="detail-next-card">
+              <Text style={styles.eyebrow}>NEXT</Text>
+              <View style={styles.nextLine}>
+                <Ionicons
+                  name={
+                    next.reason === 'increase_weight'
+                      ? 'arrow-up'
+                      : next.isDeload
+                        ? 'arrow-down'
+                        : 'remove'
+                  }
+                  size={14}
+                  color={next.isDeload ? Colors.warning : Colors.success}
                 />
-                {exercise.secondaryMuscles.map(sec => (
-                  <Chip key={sec} label={MUSCLE_LABELS.get(sec) ?? sec} tone="training" />
-                ))}
+                <Text style={styles.nextText}>
+                  {next.label}
+                  <Text style={styles.rowSub}> · {NEXT_REASONS[next.reason] ?? ''}</Text>
+                </Text>
               </View>
             </View>
+          ) : null}
 
-            <View style={styles.card}>
-              <Text style={Typography.headlineSm}>How to perform</Text>
+          <Fold key="how" title="How to" open={howOpen} onToggle={() => setHowOpen(v => !v)}>
+            {exercise.steps.length === 0 ? (
+              <Text style={styles.rowSub}>No steps yet.</Text>
+            ) : (
               <View style={styles.stepsList}>
                 {exercise.steps.map((step, idx) => (
                   <View key={idx} style={styles.stepRow}>
@@ -437,220 +681,160 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
                   </View>
                 ))}
               </View>
-              {exercise.cues.length > 0 ? (
-                <View style={styles.cuesBox}>
-                  <Text style={styles.cuesTitle}>Form cues</Text>
-                  {exercise.cues.map((cue, idx) => (
-                    <Text key={idx} style={[Typography.bodySm, styles.muted]}>
-                      • {cue}
-                    </Text>
-                  ))}
-                </View>
-              ) : null}
-            </View>
-
-            <View style={styles.card}>
-              <View style={styles.rowBetween}>
-                <View style={styles.flex1}>
-                  <Text style={Typography.headlineSm}>Rest duration</Text>
-                  <Text style={[Typography.bodySm, styles.muted]}>Custom per-exercise default</Text>
-                </View>
-                <Stepper
-                  value={resolvedRestSec}
-                  step={15}
-                  min={15}
-                  max={600}
-                  format={v => `${v} s`}
-                  accessibilityLabel="Exercise rest duration"
-                  onChange={next => setExerciseOverride(exercise.id, { restSec: next })}
-                />
+            )}
+            {exercise.cues.length > 0 ? (
+              <View style={styles.cuesBox}>
+                <Text style={styles.cuesTitle}>Form cues</Text>
+                {exercise.cues.map((cue, idx) => (
+                  <Text key={idx} style={[Typography.bodySm, styles.muted]}>
+                    • {cue}
+                  </Text>
+                ))}
               </View>
+            ) : null}
+          </Fold>
 
-              <Text style={[styles.stickyLabel, styles.mt14]}>Personal sticky note</Text>
-              <TextInput
-                value={noteValue}
-                onChangeText={handleNoteChange}
-                onBlur={flushNote}
-                accessibilityLabel="Personal sticky note"
-                placeholder="Seat pin hole, grip width, pause tempo..."
-                placeholderTextColor={Colors.textMuted}
-                style={styles.noteInput}
-                multiline
+          <Fold
+            key="muscles"
+            title="Muscles worked"
+            open={musclesOpen}
+            onToggle={() => setMusclesOpen(v => !v)}
+          >
+            <View style={styles.bodyMapRow}>
+              <BodyMap
+                sex={settings.bodyMapSex}
+                side="front"
+                mode="highlight"
+                primaryMuscle={exercise.primaryMuscle}
+                secondaryMuscles={exercise.secondaryMuscles}
+                height={144}
+              />
+              <BodyMap
+                sex={settings.bodyMapSex}
+                side="back"
+                mode="highlight"
+                primaryMuscle={exercise.primaryMuscle}
+                secondaryMuscles={exercise.secondaryMuscles}
+                height={144}
               />
             </View>
-          </View>
-        ) : null}
+          </Fold>
 
-        {tab === 'history' ? (
-          matchingHistory.length === 0 ? (
-            <EmptyState
-              icon="calendar-outline"
-              title="No history yet"
-              body="Log this exercise in a workout to see past sets here."
-            />
-          ) : (
-            <View style={styles.sectionStack}>
-              {visibleHistory.map(({ session, sets }) => {
-                const bestSet = bestSessionSet(sets, session.bodyWeightKg);
-                const hasRecordedBw = session.bodyWeightKg != null && session.bodyWeightKg > 0;
-                return (
-                  <View key={session.id} style={styles.card}>
-                    <View style={styles.rowBetween}>
-                      <Text style={Typography.headlineSm}>{session.name}</Text>
-                      <Text style={[Typography.bodySm, styles.muted]}>
-                        {formatSessionDate(session.date)}
+          <View key="history" style={styles.historyBlock}>
+            <View style={styles.sectionHead}>
+              <Text style={styles.eyebrow}>HISTORY</Text>
+              {historyDesc.length > 0 ? (
+                <PressableScale
+                  onPress={() => setHistoryOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="See all history"
+                  style={styles.pillLink}
+                  testID="detail-history-see-all"
+                >
+                  <Text style={styles.pillLinkText}>See all</Text>
+                </PressableScale>
+              ) : null}
+            </View>
+            {historyDesc.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={[styles.rowSub, styles.center]}>
+                  No sessions logged yet. Train this exercise to build history.
+                </Text>
+              </View>
+            ) : (
+              <View style={[styles.card, styles.listCard]}>
+                {historyDesc.slice(0, HISTORY_PREVIEW).map(stat => (
+                  <View key={stat.sessionId} style={styles.histRow}>
+                    <Text style={styles.histDate}>{formatSessionDate(stat.date)}</Text>
+                    <View style={styles.flex1}>
+                      <Text style={styles.rowTitle}>
+                        {stat.sets.length} {stat.sets.length === 1 ? 'set' : 'sets'}
                       </Text>
-                    </View>
-                    {isBwOrAssisted ? (
-                      <Text style={[Typography.bodySm, styles.muted]}>
-                        {hasRecordedBw
-                          ? `Logged @ ${fmtW(session.bodyWeightKg!)} BW`
-                          : 'Past BW not recorded · best set ranked est. @ current BW'}
+                      <Text style={styles.rowSub} numberOfLines={1}>
+                        Best set: {stat.bestSet ? describeSet(stat.bestSet) : '–'}
                       </Text>
-                    ) : null}
-                    <View style={styles.setSummaryWrap}>
-                      {sets.map((s, idx) => (
-                        <Text key={s.id} style={[Typography.bodyMd, styles.tnum]}>
-                          Set {idx + 1}: {describeSet(s)}
-                        </Text>
-                      ))}
-                      {bestSet ? (
-                        <Text style={[Typography.labelBold, styles.tnum]}>
-                          Best working set: {describeSet(bestSet)}
+                      {isBwOrAssisted ? (
+                        <Text style={styles.rowSub} numberOfLines={1}>
+                          {bwNote(stat)}
                         </Text>
                       ) : null}
                     </View>
+                    <Text style={[styles.cellValue, styles.tnum]}>{rightValue(stat)}</Text>
                   </View>
-                );
-              })}
-              {matchingHistory.length > HISTORY_PREVIEW && !showAllHistory ? (
-                <Button
-                  label={`Show all ${matchingHistory.length} sessions`}
-                  variant="secondary"
-                  onPress={() => setShowAllHistory(true)}
-                  testID="detail-history-show-all"
-                />
-              ) : null}
-            </View>
-          )
-        ) : null}
-
-        {tab === 'records' ? (
-          !records ||
-          (records.bestWeight === 0 &&
-            records.bestE1rm === 0 &&
-            records.bestVol === 0 &&
-            records.bestBwReps === 0) ? (
-            <EmptyState
-              icon="trophy-outline"
-              title="No personal records yet"
-              body="Log this exercise twice to build personal records and trend history."
-            />
-          ) : (
-            <View style={styles.sectionStack}>
-              {exercise.exerciseType === 'bodyweight_reps' && records.bestBwReps > 0 ? (
-                <View style={styles.statTile}>
-                  <Text style={[Typography.bodySm, styles.muted]}>Best pure BW reps</Text>
-                  <NumberRoll
-                    value={records.bestBwReps}
-                    format={n => `${n} reps`}
-                    style={[Typography.headlineMd, styles.tnum, styles.trainingText]}
-                  />
-                </View>
-              ) : null}
-
-              {records.bestWeight > 0 || records.bestE1rm > 0 ? (
-                <View style={styles.tilesGrid}>
-                  <View style={styles.statTile}>
-                    <Text style={[Typography.bodySm, styles.muted]}>
-                      {exercise.exerciseType === 'bodyweight_reps' ? 'Max added load' : 'Heaviest'}
-                    </Text>
-                    <NumberRoll
-                      value={records.bestWeight}
-                      format={fmtW}
-                      style={[Typography.headlineMd, styles.tnum]}
-                    />
-                  </View>
-                  <View style={styles.statTile}>
-                    <Text style={[Typography.bodySm, styles.muted]}>Best e1RM</Text>
-                    <NumberRoll
-                      value={records.bestE1rm}
-                      format={fmtW}
-                      style={[Typography.headlineMd, styles.tnum, styles.trainingText]}
-                    />
-                  </View>
-                </View>
-              ) : null}
-
-              <View style={styles.statTile}>
-                <Text style={[Typography.bodySm, styles.muted]}>
-                  {records.usedFallbackBw
-                    ? 'Best set volume (est. @ current BW)'
-                    : 'Best set volume'}
-                </Text>
-                <NumberRoll
-                  value={records.bestVol}
-                  format={fmtW}
-                  style={[Typography.headlineMd, styles.tnum]}
-                />
+                ))}
               </View>
+            )}
+          </View>
 
-              {records.persistedPrs.length > 0 ? (
-                <View style={styles.card}>
-                  <Text style={Typography.headlineSm}>Personal record milestones</Text>
-                  <View style={styles.ladderWrap}>
-                    {records.persistedPrs.map((entry, idx) => (
-                      <View
-                        key={`${entry.pr.setId}-${entry.pr.kind}-${idx}`}
-                        style={styles.ladderRow}
-                      >
-                        <Text style={[Typography.bodyMd, styles.muted]}>
-                          {PR_KIND_LABELS[entry.pr.kind]} · {formatSessionDate(entry.date)}
-                        </Text>
-                        <Text style={[Typography.labelBold, styles.tnum]}>
-                          {formatPrSummary(entry.pr)}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              ) : null}
+          <View key="notes" style={styles.card}>
+            <Text style={styles.stickyLabel}>Notes</Text>
+            <TextInput
+              value={noteValue}
+              onChangeText={handleNoteChange}
+              onBlur={flushNote}
+              accessibilityLabel="Personal sticky note"
+              placeholder="Seat pin hole, grip width, pause tempo..."
+              placeholderTextColor={Colors.textMuted}
+              style={styles.noteInput}
+              multiline
+            />
+          </View>
 
-              {Object.keys(records.repLadder).length > 0 || onOpenProgressChart ? (
-                <View style={styles.card}>
-                  {Object.keys(records.repLadder).length > 0 ? (
-                    <>
-                      <Text style={Typography.headlineSm}>Best reps at each weight</Text>
-                      <View style={styles.ladderWrap}>
-                        {Object.entries(records.repLadder)
-                          .sort(([a], [b]) => Number(b) - Number(a))
-                          .map(([weight, reps]) => (
-                            <View key={weight} style={styles.ladderRow}>
-                              <Text style={[Typography.bodyMd, styles.muted]}>
-                                {fmtW(Number(weight))}
-                              </Text>
-                              <Text style={[Typography.labelBold, styles.tnum]}>{reps} reps</Text>
-                            </View>
-                          ))}
-                      </View>
-                    </>
-                  ) : null}
-                  {onOpenProgressChart ? (
-                    <View style={styles.mt12}>
-                      <Button
-                        label="View e1RM trend chart"
-                        variant="trainingTint"
-                        size="sm"
-                        icon="trending-up-outline"
-                        onPress={() => onOpenProgressChart(exercise.id)}
-                      />
-                    </View>
-                  ) : null}
-                </View>
-              ) : null}
+          <View key="settings" style={styles.card}>
+            <Text style={styles.stickyLabel}>Settings for this exercise</Text>
+            <View style={[styles.rowBetween, styles.mt12]}>
+              <View style={styles.flex1}>
+                <Text style={styles.rowTitle}>Rest timer</Text>
+                <Text style={styles.rowSub}>Starts after each set</Text>
+              </View>
+              <Stepper
+                value={resolvedRestSec}
+                step={15}
+                min={15}
+                max={600}
+                format={v => `${v} s`}
+                accessibilityLabel="Exercise rest duration"
+                onChange={nextSec => setExerciseOverride(exercise.id, { restSec: nextSec })}
+              />
             </View>
-          )
-        ) : null}
+          </View>
+
+          {similar.length > 0 ? (
+            <Fold
+              key="similar"
+              title="Similar"
+              open={similarOpen}
+              onToggle={() => setSimilarOpen(v => !v)}
+            >
+              {similar.map(item => (
+                <PressableScale
+                  key={item.id}
+                  onPress={() => {
+                    setSwap({ base: exerciseId, id: item.id });
+                    setHistoryOpen(false);
+                    scrollRef.current?.scrollTo({ y: 0, animated: false });
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.name}, ${item.equipment}`}
+                  style={styles.simRow}
+                  testID={`detail-similar-${item.id}`}
+                >
+                  <ExerciseArt
+                    slug={item.slug}
+                    equipment={item.equipment}
+                    name={item.name}
+                    size={44}
+                  />
+                  <View style={styles.flex1}>
+                    <Text style={styles.rowTitle}>{item.name}</Text>
+                    <Text style={styles.rowSub}>{item.equipment}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                </PressableScale>
+              ))}
+            </Fold>
+          ) : null}
+        </StaggerIn>
       </ScrollView>
 
       {hasLiveWorkout && onAddToWorkout ? (
@@ -676,6 +860,178 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
           />
         </View>
       ) : null}
+
+      <BottomSheet
+        visible={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        title="History"
+        testID="exercise-history-sheet"
+      >
+        <View style={styles.sheetStack}>
+          <Text style={styles.rowSub}>{exercise.name}</Text>
+          {stats.length === 0 ? (
+            <EmptyState
+              icon="calendar-outline"
+              title="No history yet"
+              body="Log this exercise in a workout to see past sets here."
+            />
+          ) : (
+            <>
+              <SegmentedControl
+                value={historyRange}
+                onChange={v => {
+                  setHistoryRange(v);
+                  setHistoryMore(false);
+                }}
+                options={TREND_RANGES.map(r => ({ label: r, value: r }))}
+              />
+              <Text style={styles.eyebrow}>
+                {chartKind === 'e1rm' ? 'ESTIMATED 1RM' : 'BEST REPS'}
+              </Text>
+              {hasChart ? (
+                <TrainingLineChart
+                  points={chartPoints}
+                  selectedIndex={chartPoints.length - 1}
+                  onSelect={() => undefined}
+                  formatValue={v => String(Math.round(v * 10) / 10)}
+                  accessibilityLabel={`${chartKind === 'e1rm' ? 'Estimated 1RM' : 'Best reps'} over time`}
+                  testID="exercise-history-chart"
+                />
+              ) : (
+                <Text style={styles.rowSub}>Log it a couple more times in this period.</Text>
+              )}
+
+              <Text style={styles.eyebrow}>SESSIONS · {rangeStats.length}</Text>
+              <View style={[styles.card, styles.listCard]}>
+                {sheetRows.map(stat => (
+                  <View key={stat.sessionId} style={styles.histRow}>
+                    <Text style={styles.histDate}>{formatSessionDate(stat.date)}</Text>
+                    <View style={styles.flex1}>
+                      <Text style={styles.rowTitle}>{stat.sessionName}</Text>
+                      {stat.sets.map((s, idx) => (
+                        <Text key={s.id} style={[styles.rowSub, styles.tnum]}>
+                          Set {idx + 1}: {describeSet(s)}
+                        </Text>
+                      ))}
+                      {isBwOrAssisted ? <Text style={styles.rowSub}>{bwNote(stat)}</Text> : null}
+                    </View>
+                  </View>
+                ))}
+              </View>
+              {!historyMore && rangeStats.length > SHEET_PREVIEW ? (
+                <PressableScale
+                  onPress={() => setHistoryMore(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${rangeStats.length - SHEET_PREVIEW} more sessions`}
+                  style={styles.pillLink}
+                  testID="detail-history-show-all"
+                >
+                  <Text style={styles.pillLinkText}>+{rangeStats.length - SHEET_PREVIEW} more</Text>
+                </PressableScale>
+              ) : null}
+
+              {records && hasRecords ? (
+                <>
+                  <Text style={styles.eyebrow}>RECORDS</Text>
+                  <View style={[styles.card, styles.listCard]}>
+                    {type === 'bodyweight_reps' && records.bestBwReps > 0 ? (
+                      <View style={styles.ladderRow}>
+                        <Text style={[Typography.bodyMd, styles.muted]}>Best pure BW reps</Text>
+                        <Text style={[Typography.labelBold, styles.tnum]}>
+                          {records.bestBwReps} reps
+                        </Text>
+                      </View>
+                    ) : null}
+                    {records.bestWeight > 0 ? (
+                      <View style={styles.ladderRow}>
+                        <Text style={[Typography.bodyMd, styles.muted]}>
+                          {type === 'bodyweight_reps' ? 'Max added load' : 'Heaviest'}
+                        </Text>
+                        <Text style={[Typography.labelBold, styles.tnum]}>
+                          {fmtW(records.bestWeight)}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {records.bestE1rm > 0 ? (
+                      <View style={styles.ladderRow}>
+                        <Text style={[Typography.bodyMd, styles.muted]}>Best e1RM</Text>
+                        <Text style={[Typography.labelBold, styles.tnum]}>
+                          {fmtW(records.bestE1rm)}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {records.bestVol > 0 ? (
+                      <View style={styles.ladderRow}>
+                        <Text style={[Typography.bodyMd, styles.muted]}>
+                          {records.usedFallbackBw
+                            ? 'Best set volume (est. @ current BW)'
+                            : 'Best set volume'}
+                        </Text>
+                        <Text style={[Typography.labelBold, styles.tnum]}>
+                          {fmtW(records.bestVol)}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </>
+              ) : null}
+
+              {records && records.persistedPrs.length > 0 ? (
+                <>
+                  <Text style={styles.eyebrow}>PERSONAL RECORD MILESTONES</Text>
+                  <View style={[styles.card, styles.listCard]}>
+                    {records.persistedPrs.map((entry, idx) => (
+                      <View
+                        key={`${entry.pr.setId}-${entry.pr.kind}-${idx}`}
+                        style={styles.ladderRow}
+                      >
+                        <Text style={[Typography.bodyMd, styles.muted]}>
+                          {PR_KIND_LABELS[entry.pr.kind]} · {formatSessionDate(entry.date)}
+                        </Text>
+                        <Text style={[Typography.labelBold, styles.tnum]}>
+                          {formatPrSummary(entry.pr)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              ) : null}
+
+              {records && Object.keys(records.repLadder).length > 0 ? (
+                <>
+                  <Text style={styles.eyebrow}>BEST REPS AT EACH WEIGHT</Text>
+                  <View style={[styles.card, styles.listCard]}>
+                    {Object.entries(records.repLadder)
+                      .sort(([a], [b]) => Number(b) - Number(a))
+                      .map(([weight, reps]) => (
+                        <View key={weight} style={styles.ladderRow}>
+                          <Text style={[Typography.bodyMd, styles.muted]}>
+                            {fmtW(Number(weight))}
+                          </Text>
+                          <Text style={[Typography.labelBold, styles.tnum]}>{reps} reps</Text>
+                        </View>
+                      ))}
+                  </View>
+                </>
+              ) : null}
+
+              {onOpenProgressChart ? (
+                <Button
+                  label="Full view"
+                  variant="trainingTint"
+                  icon="trending-up-outline"
+                  fullWidth
+                  onPress={() => {
+                    setHistoryOpen(false);
+                    onOpenProgressChart(exercise.id);
+                  }}
+                  testID="detail-history-full-view"
+                />
+              ) : null}
+            </>
+          )}
+        </View>
+      </BottomSheet>
 
       <BottomSheet
         visible={routineSheetOpen}
@@ -729,31 +1085,108 @@ const styles = StyleSheet.create({
   pad16: { padding: 16 },
   scrollContent: { padding: 16, paddingBottom: 24, gap: 14 },
   heroCard: {
-    flexDirection: 'row',
-    gap: 14,
     backgroundColor: Colors.card,
     borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: 14,
+    paddingVertical: 14,
     alignItems: 'center',
+    elevation: 0,
   },
-  heroInfo: { flex: 1, gap: 8 },
-  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  titleBlock: { gap: 4 },
+  alias: { fontFamily: Fonts.urbanist.medium, fontSize: 13, color: Colors.textSecondary },
+  metaTrio: { flexDirection: 'row', gap: 10 },
+  metaCell: { flex: 1, gap: 2 },
+  metaValue: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.textPrimary },
+  eyebrow: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 11,
+    letterSpacing: 0.6,
+    color: Colors.textSecondary,
+  },
+  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   sectionStack: { gap: 12 },
   card: {
     backgroundColor: Colors.card,
     borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: 16,
+    padding: 14,
+    gap: 4,
+    elevation: 0,
   },
-  bodyMapRow: {
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bannerText: { fontFamily: Fonts.urbanist.medium, fontSize: 13, color: Colors.textSecondary },
+  listCard: { paddingVertical: 4, paddingHorizontal: 12, gap: 0 },
+  rowCard: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.trainingLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 0,
+  },
+  rowTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.textPrimary },
+  rowSub: { fontFamily: Fonts.urbanist.medium, fontSize: 12, color: Colors.textSecondary },
+  center: { textAlign: 'center' },
+  cells: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  cell: {
+    flex: 1,
+    gap: 2,
+    backgroundColor: Colors.surfaceLow,
+    borderRadius: ControlRadii.input,
+    borderCurve: 'continuous',
+    padding: 10,
+  },
+  cellValue: { fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.textPrimary },
+  nextLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  nextText: { flex: 1, fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.textPrimary },
+  foldHead: {
+    minHeight: 44,
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  stepsList: { gap: 10, marginTop: 10 },
+  foldTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.textPrimary },
+  foldBody: { marginTop: 6 },
+  historyBlock: { gap: 8, marginTop: 4 },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 32,
+  },
+  pillLink: {
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+  },
+  pillLinkText: { fontFamily: Fonts.urbanist.bold, fontSize: 13, color: Colors.training },
+  histRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+  },
+  histDate: {
+    width: 76,
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  sheetStack: { gap: 10, paddingBottom: 12 },
+  simRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bodyMapRow: { flexDirection: 'row', justifyContent: 'space-around', marginVertical: 8 },
+  stepsList: { gap: 10, marginTop: 4 },
   stepRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   stepNum: {
     width: 24,
@@ -763,12 +1196,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
+    elevation: 0,
   },
-  stepNumText: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 12,
-    color: Colors.trainingDark,
-  },
+  stepNumText: { fontFamily: Fonts.urbanist.bold, fontSize: 12, color: Colors.trainingDark },
   stepText: { flex: 1, color: Colors.textPrimary },
   cuesBox: {
     marginTop: 14,
@@ -786,8 +1216,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   flex1: { flex: 1 },
-  stickyLabel: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.textPrimary },
-  mt14: { marginTop: 14 },
+  stickyLabel: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.textPrimary },
   mt12: { marginTop: 12 },
   noteInput: {
     marginTop: 8,
@@ -802,25 +1231,13 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     textAlignVertical: 'top',
   },
-  setSummaryWrap: { marginTop: 8, gap: 4 },
   tnum: { fontVariant: ['tabular-nums'] },
   trainingText: { color: Colors.trainingDark },
-  tilesGrid: { flexDirection: 'row', gap: 10 },
-  statTile: {
-    flex: 1,
-    backgroundColor: Colors.card,
-    borderRadius: ControlRadii.card,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: 14,
-    gap: 4,
-  },
-  ladderWrap: { marginTop: 10, gap: 6 },
   ladderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 6,
-    borderBottomWidth: 1,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
   },
   footerBar: {
@@ -829,10 +1246,7 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.border,
     padding: 16,
   },
-  routineSheetList: {
-    gap: 10,
-    paddingBottom: 12,
-  },
+  routineSheetList: { gap: 10, paddingBottom: 12 },
   routineOptionRow: {
     minHeight: 48,
     flexDirection: 'row',

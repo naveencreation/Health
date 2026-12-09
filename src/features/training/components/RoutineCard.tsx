@@ -65,35 +65,34 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
     });
   }
 
+  const count = routine.exercises.length;
+  const caption = `${count} exercise${count === 1 ? '' : 's'}${
+    routine.lastDoneAt ? ` · Last done ${formatSessionDate(routine.lastDoneAt)}` : ''
+  }`;
+
   return (
     <View style={[styles.card, routine.archived && styles.cardArchived]}>
       <View style={styles.topRow}>
-        <View style={{ flex: 1 }}>
+        <PressableScale
+          onPress={onEdit}
+          style={styles.openArea}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${routine.name}`}
+          testID={`open-routine-${routine.id}`}
+        >
           <View style={styles.titleRow}>
-            <Text style={styles.title}>{routine.name}</Text>
+            <Text style={styles.title} numberOfLines={1}>
+              {routine.name}
+            </Text>
+            <Ionicons name="chevron-forward" size={14} color={Colors.textMuted} />
             {routine.archived ? (
               <View style={styles.archiveBadge}>
                 <Text style={styles.archiveText}>Archived</Text>
               </View>
             ) : null}
           </View>
-          <Text style={styles.meta}>
-            {routine.exercises.length} exercise{routine.exercises.length === 1 ? '' : 's'}
-            {routine.lastDoneAt ? ` · Last done ${formatSessionDate(routine.lastDoneAt)}` : ''}
-          </Text>
-        </View>
-        {!routine.archived ? (
-          <PressableScale
-            onPress={onStart}
-            style={styles.startBtn}
-            accessibilityRole="button"
-            accessibilityLabel={`Start ${routine.name}`}
-            testID={`start-routine-${routine.id}`}
-          >
-            <Ionicons name="play" size={14} color={Colors.onPrimary} />
-            <Text style={styles.startText}>Start</Text>
-          </PressableScale>
-        ) : null}
+          <Text style={styles.meta}>{caption}</Text>
+        </PressableScale>
         <OverflowMenu
           variant="inline"
           label={`More actions for ${routine.name}`}
@@ -106,8 +105,34 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
       {previewNames.length > 0 ? (
         <Text style={styles.preview} numberOfLines={2}>
           {previewNames.join(' · ')}
-          {routine.exercises.length > 3 ? ` +${routine.exercises.length - 3} more` : ''}
+          {count > 3 ? ` +${count - 3} more` : ''}
         </Text>
+      ) : null}
+
+      {!routine.archived ? (
+        count > 0 ? (
+          <PressableScale
+            onPress={onStart}
+            style={styles.startBtn}
+            accessibilityRole="button"
+            accessibilityLabel={`Start ${routine.name}`}
+            testID={`start-routine-${routine.id}`}
+          >
+            <Ionicons name="play" size={14} color={Colors.onPrimary} />
+            <Text style={styles.startText}>Start workout</Text>
+          </PressableScale>
+        ) : (
+          <PressableScale
+            onPress={onEdit}
+            style={styles.addBtn}
+            accessibilityRole="button"
+            accessibilityLabel={`Add exercises to ${routine.name}`}
+            testID={`add-exercises-routine-${routine.id}`}
+          >
+            <Ionicons name="add" size={16} color={Colors.training} />
+            <Text style={styles.addText}>Add exercises</Text>
+          </PressableScale>
+        )
       ) : null}
     </View>
   );
@@ -134,9 +159,10 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   title: {
+    flexShrink: 1,
     fontFamily: Fonts.urbanist.bold,
     fontSize: 16,
     color: Colors.textPrimary,
@@ -158,15 +184,33 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginTop: 2,
   },
+  openArea: {
+    flex: 1,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   startBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     minHeight: 44,
-    paddingHorizontal: 16,
     justifyContent: 'center',
     borderRadius: ControlRadii.pill,
     backgroundColor: Colors.training,
+  },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    justifyContent: 'center',
+    borderRadius: ControlRadii.pill,
+    backgroundColor: Colors.trainingLight,
+  },
+  addText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 13,
+    color: Colors.training,
   },
   startText: {
     fontFamily: Fonts.urbanist.bold,

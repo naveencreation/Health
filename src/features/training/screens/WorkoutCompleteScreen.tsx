@@ -25,7 +25,8 @@ import { BodyMap } from '../components/BodyMap';
 import { useTraining } from '../hooks/useTraining';
 import { useTrainingSession } from '../hooks/useTrainingSession';
 import { buildWeeklyWorkoutBuckets } from '../services/trainingAnalytics';
-import { formatDurationMin, formatVolume } from '../services/trainingFormat';
+import { formatRestClock, formatVolume } from '../services/trainingFormat';
+import { pickFinishHeadline, trainingDayStreak } from '../services/finishHeadline';
 import {
   MuscleId,
   PrRecordKind,
@@ -154,6 +155,18 @@ export const WorkoutCompleteScreen: React.FC = () => {
     return withThis > without && withThis === goal;
   }, [session, sessions, settings.weeklyWorkoutGoal]);
   const celebrate = prs.length > 0 || hitWeeklyGoal;
+  const streakDays = useMemo(
+    () =>
+      session
+        ? trainingDayStreak([...sessions.filter(s => s.id !== session.id), session], session.date)
+        : 0,
+    [session, sessions]
+  );
+  const headline = pickFinishHeadline({
+    prCount: prs.length,
+    weeklyGoalReached: hitWeeklyGoal,
+    streakDays,
+  });
   const [confettiTrigger, setConfettiTrigger] = useState(0);
   const celebratedRef = useRef(false);
   useEffect(() => {
@@ -207,37 +220,48 @@ export const WorkoutCompleteScreen: React.FC = () => {
           keyboardDismissMode="on-drag"
         >
           <View style={styles.hero} testID="workout-complete-hero">
-            <View style={styles.iconCircle}>
-              <Ionicons name="trophy" size={24} color={Colors.training} />
+            <View style={styles.heroDeco} pointerEvents="none" />
+            {headline.key === 'pr' ? (
+              <View style={styles.trophyBadge}>
+                <Ionicons name="trophy" size={34} color={Colors.training} />
+              </View>
+            ) : null}
+            <View style={styles.eyebrowRow}>
+              <Text style={styles.eyebrow}>WORKOUT LOGGED</Text>
+              {headline.pill ? (
+                <View style={styles.prPill} testID="workout-complete-pill">
+                  <Ionicons name="trophy" size={12} color={Colors.warningDark} />
+                  <Text style={styles.prPillText}>{headline.pill}</Text>
+                </View>
+              ) : null}
             </View>
-            <HeadlineReveal lines={['Workout complete']} textStyle={styles.heroTitle} />
-            <Text style={styles.heroSub}>{session.name}</Text>
+            <HeadlineReveal
+              lines={[headline.headline]}
+              textStyle={styles.heroTitle}
+              style={styles.heroTitleWrap}
+              testID="workout-complete-headline"
+            />
+            <Text style={styles.heroSub}>{headline.body}</Text>
+            <Text style={styles.heroName} numberOfLines={1}>
+              {session.name}
+            </Text>
           </View>
 
           <View style={styles.statsGrid}>
-            <StatTile label="Duration" to={session.durationSec} format={formatDurationMin} />
+            <StatTile label="Duration" to={session.durationSec} format={formatRestClock} />
+            <StatTile label="Sets" to={session.completedSets} format={String} />
             <StatTile
               label="Volume"
               to={session.totalVolumeKg}
               format={n => formatVolume(n, weightUnit)}
-            />
-            <StatTile label="Sets" to={session.completedSets} format={String} />
-            <StatTile
-              label="Calories"
-              to={session.estimatedNetKcal}
-              format={n => `~${n}`}
-              unit="kcal"
-              valueColor={Colors.primary}
-              tag="Estimated"
-              testID="workout-complete-kcal-tile"
             />
           </View>
 
           <StaggerIn style={styles.stack} testID="workout-complete-stack">
             {prs.length > 0 ? (
               <View style={styles.card} testID="workout-complete-prs">
-                <Text style={styles.cardTitle}>Personal records</Text>
-                {prs.map((pr, idx) => (
+                <Text style={styles.cardTitle}>New records</Text>
+                {prs.slice(0, 5).map((pr, idx) => (
                   <View key={`${pr.exerciseId}-${pr.kind}-${idx}`} style={styles.prRow}>
                     <View style={styles.prIcon}>
                       <Ionicons name="trophy" size={16} color={Colors.warningDark} />
@@ -251,6 +275,9 @@ export const WorkoutCompleteScreen: React.FC = () => {
                     </Text>
                   </View>
                 ))}
+                {prs.length > 5 ? (
+                  <Text style={styles.kcalMeta}>+{prs.length - 5} more</Text>
+                ) : null}
               </View>
             ) : null}
 
@@ -296,6 +323,22 @@ export const WorkoutCompleteScreen: React.FC = () => {
                 >
                   <Text style={styles.linkText}>How estimated?</Text>
                 </Pressable>
+              </View>
+              <View
+                style={styles.kcalRow}
+                testID="workout-complete-kcal-tile"
+                accessible
+                accessibilityLabel={`Calories: ~${session.estimatedNetKcal} kcal, Estimated`}
+              >
+                <CountUp
+                  to={session.estimatedNetKcal}
+                  format={n => `~${n}`}
+                  style={[styles.statValue, { color: Colors.primary }]}
+                  numberOfLines={1}
+                  testID="workout-complete-kcal-tile-value"
+                />
+                <Text style={styles.statUnit}> kcal</Text>
+                <Text style={styles.statTag}> Estimated</Text>
               </View>
               <Text style={styles.kcalBig}>{session.estimatedNetKcal} kcal estimated net burn</Text>
               <Text style={styles.kcalMeta}>
@@ -420,7 +463,7 @@ const StatTile: React.FC<{
       <CountUp
         to={to}
         format={format}
-        style={[styles.statValue, valueColor ? { color: valueColor } : null]}
+        style={[styles.tileValue, valueColor ? { color: valueColor } : null]}
         numberOfLines={1}
         adjustsFontSizeToFit
         testID={testID ? `${testID}-value` : undefined}
@@ -435,22 +478,79 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: Colors.background },
   flex1: { flex: 1 },
   content: { padding: 16, gap: 14, paddingBottom: 24 },
-  hero: { alignItems: 'center', paddingTop: 4, gap: 2 },
-  iconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  hero: {
+    backgroundColor: Colors.card,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 18,
+    paddingRight: 16,
+    gap: 6,
+    overflow: 'hidden',
+  },
+  heroDeco: {
+    position: 'absolute',
+    left: -50,
+    bottom: -70,
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    elevation: 0,
+    backgroundColor: Colors.trainingLight,
+  },
+  trophyBadge: {
+    position: 'absolute',
+    right: 16,
+    top: 16,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     elevation: 0,
     backgroundColor: Colors.trainingLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
   },
-  heroTitle: { ...Typography.headlineMd, color: Colors.textPrimary },
-  heroSub: { fontFamily: Fonts.urbanist.medium, fontSize: 14, color: Colors.textSecondary },
+  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  eyebrow: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 12,
+    letterSpacing: 1,
+    color: Colors.textSecondary,
+  },
+  prPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 24,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    backgroundColor: Colors.warningLight,
+  },
+  prPillText: { fontFamily: Fonts.urbanist.bold, fontSize: 11, color: Colors.warningDark },
+  heroTitleWrap: { maxWidth: 230, marginTop: 4 },
+  heroTitle: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 28,
+    lineHeight: 31,
+    color: Colors.textPrimary,
+  },
+  heroSub: {
+    maxWidth: 250,
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: Colors.textSecondary,
+  },
+  heroName: {
+    marginTop: 4,
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   statTile: {
-    flexBasis: '47%',
+    flexBasis: '30%',
     flexGrow: 1,
     backgroundColor: Colors.card,
     borderRadius: ControlRadii.card,
@@ -460,6 +560,7 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 2,
   },
+  kcalRow: { flexDirection: 'row', alignItems: 'baseline' },
   statValue: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 32,
@@ -468,6 +569,13 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   stack: { gap: 14 },
+  tileValue: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 22,
+    lineHeight: 28,
+    color: Colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
   statValueRow: { flexDirection: 'row', alignItems: 'baseline' },
   statUnit: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.textSecondary },
   statLabel: { fontFamily: Fonts.urbanist.medium, fontSize: 12, color: Colors.textSecondary },

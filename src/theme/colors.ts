@@ -153,6 +153,8 @@ export const Colors = {
   training: '#4F46E5',
   trainingSecondary: '#6366F1',
   trainingLight: '#EEF2FF',
+  trainingWinTint: '#F0FDF4', // Journal win note tint
+  trainingSky: '#0EA5E9', // Journal folder accent
   trainingTrack: '#E0E7FF',
   trainingBorder: '#C7D2FE',
   trainingDark: '#3730A3',

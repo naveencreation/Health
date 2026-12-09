@@ -93,29 +93,36 @@ export const ProgramStarters: React.FC<ProgramStartersProps> = ({
 
 export interface ExploreExercisesProps {
   customExercises: ExerciseDefinition[];
+  /** Tiles to show; defaults to a popular-lifts list. */
+  exercises?: ExerciseDefinition[];
+  /** Section heading. Default "Explore exercises". */
+  title?: string;
   onOpenExercise: (exerciseId: string) => void;
   onSeeAll: () => void;
 }
 
-/** New-user section: a horizontal row of popular exercise tiles. */
+/** A horizontal row of exercise tiles: popular lifts, or the picks for today's focus. */
 export const ExploreExercises: React.FC<ExploreExercisesProps> = ({
   customExercises,
+  exercises,
+  title = 'Explore exercises',
   onOpenExercise,
   onSeeAll,
 }) => {
   const tiles = useMemo(
     () =>
+      exercises ??
       POPULAR_EXERCISE_IDS.map(id => getCatalogExerciseById(id, customExercises)).filter(
         (ex): ex is ExerciseDefinition => Boolean(ex)
       ),
-    [customExercises]
+    [customExercises, exercises]
   );
   if (tiles.length === 0) return null;
 
   return (
     <View style={styles.section} testID="dashboard-explore">
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Explore exercises</Text>
+        <Text style={styles.sectionTitle}>{title}</Text>
         <PressableScale
           onPress={onSeeAll}
           style={styles.linkBtn}

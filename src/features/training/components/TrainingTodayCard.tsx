@@ -12,6 +12,7 @@ import {
 } from '../modals/StartWorkoutSheet';
 import { useTraining } from '../hooks/useTraining';
 import { useTrainingSession } from '../hooks/useTrainingSession';
+import { suggestFocus } from '../services/sessionBuilder';
 import { buildWeeklyWorkoutBuckets } from '../services/trainingAnalytics';
 
 export interface TrainingTodayCardProps {
@@ -53,13 +54,24 @@ export const TrainingTodayCard: React.FC<TrainingTodayCardProps> = ({
     [activeProgram, programs, routines, scheduledDay, todayStr]
   );
 
+  const trainedToday = useMemo(
+    () => sessions.some(s => !s.deleted && s.date === todayStr),
+    [sessions, todayStr]
+  );
+  const focus = useMemo(() => suggestFocus(sessions), [sessions]);
+
+  // Mirrors the Overview hero: live, done, planned, rest, then today's focus
   const headline = draft
     ? `In progress · ${draft.name}`
-    : scheduledDay
-      ? `${scheduledDay.label} · ${scheduledDay.exercises.length} exercises`
-      : nextDay
-        ? `Rest day · Next: ${nextDay.label}`
-        : `${weeklyDone} of ${goal} workouts this week`;
+    : trainedToday
+      ? 'Done for today · nice work'
+      : scheduledDay
+        ? `${scheduledDay.label} · ${scheduledDay.exercises.length} exercises`
+        : activeProgram
+          ? `Rest day${nextDay ? ` · Next: ${nextDay.label}` : ''}`
+          : focus.hasHistory
+            ? `Today's focus · ${focus.label}`
+            : `${weeklyDone} of ${goal} workouts this week`;
 
   const subtitle = draft ? 'Open your active session' : 'Library, routines and progress';
 
@@ -88,11 +100,13 @@ export const TrainingTodayCard: React.FC<TrainingTodayCardProps> = ({
           onPress={() => (draft ? expand() : setStartSheetOpen(true))}
           style={[styles.quickBtn, draft ? styles.quickBtnActive : styles.quickBtnIdle]}
           accessibilityRole="button"
-          accessibilityLabel={draft ? 'Resume workout' : 'Start workout'}
+          accessibilityLabel={
+            draft ? 'Resume workout' : trainedToday ? 'Train again' : 'Start workout'
+          }
           testID="today-training-quick-btn"
         >
           <LabelMorph
-            label={draft ? 'Resume' : 'Start'}
+            label={draft ? 'Resume' : trainedToday ? 'Again' : 'Start'}
             style={[styles.quickBtnText, !draft && styles.quickBtnTextIdle]}
           />
         </PressableScale>
@@ -102,7 +116,8 @@ export const TrainingTodayCard: React.FC<TrainingTodayCardProps> = ({
         visible={startSheetOpen}
         onClose={() => setStartSheetOpen(false)}
         onManageRoutines={() => openModal({ type: 'trainingHub', initialScreen: 'routines' })}
-        onPickByMuscle={() => openModal({ type: 'trainingHub', initialScreen: 'bodyMap' })}
+        onPickByMuscle={() => openModal({ type: 'trainingHub', initialScreen: 'trainFocus' })}
+        onPickExercises={() => openModal({ type: 'trainingHub', initialScreen: 'trainBuild' })}
       />
     </View>
   );

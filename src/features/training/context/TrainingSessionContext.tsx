@@ -416,7 +416,7 @@ export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = 
         elapsedBeforeSec: 0,
         paused: false,
         backdated: false,
-        activeExerciseIndex: Math.max(0, initial.length - 1),
+        activeExerciseIndex: 0,
         exercises: initial,
         restEndsAtMs: null,
         restDurationSec: settings.defaultRestCompoundSec,

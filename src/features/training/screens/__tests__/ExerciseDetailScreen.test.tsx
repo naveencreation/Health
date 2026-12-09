@@ -8,6 +8,15 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: any) => children,
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('react-native-svg', () => ({
+  __esModule: true,
+  default: ({ children }: any) => children,
+  Rect: () => null,
+  Line: () => null,
+  Polyline: () => null,
+  Circle: () => null,
+  G: ({ children }: any) => children,
+}));
 jest.mock('../../components/ExerciseArt', () => ({ ExerciseArt: () => null }));
 jest.mock('../../components/BodyMap', () => ({ BodyMap: () => null }));
 jest.mock('@/navigation/OverlayContext', () => ({
@@ -102,18 +111,17 @@ describe('ExerciseDetailScreen history and records', () => {
     const { getByText, queryByText } = await render(
       <ExerciseDetailScreen exerciseId="bench-press" onBack={jest.fn()} />
     );
-    await fireEvent.press(getByText('History'));
-    expect(getByText('Best working set: 60.0 kg × 10')).toBeTruthy();
-    expect(getByText('Best working set: 60.0 kg × 15')).toBeTruthy();
+    expect(getByText('Best set: 60.0 kg × 10')).toBeTruthy();
+    expect(getByText('Best set: 60.0 kg × 15')).toBeTruthy();
     expect(queryByText('Deleted')).toBeNull();
     expect(queryByText(/90.0 kg/)).toBeNull();
   });
 
   it('shows best working-set volume and maximum reps for each logged weight', async () => {
-    const { getByText, getAllByText, queryByText } = await render(
+    const { getByText, getAllByText, queryByText, getByLabelText } = await render(
       <ExerciseDetailScreen exerciseId="bench-press" onBack={jest.fn()} />
     );
-    await fireEvent.press(getByText('Records'));
+    await fireEvent.press(getByLabelText('See all history'));
     expect(getByText('Best set volume')).toBeTruthy();
     expect(getByText('900.0 kg')).toBeTruthy();
     expect(getAllByText('80.0 kg').length).toBeGreaterThan(0);
@@ -147,20 +155,19 @@ describe('ExerciseDetailScreen history and records', () => {
     const pullScreen = await render(
       <ExerciseDetailScreen exerciseId="pull-up" onBack={jest.fn()} />
     );
-    await fireEvent.press(pullScreen.getByText('History'));
     expect(pullScreen.getAllByText(/BW × 12/).length).toBeGreaterThan(0);
+    await fireEvent.press(pullScreen.getByLabelText('See all history'));
     expect(pullScreen.getByText(/\+10 kg × 8/)).toBeTruthy();
-    expect(pullScreen.getByText(/est\. @ current BW/)).toBeTruthy();
-    await fireEvent.press(pullScreen.getByText('Records'));
-    expect(pullScreen.getByText('Best pure BW reps')).toBeTruthy();
-    expect(pullScreen.getByText('12 reps')).toBeTruthy();
+    expect(pullScreen.getAllByText(/est\. @ current BW/).length).toBeGreaterThan(0);
+    expect(pullScreen.getAllByText('Best pure BW reps').length).toBeGreaterThan(0);
+    expect(pullScreen.getAllByText('12 reps').length).toBeGreaterThan(0);
     expect(pullScreen.getByText('Best set volume (est. @ current BW)')).toBeTruthy();
     expect(legacyBwSession).not.toHaveProperty('bodyWeightKg');
 
     const assistScreen = await render(
       <ExerciseDetailScreen exerciseId="assisted-dip" onBack={jest.fn()} />
     );
-    await fireEvent.press(assistScreen.getByText('History'));
+    await fireEvent.press(assistScreen.getByLabelText('See all history'));
     expect(assistScreen.getAllByText(/−20 kg assisted × 8/).length).toBeGreaterThan(0);
   });
 
@@ -198,5 +205,48 @@ describe('ExerciseDetailScreen history and records', () => {
     expect(onCreateRoutineWithExercise).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'bench-press' })
     );
+  });
+
+  it('shows the record card, the NEXT target and the empty history state', async () => {
+    const full = await render(<ExerciseDetailScreen exerciseId="bench-press" onBack={jest.fn()} />);
+    expect(full.getByText('PERSONAL RECORD')).toBeTruthy();
+    expect(full.getByText('BEST SET')).toBeTruthy();
+    expect(full.getByText('BEST WORKOUT')).toBeTruthy();
+    expect(full.getByTestId('detail-next-card')).toBeTruthy();
+    expect(full.getByText('PRIMARY')).toBeTruthy();
+
+    mockSessions = [];
+    const empty = await render(
+      <ExerciseDetailScreen exerciseId="bench-press" onBack={jest.fn()} />
+    );
+    expect(empty.queryByTestId('detail-pr-card')).toBeNull();
+    expect(empty.queryByTestId('detail-next-card')).toBeNull();
+    expect(empty.getByText(/No sessions logged yet/)).toBeTruthy();
+  });
+
+  it('opens the full trend from the history sheet', async () => {
+    const onOpen = jest.fn();
+    const screen = await render(
+      <ExerciseDetailScreen
+        exerciseId="bench-press"
+        onBack={jest.fn()}
+        onOpenProgressChart={onOpen}
+      />
+    );
+    await fireEvent.press(screen.getByLabelText('See all history'));
+    await fireEvent.press(screen.getByTestId('detail-history-full-view'));
+    expect(onOpen).toHaveBeenCalledWith('bench-press');
+  });
+
+  it('swaps to a similar exercise in place', async () => {
+    const screen = await render(
+      <ExerciseDetailScreen exerciseId="bench-press" onBack={jest.fn()} />
+    );
+    expect(screen.getByTestId('detail-pr-card')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Similar'));
+    const rows = screen.getAllByTestId(/^detail-similar-/);
+    expect(rows.length).toBeGreaterThan(0);
+    await fireEvent.press(rows[0]);
+    expect(screen.queryByTestId('detail-pr-card')).toBeNull();
   });
 });

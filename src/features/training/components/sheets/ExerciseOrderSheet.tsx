@@ -26,12 +26,14 @@ export const ExerciseOrderSheet: React.FC<ExerciseOrderSheetProps> = ({
   <BottomSheet
     visible={visible}
     onClose={onClose}
-    title="Exercise order"
+    title="This workout"
     testID="exercise-order-sheet"
   >
     {exercises.map((ex, idx) => {
       const doneCount = ex.sets.filter(s => s.done).length;
       const isLast = idx >= exercises.length - 1;
+      const finished = ex.sets.length > 0 && doneCount === ex.sets.length;
+      const current = idx === activeIndex;
       return (
         <View key={ex.uid} style={[styles.row, idx === activeIndex && styles.rowActive]}>
           <Pressable
@@ -41,12 +43,27 @@ export const ExerciseOrderSheet: React.FC<ExerciseOrderSheetProps> = ({
             accessibilityLabel={`Jump to ${ex.name}, ${doneCount} of ${ex.sets.length} sets done`}
             testID={`order-jump-${idx}`}
           >
-            <Text style={styles.title} numberOfLines={1}>
-              {idx + 1}. {ex.name}
-            </Text>
-            <Text style={styles.meta}>
-              {doneCount}/{ex.sets.length} sets done
-            </Text>
+            <View
+              style={[
+                styles.badge,
+                finished && styles.badgeDone,
+                current && !finished && styles.badgeNow,
+              ]}
+            >
+              {finished ? (
+                <Ionicons name="checkmark" size={14} color={Colors.onPrimary} />
+              ) : (
+                <Text style={[styles.badgeText, current && styles.badgeTextNow]}>{idx + 1}</Text>
+              )}
+            </View>
+            <View style={styles.jumpCopy}>
+              <Text style={styles.title} numberOfLines={1}>
+                {ex.name}
+              </Text>
+              <Text style={styles.meta}>
+                {doneCount}/{ex.sets.length} sets{current ? ' · Now' : ''}
+              </Text>
+            </View>
           </Pressable>
           <Pressable
             onPress={() => onMove(idx, idx - 1)}
@@ -98,8 +115,24 @@ const styles = StyleSheet.create({
   jump: {
     flex: 1,
     minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  jumpCopy: { flex: 1 },
+  badge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    elevation: 0,
+    backgroundColor: Colors.surfaceInset,
+    alignItems: 'center',
     justifyContent: 'center',
   },
+  badgeDone: { backgroundColor: Colors.success },
+  badgeNow: { backgroundColor: Colors.training },
+  badgeText: { fontFamily: Fonts.urbanist.bold, fontSize: 12, color: Colors.textSecondary },
+  badgeTextNow: { color: Colors.onPrimary },
   title: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.textPrimary },
   meta: { fontFamily: Fonts.urbanist.regular, fontSize: 12, color: Colors.textSecondary },
   iconBtn: {

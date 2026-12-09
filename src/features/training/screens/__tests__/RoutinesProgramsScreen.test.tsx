@@ -52,7 +52,7 @@ describe('RoutinesProgramsScreen', () => {
     jest.clearAllMocks();
   });
 
-  it('lists routines and switches cleanly to built-in 6 training programs', async () => {
+  it('lists routines and opens the ready-made plans', async () => {
     const onOpenProgram = jest.fn();
     const { getByText, getByTestId } = await render(
       <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
@@ -69,10 +69,28 @@ describe('RoutinesProgramsScreen', () => {
     await fireEvent.press(getByTestId('start-routine-rtn_1'));
     expect(mockStartFromRoutine).toHaveBeenCalled();
 
-    await fireEvent.press(getByText('Programs (6)'));
+    await fireEvent.press(getByTestId('ready-made-plans-btn'));
     expect(getByText('Full Body Beginner')).toBeTruthy();
     await fireEvent.press(getByTestId('program-card-prog_ul'));
     expect(onOpenProgram).toHaveBeenCalledWith(expect.objectContaining({ id: 'prog_ul' }));
+  });
+
+  it('shows the fixed week with rest days and switches to the rotation view', async () => {
+    const { getByTestId, getAllByText, getByText } = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <RoutinesProgramsScreen
+          onBack={jest.fn()}
+          onCreateRoutine={jest.fn()}
+          onEditRoutine={jest.fn()}
+          onOpenProgram={jest.fn()}
+        />
+      </SafeAreaProvider>
+    );
+    expect(getByTestId('plan-fixed')).toBeTruthy();
+    expect(getAllByText('Rest day').length).toBe(7);
+    await fireEvent.press(getByText('Rotation'));
+    expect(getByTestId('plan-rotation')).toBeTruthy();
+    expect(getByTestId('rotation-browse-plans-btn')).toBeTruthy();
   });
 
   it('assigns custom routines directly to weekdays via routineWeekdays', async () => {
@@ -87,9 +105,8 @@ describe('RoutinesProgramsScreen', () => {
       </SafeAreaProvider>
     );
 
-    await fireEvent.press(getByTestId('weekly-schedule-btn'));
+    await fireEvent.press(getByTestId('plan-day-1'));
     await fireEvent.press(getByTestId('schedule-day-1-rtn_1'));
-    await fireEvent.press(getByTestId('save-weekly-schedule-btn'));
 
     expect(mockActivateProgram).toHaveBeenCalledWith(
       expect.objectContaining({

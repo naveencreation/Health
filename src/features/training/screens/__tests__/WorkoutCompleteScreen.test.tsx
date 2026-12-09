@@ -151,16 +151,42 @@ describe('WorkoutCompleteScreen', () => {
       </SafeAreaProvider>
     );
 
-    expect(getByText('Workout complete')).toBeTruthy();
+    expect(getByText('WORKOUT LOGGED')).toBeTruthy();
+    expect(getByText('1 new record')).toBeTruthy();
+    expect(getByText('New personal record')).toBeTruthy();
     expect(getByText(/205 kcal estimated net burn/)).toBeTruthy();
     expect(getByText(/25 kcal deducted for overlapping Health Connect steps/)).toBeTruthy();
     expect(getByText(/Barbell Bench Press/)).toBeTruthy();
     // Tiles use formatters, not raw seconds or clocks
-    expect(getByText('45 min')).toBeTruthy();
+    expect(getByText('45:00')).toBeTruthy();
     expect(getByText('3,200 kg')).toBeTruthy();
 
     await fireEvent.press(getByTestId('workout-complete-done-btn'));
     expect(mockClearSummary).toHaveBeenCalled();
+  });
+
+  it('picks the headline by priority: weekly goal, streak, then the default', async () => {
+    mockPrs = [];
+    const wrap = () =>
+      render(
+        <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+          <WorkoutCompleteScreen />
+        </SafeAreaProvider>
+      );
+
+    const plain = await wrap();
+    expect(plain.getByText('Another one in the bank')).toBeTruthy();
+    await plain.unmount();
+
+    // the session in the mock is dated 2026-12-06; three days ending there make a streak
+    mockSessions = [
+      { id: 'p1', date: '2026-12-05', startedAt: '2026-12-05T10:00:00Z' },
+      { id: 'p2', date: '2026-12-04', startedAt: '2026-12-04T10:00:00Z' },
+    ];
+    const streak = await wrap();
+    expect(streak.getByText('Streak alive')).toBeTruthy();
+    expect(streak.getByText('3 days in a row. The hard part is not stopping.')).toBeTruthy();
+    await streak.unmount();
   });
 
   it('shows today’s protein remaining and opens food logging for today', async () => {

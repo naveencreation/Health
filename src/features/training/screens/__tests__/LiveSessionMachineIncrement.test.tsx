@@ -10,6 +10,7 @@ const mockSetOverride = jest.fn((id, patch) => {
 });
 const mockGym = { id: 'home', name: 'Home', machineStepsKg: { 'Cable station': 2.5 } };
 const mockSet = { id: 's1', kind: 'N', weightKg: 10, reps: 8, done: false };
+const mockShowUndo = jest.fn();
 const mockDeleteSet = jest.fn(
   (_ex: string, _id: string) => ({ set: { id: 's1' }, index: 0 }) as any
 );
@@ -73,6 +74,7 @@ jest.mock('../../components/ExerciseSessionCard', () => ({
           testID="swipe-delete"
           onPress={() => (props.onDeleteSet ? props.onDeleteSet('x1', 's1') : undefined)}
         />
+        <Pressable testID="remove-warmups" onPress={props.onRemoveWarmups} />
         <Pressable testID="open-weight" onPress={() => props.onOpenKeypad('s1', 'weight')} />
       </>
     );
@@ -91,7 +93,11 @@ jest.mock('../../components/RestDock', () => ({
 }));
 jest.mock('@/components/common/BottomSheet', () => ({ BottomSheet: () => null }));
 jest.mock('@/hooks/useUndoToast', () => ({
-  useUndoToast: () => ({ toast: null, show: jest.fn(), dismiss: jest.fn() }),
+  useUndoToast: () => ({
+    toast: null,
+    show: (...a: unknown[]) => mockShowUndo(...a),
+    dismiss: jest.fn(),
+  }),
 }));
 
 const metrics = {
@@ -140,5 +146,29 @@ describe('live machine selection', () => {
     expect(mockDeleteSet).toHaveBeenCalledTimes(1);
     expect(mockDeleteSet).toHaveBeenCalledWith('x1', 's1');
     mockActiveIndex = 0;
+  });
+
+  it('remove warm-ups deletes only undone warm-ups and offers undo', async () => {
+    const original = mockExercise.sets;
+    mockExercise.sets = [
+      { id: 'w1', kind: 'W', weightKg: 20, reps: 8, done: false },
+      { id: 'w2', kind: 'W', weightKg: 30, reps: 5, done: true },
+      mockSet,
+    ] as any;
+    mockDeleteSet.mockClear();
+    mockShowUndo.mockClear();
+    const view = await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <LiveSessionScreen />
+      </SafeAreaProvider>
+    );
+    await fireEvent.press(view.getByTestId('remove-warmups'));
+    expect(mockDeleteSet).toHaveBeenCalledTimes(1);
+    expect(mockDeleteSet).toHaveBeenCalledWith('x1', 'w1');
+    expect(mockShowUndo).toHaveBeenCalledWith({
+      exUid: 'x1',
+      entries: [{ set: { id: 's1' }, index: 0 }],
+    });
+    mockExercise.sets = original;
   });
 });

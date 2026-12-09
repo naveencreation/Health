@@ -31,11 +31,11 @@ describe('CustomExerciseScreen validation', () => {
     );
 
     await fireEvent.press(screen.getByTestId('custom-ex-save-btn'));
-    expect(screen.getByText('Enter a name for this exercise.')).toBeTruthy();
+    expect(screen.getByText('Give it a name')).toBeTruthy();
     expect(mockError).toHaveBeenCalled();
     expect(mockSave).not.toHaveBeenCalled();
 
     await fireEvent.changeText(screen.getByTestId('custom-ex-name-input'), 'Cable fly');
-    expect(screen.queryByText('Enter a name for this exercise.')).toBeNull();
+    expect(screen.queryByText('Give it a name')).toBeNull();
   });
 });

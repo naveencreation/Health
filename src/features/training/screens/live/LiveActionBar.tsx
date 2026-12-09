@@ -1,56 +1,80 @@
 import React from 'react';
 import { LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/common/Button';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Colors } from '@/theme/colors';
 
 export interface LiveActionBarProps {
+  /** Contextual primary label: "Set done", "Next exercise" or "Finish session". */
   completeLabel: string;
+  /** Screen-reader label for the primary button, e.g. "Complete set 2". */
+  completeA11yLabel?: string;
   disabled?: boolean;
-  onAddSet: () => void;
+  canPrev: boolean;
+  canNext: boolean;
+  onPrev: () => void;
+  onNext: () => void;
   onComplete: () => void;
   onLayout?: (e: LayoutChangeEvent) => void;
 }
 
 /**
- * Sticky bottom bar: `[Add set] [✓ Complete set]`. The rest dock sits above it, so the bar never
- * moves when a rest starts.
+ * Sticky bottom row: previous exercise, the primary button and next exercise. The rest panel
+ * lives in the page, so this bar never moves when a rest starts.
  */
 export const LiveActionBar: React.FC<LiveActionBarProps> = ({
   completeLabel,
+  completeA11yLabel,
   disabled,
-  onAddSet,
+  canPrev,
+  canNext,
+  onPrev,
+  onNext,
   onComplete,
   onLayout,
 }) => {
   const insets = useSafeAreaInsets();
   return (
     <View
-      style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 16) }]}
+      style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 12) }]}
       onLayout={onLayout}
       testID="live-action-bar"
     >
-      <View style={styles.secondary}>
-        <Button
-          variant="trainingTint"
-          size="lg"
-          icon="add"
-          label="Add set"
-          onPress={onAddSet}
-          testID="add-set-btn"
-        />
-      </View>
+      <PressableScale
+        onPress={onPrev}
+        disabled={!canPrev}
+        style={[styles.round, !canPrev && styles.roundOff]}
+        accessibilityRole="button"
+        accessibilityLabel="Previous exercise"
+        accessibilityState={{ disabled: !canPrev }}
+        testID="prev-exercise-btn"
+      >
+        <Ionicons name="chevron-back" size={22} color={Colors.textPrimary} />
+      </PressableScale>
       <View style={styles.primary}>
         <Button
           variant="training"
           size="lg"
-          icon="checkmark"
           label={completeLabel}
+          accessibilityLabel={completeA11yLabel}
           onPress={onComplete}
           disabled={disabled}
           testID="complete-next-set-btn"
         />
       </View>
+      <PressableScale
+        onPress={onNext}
+        disabled={!canNext}
+        style={[styles.round, !canNext && styles.roundOff]}
+        accessibilityRole="button"
+        accessibilityLabel="Next exercise"
+        accessibilityState={{ disabled: !canNext }}
+        testID="next-exercise-btn"
+      >
+        <Ionicons name="chevron-forward" size={22} color={Colors.textPrimary} />
+      </PressableScale>
     </View>
   );
 };
@@ -58,17 +82,27 @@ export const LiveActionBar: React.FC<LiveActionBarProps> = ({
 const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
     paddingTop: 10,
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.background,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
-  secondary: {
-    flex: 2,
-  },
   primary: {
-    flex: 3,
+    flex: 1,
+  },
+  round: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    elevation: 0,
+    backgroundColor: Colors.surfaceInset,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roundOff: {
+    opacity: 0.4,
   },
 });

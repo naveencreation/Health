@@ -15,6 +15,10 @@ export interface ExerciseRowProps {
   exercise: ExerciseDefinition;
   pickMode?: boolean;
   selected?: boolean;
+  /** Flat row inside a group card: no own border, the group draws it. */
+  grouped?: boolean;
+  /** Draws a hairline above the row (not the first of a group). */
+  divider?: boolean;
   /** Receives the exercise, so a parent can pass one stable handler to every row. */
   onPress: (exercise: ExerciseDefinition) => void;
   testID?: string;
@@ -24,6 +28,8 @@ const ExerciseRowComponent: React.FC<ExerciseRowProps> = ({
   exercise,
   pickMode = false,
   selected = false,
+  grouped = false,
+  divider = false,
   onPress,
   testID,
 }) => {
@@ -37,7 +43,7 @@ const ExerciseRowComponent: React.FC<ExerciseRowProps> = ({
       accessibilityRole={pickMode ? 'checkbox' : 'button'}
       accessibilityState={pickMode ? { checked: selected } : undefined}
       accessibilityLabel={`${exercise.name}, ${muscleLabel}, ${exercise.equipment}, ${exercise.level}`}
-      style={styles.row}
+      style={[styles.row, grouped && styles.rowGrouped, divider && styles.divider]}
     >
       <ExerciseArt
         slug={exercise.slug}
@@ -50,7 +56,9 @@ const ExerciseRowComponent: React.FC<ExerciseRowProps> = ({
           {exercise.name}
         </Text>
         <Text style={styles.sub} numberOfLines={1}>
-          {muscleLabel} · {exercise.equipment} · {exercise.level}
+          {grouped ? '' : `${muscleLabel} · `}
+          {exercise.equipment} · {exercise.level}
+          {exercise.isCustom ? ' · Yours' : ''}
         </Text>
       </View>
       {pickMode ? (
@@ -78,9 +86,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  pressed: {
-    transform: [{ scale: 0.98 }],
-    opacity: 0.9,
+  rowGrouped: {
+    height: 68,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderRadius: 0,
+  },
+  divider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
   },
   meta: {
     flex: 1,

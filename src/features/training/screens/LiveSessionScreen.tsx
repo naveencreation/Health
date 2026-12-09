@@ -19,6 +19,9 @@ import { useTraining } from '../hooks/useTraining';
 import { useTrainingSession } from '../hooks/useTrainingSession';
 import { ExerciseStrip } from '../components/ExerciseStrip';
 import { ExerciseSessionCard } from '../components/ExerciseSessionCard';
+import { ExercisePager } from '../components/ExercisePager';
+import { SetPatch } from '../services/setEdit';
+import { AUTO_ADVANCE_MS, nextExerciseWithWork, primaryAction } from '../services/sessionNav';
 import {
   MachineIncrementPicker,
   selectedMachineIncrement,
@@ -67,7 +70,6 @@ export const LiveSessionScreen: React.FC = () => {
     draft,
     needsRecoveryPrompt,
     previousRoutineVolumeKg,
-    suggestedTargets,
     minimize,
     togglePause,
     dismissRecoveryPrompt,
@@ -90,7 +92,6 @@ export const LiveSessionScreen: React.FC = () => {
     restoreDeletedSet,
     updateSet,
     toggleSetDone,
-    copyPreviousSet,
     copyAllPreviousSets,
     applyProgressionTarget,
     startRest,
@@ -103,7 +104,7 @@ export const LiveSessionScreen: React.FC = () => {
   const weightUnit: WeightUnit = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
   const bodyWeightKg = userGoals.currentWeightKg || resolveGoals().currentWeightKg;
 
-  const undo = useUndoToast<{ exUid: string; set: WorkoutSet; index: number }>();
+  const undo = useUndoToast<{ exUid: string; entries: { set: WorkoutSet; index: number }[] }>();
   const showUndo = undo.show;
   const capNotice = useUndoToast<true>();
   const handleAddExercise = (ex: ExerciseDefinition) => {
@@ -117,6 +118,7 @@ export const LiveSessionScreen: React.FC = () => {
   const [setRestTarget, setSetRestTarget] = useState<SetRestTarget | null>(null);
   const [restSheetVisible, setRestSheetVisible] = useState(false);
   const [discardConfirmVisible, setDiscardConfirmVisible] = useState(false);
+  const [dropConfirmVisible, setDropConfirmVisible] = useState(false);
   const [noteSheetVisible, setNoteSheetVisible] = useState(false);
   const [keypadTarget, setKeypadTarget] = useState<KeypadTarget | null>(null);
   const [finishConfirmVisible, setFinishConfirmVisible] = useState(false);
@@ -207,14 +209,6 @@ export const LiveSessionScreen: React.FC = () => {
     if (ex) setKeypadTarget({ exUid: ex.uid, setId, field });
   }, []);
 
-  const copyPrev = useCallback(
-    (setId: string) => {
-      const ex = latest.current.activeEx;
-      if (ex) copyPreviousSet(ex.uid, setId);
-    },
-    [copyPreviousSet]
-  );
-
   const openSetMenu = useCallback((setId: string) => {
     const ex = latest.current.activeEx;
     if (ex) setSetMenuTarget({ exUid: ex.uid, setId });
@@ -226,7 +220,7 @@ export const LiveSessionScreen: React.FC = () => {
       const removed = deleteSet(exUid, setId);
       if (!removed) return false;
       void haptics.impactLight();
-      showUndo({ exUid, set: removed.set, index: removed.index });
+      showUndo({ exUid, entries: [{ set: removed.set, index: removed.index }] });
       return true;
     },
     [deleteSet, showUndo]
@@ -280,6 +274,51 @@ export const LiveSessionScreen: React.FC = () => {
     const ex = latest.current.activeEx;
     if (ex) copyAllPreviousSets(ex.uid);
   }, [copyAllPreviousSets]);
+  const addSetToActive = useCallback(() => {
+    const ex = latest.current.activeEx;
+    if (ex) addSet(ex.uid);
+  }, [addSet]);
+  const patchSets = useCallback(
+    (patches: SetPatch[]) => {
+      const ex = latest.current.activeEx;
+      if (!ex) return;
+      for (const { setId, patch } of patches) updateSet(ex.uid, setId, patch);
+    },
+    [updateSet]
+  );
+  const removeWarmups = useCallback(() => {
+    const ex = latest.current.activeEx;
+    if (!ex) return;
+    // Only warm-ups that were not logged; done ones are kept
+    const entries: { set: WorkoutSet; index: number }[] = [];
+    for (const st of ex.sets) {
+      if (st.kind !== 'W' || st.done) continue;
+      const removed = deleteSet(ex.uid, st.id);
+      if (removed) entries.push({ set: removed.set, index: removed.index });
+    }
+    if (entries.length) {
+      void haptics.impactLight();
+      showUndo({ exUid: ex.uid, entries });
+    }
+  }, [deleteSet, showUndo]);
+  const goTo = useCallback(
+    (index: number) => {
+      const d = latest.current.draft;
+      if (!d) return;
+      const clamped = Math.max(0, Math.min(d.exercises.length - 1, index));
+      if (clamped !== d.activeExerciseIndex) setActiveExerciseIndex(clamped);
+    },
+    [setActiveExerciseIndex]
+  );
+  const swipePrev = useCallback(() => {
+    const d = latest.current.draft;
+    if (d) goTo(d.activeExerciseIndex - 1);
+  }, [goTo]);
+  const swipeNext = useCallback(() => {
+    const d = latest.current.draft;
+    if (d) goTo(d.activeExerciseIndex + 1);
+  }, [goTo]);
+
   const applyProgression = useCallback(
     (w: number, r: number) => {
       const ex = latest.current.activeEx;
@@ -290,6 +329,32 @@ export const LiveSessionScreen: React.FC = () => {
 
   const openAddPicker = useCallback(() => setPickerMode({ type: 'add' }), []);
   const closePicker = useCallback(() => setPickerMode(null), []);
+
+  // Auto-advance: when the last set of the exercise on screen is ticked, move on to the next
+  // exercise with sets left after 0.9 s (medium haptic). Opening an exercise that is already
+  // complete never advances, only a tick does.
+  const activeAllDone = Boolean(
+    activeEx && activeEx.sets.length > 0 && activeEx.sets.every(st => st.done)
+  );
+  const activeUid = activeEx?.uid;
+  const prevAllDone = useRef<{ uid?: string; done: boolean }>({
+    uid: activeUid,
+    done: activeAllDone,
+  });
+  useEffect(() => {
+    const prev = prevAllDone.current;
+    prevAllDone.current = { uid: activeUid, done: activeAllDone };
+    if (!activeAllDone || prev.uid !== activeUid || prev.done) return;
+    const timer = setTimeout(() => {
+      const d = latest.current.draft;
+      if (!d || d.exercises[d.activeExerciseIndex]?.uid !== activeUid) return;
+      const next = nextExerciseWithWork(d.exercises, d.activeExerciseIndex);
+      if (next < 0) return;
+      void haptics.impactMedium();
+      setActiveExerciseIndex(next);
+    }, AUTO_ADVANCE_MS);
+    return () => clearTimeout(timer);
+  }, [activeAllDone, activeUid, setActiveExerciseIndex]);
 
   const runFinish = useCallback(async () => {
     setFinishing(true);
@@ -339,17 +404,20 @@ export const LiveSessionScreen: React.FC = () => {
 
   const nextUndoneIdx = activeEx ? activeEx.sets.findIndex(s => !s.done) : -1;
   const nextUndone = activeEx && nextUndoneIdx >= 0 ? activeEx.sets[nextUndoneIdx] : null;
-  const hasMoreEx = draft.activeExerciseIndex < draft.exercises.length - 1;
-  const completeLabel = nextUndone
-    ? `Complete set ${nextUndoneIdx + 1}`
-    : hasMoreEx
-      ? 'Next exercise'
-      : 'Finish workout';
+  const action = primaryAction(draft.exercises, draft.activeExerciseIndex);
+  const completeLabel =
+    action === 'set' ? 'Set done' : action === 'next' ? 'Next exercise' : 'Finish session';
+  const completeA11yLabel = action === 'set' ? `Complete set ${nextUndoneIdx + 1}` : completeLabel;
 
   const handleComplete = () => {
-    if (nextUndone) toggleDone(nextUndone.id);
-    else if (hasMoreEx) setActiveExerciseIndex(draft.activeExerciseIndex + 1);
-    else requestFinish();
+    if (action === 'set' && nextUndone) {
+      toggleDone(nextUndone.id);
+    } else if (action === 'next') {
+      const target = nextExerciseWithWork(draft.exercises, draft.activeExerciseIndex);
+      goTo(target >= 0 ? target : draft.activeExerciseIndex + 1);
+    } else {
+      requestFinish();
+    }
   };
 
   const menuEx = setMenuTarget
@@ -374,14 +442,12 @@ export const LiveSessionScreen: React.FC = () => {
         name={draft.name}
         paused={Boolean(draft.paused)}
         backdatedDate={draft.backdated ? (draft.backdatedDate ?? 'a past day') : undefined}
-        showOrder={draft.exercises.length > 0}
         hasNote={Boolean(draft.sessionNote)}
         finishing={finishing}
         getElapsedSec={getElapsedSec}
         onMinimize={minimize}
         onTogglePause={togglePause}
         onOpenNote={() => setNoteSheetVisible(true)}
-        onOpenOrder={() => setOrderSheetVisible(true)}
         onFinish={requestFinish}
       />
 
@@ -404,8 +470,10 @@ export const LiveSessionScreen: React.FC = () => {
       <ExerciseStrip
         exercises={draft.exercises}
         activeIndex={draft.activeExerciseIndex}
-        onSelect={setActiveExerciseIndex}
-        onAddExercise={openAddPicker}
+        volumeKg={liveVolumeKg}
+        weightUnit={weightUnit}
+        onSelect={goTo}
+        onOpenOverview={() => setOrderSheetVisible(true)}
       />
 
       <View style={styles.bodyWrap}>
@@ -444,89 +512,101 @@ export const LiveSessionScreen: React.FC = () => {
                   cardYRef.current = e.nativeEvent.layout.y;
                 }}
               >
-                <ExerciseSessionCard
-                  key={activeEx.uid}
-                  exercise={activeEx}
-                  exerciseIndex={draft.activeExerciseIndex}
-                  totalExercises={draft.exercises.length}
-                  definition={activeDef}
-                  supersetBadge={supersetBadges[activeEx.uid]}
-                  history={sessions}
-                  bodyWeightKg={bodyWeightKg}
-                  weightUnit={weightUnit}
-                  weightStepKg={effectiveWeightStepKg}
-                  rpeMode={settings.rpeMode}
-                  progressionMode={activeProgramMode}
-                  progressionHint={
-                    machineStep == null ? suggestedTargets?.[activeEx.uid] : undefined
-                  }
-                  activeGym={activeGym}
-                  savedNote={exerciseOverrides[activeEx.exerciseId]?.note}
-                  highlightedSetId={nextUndone?.id ?? null}
-                  canLinkSuperset={hasMoreEx}
-                  isSupersetLinkedWithNext={Boolean(
-                    activeEx.supersetGroup &&
-                    draft.exercises[draft.activeExerciseIndex + 1]?.supersetGroup ===
-                      activeEx.supersetGroup
-                  )}
-                  onSaveNote={saveExerciseNote}
-                  onMoveLeft={moveEarlier}
-                  onMoveRight={moveLater}
-                  onSwap={openSwap}
-                  onRemoveExercise={removeActive}
-                  onOpenRestSheet={openRestSheet}
-                  onToggleSuperset={toggleSuperset}
-                  onInsertWarmups={insertWarmups}
-                  onCopyPrev={copyPrev}
-                  onCopyAllPrev={copyAllPrev}
-                  onApplyProgression={applyProgression}
-                  onOpenKeypad={openKeypad}
-                  onOpenSetMenu={openSetMenu}
-                  onDeleteSet={swipeDeleteSet}
-                  onPressPlates={setPlateModalWeightKg}
-                  onSetRowLayout={handleSetRowLayout}
-                  onToggleDone={toggleDone}
-                />
+                <ExercisePager
+                  index={draft.activeExerciseIndex}
+                  onSwipePrev={swipePrev}
+                  onSwipeNext={swipeNext}
+                >
+                  <ExerciseSessionCard
+                    key={activeEx.uid}
+                    exercise={activeEx}
+                    exerciseIndex={draft.activeExerciseIndex}
+                    totalExercises={draft.exercises.length}
+                    definition={activeDef}
+                    supersetBadge={supersetBadges[activeEx.uid]}
+                    history={sessions}
+                    bodyWeightKg={bodyWeightKg}
+                    weightUnit={weightUnit}
+                    weightStepKg={effectiveWeightStepKg}
+                    rpeMode={settings.rpeMode}
+                    progressionMode={activeProgramMode}
+                    activeGym={activeGym}
+                    savedNote={exerciseOverrides[activeEx.exerciseId]?.note}
+                    highlightedSetId={nextUndone?.id ?? null}
+                    canLinkSuperset={draft.activeExerciseIndex < draft.exercises.length - 1}
+                    isSupersetLinkedWithNext={Boolean(
+                      activeEx.supersetGroup &&
+                      draft.exercises[draft.activeExerciseIndex + 1]?.supersetGroup ===
+                        activeEx.supersetGroup
+                    )}
+                    onSaveNote={saveExerciseNote}
+                    onMoveLeft={moveEarlier}
+                    onMoveRight={moveLater}
+                    onSwap={openSwap}
+                    onRemoveExercise={removeActive}
+                    onOpenRestSheet={openRestSheet}
+                    onToggleSuperset={toggleSuperset}
+                    onInsertWarmups={insertWarmups}
+                    onCopyAllPrev={copyAllPrev}
+                    onAddSet={addSetToActive}
+                    onRemoveWarmups={removeWarmups}
+                    onPatchSets={patchSets}
+                    onApplyProgression={applyProgression}
+                    onOpenKeypad={openKeypad}
+                    onOpenSetMenu={openSetMenu}
+                    onDeleteSet={swipeDeleteSet}
+                    onPressPlates={setPlateModalWeightKg}
+                    onSetRowLayout={handleSetRowLayout}
+                    onToggleDone={toggleDone}
+                    restSlot={
+                      <RestDock
+                        restEndsAtMs={draft.restEndsAtMs ?? null}
+                        restDurationSec={draft.restDurationSec ?? settings.defaultRestCompoundSec}
+                        restDoneAtMs={draft.restDoneAtMs ?? null}
+                        exerciseName={draft.restExerciseName}
+                        nextSetLabel={nextUndone ? `Set ${nextUndoneIdx + 1}` : undefined}
+                        getElapsedSec={getElapsedSec}
+                        setsDone={completedCount}
+                        setsTotal={totalSetCount}
+                        onExpired={onRestExpired}
+                        onAdjust={adjustRest}
+                        onSkip={skipRest}
+                        onOpenSettings={openRestSheet}
+                        vibrate={settings.vibrateAtRestEnd}
+                      />
+                    }
+                  />
+                </ExercisePager>
               </View>
 
-              {draft.exercises.length > 1 ? (
-                <View style={styles.upcomingList}>
-                  <Text style={styles.upcomingEyebrow}>Session exercises</Text>
-                  {draft.exercises.map((ex, idx) => {
-                    if (idx === draft.activeExerciseIndex) return null;
-                    const doneSets = ex.sets.filter(s => s.done).length;
-                    return (
-                      <Pressable
-                        key={ex.uid}
-                        onPress={() => setActiveExerciseIndex(idx)}
-                        style={styles.collapsedExCard}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Switch to ${ex.name}, ${doneSets} of ${ex.sets.length} sets completed`}
-                        testID={`collapsed-ex-${ex.uid}`}
-                      >
-                        <Text style={styles.collapsedExIndex}>{idx + 1}</Text>
-                        <View style={styles.collapsedExCopy}>
-                          <Text style={styles.collapsedExName} numberOfLines={1}>
-                            {ex.name}
-                          </Text>
-                          <Text style={styles.collapsedExMeta}>
-                            {doneSets}/{ex.sets.length} sets completed
-                          </Text>
-                        </View>
-                        <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null}
+              <Pressable
+                onPress={openAddPicker}
+                style={styles.addExerciseBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Add exercise"
+                testID="strip-add-exercise"
+              >
+                <Ionicons name="add" size={18} color={Colors.textPrimary} />
+                <Text style={styles.addExerciseText}>Add exercise</Text>
+              </Pressable>
             </>
           )}
 
           <View style={styles.sessionFooterActions}>
-            <Text style={styles.footerSummary}>{completedCount} completed sets logged</Text>
+            {draft.exercises.length > 1 && activeEx ? (
+              <Pressable
+                onPress={() => setDropConfirmVisible(true)}
+                style={styles.linkBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Drop exercise"
+                testID="live-drop-exercise-btn"
+              >
+                <Text style={styles.linkText}>Drop exercise</Text>
+              </Pressable>
+            ) : null}
             <Pressable
               onPress={() => setDiscardConfirmVisible(true)}
-              style={styles.discardBtn}
+              style={styles.linkBtn}
               accessibilityRole="button"
               accessibilityLabel="Discard workout"
               testID="live-discard-btn"
@@ -546,11 +626,15 @@ export const LiveSessionScreen: React.FC = () => {
 
         {undo.toast ? (
           <UndoToast
-            message="Set removed"
+            message={undo.toast.entries.length > 1 ? 'Warm-ups removed' : 'Set removed'}
             bottomOffset={8}
             onUndo={() => {
               if (undo.toast) {
-                restoreDeletedSet(undo.toast.exUid, undo.toast.set, undo.toast.index);
+                const { exUid, entries } = undo.toast;
+                // Last removed first, so each recorded index is valid again
+                for (let i = entries.length - 1; i >= 0; i--) {
+                  restoreDeletedSet(exUid, entries[i].set, entries[i].index);
+                }
                 undo.dismiss();
               }
             }}
@@ -558,24 +642,15 @@ export const LiveSessionScreen: React.FC = () => {
         ) : null}
       </View>
 
-      <RestDock
-        restEndsAtMs={draft.restEndsAtMs ?? null}
-        restDurationSec={draft.restDurationSec ?? settings.defaultRestCompoundSec}
-        restDoneAtMs={draft.restDoneAtMs ?? null}
-        exerciseName={draft.restExerciseName}
-        nextSetLabel={nextUndone ? `Set ${nextUndoneIdx + 1}` : undefined}
-        onExpired={onRestExpired}
-        onAdjust={adjustRest}
-        onSkip={skipRest}
-        onOpenSettings={openRestSheet}
-        vibrate={settings.vibrateAtRestEnd}
-      />
-
       {activeEx ? (
         <LiveActionBar
           completeLabel={completeLabel}
+          completeA11yLabel={completeA11yLabel}
           disabled={finishing}
-          onAddSet={() => addSet(activeEx.uid)}
+          canPrev={draft.activeExerciseIndex > 0}
+          canNext={draft.activeExerciseIndex < draft.exercises.length - 1}
+          onPrev={swipePrev}
+          onNext={swipeNext}
           onComplete={handleComplete}
         />
       ) : null}
@@ -720,6 +795,21 @@ export const LiveSessionScreen: React.FC = () => {
       />
 
       <ConfirmSheet
+        visible={dropConfirmVisible}
+        title="Drop this exercise?"
+        body={`"${activeEx?.name ?? 'This exercise'}" leaves this workout. Nothing logged in other exercises is lost.`}
+        confirmLabel="Drop"
+        cancelLabel="Cancel"
+        destructive
+        onCancel={() => setDropConfirmVisible(false)}
+        onConfirm={() => {
+          setDropConfirmVisible(false);
+          removeActive();
+        }}
+        testID="drop-exercise-confirm"
+      />
+
+      <ConfirmSheet
         visible={discardConfirmVisible}
         title="Discard workout?"
         body="Everything logged in this session will be lost. Workouts you saved earlier are not affected."
@@ -780,70 +870,42 @@ const styles = StyleSheet.create({
     gap: 14,
     paddingBottom: 56,
   },
-  upcomingList: {
-    gap: 8,
-  },
-  upcomingEyebrow: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 12,
-    color: Colors.textSecondary,
-  },
-  collapsedExCard: {
-    minHeight: 56,
+  addExerciseBtn: {
+    minHeight: 46,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    backgroundColor: Colors.card,
+    justifyContent: 'center',
+    gap: 6,
     borderRadius: 10,
     borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    backgroundColor: Colors.card,
   },
-  collapsedExIndex: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    overflow: 'hidden',
-    backgroundColor: Colors.trainingLight,
-    color: Colors.trainingDark,
+  addExerciseText: {
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 24,
-  },
-  collapsedExCopy: {
-    flex: 1,
-  },
-  collapsedExName: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 14,
+    fontSize: 13,
     color: Colors.textPrimary,
-  },
-  collapsedExMeta: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 12,
-    color: Colors.textSecondary,
   },
   sessionFooterActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 22,
   },
-  footerSummary: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 12,
-    color: Colors.textMuted,
-  },
-  discardBtn: {
+  linkBtn: {
     minHeight: 44,
-    paddingHorizontal: 12,
+    paddingHorizontal: 6,
     justifyContent: 'center',
   },
+  linkText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 13.5,
+    color: Colors.textSecondary,
+  },
   discardBtnText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 13.5,
     color: Colors.dangerDark,
   },
 });

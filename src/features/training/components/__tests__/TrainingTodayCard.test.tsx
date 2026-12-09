@@ -24,7 +24,15 @@ jest.mock('../../hooks/useTraining', () => ({
         startedAt: new Date().toISOString(),
         endedAt: new Date().toISOString(),
         durationSec: 2400,
-        exercises: [],
+        exercises: [
+          {
+            uid: 'e1',
+            exerciseId: 'bench',
+            name: 'Bench',
+            primaryMuscle: 'chest',
+            sets: [{ id: 'a', kind: 'N', done: true }],
+          },
+        ],
         totalVolumeKg: 2500,
         completedSets: 10,
         estimatedGrossKcal: 200,
@@ -63,7 +71,7 @@ describe('TrainingTodayCard', () => {
     jest.clearAllMocks();
   });
 
-  it('shows weekly progress and opens Option B trainingHub on card press', async () => {
+  it('mirrors the hero state and opens Option B trainingHub on card press', async () => {
     const { getByText, getByTestId } = await render(
       <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
         <TrainingTodayCard />
@@ -71,7 +79,7 @@ describe('TrainingTodayCard', () => {
     );
 
     expect(getByText('Gym & Training')).toBeTruthy();
-    expect(getByText('1 of 4 workouts this week')).toBeTruthy();
+    expect(getByText(/^Today's focus · (PUSH|PULL|LEG) DAY$/)).toBeTruthy();
 
     await fireEvent.press(getByText('Gym & Training'));
     expect(mockOpenModal).toHaveBeenCalledWith({ type: 'trainingHub' });

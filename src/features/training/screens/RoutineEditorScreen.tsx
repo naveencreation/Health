@@ -9,11 +9,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { PressableScale } from '@/components/motion';
+import { PressableScale, StaggerIn } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
+import { BottomSheet } from '@/components/common/BottomSheet';
 import { Button } from '@/components/common/Button';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { Stepper } from '@/components/common/Stepper';
@@ -25,8 +26,21 @@ import { getCatalogExerciseById, getExerciseCatalog } from '../data/exerciseCata
 import { applyExerciseVisibility, searchExercises } from '../services/exerciseSearch';
 import { estimateRoutineMinutes } from '../services/routineEstimate';
 import { UndoToast } from '../components/UndoToast';
+import { BodyMap } from '../components/BodyMap';
+import { ExerciseArt } from '../components/ExerciseArt';
+import { formatRestClock } from '../services/trainingFormat';
 import { useTraining } from '../hooks/useTraining';
-import { Routine, RoutineExercise } from '../types/training.types';
+import { MuscleId, Routine, RoutineExercise } from '../types/training.types';
+
+const DAY_CHIPS = [
+  { idx: 1, letter: 'M', full: 'Monday' },
+  { idx: 2, letter: 'T', full: 'Tuesday' },
+  { idx: 3, letter: 'W', full: 'Wednesday' },
+  { idx: 4, letter: 'T', full: 'Thursday' },
+  { idx: 5, letter: 'F', full: 'Friday' },
+  { idx: 6, letter: 'S', full: 'Saturday' },
+  { idx: 0, letter: 'S', full: 'Sunday' },
+];
 
 const MAX_ROUTINE_EXERCISES = 40;
 
@@ -51,8 +65,16 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
   backLabel = 'Back',
   onBack,
 }) => {
-  const { routines, customExercises, exerciseOverrides, saveRoutine, deleteRoutine } =
-    useTraining();
+  const {
+    routines,
+    customExercises,
+    exerciseOverrides,
+    saveRoutine,
+    deleteRoutine,
+    activeProgram,
+    activateProgram,
+    settings,
+  } = useTraining();
   const existing = useMemo(
     () => (routineId ? routines.find(r => r.id === routineId) : undefined),
     [routineId, routines]
@@ -77,6 +99,17 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
     return [];
   });
   const [name, setName] = useState(existing?.name ?? '');
+  // A new routine gets its id up front so the weekday chips can reference it
+  const [draftId] = useState(() => existing?.id ?? `rtn_${Date.now().toString(36)}`);
+  const [initialDays] = useState<number[]>(() =>
+    Object.entries(activeProgram?.routineWeekdays ?? {})
+      .filter(([, rid]) => rid === draftId)
+      .map(([d]) => Number(d))
+      .sort((a, b) => a - b)
+  );
+  const [days, setDays] = useState<number[]>(initialDays);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [planRowId, setPlanRowId] = useState<string | null>(null);
   const [exercises, setExercises] = useState<EditorRow[]>(initialRows);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickedIds, setPickedIds] = useState<string[]>([]);
@@ -88,10 +121,18 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
 
   // What was loaded, so Back can tell whether anything changed
   const [baseline] = useState(() =>
-    JSON.stringify({ name: (existing?.name ?? '').trim(), exercises: initialRows.map(stripRowId) })
+    JSON.stringify({
+      name: (existing?.name ?? '').trim(),
+      exercises: initialRows.map(stripRowId),
+      days: initialDays,
+    })
   );
   const dirty =
-    JSON.stringify({ name: name.trim(), exercises: exercises.map(stripRowId) }) !== baseline;
+    JSON.stringify({
+      name: name.trim(),
+      exercises: exercises.map(stripRowId),
+      days: [...days].sort((a, b) => a - b),
+    }) !== baseline;
   const savedRef = useRef(false);
 
   const requestBack = useCallback(() => {
@@ -102,6 +143,10 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
   // Back while the picker is open closes the picker; with unsaved edits it asks first
   useBackHandler(pickerOpen, () => {
     setPickerOpen(false);
+    return true;
+  });
+  useBackHandler(planRowId !== null, () => {
+    setPlanRowId(null);
     return true;
   });
   useBackHandler(dirty, () => {
@@ -211,6 +256,50 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
     });
   };
 
+  /** Rewrites this routine's weekdays inside the active plan's routineWeekdays map. */
+  const applyWeekdays = () => {
+    const sorted = [...days].sort((a, b) => a - b);
+    if (JSON.stringify(sorted) === JSON.stringify(initialDays) || !activateProgram) return;
+    const map: Record<string, string> = {};
+    for (const [k, v] of Object.entries(activeProgram?.routineWeekdays ?? {})) {
+      if (v !== draftId) map[k] = v;
+    }
+    for (const d of sorted) map[String(d)] = draftId;
+    const assigned = Object.keys(map)
+      .map(Number)
+      .sort((a, b) => a - b);
+    if (activeProgram) {
+      activateProgram({
+        ...activeProgram,
+        routineWeekdays: assigned.length > 0 ? map : undefined,
+      });
+    } else if (assigned.length > 0) {
+      activateProgram({
+        programId: 'custom_weekdays',
+        scheduleKind: 'weekdays',
+        weekdays: assigned,
+        routineWeekdays: map,
+        rotationIndex: 0,
+        weekNumber: 1,
+        startedAt: new Date().toISOString(),
+      });
+    }
+  };
+
+  const toggleDay = (idx: number) =>
+    setDays(prev => (prev.includes(idx) ? prev.filter(d => d !== idx) : [...prev, idx]));
+
+  const heatTiers = useMemo(() => {
+    const tiers: Partial<Record<MuscleId, 0 | 1 | 2 | 3 | 4>> = {};
+    for (const row of exercises) {
+      const def = getCatalogExerciseById(row.exerciseId, customExercises);
+      if (!def) continue;
+      tiers[def.primaryMuscle] = 4;
+      for (const m of def.secondaryMuscles) if (!tiers[m]) tiers[m] = 2;
+    }
+    return tiers;
+  }, [customExercises, exercises]);
+
   const handleSave = () => {
     if (!name.trim()) {
       haptics.error();
@@ -223,7 +312,7 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
       return;
     }
     const routine: Routine = {
-      id: existing?.id ?? `rtn_${Date.now().toString(36)}`,
+      id: draftId,
       name: name.trim().slice(0, 150),
       archived: existing?.archived ?? false,
       exercises: exercises.map(ex => {
@@ -235,10 +324,16 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
     };
     savedRef.current = true;
     saveRoutine(routine);
+    applyWeekdays();
     onBack();
   };
 
   const estimatedMin = estimateRoutineMinutes(exercises);
+  const planIdx = exercises.findIndex(r => r.rowId === planRowId);
+  const planRow = planIdx >= 0 ? exercises[planIdx] : null;
+  const planRowName = planRow
+    ? (getCatalogExerciseById(planRow.exerciseId, customExercises)?.name ?? planRow.exerciseId)
+    : '';
 
   return (
     <KeyboardAvoidingView
@@ -273,6 +368,62 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
           </Text>
         ) : null}
 
+        <Text style={styles.sectionLabel}>Schedule</Text>
+        <View style={styles.daysRow}>
+          {DAY_CHIPS.map(d => {
+            const on = days.includes(d.idx);
+            return (
+              <PressableScale
+                key={d.idx}
+                onPress={() => toggleDay(d.idx)}
+                style={[styles.dayChip, on && styles.dayChipOn]}
+                accessibilityRole="button"
+                accessibilityLabel={d.full}
+                accessibilityState={{ selected: on }}
+                testID={`routine-day-${d.idx}`}
+              >
+                <Text style={[styles.dayChipText, on && styles.dayChipTextOn]}>{d.letter}</Text>
+              </PressableScale>
+            );
+          })}
+        </View>
+
+        <View style={styles.foldCard}>
+          <PressableScale
+            onPress={() => setMapOpen(v => !v)}
+            style={styles.foldHead}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: mapOpen }}
+            accessibilityLabel="Body map"
+            testID="routine-map-toggle"
+          >
+            <Text style={styles.foldTitle}>Body map</Text>
+            <Ionicons
+              name={mapOpen ? 'chevron-down' : 'chevron-forward'}
+              size={18}
+              color={Colors.textMuted}
+            />
+          </PressableScale>
+          {mapOpen ? (
+            exercises.length > 0 ? (
+              <View style={styles.mapRow}>
+                {(['front', 'back'] as const).map(side => (
+                  <BodyMap
+                    key={side}
+                    sex={settings?.bodyMapSex ?? 'male'}
+                    side={side}
+                    mode="heat"
+                    heatTiers={heatTiers}
+                    height={170}
+                  />
+                ))}
+              </View>
+            ) : (
+              <Text style={styles.hint}>Add exercises to see the muscles this routine works.</Text>
+            )
+          ) : null}
+        </View>
+
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
             Exercises ({exercises.length}/{MAX_ROUTINE_EXERCISES})
@@ -289,70 +440,82 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
           </PressableScale>
         </View>
 
-        <View style={styles.list}>
+        {exercises.length === 0 ? (
+          <Text style={styles.hint}>Add exercises to build this routine.</Text>
+        ) : null}
+
+        <StaggerIn style={styles.list}>
           {exercises.map((item, idx) => {
             const def = getCatalogExerciseById(item.exerciseId, customExercises);
             const exName = def?.name ?? item.exerciseId;
             const linkedNext = Boolean(
               item.supersetGroup && exercises[idx + 1]?.supersetGroup === item.supersetGroup
             );
+            const linkedPrev = Boolean(
+              idx > 0 &&
+              item.supersetGroup &&
+              exercises[idx - 1]?.supersetGroup === item.supersetGroup
+            );
+            const reps =
+              item.repMin === item.repMax ? `${item.repMin}` : `${item.repMin}-${item.repMax}`;
             return (
-              <View key={item.rowId} style={styles.exCard}>
-                <Text style={styles.exName} numberOfLines={2}>
-                  {idx + 1}. {exName}
-                </Text>
-
-                <View style={styles.exActions}>
-                  {idx < exercises.length - 1 ? (
+              <View key={item.rowId} style={styles.exWrap}>
+                <View style={[styles.exCard, (linkedNext || linkedPrev) && styles.exCardLinked]}>
+                  <View style={styles.exTop}>
+                    <View style={styles.moveCol}>
+                      <PressableScale
+                        onPress={() => moveRow(idx, -1)}
+                        disabled={idx === 0}
+                        style={styles.moveBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Move ${exName} up`}
+                        accessibilityState={{ disabled: idx === 0 }}
+                        testID={`routine-ex-up-${idx}`}
+                      >
+                        <Ionicons
+                          name="chevron-up"
+                          size={18}
+                          color={idx === 0 ? Colors.textMuted : Colors.textSecondary}
+                        />
+                      </PressableScale>
+                      <PressableScale
+                        onPress={() => moveRow(idx, 1)}
+                        disabled={idx === exercises.length - 1}
+                        style={styles.moveBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Move ${exName} down`}
+                        accessibilityState={{ disabled: idx === exercises.length - 1 }}
+                        testID={`routine-ex-down-${idx}`}
+                      >
+                        <Ionicons
+                          name="chevron-down"
+                          size={18}
+                          color={
+                            idx === exercises.length - 1 ? Colors.textMuted : Colors.textSecondary
+                          }
+                        />
+                      </PressableScale>
+                    </View>
+                    <ExerciseArt
+                      slug={def?.slug}
+                      equipment={def?.equipment}
+                      name={exName}
+                      size={44}
+                    />
                     <PressableScale
-                      onPress={() => toggleSupersetNext(idx)}
-                      style={styles.ssLinkBtn}
+                      onPress={() => setPlanRowId(item.rowId)}
+                      style={styles.exNameBtn}
                       accessibilityRole="button"
-                      accessibilityLabel={
-                        linkedNext
-                          ? `Unlink superset ${item.supersetGroup}`
-                          : `Superset ${exName} with next`
-                      }
+                      accessibilityLabel={`Plan ${exName}`}
+                      testID={`routine-ex-plan-${idx}`}
                     >
-                      <Text style={styles.ssLinkText}>
-                        {linkedNext ? `Superset ${item.supersetGroup} · Unlink` : 'Superset next'}
+                      <Text style={styles.exName} numberOfLines={2}>
+                        {exName}
                       </Text>
-                    </PressableScale>
-                  ) : (
-                    <View style={styles.flex1} />
-                  )}
-                  <View style={styles.exIcons}>
-                    <PressableScale
-                      onPress={() => moveRow(idx, -1)}
-                      disabled={idx === 0}
-                      style={styles.iconBtn}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Move ${exName} up`}
-                      accessibilityState={{ disabled: idx === 0 }}
-                      testID={`routine-ex-up-${idx}`}
-                    >
-                      <Ionicons
-                        name="arrow-up"
-                        size={20}
-                        color={idx === 0 ? Colors.textMuted : Colors.textSecondary}
-                      />
-                    </PressableScale>
-                    <PressableScale
-                      onPress={() => moveRow(idx, 1)}
-                      disabled={idx === exercises.length - 1}
-                      style={styles.iconBtn}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Move ${exName} down`}
-                      accessibilityState={{ disabled: idx === exercises.length - 1 }}
-                      testID={`routine-ex-down-${idx}`}
-                    >
-                      <Ionicons
-                        name="arrow-down"
-                        size={20}
-                        color={
-                          idx === exercises.length - 1 ? Colors.textMuted : Colors.textSecondary
-                        }
-                      />
+                      <Text style={styles.exSummary} numberOfLines={1}>
+                        {item.sets} × {reps} · Rest {formatRestClock(item.restSec ?? 90)}
+                        {item.supersetGroup ? ` · Superset ${item.supersetGroup}` : ''}
+                      </Text>
                     </PressableScale>
                     <PressableScale
                       onPress={() => removeRow(idx)}
@@ -364,65 +527,42 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
                       <Ionicons name="trash-outline" size={20} color={Colors.danger} />
                     </PressableScale>
                   </View>
+                  <View style={styles.controlRow}>
+                    <Text style={styles.controlLabel}>Sets</Text>
+                    <Stepper
+                      value={item.sets}
+                      min={1}
+                      max={12}
+                      accessibilityLabel={`${exName} target sets`}
+                      onChange={v => updateRow(item.rowId, { sets: v })}
+                    />
+                  </View>
                 </View>
-
-                <View style={styles.controlRow}>
-                  <Text style={styles.controlLabel}>Sets</Text>
-                  <Stepper
-                    value={item.sets}
-                    min={1}
-                    max={12}
-                    accessibilityLabel={`${exName} target sets`}
-                    onChange={v => updateRow(item.rowId, { sets: v })}
-                  />
-                </View>
-                <View style={styles.controlRow}>
-                  <Text style={styles.controlLabel}>Min reps</Text>
-                  <Stepper
-                    value={item.repMin}
-                    min={1}
-                    max={50}
-                    accessibilityLabel={`${exName} minimum target reps`}
-                    onChange={v =>
-                      updateRow(item.rowId, { repMin: v, repMax: Math.max(v, item.repMax) })
+                {idx < exercises.length - 1 ? (
+                  <PressableScale
+                    onPress={() => toggleSupersetNext(idx)}
+                    style={[styles.ssLinkBtn, linkedNext && styles.ssLinkBtnOn]}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      linkedNext
+                        ? `Unlink superset ${item.supersetGroup}`
+                        : `Superset ${exName} with next`
                     }
-                  />
-                </View>
-                <View style={styles.controlRow}>
-                  <Text style={styles.controlLabel}>Max reps</Text>
-                  <Stepper
-                    value={item.repMax}
-                    min={item.repMin}
-                    max={50}
-                    accessibilityLabel={`${exName} maximum target reps`}
-                    onChange={v => updateRow(item.rowId, { repMax: Math.max(item.repMin, v) })}
-                  />
-                </View>
-                <View style={styles.controlRow}>
-                  <Text style={styles.controlLabel}>Rest (sec)</Text>
-                  <Stepper
-                    value={item.restSec ?? 90}
-                    min={15}
-                    max={600}
-                    step={15}
-                    accessibilityLabel={`${exName} rest seconds`}
-                    onChange={v => updateRow(item.rowId, { restSec: v })}
-                  />
-                </View>
-
-                <TextInput
-                  value={item.notes ?? ''}
-                  onChangeText={text => updateRow(item.rowId, { notes: text })}
-                  placeholder="Optional notes (tempo, bench angle, cues)"
-                  placeholderTextColor={Colors.textMuted}
-                  style={styles.noteInput}
-                  accessibilityLabel={`${exName} notes`}
-                  testID={`routine-ex-note-${idx}`}
-                />
+                  >
+                    <Ionicons
+                      name={linkedNext ? 'link' : 'link-outline'}
+                      size={16}
+                      color={Colors.training}
+                    />
+                    <Text style={styles.ssLinkText}>
+                      {linkedNext ? `Superset ${item.supersetGroup} · Unlink` : 'Superset next'}
+                    </Text>
+                  </PressableScale>
+                ) : null}
               </View>
             );
           })}
-        </View>
+        </StaggerIn>
 
         {existing ? (
           <Button
@@ -530,6 +670,76 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
         </View>
       ) : null}
 
+      {planRow ? (
+        <BottomSheet
+          visible
+          onClose={() => setPlanRowId(null)}
+          title={planRowName}
+          testID="routine-plan-sheet"
+        >
+          <View style={styles.planSheet}>
+            <View style={styles.controlRow}>
+              <Text style={styles.controlLabel}>Sets</Text>
+              <Stepper
+                value={planRow.sets}
+                min={1}
+                max={12}
+                accessibilityLabel={`${planRowName} plan sets`}
+                onChange={v => updateRow(planRow.rowId, { sets: v })}
+              />
+            </View>
+            <View style={styles.controlRow}>
+              <Text style={styles.controlLabel}>Min reps</Text>
+              <Stepper
+                value={planRow.repMin}
+                min={1}
+                max={50}
+                accessibilityLabel={`${planRowName} minimum target reps`}
+                onChange={v =>
+                  updateRow(planRow.rowId, { repMin: v, repMax: Math.max(v, planRow.repMax) })
+                }
+              />
+            </View>
+            <View style={styles.controlRow}>
+              <Text style={styles.controlLabel}>Max reps</Text>
+              <Stepper
+                value={planRow.repMax}
+                min={planRow.repMin}
+                max={50}
+                accessibilityLabel={`${planRowName} maximum target reps`}
+                onChange={v => updateRow(planRow.rowId, { repMax: Math.max(planRow.repMin, v) })}
+              />
+            </View>
+            <View style={styles.controlRow}>
+              <Text style={styles.controlLabel}>Rest (sec)</Text>
+              <Stepper
+                value={planRow.restSec ?? 90}
+                min={15}
+                max={600}
+                step={15}
+                accessibilityLabel={`${planRowName} rest seconds`}
+                onChange={v => updateRow(planRow.rowId, { restSec: v })}
+              />
+            </View>
+            <TextInput
+              value={planRow.notes ?? ''}
+              onChangeText={text => updateRow(planRow.rowId, { notes: text })}
+              placeholder="Optional notes (tempo, bench angle, cues)"
+              placeholderTextColor={Colors.textMuted}
+              style={styles.noteInput}
+              accessibilityLabel={`${planRowName} notes`}
+              testID={`routine-ex-note-${planIdx}`}
+            />
+            <Button
+              variant="training"
+              label="Done"
+              onPress={() => setPlanRowId(null)}
+              testID="routine-plan-done"
+            />
+          </View>
+        </BottomSheet>
+      ) : null}
+
       <ConfirmationModal
         visible={discardOpen}
         title="Discard changes?"
@@ -565,6 +775,59 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
+  sectionLabel: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 11,
+    letterSpacing: 0.6,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    marginTop: 4,
+  },
+  daysRow: { flexDirection: 'row', gap: 6 },
+  dayChip: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: ControlRadii.pill,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayChipOn: { backgroundColor: Colors.training, borderColor: Colors.training },
+  dayChipText: { fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.textSecondary },
+  dayChipTextOn: { color: Colors.onPrimary },
+  foldCard: {
+    backgroundColor: Colors.card,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 14,
+  },
+  foldHead: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  foldTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.textPrimary },
+  mapRow: { flexDirection: 'row', justifyContent: 'center', gap: 16, paddingBottom: 12 },
+  hint: { fontFamily: Fonts.urbanist.medium, fontSize: 13, color: Colors.textSecondary },
+  exWrap: { gap: 6 },
+  exCardLinked: { borderColor: Colors.trainingBorder },
+  exTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  moveCol: { width: 32 },
+  moveBtn: { width: 32, height: 44, alignItems: 'center', justifyContent: 'center' },
+  exNameBtn: { flex: 1, minHeight: 44, justifyContent: 'center' },
+  exSummary: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  ssLinkBtnOn: { backgroundColor: Colors.trainingBorder },
+  planSheet: { gap: 12, paddingBottom: 8 },
   container: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -706,6 +969,10 @@ const styles = StyleSheet.create({
   },
   ssLinkBtn: {
     minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 6,
     justifyContent: 'center',
     paddingHorizontal: 12,
     borderRadius: ControlRadii.pill,

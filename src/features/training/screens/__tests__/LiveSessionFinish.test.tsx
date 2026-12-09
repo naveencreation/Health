@@ -124,10 +124,11 @@ describe('LiveSessionScreen finish flow', () => {
     expect(mockDiscard).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the Complete set button in the sticky bar and completes the next set', async () => {
+  it('keeps the primary button in the sticky bar and completes the next set', async () => {
     mockSets = [set('a', true), set('b', false)];
     const view = await renderScreen();
-    expect(view.getByText('Complete set 2')).toBeTruthy();
+    expect(view.getByText('Set done')).toBeTruthy();
+    expect(view.getByLabelText('Complete set 2')).toBeTruthy();
     await fireEvent.press(view.getByTestId('complete-next-set-btn'));
     expect(mockToggleSetDone).toHaveBeenCalledWith('x1', 'b');
   });

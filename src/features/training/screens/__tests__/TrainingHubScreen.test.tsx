@@ -3,6 +3,11 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { TrainingHubScreen } from '../TrainingHubScreen';
 const mockSaveCustom = jest.fn();
+const mockStartWorkout = jest.fn();
+jest.mock('../../hooks/useStartWorkout', () => ({
+  ...jest.requireActual('../../hooks/useStartWorkout'),
+  useStartWorkout: () => ({ start: (o: unknown) => mockStartWorkout(o) }),
+}));
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: () => null,
@@ -17,8 +22,12 @@ jest.mock('react-native-svg', () => {
 });
 
 jest.mock('@/context', () => ({
-  useGoals: () => ({ userGoals: { currentWeightKg: 74, weightUnit: 'kg' } }),
-  useDailyLog: () => ({ dailyLogs: {} }),
+  useGoals: () => ({
+    userGoals: { currentWeightKg: 74, weightUnit: 'kg' },
+    updateGoals: jest.fn(),
+  }),
+  useDailyLog: () => ({ dailyLogs: {}, logWeight: jest.fn(), deleteWeightEntry: jest.fn() }),
+  useAuth: () => ({ currentUser: null }),
 }));
 
 jest.mock('@/navigation/OverlayContext', () => ({
@@ -140,7 +149,7 @@ describe('TrainingHubScreen internal navigation', () => {
     expect(getByTestId('workout-history-screen')).toBeTruthy();
 
     await fireEvent.press(getByTestId('hub-tab-progress'));
-    expect(getByTestId('strength-analytics-screen')).toBeTruthy();
+    expect(getByTestId('progress-screen')).toBeTruthy();
 
     await fireEvent.press(getByTestId('hub-tab-tools'));
     expect(getByTestId('training-tools-screen')).toBeTruthy();
@@ -161,15 +170,53 @@ describe('TrainingHubScreen internal navigation', () => {
 
     const hub = await render(
       <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
-        <TrainingHubScreen onBack={jest.fn()} />
+        <TrainingHubScreen onBack={jest.fn()} initialScreen="bodyMap" />
       </SafeAreaProvider>
     );
-    await fireEvent.press(hub.getByLabelText('Pick by muscle'));
     expect(hub.getByTestId('bodymap-explorer-screen')).toBeTruthy();
     await fireEvent.press(hub.getByText('List'));
     await fireEvent.press(hub.getByLabelText('Chest'));
     await fireEvent.press(hub.getByText('Show exercises'));
     expect(hub.getByTestId('exercise-library-screen')).toBeTruthy();
+  });
+
+  it('opens the Train flow: focus step, Continue into the build step, Back returns to focus', async () => {
+    const hub = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <TrainingHubScreen onBack={jest.fn()} initialScreen="trainFocus" />
+      </SafeAreaProvider>
+    );
+    expect(hub.getByTestId('train-focus-screen')).toBeTruthy();
+    expect(hub.getByText('CHOOSE YOUR FOCUS')).toBeTruthy();
+    await fireEvent.press(hub.getByTestId('train-focus-cardio'));
+    expect(hub.getByTestId('train-build-screen')).toBeTruthy();
+    expect(hub.getAllByText('Cardio').length).toBeGreaterThan(0);
+  });
+
+  it('closes the hub when a workout starts from a hub rooted on the focus screen', async () => {
+    const onBack = jest.fn();
+    mockStartWorkout.mockClear();
+    const hub = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <TrainingHubScreen onBack={onBack} initialScreen="trainFocus" />
+      </SafeAreaProvider>
+    );
+    await fireEvent.press(hub.getByTestId('train-focus-cardio'));
+    await fireEvent.press(hub.getByTestId('build-start'));
+    expect(mockStartWorkout).toHaveBeenCalledTimes(1);
+    expect(onBack).not.toHaveBeenCalled();
+    mockStartWorkout.mock.calls[0][0].onStarted();
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens straight on the build step for Pick exercises', async () => {
+    const hub = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <TrainingHubScreen onBack={jest.fn()} initialScreen="trainBuild" />
+      </SafeAreaProvider>
+    );
+    expect(hub.getByTestId('train-build-screen')).toBeTruthy();
+    expect(hub.getByText('Build your session')).toBeTruthy();
   });
 
   it('navigates from ExerciseDetail Add to routine -> Create a new routine into RoutineEditorScreen', async () => {

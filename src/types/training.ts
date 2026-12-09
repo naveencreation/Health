@@ -267,6 +267,8 @@ export type TrainingHubRoute =
   | 'library'
   | 'exerciseDetail'
   | 'bodyMap'
+  | 'trainFocus'
+  | 'trainBuild'
   | 'routines'
   | 'routineEditor'
   | 'programDetail'
@@ -280,7 +282,23 @@ export type TrainingHubRoute =
   | 'gymProfiles'
   | 'gymEditor'
   | 'customExercise'
-  | 'licences';
+  | 'licences'
+  | 'tool'
+  | 'profile'
+  | 'gymPass'
+  | 'notes'
+  | 'noteEditor'
+  | 'circuits'
+  | 'recovery'
+  | 'strengthAnalytics'
+  | 'bodyweight'
+  | 'bodyweightTrend'
+  | 'timeline'
+  | 'compare'
+  | 'moments'
+  | 'recap'
+  | 'medals'
+  | 'measurements';
 
 export interface WorkoutProposalExercise {
   exerciseId: string;

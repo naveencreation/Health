@@ -22,6 +22,9 @@ export const ProgramCard: React.FC<ProgramCardProps> = ({ program, isActive, onP
     testID={`program-card-${program.id}`}
   >
     <View style={styles.row}>
+      <View style={styles.iconWrap}>
+        <Ionicons name="layers-outline" size={20} color={Colors.training} />
+      </View>
       <View style={{ flex: 1 }}>
         <View style={styles.titleRow}>
           <Text style={styles.title}>{program.name}</Text>
@@ -33,6 +36,7 @@ export const ProgramCard: React.FC<ProgramCardProps> = ({ program, isActive, onP
         </View>
         <Text style={styles.goal}>{program.goal}</Text>
       </View>
+      <Text style={styles.days}>{program.daysPerWeek} days</Text>
       <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
     </View>
 
@@ -55,6 +59,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
     borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 14,
@@ -63,6 +68,20 @@ const styles = StyleSheet.create({
   cardActive: {
     borderColor: Colors.training,
     backgroundColor: Colors.trainingLight,
+  },
+  iconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.trainingLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  days: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 12,
+    color: Colors.training,
   },
   row: {
     flexDirection: 'row',

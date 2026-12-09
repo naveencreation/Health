@@ -6,7 +6,7 @@ import {
   DateStripDay,
   DateStripDayInfo,
 } from '@/components/dashboard/DateStripView';
-import { PressableScale, ProgressRing, StreakFlame } from '@/components/motion';
+import { PressableScale } from '@/components/motion';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
@@ -26,10 +26,6 @@ export interface TrainingWeekStripProps {
   /** Every session; deleted ones are ignored here. */
   sessions: WorkoutSession[];
   weightUnit: WeightUnit;
-  /** Workouts in the current calendar week and the weekly goal, for the header line. */
-  workoutsThisWeek: number;
-  weeklyGoal: number;
-  streakWeeks: number;
   onOpenSession: (sessionId: string) => void;
   /** Open the past-workout flow, prefilled with the selected day. */
   onLogPast: (dateStr: string) => void;
@@ -52,9 +48,6 @@ const describeStripProgress = (progress: number) => (progress > 0 ? ', workout l
 export const TrainingWeekStrip: React.FC<TrainingWeekStripProps> = ({
   sessions,
   weightUnit,
-  workoutsThisWeek,
-  weeklyGoal,
-  streakWeeks,
   onOpenSession,
   onLogPast,
 }) => {
@@ -133,32 +126,10 @@ export const TrainingWeekStrip: React.FC<TrainingWeekStripProps> = ({
   return (
     <View style={styles.wrap} testID="training-week-strip">
       <View style={styles.headerRow}>
-        <View style={styles.titleGroup}>
-          <ProgressRing
-            key={weekStart}
-            progress={Math.min(1, (isCurrentWeek ? workoutsThisWeek : weekCount) / weeklyGoal)}
-            size={26}
-            strokeWidth={4}
-            style={styles.goalRing}
-            testID="week-goal-ring"
-          />
-          <Text style={styles.title}>{weekTitle}</Text>
-          <Text style={styles.count}>
-            {isCurrentWeek ? workoutsThisWeek : weekCount}/{weeklyGoal} workouts
-          </Text>
-        </View>
-        {isCurrentWeek && streakWeeks > 0 ? (
-          <View
-            style={styles.streakBadge}
-            accessible
-            accessibilityLabel={`${streakWeeks} week streak`}
-          >
-            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-              <StreakFlame streak={streakWeeks} size={16} color={Colors.warningDark} />
-            </View>
-            <Text style={styles.streakText}>wk streak</Text>
-          </View>
-        ) : null}
+        <Text style={styles.title}>{weekTitle}</Text>
+        <Text style={styles.count} testID="week-strip-count">
+          {weekCount} {weekCount === 1 ? 'workout' : 'workouts'}
+        </Text>
       </View>
 
       <DateStripView
@@ -238,20 +209,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  titleGroup: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
-  goalRing: { alignSelf: 'center' },
   title: { fontFamily: Fonts.urbanist.bold, fontSize: 18, color: Colors.textPrimary },
   count: { fontFamily: Fonts.urbanist.medium, fontSize: 13, color: Colors.textSecondary },
-  streakBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: ControlRadii.pill,
-    backgroundColor: Colors.warningLight,
-  },
-  streakText: { fontFamily: Fonts.urbanist.bold, fontSize: 11, color: Colors.warningDark },
   strip: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
   dayArea: { gap: 2 },
   sessionRow: {

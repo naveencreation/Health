@@ -22,7 +22,7 @@ const baseProps = (over: Partial<SetRowProps> = {}): SetRowProps => ({
   rpeMode: 'off',
   onToggleDone: jest.fn(),
   onOpenKeypad: jest.fn(),
-  onCopyPrev: jest.fn(),
+  onStep: jest.fn(() => true),
   onOpenMenu: jest.fn(),
   ...over,
 });
@@ -30,13 +30,14 @@ const baseProps = (over: Partial<SetRowProps> = {}): SetRowProps => ({
 describe('SetRow', () => {
   it('renders one line with weight, reps and a ✓ checkbox that reports its checked state', async () => {
     const props = baseProps();
-    const { getByTestId, getByText, queryByText, rerender } = await render(<SetRow {...props} />);
+    const { getByTestId, getByLabelText, queryByText, rerender } = await render(
+      <SetRow {...props} />
+    );
 
-    expect(getByText('60')).toBeTruthy();
-    expect(getByText('8')).toBeTruthy();
-    // No second line: no micro steppers, no "Set rest" pill, no copy or trash buttons.
+    expect(getByLabelText('Edit weight, 60')).toBeTruthy();
+    expect(getByLabelText('Edit reps, 8')).toBeTruthy();
+    // No second line: no "Set rest" pill, no copy or trash buttons.
     expect(queryByText('Set rest')).toBeNull();
-    expect(() => getByTestId('set-weight-plus-s1')).toThrow();
     expect(() => getByTestId('set-delete-s1')).toThrow();
 
     const check = getByTestId('set-done-s1');
@@ -70,30 +71,30 @@ describe('SetRow', () => {
     // A tap on the badge never changes the kind on its own.
   });
 
-  it('copies the previous value, opens the keypad for weight and reps', async () => {
+  it('steps weight and reps with the − / + buttons and opens the keypad from the value', async () => {
     const props = baseProps();
-    const { getByText, getByTestId } = await render(<SetRow {...props} />);
+    const { getByTestId } = await render(<SetRow {...props} />);
 
-    await fireEvent.press(getByText('57.5×8'));
-    expect(props.onCopyPrev).toHaveBeenCalledWith('s1');
+    await fireEvent.press(getByTestId('set-primary-s1-plus'));
+    expect(props.onStep).toHaveBeenLastCalledWith('s1', 'primary', 1);
+    await fireEvent.press(getByTestId('set-primary-s1-minus'));
+    expect(props.onStep).toHaveBeenLastCalledWith('s1', 'primary', -1);
+    await fireEvent.press(getByTestId('set-secondary-s1-plus'));
+    expect(props.onStep).toHaveBeenLastCalledWith('s1', 'secondary', 1);
+
     await fireEvent.press(getByTestId('set-primary-s1'));
     expect(props.onOpenKeypad).toHaveBeenCalledWith('s1', 'weight');
     await fireEvent.press(getByTestId('set-secondary-s1'));
     expect(props.onOpenKeypad).toHaveBeenCalledWith('s1', 'reps');
   });
 
-  it('shows a dash for an empty previous set and does not copy it', async () => {
-    const props = baseProps({
-      set: { id: 's5', kind: 'N', weightKg: 40, reps: 10, done: false },
-    });
-    const { getByText, getByTestId } = await render(<SetRow {...props} />);
-    expect(getByText('—')).toBeTruthy();
-    await fireEvent.press(getByTestId('set-prev-s5'));
-    expect(props.onCopyPrev).not.toHaveBeenCalled();
+  it('numbers working sets by the working count so warm-ups do not shift it', async () => {
+    const { getByText } = await render(<SetRow {...baseProps({ index: 3, workingNumber: 2 })} />);
+    expect(getByText('2')).toBeTruthy();
   });
 
   it('displays negative signed load for assisted exercises', async () => {
-    const { getByText } = await render(
+    const { getByLabelText } = await render(
       <SetRow
         {...baseProps({
           set: {
@@ -109,8 +110,7 @@ describe('SetRow', () => {
         })}
       />
     );
-    expect(getByText('-20')).toBeTruthy();
-    expect(getByText('-25×8')).toBeTruthy();
+    expect(getByLabelText('Edit assist in kg, -20')).toBeTruthy();
   });
 
   it('shows the kind letter for non-working sets and a PR chip', async () => {

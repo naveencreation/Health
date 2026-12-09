@@ -6,18 +6,6 @@ import { parseDateString, SHORT_DAY_NAMES, toDateString } from '@/utils/dateUtil
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('@/navigation/OverlayContext', () => ({ useBackHandler: jest.fn() }));
 
-jest.mock('@/utils/haptics', () => ({
-  haptics: {
-    selection: jest.fn(() => Promise.resolve()),
-    impactLight: jest.fn(() => Promise.resolve()),
-    impactMedium: jest.fn(() => Promise.resolve()),
-    impactHeavy: jest.fn(() => Promise.resolve()),
-    success: jest.fn(() => Promise.resolve()),
-    warning: jest.fn(() => Promise.resolve()),
-  },
-}));
-import { haptics } from '@/utils/haptics';
-
 const mockSetSelectedDate = jest.fn();
 jest.mock('@/context', () => ({
   useDailyLog: () => ({ setSelectedDate: mockSetSelectedDate }),
@@ -53,9 +41,6 @@ const setup = async (sessions: any[] = [], overrides: object = {}) => {
     <TrainingWeekStrip
       sessions={sessions}
       weightUnit="kg"
-      workoutsThisWeek={1}
-      weeklyGoal={3}
-      streakWeeks={0}
       onOpenSession={onOpenSession}
       onLogPast={onLogPast}
       {...overrides}
@@ -67,13 +52,12 @@ const setup = async (sessions: any[] = [], overrides: object = {}) => {
 describe('TrainingWeekStrip', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('shows the header count and a streak chip only when there is a streak', async () => {
-    const first = await setup();
-    expect(first.getByText('This week')).toBeTruthy();
-    expect(first.getByText('1/3 workouts')).toBeTruthy();
-    expect(first.queryByText(/wk streak/)).toBeNull();
-    const second = await setup([], { streakWeeks: 2 });
-    expect(second.getByLabelText('2 week streak')).toBeTruthy();
+  it('shows the week title and how many workouts fall in the visible week', async () => {
+    const empty = await setup();
+    expect(empty.getByText('This week')).toBeTruthy();
+    expect(empty.getByText('0 workouts')).toBeTruthy();
+    const one = await setup([session('a', toDateString())]);
+    expect(one.getByText('1 workout')).toBeTruthy();
   });
 
   it('marks a day with a completed session and ignores deleted ones', async () => {
@@ -130,30 +114,15 @@ describe('TrainingWeekStrip', () => {
     expect(mockSetSelectedDate).not.toHaveBeenCalled();
   });
 
-  it('header follows the visible week and hides the streak off the current week', async () => {
-    const { getByText, queryByText, getByLabelText } = await setup(
-      [session('old', dayOffset(-7)), session('old2', dayOffset(-7))],
-      { streakWeeks: 2 }
-    );
+  it('header follows the visible week', async () => {
+    const { getByText, queryByText, getByLabelText } = await setup([
+      session('old', dayOffset(-7)),
+      session('old2', dayOffset(-7)),
+    ]);
     expect(getByText('This week')).toBeTruthy();
-    expect(getByLabelText('2 week streak')).toBeTruthy();
     await fireEvent.press(getByLabelText('Previous week'));
     expect(getByText(/^Week of \d{1,2} [A-Z][a-z]{2}$/)).toBeTruthy();
     expect(queryByText('This week')).toBeNull();
-    expect(getByText('2/3 workouts')).toBeTruthy();
-    expect(queryByText(/wk streak/)).toBeNull();
-  });
-
-  it('browsing to a completed past week does not fire the completion pulse', async () => {
-    const past = dayOffset(-7);
-    const { getByLabelText, getByText } = await setup(
-      [session('a', past), session('b', past), session('c', past)],
-      { weeklyGoal: 3 }
-    );
-    await fireEvent.press(getByLabelText('Previous week'));
-    expect(getByText('3/3 workouts')).toBeTruthy();
-    expect(haptics.success).not.toHaveBeenCalled();
-    await fireEvent.press(getByLabelText('Return to today'));
-    expect(haptics.success).not.toHaveBeenCalled();
+    expect(getByText('2 workouts')).toBeTruthy();
   });
 });

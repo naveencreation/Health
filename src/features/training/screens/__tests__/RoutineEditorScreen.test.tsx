@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { RoutineEditorScreen } from '../RoutineEditorScreen';
 
 const mockSaveRoutine = jest.fn();
+const mockActivateProgram = jest.fn();
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: () => null,
@@ -19,6 +20,9 @@ jest.mock('../../hooks/useTraining', () => ({
     customExercises: [],
     saveRoutine: mockSaveRoutine,
     deleteRoutine: jest.fn(),
+    activeProgram: null,
+    activateProgram: mockActivateProgram,
+    settings: { bodyMapSex: 'male' },
   }),
 }));
 
@@ -45,7 +49,9 @@ describe('RoutineEditorScreen', () => {
     await fireEvent.changeText(getByTestId('routine-picker-search'), 'barbell bench press');
     await fireEvent.press(getByTestId('pick-ex-bench-press'));
     await fireEvent.press(getByTestId('routine-picker-confirm'));
+    await fireEvent.press(getByTestId('routine-ex-plan-0'));
     await fireEvent.changeText(getByTestId('routine-ex-note-0'), 'Pause 1s on chest');
+    await fireEvent.press(getByTestId('routine-plan-done'));
     await fireEvent.press(getByTestId('routine-save-btn'));
 
     expect(mockSaveRoutine).toHaveBeenCalledWith(
@@ -138,9 +144,42 @@ describe('RoutineEditorScreen', () => {
     );
 
     await fireEvent.press(getByTestId('routine-ex-remove-0'));
-    expect(queryByTestId('routine-ex-note-0')).toBeNull();
+    expect(queryByTestId('routine-ex-plan-0')).toBeNull();
     await fireEvent.press(getByTestId('undo-toast-undo'));
-    expect(getByTestId('routine-ex-note-0')).toBeTruthy();
+    expect(getByTestId('routine-ex-plan-0')).toBeTruthy();
     expect(getByText('Exercises (1/40)')).toBeTruthy();
+  });
+
+  it('edits sets, reps and rest in the plan sheet and shows them on the row', async () => {
+    const { getByTestId, getByLabelText, getByText } = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <RoutineEditorScreen initialExerciseId="bench-press" onBack={jest.fn()} />
+      </SafeAreaProvider>
+    );
+    expect(getByText(/3 × 8-12 · Rest 2:00/)).toBeTruthy();
+    await fireEvent.press(getByTestId('routine-ex-plan-0'));
+    expect(getByTestId('routine-plan-sheet')).toBeTruthy();
+    await fireEvent.press(getByLabelText('Increase Bench Press plan sets'));
+    await fireEvent.press(getByTestId('routine-plan-done'));
+    expect(getByText(/4 × 8-12/)).toBeTruthy();
+  });
+
+  it('assigns the routine to weekdays on save', async () => {
+    const { getByTestId } = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <RoutineEditorScreen initialExerciseId="bench-press" onBack={jest.fn()} />
+      </SafeAreaProvider>
+    );
+    await fireEvent.changeText(getByTestId('routine-name-input'), 'Push');
+    await fireEvent.press(getByTestId('routine-day-1'));
+    await fireEvent.press(getByTestId('routine-save-btn'));
+    const saved = mockSaveRoutine.mock.calls[0][0];
+    expect(mockActivateProgram).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scheduleKind: 'weekdays',
+        weekdays: [1],
+        routineWeekdays: { '1': saved.id },
+      })
+    );
   });
 });

@@ -33,13 +33,18 @@ export const GymProfilesScreen: React.FC<GymProfilesScreenProps> = ({
 
   return (
     <View style={styles.container} testID="gym-profiles-screen">
-      <SubScreenHeader title="Gym equipment profiles" backLabel={backLabel} onBack={onBack} />
+      <SubScreenHeader
+        title="My places"
+        subtitle="Where you train and what is there"
+        backLabel={backLabel}
+        onBack={onBack}
+      />
 
       <ScrollView contentContainerStyle={styles.content}>
         <Button
           variant="training"
           icon="add"
-          label="New gym profile"
+          label="New place"
           onPress={onCreateGym}
           testID="new-gym-btn"
         />

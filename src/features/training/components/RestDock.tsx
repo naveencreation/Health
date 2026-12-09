@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
@@ -22,7 +22,6 @@ import { formatRestClock } from '../services/trainingFormat';
 // Kept for callers that still import the formatter from here.
 export { formatRestClock };
 
-export const REST_DOCK_HEIGHT = 56;
 const DONE_VISIBLE_MS = 5000;
 
 export interface RestDockProps {
@@ -32,6 +31,11 @@ export interface RestDockProps {
   exerciseName?: string;
   /** "Set 3" for the "Rest done · Set 3 ready" line. */
   nextSetLabel?: string;
+  /** Whole-session clock for the ELAPSED column. */
+  getElapsedSec?: (nowMs?: number) => number;
+  /** Working sets done / total in the session, for the SETS column. */
+  setsDone?: number;
+  setsTotal?: number;
   onExpired: () => void;
   onAdjust: (deltaSec: number) => void;
   onSkip: () => void;
@@ -50,6 +54,9 @@ export const RestDock: React.FC<RestDockProps> = ({
   restDoneAtMs,
   exerciseName,
   nextSetLabel,
+  getElapsedSec,
+  setsDone = 0,
+  setsTotal = 0,
   onExpired,
   onAdjust,
   onSkip,
@@ -82,6 +89,9 @@ export const RestDock: React.FC<RestDockProps> = ({
       totalSec={timer.totalSec}
       exerciseName={exerciseName}
       nextSetLabel={nextSetLabel}
+      elapsedSec={getElapsedSec ? getElapsedSec() : null}
+      setsDone={setsDone}
+      setsTotal={setsTotal}
       onAdjust={onAdjust}
       onSkip={onSkip}
       onOpenSettings={onOpenSettings}
@@ -96,11 +106,16 @@ interface RestDockBodyProps {
   totalSec: number;
   exerciseName?: string;
   nextSetLabel?: string;
+  elapsedSec: number | null;
+  setsDone: number;
+  setsTotal: number;
   onAdjust: (deltaSec: number) => void;
   onSkip: () => void;
   onOpenSettings: () => void;
   vibrate: boolean;
 }
+
+const SKIP_SWIPE_PX = 60;
 
 const RestDockBody: React.FC<RestDockBodyProps> = ({
   finished,
@@ -108,6 +123,9 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
   totalSec,
   exerciseName,
   nextSetLabel,
+  elapsedSec,
+  setsDone,
+  setsTotal,
   onAdjust,
   onSkip,
   onOpenSettings,
@@ -116,11 +134,13 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
   const reducedMotion = useMotionPreference();
   const enter = useSharedValue(0);
   const doneSV = useSharedValue(finished ? 1 : 0);
+  const skipRef = React.useRef(onSkip);
+  skipRef.current = onSkip;
 
   useEffect(() => {
     enter.value = withTiming(1, {
-      duration: MotionDurations.emphasized,
-      easing: MotionCurves.easeOut,
+      duration: MotionDurations.sheet,
+      easing: MotionCurves.decelerate,
     });
   }, [enter]);
 
@@ -131,16 +151,31 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
     });
   }, [finished, doneSV]);
 
-  const containerStyle = useAnimatedStyle(() => ({
+  // Swiping the panel sideways skips the rest.
+  const pan = React.useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) =>
+          Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+        onPanResponderRelease: (_e, g) => {
+          if (Math.abs(g.dx) > SKIP_SWIPE_PX) skipRef.current();
+        },
+      }),
+    []
+  );
+
+  const enterStyle = useAnimatedStyle(() => ({
     opacity: enter.value,
-    transform: reducedMotion ? [] : [{ translateY: (1 - enter.value) * 16 }],
+    transform: reducedMotion ? [] : [{ translateY: (1 - enter.value) * 12 }],
+  }));
+  const doneStyle = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(doneSV.value, [0, 1], [Colors.card, Colors.successLight]),
   }));
 
   if (finished) {
     return (
       <Animated.View
-        style={[styles.dock, styles.dockDone, containerStyle]}
+        style={[styles.doneBanner, enterStyle, doneStyle]}
         accessibilityLiveRegion="polite"
         accessibilityLabel={`Rest done. ${nextSetLabel ?? 'Next set'} ready`}
         testID="rest-done-banner"
@@ -151,29 +186,8 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
   }
 
   return (
-    <Animated.View style={[styles.dock, containerStyle]} testID="rest-dock">
-      {/* The only place the last-3-seconds haptics are enabled, and only when the "vibrate at
-          rest end" setting is on. */}
-      <RestDrainBar
-        remainingMs={remainingSec * 1000}
-        totalMs={totalSec * 1000}
-        height={6}
-        haptics={vibrate}
-        testID="rest-drain-bar"
-      />
-      <View style={styles.row}>
-        <Pressable
-          onPress={onOpenSettings}
-          style={styles.clockWrap}
-          accessibilityRole="button"
-          accessibilityLabel={`Rest timer, ${formatRestClock(remainingSec)} left. Opens rest settings`}
-          testID="rest-open-settings"
-        >
-          <Text style={styles.clockText}>{formatRestClock(remainingSec)}</Text>
-          <Text style={styles.subText} numberOfLines={1}>
-            Rest{exerciseName ? ` · ${exerciseName}` : ''}
-          </Text>
-        </Pressable>
+    <Animated.View style={[styles.panel, enterStyle]} testID="rest-dock" {...pan.panHandlers}>
+      <View style={styles.top}>
         <PressableScale
           onPress={() => onAdjust(-15)}
           style={styles.adjBtn}
@@ -183,6 +197,9 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
         >
           <Text style={styles.adjText}>−15</Text>
         </PressableScale>
+        <View style={styles.tab}>
+          <Text style={styles.tabText}>RESTING</Text>
+        </View>
         <PressableScale
           onPress={() => onAdjust(15)}
           style={styles.adjBtn}
@@ -192,6 +209,48 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
         >
           <Text style={styles.adjText}>+15</Text>
         </PressableScale>
+      </View>
+
+      <Pressable
+        onPress={onOpenSettings}
+        style={styles.card}
+        accessibilityRole="button"
+        accessibilityLabel={`Rest timer, ${formatRestClock(remainingSec)} left${
+          exerciseName ? ` after ${exerciseName}` : ''
+        }. Opens rest settings`}
+        testID="rest-open-settings"
+      >
+        {/* The only place the last-3-seconds haptics are enabled, and only when the "vibrate at
+            rest end" setting is on. */}
+        <RestDrainBar
+          remainingMs={remainingSec * 1000}
+          totalMs={totalSec * 1000}
+          height={22}
+          haptics={vibrate}
+          testID="rest-drain-bar"
+        />
+        <View style={styles.statsRow}>
+          <View style={styles.statSide}>
+            <Text style={styles.statBig}>
+              {elapsedSec != null ? formatRestClock(elapsedSec) : '–'}
+            </Text>
+            <Text style={styles.statSmall}>ELAPSED</Text>
+          </View>
+          <View style={styles.statCenter}>
+            <Text style={styles.countdown}>{formatRestClock(remainingSec)}</Text>
+            <Text style={styles.tapHint}>TAP TO CHANGE</Text>
+          </View>
+          <View style={[styles.statSide, styles.statRight]}>
+            <Text style={styles.statBig}>
+              {setsDone}/{setsTotal}
+            </Text>
+            <Text style={styles.statSmall}>SETS</Text>
+          </View>
+        </View>
+      </Pressable>
+
+      <View style={styles.hintRow}>
+        <Text style={styles.hint}>Swipe the timer sideways to skip the rest.</Text>
         <PressableScale
           onPress={onSkip}
           style={styles.skipBtn}
@@ -280,81 +339,139 @@ export const RestSheet: React.FC<RestSheetProps> = ({
 };
 
 const styles = StyleSheet.create({
-  dock: {
-    height: REST_DOCK_HEIGHT,
-    marginHorizontal: 12,
-    marginBottom: 8,
+  panel: {
+    gap: 0,
+  },
+  top: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  adjBtn: {
+    width: 62,
+    height: 44,
+    borderRadius: 22,
+    elevation: 0,
+    backgroundColor: Colors.surfaceInset,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adjText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 14,
+    color: Colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  tab: {
+    flex: 1,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.trainingLight,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: Colors.trainingBorder,
+  },
+  tabText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 12,
+    letterSpacing: 1.6,
+    color: Colors.trainingDark,
+  },
+  card: {
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.trainingBorder,
+    borderBottomLeftRadius: 10,
+    borderBottomRightRadius: 10,
+    borderCurve: 'continuous',
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 12,
+    gap: 12,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+  },
+  statSide: {
+    flex: 1,
+  },
+  statRight: {
+    alignItems: 'flex-end',
+  },
+  statCenter: {
+    flex: 1.4,
+    alignItems: 'center',
+  },
+  statBig: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 22,
+    color: Colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  statSmall: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 10,
+    letterSpacing: 1,
+    color: Colors.textMuted,
+    marginTop: 2,
+  },
+  countdown: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 38,
+    lineHeight: 42,
+    letterSpacing: -0.5,
+    color: Colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  tapHint: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 10.5,
+    letterSpacing: 1,
+    color: Colors.training,
+    marginTop: 4,
+  },
+  hintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 2,
+  },
+  hint: {
+    flex: 1,
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 11.5,
+    color: Colors.textMuted,
+  },
+  skipBtn: {
+    minWidth: 56,
+    height: 44,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skipText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 13,
+    color: Colors.training,
+  },
+  doneBanner: {
+    minHeight: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 10,
     borderCurve: 'continuous',
     borderWidth: 1,
-    borderColor: Colors.border,
-    overflow: 'hidden',
-  },
-  dockDone: {
-    alignItems: 'center',
-    justifyContent: 'center',
     borderColor: Colors.successLight,
   },
   doneTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 15,
     color: Colors.successDark,
-  },
-  row: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: 12,
-    paddingRight: 6,
-    gap: 4,
-  },
-  clockWrap: {
-    flex: 1,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  clockText: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 22,
-    lineHeight: 26,
-    color: Colors.trainingDark,
-    fontVariant: ['tabular-nums'],
-  },
-  subText: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 11,
-    color: Colors.textSecondary,
-  },
-  adjBtn: {
-    minWidth: 52,
-    height: 44,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    backgroundColor: Colors.trainingLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  adjText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
-    color: Colors.trainingDark,
-    fontVariant: ['tabular-nums'],
-  },
-  skipBtn: {
-    minWidth: 56,
-    height: 44,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    backgroundColor: Colors.surfaceInset,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  skipText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
-    color: Colors.textPrimary,
   },
   presetGrid: {
     flexDirection: 'row',

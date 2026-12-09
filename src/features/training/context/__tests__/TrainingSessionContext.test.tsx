@@ -352,6 +352,20 @@ describe('TrainingSessionContext', () => {
       expect(result.current.draft!.exercises.map(e => e.exerciseId)).toEqual([bench.id]);
     });
 
+    it('opens on the first exercise when started with a list', async () => {
+      const { result } = await setup();
+      await waitFor(() => expect(result.current.draftHydrated).toBe(true));
+      await act(async () => {
+        result.current.startEmptyWorkout('Trio', [
+          bench,
+          { ...bench, id: 'ex-b' },
+          { ...bench, id: 'ex-c' },
+        ]);
+      });
+      expect(result.current.draft!.exercises).toHaveLength(3);
+      expect(result.current.draft!.activeExerciseIndex).toBe(0);
+    });
+
     it('stops adding exercises at 40 and says so', async () => {
       const { result } = await setup();
       await act(async () => {

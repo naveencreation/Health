@@ -1,216 +1,146 @@
-import React, { useCallback, useEffect, useRef } from 'react';
-import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { NumberRoll } from '@/components/motion/NumberRoll';
 import { ProgressFill } from '@/components/motion/ProgressRing';
+import { WeightUnit, kgToDisplay } from '@/utils/units';
 import { SessionExercise } from '../types/training.types';
-import { getSupersetBadges } from '../services/supersetHelpers';
 
 export interface ExerciseStripProps {
   exercises: SessionExercise[];
   activeIndex: number;
+  /** Live session volume in kg; hidden at 0. */
+  volumeKg: number;
+  weightUnit: WeightUnit;
   onSelect: (index: number) => void;
-  onAddExercise: () => void;
+  /** Opens the "This workout" overview (order, jump). */
+  onOpenOverview: () => void;
 }
 
+/**
+ * "EXERCISE 2 OF 4 · 1,280 kg" with an "All" link, and one segment per exercise below it. Each
+ * segment fills (M9) by the share of its sets done, the current one is taller; tapping a segment
+ * jumps to that exercise.
+ */
 export const ExerciseStrip: React.FC<ExerciseStripProps> = ({
   exercises,
   activeIndex,
+  volumeKg,
+  weightUnit,
   onSelect,
-  onAddExercise,
+  onOpenOverview,
 }) => {
-  const badges = getSupersetBadges(exercises);
-  const scrollRef = useRef<ScrollView>(null);
-  const pillX = useRef<Record<string, { x: number; width: number }>>({});
-  const viewportW = useRef(0);
-
-  const scrollToActive = useCallback(() => {
-    const ex = exercises[activeIndex];
-    const box = ex ? pillX.current[ex.uid] : undefined;
-    if (!box) return;
-    // Centre the active pill when there is room, otherwise keep its left edge in view.
-    const target = Math.max(0, box.x - Math.max(16, (viewportW.current - box.width) / 2));
-    scrollRef.current?.scrollTo({ x: target, animated: true });
-  }, [activeIndex, exercises]);
-
-  useEffect(() => {
-    scrollToActive();
-  }, [scrollToActive]);
-
-  const totalSets = exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
-  const doneSets = exercises.reduce((sum, ex) => sum + ex.sets.filter(x => x.done).length, 0);
-
+  const volume = Math.round(kgToDisplay(volumeKg, weightUnit));
   return (
-    <View style={styles.wrap}>
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        onLayout={(e: LayoutChangeEvent) => {
-          viewportW.current = e.nativeEvent.layout.width;
-        }}
-      >
+    <View style={styles.wrap} testID="exercise-strip">
+      <View style={styles.row}>
+        <Pressable
+          onPress={onOpenOverview}
+          style={styles.titleBtn}
+          accessibilityRole="button"
+          accessibilityLabel={`Exercise ${activeIndex + 1} of ${exercises.length}. Open workout overview`}
+          testID="strip-overview"
+        >
+          <Text style={styles.title}>
+            EXERCISE {activeIndex + 1} OF {exercises.length}
+            {volume > 0 ? ' · ' : ''}
+          </Text>
+          {volume > 0 ? (
+            <>
+              <NumberRoll value={volume} style={styles.volume} testID="strip-volume" />
+              <Text style={styles.volume}> {weightUnit}</Text>
+            </>
+          ) : null}
+        </Pressable>
+        <Pressable
+          onPress={onOpenOverview}
+          style={styles.allBtn}
+          accessibilityRole="button"
+          accessibilityLabel="All exercises in this workout"
+          testID="open-exercise-order-btn"
+        >
+          <Ionicons name="list" size={18} color={Colors.textSecondary} />
+          <Text style={styles.allText}>All</Text>
+        </Pressable>
+      </View>
+      <View style={styles.segs} accessibilityRole="tablist">
         {exercises.map((ex, idx) => {
+          const done = ex.sets.filter(s => s.done).length;
+          const fraction = ex.sets.length > 0 ? done / ex.sets.length : 0;
           const active = idx === activeIndex;
-          const doneCount = ex.sets.filter(s => s.done).length;
-          const allDone = ex.sets.length > 0 && doneCount === ex.sets.length;
-          const ssBadge = badges[ex.uid];
           return (
             <Pressable
               key={ex.uid}
               onPress={() => onSelect(idx)}
-              onLayout={e => {
-                pillX.current[ex.uid] = {
-                  x: e.nativeEvent.layout.x,
-                  width: e.nativeEvent.layout.width,
-                };
-                if (active) scrollToActive();
-              }}
-              style={[
-                styles.pill,
-                active && styles.pillActive,
-                !active && allDone && styles.pillComplete,
-              ]}
+              style={styles.segHit}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={`${ex.name}, ${doneCount} of ${ex.sets.length} sets done`}
+              accessibilityLabel={`${ex.name}, ${done} of ${ex.sets.length} sets done`}
               testID={`strip-pill-${idx}`}
             >
-              {ssBadge ? (
-                <View style={styles.ssTag}>
-                  <Text style={styles.ssText}>{ssBadge}</Text>
-                </View>
-              ) : null}
-              {allDone && !active ? (
-                <Ionicons name="checkmark-circle" size={16} color={Colors.training} />
-              ) : null}
-              <Text
-                style={[
-                  styles.pillText,
-                  active && styles.pillTextActive,
-                  !active && allDone && styles.pillTextComplete,
-                ]}
-                numberOfLines={1}
-              >
-                {ex.name}
-              </Text>
-              <View style={styles.countRow}>
-                <NumberRoll
-                  value={doneCount}
-                  style={[styles.countText, active && styles.countTextActive]}
-                />
-                <Text style={[styles.countText, active && styles.countTextActive]}>
-                  /{ex.sets.length}
-                </Text>
-              </View>
+              <ProgressFill
+                progress={fraction}
+                height={active ? 6 : 4}
+                testID={`strip-seg-${idx}`}
+              />
             </Pressable>
           );
         })}
-
-        <Pressable
-          onPress={onAddExercise}
-          style={styles.addBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Add exercise"
-          testID="strip-add-exercise"
-        >
-          <Ionicons name="add" size={18} color={Colors.trainingDark} />
-          <Text style={styles.addText}>Add</Text>
-        </Pressable>
-      </ScrollView>
-      {totalSets > 0 ? (
-        <ProgressFill progress={doneSets / totalSets} height={3} testID="session-progress" />
-      ) : null}
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   wrap: {
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    backgroundColor: Colors.card,
+    paddingHorizontal: 16,
+    paddingTop: 2,
+    backgroundColor: Colors.background,
   },
-  scrollContent: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    gap: 8,
+  row: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  pill: {
+  titleBtn: {
+    flex: 1,
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surfaceInset,
-    maxWidth: 200,
   },
-  pillActive: {
-    backgroundColor: Colors.training,
-    borderColor: Colors.training,
-  },
-  pillComplete: {
-    backgroundColor: Colors.trainingLight,
-    borderColor: Colors.trainingBorder,
-  },
-  ssTag: {
-    backgroundColor: Colors.trainingLight,
-    borderRadius: 6,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-  },
-  ssText: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 11,
-    color: Colors.trainingDark,
-  },
-  pillText: {
+  title: {
     fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
-    color: Colors.textPrimary,
-    flexShrink: 1,
-  },
-  pillTextActive: {
-    color: Colors.onPrimary,
-  },
-  pillTextComplete: {
-    color: Colors.trainingDark,
-  },
-  countRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  countText: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 12,
+    fontSize: 12.5,
+    letterSpacing: 0.3,
     color: Colors.textSecondary,
-    fontVariant: ['tabular-nums'],
   },
-  countTextActive: {
-    color: Colors.trainingLight,
+  volume: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 12.5,
+    color: Colors.textPrimary,
   },
-  addBtn: {
+  allBtn: {
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 14,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: Colors.trainingBorder,
-    backgroundColor: Colors.trainingLight,
+    paddingLeft: 12,
   },
-  addText: {
-    fontFamily: Fonts.urbanist.semiBold,
+  allText: {
+    fontFamily: Fonts.urbanist.bold,
     fontSize: 13,
-    color: Colors.trainingDark,
+    color: Colors.textSecondary,
+  },
+  segs: {
+    flexDirection: 'row',
+    gap: 4,
+    alignItems: 'center',
+  },
+  segHit: {
+    flex: 1,
+    height: 24,
+    justifyContent: 'center',
   },
 });

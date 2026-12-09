@@ -73,6 +73,7 @@ describe('ExerciseLibraryScreen', () => {
       </SafeAreaProvider>
     );
 
+    await fireEvent.press(getByTestId('library-filters-chip'));
     const myGymChip = getByTestId('library-my-gym-chip');
     const beginnerChip = getByTestId('library-beginner-first-chip');
     expect(myGymChip.props.accessibilityState).toEqual({ selected: false });
@@ -120,5 +121,45 @@ describe('ExerciseLibraryScreen', () => {
     expect(onSelectExercise).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'incline-dumbbell-press' })
     );
+  });
+
+  it('groups exercises by primary muscle with an upper-case header and count', async () => {
+    const { getByTestId, getByText } = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <ExerciseLibraryScreen initialMyGymOnly={false} onBack={jest.fn()} />
+      </SafeAreaProvider>
+    );
+    expect(getByTestId('library-group-chest')).toBeTruthy();
+    expect(getByText('CHEST')).toBeTruthy();
+    expect(getByTestId('library-subtitle').props.children).toMatch(/exercises in your library/);
+  });
+
+  it('filters by area, shows a removable chip and clears it', async () => {
+    const { getByTestId, getByText, getAllByText } = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <ExerciseLibraryScreen initialMyGymOnly={false} onBack={jest.fn()} />
+      </SafeAreaProvider>
+    );
+    await fireEvent.press(getByTestId('library-area-chip'));
+    await fireEvent.press(getByText('Chest'));
+    expect(getByTestId('library-group-chest')).toBeTruthy();
+    expect(getAllByText('Chest').length).toBeGreaterThan(0);
+  });
+
+  it('shows Filters count and an empty state with Clear filters', async () => {
+    const onCreate = jest.fn();
+    const { getByTestId, getByText } = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <ExerciseLibraryScreen
+          initialMyGymOnly={false}
+          onBack={jest.fn()}
+          onOpenCustomExercise={onCreate}
+        />
+      </SafeAreaProvider>
+    );
+    await fireEvent.changeText(getByTestId('library-search-input'), 'zzzzqq');
+    expect(getByText('No exercises found')).toBeTruthy();
+    await fireEvent.press(getByText('Create “zzzzqq”'));
+    expect(onCreate).toHaveBeenCalledWith('zzzzqq');
   });
 });

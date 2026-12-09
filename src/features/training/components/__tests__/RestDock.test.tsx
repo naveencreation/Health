@@ -42,6 +42,9 @@ describe('RestDock', () => {
     expect(getByTestId('rest-dock')).toBeTruthy();
     expect(getByTestId('rest-drain-bar')).toBeTruthy();
     expect(getByText(/^1:2[34]$/)).toBeTruthy();
+    expect(getByText('RESTING')).toBeTruthy();
+    expect(getByText('TAP TO CHANGE')).toBeTruthy();
+    expect(getByText('Swipe the timer sideways to skip the rest.')).toBeTruthy();
 
     await fireEvent.press(getByLabelText('Add 15 seconds to rest'));
     expect(baseProps.onAdjust).toHaveBeenCalledWith(15);
@@ -49,6 +52,30 @@ describe('RestDock', () => {
     expect(baseProps.onAdjust).toHaveBeenCalledWith(-15);
     await fireEvent.press(getByLabelText('Skip rest'));
     expect(baseProps.onSkip).toHaveBeenCalled();
+  });
+
+  it('shows the session clock and sets done in the side columns', async () => {
+    const { getByText } = await render(
+      <RestDock
+        {...baseProps}
+        restEndsAtMs={Date.now() + 84_000}
+        getElapsedSec={() => 125}
+        setsDone={2}
+        setsTotal={12}
+      />
+    );
+    expect(getByText('2:05')).toBeTruthy();
+    expect(getByText('2/12')).toBeTruthy();
+    expect(getByText('ELAPSED')).toBeTruthy();
+    expect(getByText('SETS')).toBeTruthy();
+  });
+
+  it('opens the rest settings when the timer card is tapped', async () => {
+    const { getByTestId } = await render(
+      <RestDock {...baseProps} restEndsAtMs={Date.now() + 84_000} />
+    );
+    await fireEvent.press(getByTestId('rest-open-settings'));
+    expect(baseProps.onOpenSettings).toHaveBeenCalled();
   });
 
   it('announces "Rest done" with the next set when a rest just finished', async () => {
