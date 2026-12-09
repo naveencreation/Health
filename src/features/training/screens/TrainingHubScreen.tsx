@@ -1,10 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { PressableScale } from '@/components/motion';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
-import { Fonts } from '@/theme/typography';
-import { ControlRadii } from '@/theme/controls';
 import { useBackHandler } from '@/navigation/OverlayContext';
 import { useSubScreenStack } from '@/navigation/useSubScreenStack';
 import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
@@ -153,8 +150,6 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
   const layerCounter = useRef(0);
   const layers = useSubScreenStack<string>();
   const openLayer = layers.open;
-  // Opened straight onto a deep screen (a session, the heatmap, settings): Back leaves the hub
-  const deepLinked = useRef(!isTabRoute(root.route)).current;
   const rootIsTab = isTabRoute(root.route);
 
   const push = useCallback(
@@ -189,22 +184,13 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
   );
 
   useBackHandler(true, () => {
-    if (!deepLinked && rootIsTab && root.route !== 'dashboard') {
+    if (rootIsTab && root.route !== 'dashboard') {
       setRoot({ route: 'dashboard' });
     } else {
       onBack();
     }
     return true;
   });
-
-  // Keep the active section pill in view
-  const navScrollRef = useRef<ScrollView>(null);
-  const pillX = useRef<Record<string, number>>({});
-  useEffect(() => {
-    const x = pillX.current[root.route];
-    if (x !== undefined)
-      navScrollRef.current?.scrollTo?.({ x: Math.max(0, x - 16), animated: true });
-  }, [root.route]);
 
   // "Start with this exercise": the exercise rides along in the start request, so it is added
   // even when the start only goes through after the conflict sheet
@@ -534,8 +520,8 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
         <>
           <SubScreenHeader
             title={activeTab?.title ?? 'Training'}
-            onBack={onBack}
-            backLabel="Back to Today"
+            onBack={root.route === 'dashboard' ? onBack : () => switchRootTab('dashboard')}
+            backLabel={root.route === 'dashboard' ? 'Back to Today' : 'Overview'}
             right={
               <View style={styles.headerActions}>
                 <HeaderIconButton
@@ -556,42 +542,6 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
               </View>
             }
           />
-          <View style={styles.internalNavWrap}>
-            <ScrollView
-              ref={navScrollRef}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.internalNavRow}
-              accessibilityRole="tablist"
-            >
-              {ROOT_TABS.map(tab => {
-                const active = root.route === tab.route;
-                return (
-                  <PressableScale
-                    key={tab.route}
-                    onPress={() => switchRootTab(tab.route)}
-                    onLayout={e => {
-                      pillX.current[tab.route] = e.nativeEvent.layout.x;
-                    }}
-                    style={[styles.navPill, active && styles.navPillActive]}
-                    accessibilityRole="tab"
-                    accessibilityLabel={tab.label}
-                    accessibilityState={{ selected: active }}
-                    testID={`hub-tab-${tab.route}`}
-                  >
-                    <Ionicons
-                      name={tab.icon}
-                      size={18}
-                      color={active ? Colors.onPrimary : Colors.textSecondary}
-                    />
-                    <Text style={[styles.navLabel, active && styles.navLabelActive]}>
-                      {tab.label}
-                    </Text>
-                  </PressableScale>
-                );
-              })}
-            </ScrollView>
-          </View>
         </>
       ) : null}
 
@@ -655,36 +605,4 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  internalNavWrap: {
-    backgroundColor: Colors.background,
-  },
-  internalNavRow: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  navPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: ControlRadii.pill,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  navPillActive: {
-    backgroundColor: Colors.training,
-    borderColor: Colors.training,
-  },
-  navLabel: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 16,
-    color: Colors.textSecondary,
-  },
-  navLabelActive: {
-    color: Colors.onPrimary,
-  },
 });

@@ -145,13 +145,15 @@ describe('TrainingHubScreen internal navigation', () => {
 
     expect(getByTestId('training-dashboard')).toBeTruthy();
 
-    await fireEvent.press(getByTestId('hub-tab-history'));
+    await fireEvent.press(getByTestId('dashboard-tile-history'));
     expect(getByTestId('workout-history-screen')).toBeTruthy();
+    await fireEvent.press(getByLabelText('Overview'));
 
-    await fireEvent.press(getByTestId('hub-tab-progress'));
+    await fireEvent.press(getByTestId('dashboard-tile-progress'));
     expect(getByTestId('progress-screen')).toBeTruthy();
+    await fireEvent.press(getByLabelText('Overview'));
 
-    await fireEvent.press(getByTestId('hub-tab-tools'));
+    await fireEvent.press(getByTestId('dashboard-tile-tools'));
     expect(getByTestId('training-tools-screen')).toBeTruthy();
 
     // Settings is the header gear, not a tab
@@ -257,23 +259,24 @@ describe('TrainingHubScreen internal navigation', () => {
         <TrainingHubScreen onBack={onBack} initialScreen="sessionDetail" initialSessionId="s1" />
       </SafeAreaProvider>
     );
-    // No section tabs on a deep link; the session screen owns the header
-    expect(hub.queryByTestId('hub-tab-dashboard')).toBeNull();
     expect(hub.getByText('Session not found')).toBeTruthy();
   });
 
-  it('shows the six sections, a Library label and a title for the current section', async () => {
+  it('has no tab row; back from a tab returns to the Overview, then closes the hub', async () => {
+    const onBack = jest.fn();
     const hub = await render(
       <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
-        <TrainingHubScreen onBack={jest.fn()} />
+        <TrainingHubScreen onBack={onBack} />
       </SafeAreaProvider>
     );
-    for (const tab of ['dashboard', 'library', 'routines', 'history', 'progress', 'tools']) {
-      expect(hub.getByTestId(`hub-tab-${tab}`)).toBeTruthy();
-    }
-    expect(hub.queryByTestId('hub-tab-settings')).toBeNull();
+    expect(hub.queryByTestId('hub-tab-library')).toBeNull();
     expect(hub.getByLabelText('Back to Today')).toBeTruthy();
-    await fireEvent.press(hub.getByTestId('hub-tab-library'));
+    await fireEvent.press(hub.getByTestId('dashboard-tile-library'));
     expect(hub.getByText('Exercise library')).toBeTruthy();
+    await fireEvent.press(hub.getByLabelText('Overview'));
+    expect(hub.getByTestId('training-dashboard')).toBeTruthy();
+    expect(onBack).not.toHaveBeenCalled();
+    await fireEvent.press(hub.getByLabelText('Back to Today'));
+    expect(onBack).toHaveBeenCalled();
   });
 });

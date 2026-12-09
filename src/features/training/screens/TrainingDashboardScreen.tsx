@@ -40,7 +40,6 @@ import {
   buildFocusPool,
   computeWeekStats,
   doneExerciseIds,
-  formatLongDate,
   relativeDayLabel,
   suggestFocus,
 } from '../services/sessionBuilder';
@@ -437,27 +436,19 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
       ) : null}
 
       <ScrollView contentContainerStyle={styles.content}>
+        <View testID="dashboard-week">
+          <TrainingWeekStrip
+            bare
+            sessions={activeSessions}
+            weightUnit={weightUnit}
+            onOpenSession={sessionId => onNavigate('sessionDetail', { sessionId })}
+            onLogPast={dateStr => {
+              setPastPreset(dateStr);
+              setStartSheetOpen(true);
+            }}
+          />
+        </View>
         <StaggerIn style={styles.stack} testID="dashboard-stack">
-          {/* 1. Top bar: date and week streak */}
-          <View style={styles.topBar}>
-            <View style={styles.flex1}>
-              <Text style={styles.eyebrow}>TODAY</Text>
-              <Text style={styles.dateText} numberOfLines={1} adjustsFontSizeToFit>
-                {formatLongDate()}
-              </Text>
-            </View>
-            <PressableScale
-              onPress={() => onNavigate('progress')}
-              style={styles.streakPill}
-              accessibilityRole="button"
-              accessibilityLabel={`${streakWeeks} week streak. Open progress`}
-              testID="dashboard-streak"
-            >
-              <StreakFlame streak={streakWeeks} size={18} color={Colors.trainingDark} />
-              <Text style={styles.streakUnit}>wk</Text>
-            </PressableScale>
-          </View>
-
           {/* 2. Hero */}
           <View style={styles.heroCard} testID="dashboard-hero" accessibilityLabel={hero.key}>
             {heroMuscles.length > 0 ? (
@@ -535,21 +526,20 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
             ) : null}
           </View>
 
-          {/* 3. Week strip */}
-          <View style={styles.card} testID="dashboard-week">
-            <TrainingWeekStrip
-              sessions={activeSessions}
-              weightUnit={weightUnit}
-              onOpenSession={sessionId => onNavigate('sessionDetail', { sessionId })}
-              onLogPast={dateStr => {
-                setPastPreset(dateStr);
-                setStartSheetOpen(true);
-              }}
-            />
-          </View>
-
           {/* 4. This week */}
-          <Text style={styles.sectionTitle}>This week</Text>
+          <View style={styles.rowBetween}>
+            <Text style={styles.sectionTitle}>This week</Text>
+            <PressableScale
+              onPress={() => onNavigate('progress')}
+              style={styles.streakPill}
+              accessibilityRole="button"
+              accessibilityLabel={`${streakWeeks} week streak. Open progress`}
+              testID="dashboard-streak"
+            >
+              <StreakFlame streak={streakWeeks} size={18} color={Colors.trainingDark} />
+              <Text style={styles.streakUnit}>wk</Text>
+            </PressableScale>
+          </View>
           <View style={[styles.card, styles.statsCard]} testID="dashboard-week-stats">
             <View style={styles.stat}>
               <Text style={styles.statKey}>VOLUME</Text>
@@ -744,6 +734,18 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
 
           {/* 10. Folder tiles */}
           <View style={styles.tileGrid}>
+            <PressableScale
+              onPress={() => onNavigate('progress')}
+              style={[styles.card, styles.tile, styles.tileFull]}
+              size="large"
+              accessibilityRole="button"
+              accessibilityLabel="Progress, Bodyweight, photos and PRs"
+              testID="dashboard-tile-progress"
+            >
+              <Ionicons name="trending-up-outline" size={20} color={Colors.trainingDark} />
+              <Text style={styles.labelLg}>Progress</Text>
+              <Text style={styles.mutedSm}>Bodyweight, photos and PRs</Text>
+            </PressableScale>
             {tiles.map(t => (
               <PressableScale
                 key={t.label}
@@ -838,8 +840,8 @@ const CELL = 14;
 const styles = StyleSheet.create({
   flex1: { flex: 1 },
   container: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: 16, paddingBottom: 120 },
-  stack: { gap: 14 },
+  content: { paddingTop: 4, paddingBottom: 120, gap: 14 },
+  stack: { gap: 14, paddingHorizontal: 16 },
   bleed: { marginHorizontal: -16, flexGrow: 0 },
   section: { gap: 4 },
   card: {
@@ -849,14 +851,6 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 10,
   },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  eyebrow: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 11,
-    letterSpacing: 1,
-    color: Colors.textSecondary,
-  },
-  dateText: { fontFamily: Fonts.urbanist.bold, fontSize: 28, color: Colors.textPrimary },
   streakPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1020,5 +1014,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.trainingLight,
   },
   tileGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  tileFull: { flexBasis: '100%' },
   tile: { flexBasis: '47%', flexGrow: 1, minHeight: 96, padding: 14, gap: 4 },
 });

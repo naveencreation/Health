@@ -9,7 +9,6 @@ import {
 import { PressableScale } from '@/components/motion';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { ControlRadii } from '@/theme/controls';
 import {
   formatRangeMonthTitle,
   parseDateString,
@@ -29,6 +28,8 @@ export interface TrainingWeekStripProps {
   onOpenSession: (sessionId: string) => void;
   /** Open the past-workout flow, prefilled with the selected day. */
   onLogPast: (dateStr: string) => void;
+  /** Top-of-screen variant: no title row, the strip keeps its own padding (like TopDateStrip). */
+  bare?: boolean;
 }
 
 const addDays = (dateStr: string, days: number): string => {
@@ -50,6 +51,7 @@ export const TrainingWeekStrip: React.FC<TrainingWeekStripProps> = ({
   weightUnit,
   onOpenSession,
   onLogPast,
+  bare = false,
 }) => {
   const todayStr = toDateString();
   const [selectedDate, setSelectedDate] = useState(todayStr);
@@ -124,16 +126,18 @@ export const TrainingWeekStrip: React.FC<TrainingWeekStripProps> = ({
   const daySessions = sessionsByDate.get(selectedDate) ?? [];
 
   return (
-    <View style={styles.wrap} testID="training-week-strip">
-      <View style={styles.headerRow}>
-        <Text style={styles.title}>{weekTitle}</Text>
-        <Text style={styles.count} testID="week-strip-count">
-          {weekCount} {weekCount === 1 ? 'workout' : 'workouts'}
-        </Text>
-      </View>
+    <View style={bare ? styles.wrapBare : styles.wrap} testID="training-week-strip">
+      {bare ? null : (
+        <View style={styles.headerRow}>
+          <Text style={styles.title}>{weekTitle}</Text>
+          <Text style={styles.count} testID="week-strip-count">
+            {weekCount} {weekCount === 1 ? 'workout' : 'workouts'}
+          </Text>
+        </View>
+      )}
 
       <DateStripView
-        style={styles.strip}
+        style={bare ? undefined : styles.strip}
         weekDays={weekDays}
         selectedDate={selectedDate}
         todayStr={todayStr}
@@ -153,7 +157,7 @@ export const TrainingWeekStrip: React.FC<TrainingWeekStripProps> = ({
         describeStripProgress={describeStripProgress}
       />
 
-      <View style={styles.dayArea} testID="training-week-day">
+      <View style={[styles.dayArea, bare && styles.dayAreaBare]} testID="training-week-day">
         {daySessions.length > 0 ? (
           daySessions.map(s => {
             const meta = `${formatDurationMin(s.durationSec)} · ${formatVolume(s.totalVolumeKg, weightUnit)}`;
@@ -203,6 +207,8 @@ export const TrainingWeekStrip: React.FC<TrainingWeekStripProps> = ({
 const styles = StyleSheet.create({
   flex1: { flex: 1 },
   wrap: { gap: 8 },
+  wrapBare: { gap: 0 },
+  dayAreaBare: { paddingHorizontal: 16 },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',

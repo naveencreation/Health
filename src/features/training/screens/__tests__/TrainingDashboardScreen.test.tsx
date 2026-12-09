@@ -96,6 +96,24 @@ describe('TrainingDashboardScreen', () => {
     mockTraining = baseTraining();
   });
 
+  it('shows the week strip above the hero, with no date heading', async () => {
+    const screen = await renderScreen();
+    expect(screen.queryByText('TODAY')).toBeNull();
+    expect(screen.queryByText('This week', { exact: true })).toBeTruthy();
+    const json = JSON.stringify(screen.toJSON());
+    expect(json.indexOf('dashboard-week"')).toBeGreaterThan(-1);
+    expect(json.indexOf('dashboard-week"')).toBeLessThan(json.indexOf('dashboard-hero'));
+    expect(screen.getByText('No workout logged')).toBeTruthy();
+    expect(screen.getByTestId('dashboard-streak')).toBeTruthy();
+  });
+
+  it('the Progress tile navigates to progress', async () => {
+    const onNavigate = jest.fn();
+    const screen = await renderScreen(onNavigate);
+    await fireEvent.press(screen.getByTestId('dashboard-tile-progress'));
+    expect(onNavigate).toHaveBeenCalledWith('progress');
+  });
+
   it('first run: the hero asks for muscles, with the follow-a-program link and starter programs', async () => {
     const onNavigate = jest.fn();
     const screen = await renderScreen(onNavigate);
