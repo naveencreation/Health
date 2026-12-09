@@ -141,6 +141,17 @@ export function estimateSessionMinutes(count: number): number {
   return Math.max(25, count * 10);
 }
 
+/**
+ * The target a freshly added exercise starts with in a live session: 3 sets (the session builder's
+ * floor) of the progression engine's default 8-12 rep range, or a timed / distance target for
+ * duration and cardio exercises (45 s per set; 10 min and 1 km).
+ */
+export function defaultTargetFor(ex: Pick<ExerciseDefinition, 'exerciseType'>): string {
+  if (ex.exerciseType === 'duration') return '3 sets × 45 sec';
+  if (ex.exerciseType === 'distance_duration') return '1 km in 10 min';
+  return '3 sets × 8–12 reps';
+}
+
 const LEVEL_SCORE: Record<string, number> = { Beginner: 2, Intermediate: 1 };
 const EQUIPMENT_SCORE: Record<string, number> = {
   Machine: 2,

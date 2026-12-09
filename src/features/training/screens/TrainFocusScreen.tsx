@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
-import { Fonts, ArchitecturalSurfaces } from '@/theme/typography';
+import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
 import { Button } from '@/components/common/Button';
 import { Chip } from '@/components/common/Chip';
@@ -164,10 +164,8 @@ const styles = StyleSheet.create({
     lineHeight: 30,
     color: Colors.textPrimary,
   },
+  // No card around the figures: they sit on the page like the rest of the screen
   mapCard: {
-    ...ArchitecturalSurfaces.card,
-    backgroundColor: Colors.card,
-    borderColor: Colors.border,
     flexDirection: 'row',
     justifyContent: 'space-around',
     paddingVertical: 8,

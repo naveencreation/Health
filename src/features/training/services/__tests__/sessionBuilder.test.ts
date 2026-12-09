@@ -5,6 +5,7 @@ import {
   buildFocusPool,
   computeWeekStats,
   defaultPicks,
+  defaultTargetFor,
   doneExerciseIds,
   estimateSessionMinutes,
   ALL_MUSCLES,
@@ -261,5 +262,13 @@ describe('muscle groups', () => {
     expect(ALL_MUSCLES).toHaveLength(15);
     expect(new Set(ALL_MUSCLES).size).toBe(15);
     for (const g of MUSCLE_GROUPS) expect(g.muscles.length).toBeGreaterThan(0);
+  });
+});
+
+describe('defaultTargetFor', () => {
+  it('words the target by exercise type', () => {
+    expect(defaultTargetFor({ exerciseType: 'weight_reps' } as any)).toBe('3 sets × 8–12 reps');
+    expect(defaultTargetFor({ exerciseType: 'duration' } as any)).toBe('3 sets × 45 sec');
+    expect(defaultTargetFor({ exerciseType: 'distance_duration' } as any)).toBe('1 km in 10 min');
   });
 });
