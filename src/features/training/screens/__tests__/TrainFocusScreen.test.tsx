@@ -63,25 +63,21 @@ describe('TrainFocusScreen', () => {
     const screen = await render(
       <TrainFocusScreen onBack={jest.fn()} onContinue={jest.fn()} onCardio={jest.fn()} />
     );
-    expect(screen.getByText('Tap a group or muscle below')).toBeTruthy();
+    expect(screen.getByText('Tap the muscles you want to train')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('train-focus-chip-biceps'));
     expect(screen.getByText('1 muscle selected')).toBeTruthy();
     expect(screen.getByTestId('train-focus-map-front').props.selectedMuscles).toEqual(['biceps']);
     expect(screen.queryByText('Choose an area to continue')).toBeNull();
   });
 
-  it('Select all fills a group and then shows Clear', async () => {
-    const onContinue = jest.fn();
+  it('tapping a selected chip again clears it', async () => {
     const screen = await render(
-      <TrainFocusScreen onBack={jest.fn()} onContinue={onContinue} onCardio={jest.fn()} />
+      <TrainFocusScreen onBack={jest.fn()} onContinue={jest.fn()} onCardio={jest.fn()} />
     );
-    await fireEvent.press(screen.getByTestId('train-focus-group-toggle-core'));
-    expect(screen.getByText('2 muscles selected')).toBeTruthy();
-    expect(screen.getByLabelText('Clear Core')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('train-focus-continue'));
-    expect(onContinue).toHaveBeenCalledWith(['abs', 'obliques']);
-    await fireEvent.press(screen.getByTestId('train-focus-group-toggle-core'));
-    expect(screen.getByText('Tap a group or muscle below')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('train-focus-chip-abs'));
+    expect(screen.getByText('1 muscle selected')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('train-focus-chip-abs'));
+    expect(screen.getByText('Tap the muscles you want to train')).toBeTruthy();
   });
 
   it('Full body selects every muscle and clears on a second tap', async () => {
@@ -91,7 +87,7 @@ describe('TrainFocusScreen', () => {
     await fireEvent.press(screen.getByTestId('train-focus-full-body'));
     expect(screen.getByText('15 muscles selected')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('train-focus-full-body'));
-    expect(screen.getByText('Tap a group or muscle below')).toBeTruthy();
+    expect(screen.getByText('Tap the muscles you want to train')).toBeTruthy();
   });
 
   it('skips to the full list with no muscles', async () => {

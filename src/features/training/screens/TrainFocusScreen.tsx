@@ -40,14 +40,6 @@ export const TrainFocusScreen: React.FC<TrainFocusScreenProps> = ({
   const canContinue = selected.length > 0;
   const allOn = ALL_MUSCLES.every(m => selected.includes(m));
 
-  const toggleGroup = (muscles: MuscleId[]) => {
-    haptics.selection();
-    setSelected(prev =>
-      muscles.every(m => prev.includes(m))
-        ? prev.filter(m => !muscles.includes(m))
-        : [...prev, ...muscles.filter(m => !prev.includes(m))]
-    );
-  };
   const toggleAll = () => {
     haptics.selection();
     setSelected(allOn ? [] : [...ALL_MUSCLES]);
@@ -87,42 +79,30 @@ export const TrainFocusScreen: React.FC<TrainFocusScreenProps> = ({
           <Text style={styles.caption} testID="train-focus-count">
             {selected.length > 0
               ? `${selected.length} ${selected.length === 1 ? 'muscle' : 'muscles'} selected`
-              : 'Tap a group or muscle below'}
+              : 'Tap the muscles you want to train'}
           </Text>
         </View>
         <Chip
           label="Full body"
           style={styles.fullWidth}
-          tone="training"
+          tone={allOn ? 'trainingSolid' : 'neutral'}
           hitTarget
           selected={allOn}
           onPress={toggleAll}
           testID="train-focus-full-body"
         />
         {MUSCLE_GROUPS.map(g => {
-          const groupOn = g.muscles.every(m => selected.includes(m));
           return (
             <View key={g.id} style={styles.group} testID={`train-focus-group-${g.id}`}>
-              <View style={styles.groupHead}>
-                <Text style={styles.groupTitle} accessibilityRole="header">
-                  {g.label}
-                </Text>
-                <PressableScale
-                  onPress={() => toggleGroup(g.muscles)}
-                  style={styles.groupBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${groupOn ? 'Clear' : 'Select all'} ${g.label}`}
-                  testID={`train-focus-group-toggle-${g.id}`}
-                >
-                  <Text style={styles.groupBtnText}>{groupOn ? 'Clear' : 'Select all'}</Text>
-                </PressableScale>
-              </View>
+              <Text style={styles.groupTitle} accessibilityRole="header">
+                {g.label}
+              </Text>
               <View style={styles.chips}>
                 {g.muscles.map(m => (
                   <Chip
                     key={m}
                     label={MUSCLE_LABELS.get(m) ?? m}
-                    tone="training"
+                    tone={selected.includes(m) ? 'trainingSolid' : 'neutral'}
                     hitTarget
                     selected={selected.includes(m)}
                     onPress={() => toggle(m)}
@@ -203,10 +183,7 @@ const styles = StyleSheet.create({
   fullWidth: { alignSelf: 'stretch', justifyContent: 'center' },
   mapWrap: { gap: 6 },
   group: { gap: 4 },
-  groupHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   groupTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 16, color: Colors.textPrimary },
-  groupBtn: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'flex-end' },
-  groupBtnText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.trainingDark },
   cardio: {
     minHeight: 56,
     flexDirection: 'row',
