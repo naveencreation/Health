@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
+import { StyleSheet, View, Text, Pressable, ScrollView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '@/theme/typography';
@@ -10,6 +10,7 @@ import { HeroStepCard } from '../components/HeroStepCard';
 import { StepHistoryCard } from '../components/StepHistoryCard';
 import { MovementTrackerCard } from '../components/MovementTrackerCard';
 import { HealthConnectSyncCard } from '../components/HealthConnectSyncCard';
+import { StepSettingsModal } from '../modals/StepSettingsModal';
 import {
   openHealthSettings,
   syncSteps,
@@ -69,6 +70,7 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack }) 
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string>('');
   const [syncedSteps, setSyncedSteps] = useState(0);
+  const [settingsVisible, setSettingsVisible] = useState(false);
 
   const fetchedDatesRef = useRef<Set<string>>(new Set());
   const initialCheckDoneRef = useRef(false);
@@ -133,7 +135,7 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack }) 
 
           <Pressable
             style={({ pressed }) => [styles.iconBtn, pressed ? styles.btnPressed : null]}
-            onPress={openHealthSettings}
+            onPress={() => setSettingsVisible(true)}
             hitSlop={HIT_SLOP_10}
             accessibilityRole="button"
             accessibilityLabel="Step settings"
@@ -152,7 +154,7 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack }) 
         >
           <TopDateStrip metric="steps" />
 
-          <HeroStepCard />
+          <HeroStepCard onOpenGoalModal={() => setSettingsVisible(true)} />
 
           <MovementTrackerCard />
 
@@ -164,15 +166,20 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack }) 
             }
           />
 
-          <HealthConnectSyncCard
-            isConnected={isConnected}
-            loading={loading}
-            syncedCount={syncedSteps}
-            feedbackMessage={message}
-            onConnect={handleConnectHealth}
-            onOpenSettings={openHealthSettings}
-          />
+          {/* Health Connect exists only on Android */}
+          {Platform.OS === 'android' && (
+            <HealthConnectSyncCard
+              isConnected={isConnected}
+              loading={loading}
+              syncedCount={syncedSteps}
+              feedbackMessage={message}
+              onConnect={handleConnectHealth}
+              onOpenSettings={openHealthSettings}
+            />
+          )}
         </ScrollView>
+
+        <StepSettingsModal visible={settingsVisible} onClose={() => setSettingsVisible(false)} />
       </View>
     </View>
   );

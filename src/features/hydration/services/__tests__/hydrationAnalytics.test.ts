@@ -140,3 +140,54 @@ describe('splitWaterByDay', () => {
     expect(splitWaterByDay([day({ waterMl: 500 }), day()])).toEqual([null, null]);
   });
 });
+
+describe('alcohol and the water goal', () => {
+  const { effectiveWaterMl, countsTowardWater, getHydrationFactor } = require('../beverages');
+
+  it('counts alcohol for 0 and every other drink fully', () => {
+    ['beer', 'wine', 'liquor'].forEach(id => {
+      expect(getHydrationFactor(id)).toBe(0);
+      expect(countsTowardWater(id)).toBe(false);
+    });
+    ['water', 'coffee', 'tea', 'juice', 'soda', undefined].forEach(id => {
+      expect(getHydrationFactor(id)).toBe(1);
+      expect(countsTowardWater(id)).toBe(true);
+    });
+  });
+
+  it('leaves alcohol out of the goal total but keeps untracked water', () => {
+    expect(
+      effectiveWaterMl({
+        waterMl: 1100,
+        waterEntries: [
+          { amountMl: 300, beverageType: 'beer' },
+          { amountMl: 500, beverageType: 'coffee' },
+        ],
+      })
+    ).toBe(500 + 300); // 300 mL is not covered by any entry and counts as water
+    expect(effectiveWaterMl({ waterMl: 600, waterEntries: [] })).toBe(600);
+    expect(effectiveWaterMl(undefined)).toBe(0);
+  });
+
+  it('computes the completion charts from counted water only', () => {
+    const { computeHydrationAnalytics } = require('../hydrationAnalytics');
+    const log = {
+      date: '2026-12-01',
+      meals: [],
+      activities: [],
+      steps: 0,
+      waterMl: 800,
+      waterEntries: [
+        { id: 'a', amountMl: 500, beverageType: 'water', loggedAt: '2026-12-01T08:00:00.000Z' },
+        { id: 'b', amountMl: 300, beverageType: 'beer', loggedAt: '2026-12-01T20:00:00.000Z' },
+      ],
+    };
+    const result = computeHydrationAnalytics(
+      [{ dateStr: '2026-12-01', dayName: 'Tue', log }],
+      { '2026-12-01': log },
+      1000
+    );
+    expect(result.waterCompletionDays[0].intakeMl).toBe(500);
+    expect(result.waterCompletionDays[0].completionPct).toBe(50);
+  });
+});

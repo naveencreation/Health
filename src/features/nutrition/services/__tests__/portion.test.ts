@@ -1,6 +1,7 @@
 import {
   CATALOG_PORTION,
   PACKAGED_PORTION,
+  formatLoggedServing,
   formatServingUnit,
   photoPortionLabel,
   portionNutrition,
@@ -74,5 +75,15 @@ describe('serving unit labels', () => {
     expect(portionUnitLabel('100g')).toBe('× 100g');
     expect(portionUnitLabel('extraordinarily')).toBe('serving');
     expect(portionUnitLabel()).toBe('serving');
+  });
+});
+
+describe('formatLoggedServing', () => {
+  it('always leads with the quantity', () => {
+    expect(formatLoggedServing(1, 'piece')).toBe('1 piece');
+    expect(formatLoggedServing(1.5, 'katori')).toBe('1.5 katori');
+    expect(formatLoggedServing(2, '100g')).toBe('2 × 100g');
+    expect(formatLoggedServing(0.5, '')).toBe('0.5 servings');
+    expect(formatLoggedServing(1, undefined)).toBe('1 serving');
   });
 });

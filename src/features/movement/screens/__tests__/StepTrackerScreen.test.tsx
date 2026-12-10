@@ -2,6 +2,7 @@ import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/asy
 jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
 
 import React from 'react';
+import { Platform } from 'react-native';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { StepTrackerScreen } from '../StepTrackerScreen';
 import * as health from '@/features/health';
@@ -97,8 +98,14 @@ describe('StepTrackerScreen', () => {
       return { status: 'synced', todaySteps: today, backfilledDays };
     });
 
+  const originalOS = Platform.OS;
+  afterAll(() => {
+    Platform.OS = originalOS;
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
+    Platform.OS = 'android';
     mockLogSteps = 5200;
     // Opening the screen resumes quietly: no permission, nothing happens
     syncSteps.mockResolvedValue({ status: 'no_permission' });
@@ -114,12 +121,11 @@ describe('StepTrackerScreen', () => {
     expect(getByLabelText('Go back')).toBeTruthy();
     expect(getByText('TopDateStrip')).toBeTruthy();
     expect(getByText('DAILY STEP GOAL')).toBeTruthy();
-    expect(getAllByText('5,200').length).toBe(2); // In Gauge + in Micro-metrics
+    expect(getAllByText('5,200').length).toBe(1); // In the gauge; not repeated below it
     expect(getByText('/10,000 steps')).toBeTruthy();
     expect(getByText('52% of goal')).toBeTruthy();
 
-    // 4 micro-metric columns
-    expect(getByText('STEPS')).toBeTruthy();
+    // 3 micro-metric columns
     expect(getByText('TIME')).toBeTruthy();
     expect(getByText('CALORIES')).toBeTruthy();
     expect(getByText('DISTANCE')).toBeTruthy();
@@ -190,5 +196,26 @@ describe('StepTrackerScreen', () => {
 
     fireEvent.press(getByLabelText('Connect Health Connect'));
     expect(await findByText('Health Connect is only supported on Android devices.')).toBeTruthy();
+  });
+
+  test('the settings gear opens the step goal editor, with Health Connect on Android', async () => {
+    const { getByLabelText, getByText } = await render(<StepTrackerScreen onBack={jest.fn()} />);
+
+    await fireEvent.press(getByLabelText('Step settings'));
+    expect(getByText('Step Settings')).toBeTruthy();
+    expect(getByText('Save Step Goal')).toBeTruthy();
+    expect(getByLabelText('Health Connect settings')).toBeTruthy();
+  });
+
+  test('off Android the gear still works but Health Connect is not offered', async () => {
+    Platform.OS = 'ios';
+    const { getByLabelText, queryByLabelText } = await render(
+      <StepTrackerScreen onBack={jest.fn()} />
+    );
+
+    expect(queryByLabelText('Connect Health Connect')).toBeNull();
+    await fireEvent.press(getByLabelText('Step settings'));
+    expect(getByLabelText('Save daily step goal')).toBeTruthy();
+    expect(queryByLabelText('Health Connect settings')).toBeNull();
   });
 });

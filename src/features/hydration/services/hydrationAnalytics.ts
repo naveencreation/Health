@@ -1,5 +1,5 @@
 import { DailyLog } from '@/types';
-import { getBeverageConfig } from './beverages';
+import { effectiveWaterMl, getBeverageConfig } from './beverages';
 import { PeriodDay, bucketDatesOf, reportAxisOf } from '@/services/insights/periodRange';
 
 /** One chart bucket: intake against the daily goal. */
@@ -100,13 +100,13 @@ export function computeHydrationAnalytics(
     let ml = 0;
 
     if ('log' in item) {
-      ml = item.log?.waterMl || 0;
+      ml = effectiveWaterMl(item.log);
       addDrinks(item.log);
     } else {
       let bucketSum = 0;
       let count = 0;
       bucketDatesOf(item).forEach(d => {
-        const w = dailyLogs[d]?.waterMl;
+        const w = effectiveWaterMl(dailyLogs[d]);
         if (w && w > 0) {
           bucketSum += w;
           count++;

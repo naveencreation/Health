@@ -4,7 +4,7 @@ import { MealCard } from './MealCard';
 import { MealType } from '@/types';
 import { useNutrition } from '../hooks/useNutrition';
 import { allowanceKcal } from '@/services/domain/nutritionMath';
-import { MEAL_BY_ID, mealTarget } from '@/services/domain/meals';
+import { MEALS, MEAL_BY_ID, mealTarget } from '@/services/domain/meals';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 
@@ -15,8 +15,8 @@ const MEAL_ICONS = {
   snacks: require('../../../../assets/meals/snacks.webp'),
 };
 
-/** Order of the cards on Today (the slot switcher uses the MEALS order). */
-const SECTION_ORDER: MealType[] = ['breakfast', 'lunch', 'dinner', 'snacks'];
+/** Same order as the slot switcher in Log food: breakfast, lunch, snacks, dinner. */
+const SECTION_ORDER: MealType[] = MEALS.map(m => m.id);
 
 interface MealSectionProps {
   onAddFood: (mealType: MealType) => void;

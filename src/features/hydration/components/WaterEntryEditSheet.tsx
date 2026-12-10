@@ -6,7 +6,7 @@ import { ActionIcons, IconSizes } from '@/theme/icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { formatTime12h } from '@/utils/format';
-import { BEVERAGE_DEFINITIONS } from '../services/beverages';
+import { BEVERAGE_DEFINITIONS, countsTowardWater } from '../services/beverages';
 import { renderBeverageIconElement } from './beverageIcons';
 
 /**
@@ -159,7 +159,7 @@ export const WaterEntryEditSheet: React.FC<WaterEntryEditSheetProps> = ({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.beverageChipsRow}
           >
-            {BEVERAGE_DEFINITIONS.map(bev => {
+            {BEVERAGE_DEFINITIONS.filter(b => !b.legacy || b.id === beverage).map(bev => {
               const isSelected = beverage === bev.id;
               return (
                 <Pressable
@@ -191,6 +191,9 @@ export const WaterEntryEditSheet: React.FC<WaterEntryEditSheetProps> = ({
               );
             })}
           </ScrollView>
+          {!countsTowardWater(beverage) && (
+            <Text style={styles.noWaterNote}>{"Doesn't count toward water"}</Text>
+          )}
 
           <Pressable
             style={({ pressed }) => [
@@ -353,6 +356,12 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13,
     color: Colors.textSlate700,
+  },
+  noWaterNote: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 12,
+    color: Colors.textMuted,
+    marginTop: 8,
   },
   beverageChipsRow: {
     flexDirection: 'row',

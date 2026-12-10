@@ -10,6 +10,8 @@ export interface ChatMessage {
   text: string;
   timestamp: string;
   isError?: boolean;
+  /** Typed failure behind an error bubble; picks the recovery action. */
+  errorCode?: AIErrorType;
   isStreaming?: boolean;
   isInterrupted?: boolean;
   card?: RiaCard;

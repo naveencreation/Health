@@ -57,3 +57,14 @@ export function stepHistoryDays(
     })
     .filter(day => day.entries.length > 0);
 }
+
+/**
+ * Steps in the day's total that no listed session accounts for (a Health Connect total that is
+ * larger than its sessions, for example). Zero when there are no sessions or they add up.
+ */
+export function unitemisedSteps(log: Pick<DailyLog, 'steps' | 'stepEntries'> | undefined): number {
+  const entries = log?.stepEntries;
+  if (!log || !entries || entries.length === 0) return 0;
+  const listed = entries.reduce((sum, e) => sum + (e.steps || 0), 0);
+  return Math.max(0, (log.steps || 0) - listed);
+}

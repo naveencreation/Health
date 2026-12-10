@@ -274,7 +274,7 @@ describe('RiaChatModal (Nomzo tab)', () => {
     const screen = await render(<RiaChatModal />);
     await screen.findByTestId('log-meal');
     await fireEvent.press(screen.getByLabelText('Chat history'));
-    expect(screen.getByText('Recent conversations')).toBeTruthy();
+    expect(screen.getByText('Conversations')).toBeTruthy();
 
     const handler = addListener.mock.calls[addListener.mock.calls.length - 1][1] as () => boolean;
     let handled = false;

@@ -19,13 +19,8 @@ const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
 import { StepReportScreen } from '../screens/StepReportScreen';
 import { isDeletableStepEntry, stepHistoryDays } from '../services/stepHistory';
-import {
-  FootstepsOutlineSvg,
-  ClockOutlineSvg,
-  FlameOutlineSvg,
-  LocationPinOutlineSvg,
-  EmptyShoesOutlineSvg,
-} from './StepOutlineIcons';
+import { EmptyShoesOutlineSvg } from './StepOutlineIcons';
+import { StepSessionSummary } from './StepSessionSummary';
 import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
 import { formatDayHeader } from '@/utils/format';
 import { toDateString } from '@/utils/dateUtils';
@@ -219,46 +214,14 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                                   (!isLastInList || hasMoreThan5) && styles.rowBorderBottom,
                                 ]}
                               >
-                                <View style={[styles.col, styles.colSteps]}>
-                                  <View style={styles.iconCell}>
-                                    <FootstepsOutlineSvg size={20} color={Colors.steps} />
-                                  </View>
-                                  <Text
-                                    style={styles.valueText}
-                                    numberOfLines={1}
-                                    accessibilityLabel={`${entry.steps.toLocaleString()} steps${entry.source === 'synthetic' ? ' (estimated breakdown)' : ''}`}
-                                  >
-                                    {entry.source === 'synthetic' ? '~' : ''}
-                                    {entry.steps.toLocaleString()}
-                                  </Text>
-                                </View>
-
-                                <View style={[styles.col, styles.colTime]}>
-                                  <View style={styles.iconCell}>
-                                    <ClockOutlineSvg size={20} color={Colors.success} />
-                                  </View>
-                                  <Text style={styles.valueText} numberOfLines={1}>
-                                    {entry.durationMinutes}m
-                                  </Text>
-                                </View>
-
-                                <View style={[styles.col, styles.colCalories]}>
-                                  <View style={styles.iconCell}>
-                                    <FlameOutlineSvg size={20} color={Colors.danger} />
-                                  </View>
-                                  <Text style={styles.valueText} numberOfLines={1}>
-                                    {entry.caloriesBurned}
-                                  </Text>
-                                </View>
-
-                                <View style={[styles.col, styles.colDistance]}>
-                                  <View style={styles.iconCell}>
-                                    <LocationPinOutlineSvg size={20} color={Colors.water} />
-                                  </View>
-                                  <Text style={styles.valueText} numberOfLines={1}>
-                                    {entry.distanceKm}
-                                  </Text>
-                                </View>
+                                <StepSessionSummary
+                                  steps={entry.steps}
+                                  durationMinutes={entry.durationMinutes}
+                                  caloriesBurned={entry.caloriesBurned}
+                                  distanceKm={entry.distanceKm}
+                                  loggedAt={entry.loggedAt}
+                                  estimated={entry.source === 'synthetic'}
+                                />
 
                                 <Pressable
                                   style={({ pressed }) => [
@@ -266,7 +229,6 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                                     pressed && styles.btnPressed,
                                   ]}
                                   onPress={e => handleOpenPopover(entry, dateStr, e)}
-                                  hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
                                   accessibilityRole="button"
                                   accessibilityLabel="More options"
                                 >
@@ -315,42 +277,12 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                       </View>
 
                       <View style={styles.totalRow}>
-                        <View style={[styles.col, styles.colSteps]}>
-                          <View style={styles.iconCell}>
-                            <FootstepsOutlineSvg size={20} color={Colors.steps} />
-                          </View>
-                          <Text style={styles.valueText} numberOfLines={1}>
-                            {dayTotalSteps.toLocaleString()}
-                          </Text>
-                        </View>
-
-                        <View style={[styles.col, styles.colTime]}>
-                          <View style={styles.iconCell}>
-                            <ClockOutlineSvg size={20} color={Colors.success} />
-                          </View>
-                          <Text style={styles.valueText} numberOfLines={1}>
-                            {dayTotalTime}m
-                          </Text>
-                        </View>
-
-                        <View style={[styles.col, styles.colCalories]}>
-                          <View style={styles.iconCell}>
-                            <FlameOutlineSvg size={20} color={Colors.danger} />
-                          </View>
-                          <Text style={styles.valueText} numberOfLines={1}>
-                            {dayTotalCalories}
-                          </Text>
-                        </View>
-
-                        <View style={[styles.col, styles.colDistance]}>
-                          <View style={styles.iconCell}>
-                            <LocationPinOutlineSvg size={20} color={Colors.water} />
-                          </View>
-                          <Text style={styles.valueText} numberOfLines={1}>
-                            {dayTotalDistance.toFixed(1)}
-                          </Text>
-                        </View>
-
+                        <StepSessionSummary
+                          steps={dayTotalSteps}
+                          durationMinutes={dayTotalTime}
+                          caloriesBurned={dayTotalCalories}
+                          distanceKm={dayTotalDistance}
+                        />
                         <View style={styles.kebabPlaceholder} />
                       </View>
                     </View>
@@ -544,13 +476,14 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   kebabBtn: {
-    width: 24,
-    height: 24,
-    alignItems: 'flex-end',
+    width: 44,
+    height: 44,
+    marginRight: -12,
+    alignItems: 'center',
     justifyContent: 'center',
   },
   kebabPlaceholder: {
-    width: 24,
+    width: 32,
   },
   expandToggleBtn: {
     flexDirection: 'row',

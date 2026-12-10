@@ -22,7 +22,8 @@ import { IconSizes, ActionIcons } from '@/theme/icons';
 import { useMovement } from '../hooks/useMovement';
 import { useOptionalOverlay } from '@/navigation/OverlayContext';
 import { WorkoutActivity } from '@/types';
-import { formatTime12h } from '@/utils/format';
+import { fmtInt, formatTime12h } from '@/utils/format';
+import { useUndoToast } from '@/hooks/useUndoToast';
 
 const QUICK_WORKOUTS = [
   { name: 'Brisk Walk', mins: 30, cals: 130, cpm: 4.33, icon: 'walk-outline' as const },
@@ -94,6 +95,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
   const [activePresetCpm, setActivePresetCpm] = useState<number>(5.0);
 
   const reducedMotion = useMotionPreference();
+  const undoRemoval = useUndoToast<{ steps: number }>();
   const progressSV = useSharedValue(0);
 
   useEffect(() => {
@@ -114,13 +116,23 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
       haptics.impactLight();
       const deduct = Math.min(1000, manualSteps);
       addSteps(-deduct);
+      undoRemoval.show({ steps: deduct });
     }
-  }, [addSteps, manualSteps]);
+  }, [addSteps, manualSteps, undoRemoval]);
+
+  const handleUndoMinus = useCallback(() => {
+    const removed = undoRemoval.toast;
+    if (!removed) return;
+    haptics.impactLight();
+    addSteps(removed.steps);
+    undoRemoval.dismiss();
+  }, [addSteps, undoRemoval]);
 
   const handlePlusSteps = useCallback(() => {
     haptics.impactLight();
     addSteps(1000);
-  }, [addSteps]);
+    undoRemoval.dismiss();
+  }, [addSteps, undoRemoval]);
 
   const handleOpenAddWorkoutModal = useCallback(() => {
     haptics.impactLight();
@@ -250,7 +262,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
           </View>
 
           <View style={styles.mainStatRow}>
-            <Text style={styles.mainStatText}>{steps.toLocaleString()}</Text>
+            <Text style={styles.mainStatText}>{fmtInt(steps)}</Text>
             <Text style={styles.unitText}>steps</Text>
           </View>
           <Text style={styles.subStatText}>
@@ -263,7 +275,6 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
           onPress={handleOpenAddWorkoutModal}
           accessibilityRole="button"
           accessibilityLabel="Log workout"
-          hitSlop={HIT_SLOP_8}
         >
           <Ionicons name="barbell-outline" size={IconSizes.compact} color={Colors.steps} />
           <Text style={styles.workoutButtonText}>+ Workout</Text>
@@ -303,13 +314,15 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
             disabled={manualSteps <= 0}
             accessibilityRole="button"
             accessibilityLabel="Decrease steps by 1,000"
-            hitSlop={HIT_SLOP_8}
           >
             <Ionicons
               name={ActionIcons.minus}
               size={IconSizes.compact}
-              color={manualSteps <= 0 ? '#CBD5E1' : Colors.steps}
+              color={manualSteps <= 0 ? Colors.textMuted : Colors.steps}
             />
+            <Text style={[styles.stepAddBtnText, manualSteps <= 0 && styles.stepMinusTextDisabled]}>
+              1k
+            </Text>
           </Pressable>
 
           <Pressable
@@ -317,7 +330,6 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
             onPress={handlePlusSteps}
             accessibilityRole="button"
             accessibilityLabel="Add 1,000 steps"
-            hitSlop={HIT_SLOP_8}
           >
             <Ionicons name={ActionIcons.plus} size={IconSizes.compact} color={Colors.steps} />
             <Text style={styles.stepAddBtnText}>1k steps</Text>
@@ -325,11 +337,27 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
         </View>
       </View>
 
+      {undoRemoval.toast ? (
+        <View style={styles.undoRow}>
+          <Text style={styles.undoText}>Removed {fmtInt(undoRemoval.toast.steps)} steps</Text>
+          <Pressable
+            onPress={handleUndoMinus}
+            style={({ pressed }) => [styles.undoBtn, pressed && styles.stepperPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`Undo removing ${fmtInt(undoRemoval.toast.steps)} steps`}
+          >
+            <Text style={styles.undoBtnText}>Undo</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       {hasActivities && (
         <View style={styles.activitiesSection}>
           <View style={styles.activitiesHeaderRow}>
             <Text style={styles.activitiesSectionTitle}>Workouts ({activities.length})</Text>
-            <Text style={styles.activitiesTotalBurn}>+{workoutBurnKcal} kcal total</Text>
+            {workoutBurnKcal > 0 ? (
+              <Text style={styles.activitiesTotalBurn}>+{fmtInt(workoutBurnKcal)} kcal total</Text>
+            ) : null}
           </View>
 
           {activities.map(act => {
@@ -360,7 +388,9 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
                       {act.name}
                     </Text>
                     <Text style={styles.activityMetaText}>• {act.durationMinutes}m</Text>
-                    <Text style={styles.activityBurnText}>+{act.caloriesBurned} kcal</Text>
+                    <Text style={styles.activityBurnText}>
+                      {act.caloriesBurned > 0 ? `+${fmtInt(act.caloriesBurned)} kcal` : '—'}
+                    </Text>
                     <Text style={styles.activityTimeText}>• From Training</Text>
                   </Pressable>
                 </View>
@@ -382,7 +412,9 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
                     {act.name}
                   </Text>
                   <Text style={styles.activityMetaText}>• {act.durationMinutes}m</Text>
-                  <Text style={styles.activityBurnText}>+{act.caloriesBurned} kcal</Text>
+                  <Text style={styles.activityBurnText}>
+                    {act.caloriesBurned > 0 ? `+${fmtInt(act.caloriesBurned)} kcal` : '—'}
+                  </Text>
                   {timeStr ? <Text style={styles.activityTimeText}>• {timeStr}</Text> : null}
                 </Pressable>
 
@@ -593,8 +625,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.stepsBorder,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    minHeight: 44,
+    borderRadius: 10,
     borderCurve: 'continuous',
     gap: 4,
   },
@@ -668,8 +700,11 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
   stepMinusBtn: {
-    width: 32,
-    height: 32,
+    flexDirection: 'row',
+    gap: 3,
+    minWidth: 44,
+    height: 44,
+    paddingHorizontal: 10,
     borderRadius: 10,
     borderCurve: 'continuous',
     backgroundColor: Colors.card,
@@ -684,11 +719,40 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.stepsLight,
     borderWidth: 1,
     borderColor: Colors.stepsBorder,
-    height: 32,
-    paddingHorizontal: 10,
+    height: 44,
+    paddingHorizontal: 12,
     borderRadius: 10,
     borderCurve: 'continuous',
     gap: 3,
+  },
+  stepMinusTextDisabled: {
+    color: Colors.textMuted,
+  },
+  undoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    paddingLeft: 12,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.stepsLight,
+  },
+  undoText: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 12,
+    color: Colors.textSlate600,
+  },
+  undoBtn: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  undoBtnText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 13,
+    color: Colors.steps,
   },
   stepAddBtnText: {
     fontFamily: Fonts.urbanist.semiBold,
@@ -766,8 +830,9 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
   },
   activityRemoveBtn: {
-    padding: 4,
-    marginLeft: 6,
+    width: 44,
+    height: 44,
+    marginRight: -8,
     alignItems: 'center',
     justifyContent: 'center',
   },

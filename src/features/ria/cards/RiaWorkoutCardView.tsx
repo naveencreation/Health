@@ -97,7 +97,7 @@ export const RiaWorkoutCardView: React.FC<RiaWorkoutCardViewProps> = ({
       <View style={styles.actions}>
         <View style={styles.actionCol}>
           <Button
-            variant="training"
+            variant="primary"
             size="sm"
             label={isStarted ? 'Opened' : 'Start now'}
             onPress={handleStart}

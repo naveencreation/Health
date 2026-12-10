@@ -544,7 +544,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Current Weight</Text>
-              <Text style={styles.fieldSub}>Your plan's weight, used for calories</Text>
+              <Text style={styles.fieldSub}>Your plan&apos;s weight, used for calories</Text>
             </View>
             <TextInput
               style={styles.fieldInput}

@@ -15,7 +15,7 @@ import Svg, { Path, Circle } from 'react-native-svg';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BEVERAGE_DEFINITIONS } from '../services/beverages';
+import { BEVERAGE_DEFINITIONS, PICKABLE_BEVERAGES, countsTowardWater } from '../services/beverages';
 import {
   CUP_PRESETS_ML,
   CUSTOM_CUP_MAX_ML,
@@ -28,6 +28,9 @@ export interface CupSizeOption {
   label: string;
   isCustom?: boolean;
 }
+
+/** The sizes offered up front; a saved custom size or the current one is added to them */
+const QUICK_CUP_SIZES_ML: readonly number[] = [150, 250, 350, 500, 600];
 
 const CUP_PRESETS: CupSizeOption[] = CUP_PRESETS_ML.map(ml => ({ ml, label: `${ml} mL` }));
 
@@ -94,10 +97,13 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
         label: `${ml} mL`,
         isCustom: true,
       }));
-    const merged = [...CUP_PRESETS, ...customList];
+    const quick = CUP_PRESETS.filter(
+      p => QUICK_CUP_SIZES_ML.includes(p.ml) || p.ml === currentCupSize
+    );
+    const merged = [...quick, ...customList];
     merged.sort((a, b) => a.ml - b.ml);
     return merged;
-  }, [customPresets]);
+  }, [customPresets, currentCupSize]);
 
   const handleSelectCup = (ml: number) => {
     setSelectedSize(ml);
@@ -281,7 +287,7 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
             </View>
 
             <View style={styles.gridContainer}>
-              {BEVERAGE_DEFINITIONS.map(bev => {
+              {PICKABLE_BEVERAGES.map(bev => {
                 const isSelected = selectedBeverage === bev.id;
                 return (
                   <Pressable
@@ -289,7 +295,7 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
                     style={({ pressed }) => [styles.gridItem, pressed && styles.btnPressed]}
                     onPress={() => handleSelectBeverage(bev.id)}
                     accessibilityRole="button"
-                    accessibilityLabel={`${bev.name} beverage`}
+                    accessibilityLabel={`${bev.name} beverage${countsTowardWater(bev.id) ? '' : ", doesn't count toward water"}`}
                     accessibilityState={{ selected: isSelected }}
                   >
                     <View
@@ -304,9 +310,17 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
                       {bev.id === 'water' ? (
                         <MiniGlassSvg fillPercent={0.75} />
                       ) : bev.iconFamily === 'ionicons' ? (
-                        <Ionicons name={bev.iconName} size={22} color={bev.color} />
+                        <Ionicons
+                          name={bev.iconName}
+                          size={22}
+                          color={isSelected ? bev.color : Colors.textSecondary}
+                        />
                       ) : (
-                        <MaterialCommunityIcons name={bev.iconName} size={22} color={bev.color} />
+                        <MaterialCommunityIcons
+                          name={bev.iconName}
+                          size={22}
+                          color={isSelected ? bev.color : Colors.textSecondary}
+                        />
                       )}
                       {isSelected && (
                         <View style={[styles.selectedBadge, { backgroundColor: bev.color }]}>
@@ -323,6 +337,11 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
                     >
                       {bev.name}
                     </Text>
+                    {!countsTowardWater(bev.id) && (
+                      <Text style={styles.noWaterCaption} numberOfLines={2}>
+                        {"Doesn't count toward water"}
+                      </Text>
+                    )}
                   </Pressable>
                 );
               })}
@@ -441,6 +460,14 @@ const styles = StyleSheet.create({
     width: '25%',
     alignItems: 'center',
     paddingVertical: 8,
+  },
+  noWaterCaption: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 10,
+    lineHeight: 12,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    marginTop: 2,
   },
   iconCircle: {
     width: 58,

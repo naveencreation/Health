@@ -104,7 +104,8 @@ describe('filterFoods', () => {
       '2026-03-02': { meals: [logged('idli_steamed', 'breakfast')] },
     };
     expect(ids(filterFoods({ ...base, logs, filter: 'yesterday' }))).toEqual(['dal']);
-    expect(ids(filterFoods({ ...base, logs, filter: 'recent' }))).toEqual(['poha', 'dal']);
+    // Recent spans every meal, with this meal's foods first
+    expect(ids(filterFoods({ ...base, logs, filter: 'recent' }))).toEqual(['poha', 'dal', 'apple']);
   });
 
   it('has no recent or yesterday foods without a selected date', () => {

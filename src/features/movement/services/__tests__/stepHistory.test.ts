@@ -60,3 +60,26 @@ describe('stepHistoryDays', () => {
     expect(days[1]).toMatchObject({ totalSteps: 300, totalTime: 20, totalCalories: 40 });
   });
 });
+
+describe('unitemisedSteps', () => {
+  const { unitemisedSteps } = require('../stepHistory');
+  const entry = (steps: number) => ({
+    id: `e${steps}`,
+    steps,
+    durationMinutes: 1,
+    caloriesBurned: 1,
+    distanceKm: 0.1,
+    loggedAt: '2026-12-01T08:00:00.000Z',
+  });
+
+  it('is the part of the total no session accounts for', () => {
+    expect(unitemisedSteps({ steps: 4385, stepEntries: [entry(2000), entry(894)] })).toBe(1491);
+  });
+
+  it('is zero without sessions, when they add up, or when they exceed the total', () => {
+    expect(unitemisedSteps(undefined)).toBe(0);
+    expect(unitemisedSteps({ steps: 500, stepEntries: [] })).toBe(0);
+    expect(unitemisedSteps({ steps: 300, stepEntries: [entry(300)] })).toBe(0);
+    expect(unitemisedSteps({ steps: 100, stepEntries: [entry(300)] })).toBe(0);
+  });
+});

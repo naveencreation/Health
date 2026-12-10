@@ -482,6 +482,7 @@ function MainApp() {
                 initialScrollOffset={scrollOffsetsRef.current.today}
                 onScrollPositionChange={saveTodayScrollOffset}
                 onSignInPress={handleOpenSignIn}
+                onOpenProfile={() => handleTabChange('profile')}
               />
             )}
 

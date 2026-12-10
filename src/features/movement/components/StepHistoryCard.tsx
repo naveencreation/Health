@@ -4,17 +4,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { StepLogEntry, DailyLog } from '@/types';
-import { isDeletableStepEntry, stepRowsForDay } from '../services/stepHistory';
-import {
-  FootstepsOutlineSvg,
-  ClockOutlineSvg,
-  FlameOutlineSvg,
-  LocationPinOutlineSvg,
-  EmptyShoesOutlineSvg,
-} from './StepOutlineIcons';
+import { isDeletableStepEntry, stepRowsForDay, unitemisedSteps } from '../services/stepHistory';
+import { EmptyShoesOutlineSvg } from './StepOutlineIcons';
+import { StepSessionSummary } from './StepSessionSummary';
 import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
 import { StepHistoryModal } from './StepHistoryModal';
-import { formatDayHeader } from '@/utils/format';
+import { fmtInt, formatDayHeader } from '@/utils/format';
 
 export interface StepHistoryCardProps {
   dateStr: string;
@@ -47,6 +42,7 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
     [dailyLogs, dateStr]
   );
 
+  const extraSteps = unitemisedSteps(dailyLogs[dateStr]);
   const previewEntries = displayEntries.slice(0, 4);
   const hasEntries = displayEntries.length > 0;
 
@@ -93,7 +89,7 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
       <View style={styles.cardContainer}>
         {!hasEntries ? (
           <View style={styles.emptyContainer}>
-            <EmptyShoesOutlineSvg size={70} color="#CBD5E1" />
+            <EmptyShoesOutlineSvg size={70} color={Colors.stepsTrack} />
             <Text style={styles.emptyTitle}>No step records yet</Text>
             <Text style={styles.emptySubtitle}>
               Take a walk or sync with Health Connect to see your session history.
@@ -114,59 +110,31 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
                   key={entry.id || `step_row_${index}`}
                   style={[styles.row, !isLast && styles.rowBorderBottom]}
                 >
-                  <View style={[styles.col, styles.colSteps]}>
-                    <View style={styles.iconCell}>
-                      <FootstepsOutlineSvg size={20} color="#F97316" />
-                    </View>
-                    <Text
-                      style={styles.valueText}
-                      numberOfLines={1}
-                      accessibilityLabel={`${entry.steps.toLocaleString()} steps${entry.source === 'synthetic' ? ' (estimated breakdown)' : ''}`}
-                    >
-                      {entry.source === 'synthetic' ? '~' : ''}
-                      {entry.steps.toLocaleString()}
-                    </Text>
-                  </View>
-
-                  <View style={[styles.col, styles.colTime]}>
-                    <View style={styles.iconCell}>
-                      <ClockOutlineSvg size={20} color="#22C55E" />
-                    </View>
-                    <Text style={styles.valueText} numberOfLines={1}>
-                      {entry.durationMinutes}m
-                    </Text>
-                  </View>
-
-                  <View style={[styles.col, styles.colCalories]}>
-                    <View style={styles.iconCell}>
-                      <FlameOutlineSvg size={20} color="#EF4444" />
-                    </View>
-                    <Text style={styles.valueText} numberOfLines={1}>
-                      {entry.caloriesBurned}
-                    </Text>
-                  </View>
-
-                  <View style={[styles.col, styles.colDistance]}>
-                    <View style={styles.iconCell}>
-                      <LocationPinOutlineSvg size={20} color="#0EA5E9" />
-                    </View>
-                    <Text style={styles.valueText} numberOfLines={1}>
-                      {entry.distanceKm.toFixed(1)}
-                    </Text>
-                  </View>
+                  <StepSessionSummary
+                    steps={entry.steps}
+                    durationMinutes={entry.durationMinutes}
+                    caloriesBurned={entry.caloriesBurned}
+                    distanceKm={entry.distanceKm}
+                    loggedAt={entry.loggedAt}
+                    estimated={entry.source === 'synthetic'}
+                  />
 
                   <Pressable
                     style={({ pressed }) => [styles.kebabBtn, pressed && styles.btnPressed]}
                     onPress={e => handleOpenMenu(entry, e)}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     accessibilityRole="button"
                     accessibilityLabel="Options for step entry"
                   >
-                    <Ionicons name="ellipsis-vertical" size={18} color="#64748B" />
+                    <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
                   </Pressable>
                 </View>
               );
             })}
+            {extraSteps > 0 ? (
+              <Text style={styles.estimateNote} accessibilityRole="text">
+                The day&apos;s total also includes {fmtInt(extraSteps)} steps not listed here.
+              </Text>
+            ) : null}
           </View>
         )}
       </View>
@@ -219,7 +187,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingVertical: 4,
+    minHeight: 44,
     paddingHorizontal: 6,
   },
   viewAllText: {
@@ -300,9 +268,10 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   kebabBtn: {
-    width: 24,
-    height: 24,
-    alignItems: 'flex-end',
+    width: 44,
+    height: 44,
+    marginRight: -12,
+    alignItems: 'center',
     justifyContent: 'center',
   },
   emptyContainer: {

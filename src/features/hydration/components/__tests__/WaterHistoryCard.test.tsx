@@ -12,6 +12,7 @@ jest.mock('../../hooks/useHydration', () => ({
   useHydration: () => ({
     date: '2026-11-10',
     currentWaterMl: 450,
+    loggedTotalMl: 450,
     waterEntries: [
       { id: 'w1', amountMl: 250, beverageType: 'water', loggedAt: '2026-11-10T08:00:00.000Z' },
       { id: 'w2', amountMl: 200, beverageType: 'water', loggedAt: '2026-11-10T09:00:00.000Z' },

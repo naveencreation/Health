@@ -1,3 +1,4 @@
+import { AIErrorMapper } from '@/services/ai/errors/AIErrorMapper';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import type { ChatMessage } from '@/services/ai/types/ai.types';
 import { AIService } from '@/services/ai';
@@ -94,15 +95,38 @@ describe('useRiaChat session', () => {
     expect(result.current.isStreaming).toBe(false);
   });
 
-  it('shows the error text from a failed reply and keeps the user message', async () => {
+  it('shows the mapped error text with its code, never the raw message', async () => {
     ai.isKeyConfigured.mockResolvedValue(true);
-    ai.streamChat.mockRejectedValue({ userMessage: 'Quota reached' });
+    ai.streamChat.mockRejectedValue(
+      AIErrorMapper.createError('QUOTA_EXCEEDED', 'raw {"x":1} detail')
+    );
     const { result } = await renderHook(() => useRiaChat());
     await act(async () => {
       await result.current.sendMessage('status?');
     });
     const last = result.current.messages[result.current.messages.length - 1];
-    expect(last).toMatchObject({ sender: 'ria', text: 'Quota reached', isError: true });
+    expect(last).toMatchObject({ sender: 'ria', isError: true, errorCode: 'QUOTA_EXCEEDED' });
+    expect(last.text).not.toContain('raw');
     expect(result.current.messages[0].sender).toBe('user');
+  });
+
+  it('retryLastReply re-asks the last question without duplicating it', async () => {
+    ai.isKeyConfigured.mockResolvedValue(true);
+    ai.streamChat.mockRejectedValueOnce(
+      AIErrorMapper.createError('NETWORK_ERROR', 'offline', undefined, true)
+    );
+    const { result } = await renderHook(() => useRiaChat());
+    await act(async () => {
+      await result.current.sendMessage('status?');
+    });
+    expect(result.current.messages[result.current.messages.length - 1].isError).toBe(true);
+    ai.streamChat.mockResolvedValueOnce('All good.');
+    await act(async () => {
+      await result.current.retryLastReply();
+    });
+    const texts = result.current.messages.map(m => m.text);
+    expect(texts.filter(t => t === 'status?')).toHaveLength(1);
+    expect(result.current.messages.some(m => m.isError)).toBe(false);
+    expect(texts[texts.length - 1]).toBe('All good.');
   });
 });

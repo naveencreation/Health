@@ -7,6 +7,9 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { useGoals, useAuth, useDailyLog } from '@/context';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { fmtInt } from '@/utils/format';
+import { useOptionalOverlay } from '@/navigation/OverlayContext';
+import type { ActiveModal } from '@/navigation/types';
 
 interface NotificationItem {
   id: string;
@@ -16,7 +19,10 @@ interface NotificationItem {
   timeAgo: string;
   isUnread: boolean;
   accentColor: string;
+  tintColor: string;
   iconName: keyof typeof Ionicons.glyphMap;
+  /** Where tapping the card goes; null closes the sheet. Same targets as a tapped reminder. */
+  target: ActiveModal | null;
 }
 
 interface NotificationModalProps {
@@ -27,6 +33,7 @@ interface NotificationModalProps {
 const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible, onClose }) => {
   const reducedMotion = useMotionPreference();
   const insets = useSafeAreaInsets();
+  const overlay = useOptionalOverlay();
   const { userGoals } = useGoals();
   const { currentUser } = useAuth();
   const { currentLog, remainingCalories } = useDailyLog();
@@ -36,18 +43,20 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
   const dynamicNotifications = useMemo((): NotificationItem[] => {
     const notifs: NotificationItem[] = [];
 
-    // Streak notification — only show if user has a meaningful streak
+    // Streak notification: only show if user has a meaningful streak
     const streak = userGoals.streakDays || 0;
     if (streak >= 3) {
       notifs.push({
         id: 'n_streak',
         type: 'streak',
-        title: `🔥 ${streak}-Day Streak!`,
+        title: `${streak}-day streak`,
         description: `Outstanding discipline, ${firstName}! You have logged your meals for ${streak} days straight. Keep going!`,
         timeAgo: 'Today',
         isUnread: true,
-        accentColor: '#EA580C',
+        accentColor: Colors.warningDark,
+        tintColor: Colors.warningLight,
         iconName: 'flame',
+        target: { type: 'foodLog' },
       });
     }
 
@@ -58,23 +67,27 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
       notifs.push({
         id: 'n_water',
         type: 'water',
-        title: '💧 Hydration Check-in',
-        description: `You're at ${waterMl.toLocaleString()} ml of your ${waterGoal.toLocaleString()} ml target (${pct}%). Drink water to stay on track!`,
+        title: 'Hydration check-in',
+        description: `You're at ${fmtInt(waterMl)} mL of your ${fmtInt(waterGoal)} mL target (${pct}%). Tap to log a drink.`,
         timeAgo: 'Now',
         isUnread: waterMl === 0,
-        accentColor: '#2563EB',
+        accentColor: Colors.water,
+        tintColor: Colors.waterLight,
         iconName: 'water',
+        target: { type: 'waterTracker' },
       });
     } else {
       notifs.push({
         id: 'n_water_done',
         type: 'water',
-        title: '💧 Hydration Goal Hit!',
-        description: `Amazing, ${firstName}! You've reached your ${waterGoal.toLocaleString()} ml water goal for today.`,
+        title: 'Hydration goal hit',
+        description: `Amazing, ${firstName}! You've reached your ${fmtInt(waterGoal)} mL water goal for today.`,
         timeAgo: 'Today',
         isUnread: false,
-        accentColor: '#2563EB',
+        accentColor: Colors.water,
+        tintColor: Colors.waterLight,
         iconName: 'water',
+        target: { type: 'waterTracker' },
       });
     }
 
@@ -83,23 +96,27 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
       notifs.push({
         id: 'n_cals',
         type: 'calorie',
-        title: '🎯 Calorie Budget Update',
-        description: `You have ${remainingCalories} kcal remaining today. Plan your meals wisely to hit your ${budget} kcal target!`,
+        title: 'Calorie budget update',
+        description: `${fmtInt(remainingCalories)} kcal left today, out of your ${fmtInt(budget)} kcal budget. Tap to log a meal.`,
         timeAgo: 'Today',
         isUnread: false,
-        accentColor: '#10B981',
+        accentColor: Colors.primary,
+        tintColor: Colors.primaryLight,
         iconName: 'pie-chart',
+        target: { type: 'foodLog' },
       });
     } else if (remainingCalories <= 0) {
       notifs.push({
         id: 'n_cals_over',
         type: 'calorie',
-        title: '⚠️ Calorie Budget Reached',
-        description: `You've hit your ${budget} kcal budget for today. Light snacks like fruits or salads are a safe choice now.`,
+        title: 'Calorie budget reached',
+        description: `You've hit your ${fmtInt(budget)} kcal budget for today. Light snacks like fruits or salads are a safe choice now.`,
         timeAgo: 'Today',
         isUnread: true,
-        accentColor: '#F59E0B',
+        accentColor: Colors.primary,
+        tintColor: Colors.primaryLight,
         iconName: 'pie-chart',
+        target: null,
       });
     }
 
@@ -110,23 +127,27 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
       notifs.push({
         id: 'n_steps',
         type: 'step',
-        title: '👟 Step Goal Progress',
-        description: `You've reached ${steps.toLocaleString()} steps today. Just ${stepsLeft.toLocaleString()} more to hit your ${stepGoal.toLocaleString()} step goal!`,
+        title: 'Step goal progress',
+        description: `You've reached ${fmtInt(steps)} steps today. Just ${fmtInt(stepsLeft)} more to hit your ${fmtInt(stepGoal)} step goal!`,
         timeAgo: 'Today',
         isUnread: false,
-        accentColor: '#F59E0B',
+        accentColor: Colors.steps,
+        tintColor: Colors.stepsLight,
         iconName: 'footsteps',
+        target: { type: 'stepTracker' },
       });
     } else if (steps >= stepGoal) {
       notifs.push({
         id: 'n_steps_done',
         type: 'step',
-        title: '👟 Step Goal Achieved!',
-        description: `Incredible, ${firstName}! You've hit ${steps.toLocaleString()} steps today — your ${stepGoal.toLocaleString()} step goal is crushed!`,
+        title: 'Step goal achieved',
+        description: `Incredible, ${firstName}! You've hit ${fmtInt(steps)} steps today, so your ${fmtInt(stepGoal)} step goal is done.`,
         timeAgo: 'Today',
         isUnread: true,
-        accentColor: '#F59E0B',
+        accentColor: Colors.steps,
+        tintColor: Colors.stepsLight,
         iconName: 'footsteps',
+        target: { type: 'stepTracker' },
       });
     }
 
@@ -154,23 +175,18 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
     setClearedIds(new Set(dynamicNotifications.map(n => n.id)));
   };
 
-  const getIconBoxStyle = (type: NotificationItem['type']) => {
-    switch (type) {
-      case 'streak':
-        return styles.iconBoxStreak;
-      case 'water':
-        return styles.iconBoxWater;
-      case 'calorie':
-        return styles.iconBoxCalorie;
-      case 'step':
-        return styles.iconBoxStep;
-      default:
-        return styles.iconBoxDefault;
-    }
+  const openItem = (item: NotificationItem) => {
+    if (item.target && overlay) overlay.openModal(item.target);
+    else onClose();
   };
 
   return (
-    <Modal visible={visible} animationType={reducedMotion ? 'none' : 'slide'} transparent={true} onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType={reducedMotion ? 'none' : 'slide'}
+      transparent={true}
+      onRequestClose={onClose}
+    >
       <View style={styles.modalBackdrop}>
         <Pressable
           style={styles.backdropDismiss}
@@ -183,37 +199,45 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
             <View style={styles.dragHandle} />
           </View>
           <View style={styles.header}>
+            <View style={styles.headerTitleBlock}>
+              <Text style={styles.headerTitle}>Notifications</Text>
+              <Text style={styles.headerSubtitle}>
+                {notifications.length > 0
+                  ? `${notifications.length} ${notifications.length === 1 ? 'update' : 'updates'}`
+                  : 'No notifications'}
+              </Text>
+            </View>
             <Pressable
               onPress={onClose}
               style={({ pressed }) => [styles.closeBtn, pressed ? styles.pressedCloseBtn : null]}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityRole="button"
-              accessibilityLabel="Close notifications modal"
+              accessibilityLabel="Close notifications"
             >
               <Ionicons name="close" size={24} color={Colors.textPrimary} />
             </Pressable>
-            <View style={styles.headerTitleCenter}>
-              <Text style={styles.headerTitle}>Notifications</Text>
-              <Text style={styles.headerSubtitle}>
-                {notifications.length > 0 ? `${notifications.length} updates` : 'No notifications'}
-              </Text>
-            </View>
-            {notifications.length > 0 ? (
+          </View>
+
+          {notifications.length > 0 ? (
+            <View style={styles.actionsRow}>
               <Pressable
                 onPress={markAllAsRead}
-                style={({ pressed }) => [
-                  styles.actionBtn,
-                  pressed ? styles.pressedActionBtn : null,
-                ]}
+                style={({ pressed }) => [styles.actionBtn, pressed ? styles.pressedSubtle : null]}
                 accessibilityRole="button"
                 accessibilityLabel="Mark all notifications as read"
               >
-                <Text style={styles.actionBtnText}>Read all</Text>
+                <Text style={styles.actionBtnText}>Mark all read</Text>
               </Pressable>
-            ) : (
-              <View style={styles.headerSpacer} />
-            )}
-          </View>
+              <Pressable
+                onPress={clearAll}
+                style={({ pressed }) => [styles.actionBtn, pressed ? styles.pressedSubtle : null]}
+                accessibilityRole="button"
+                accessibilityLabel="Clear all notifications"
+              >
+                <Text style={styles.actionBtnText}>Clear all</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
           <ScrollView
             showsVerticalScrollIndicator={false}
@@ -222,20 +246,39 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
             {notifications.length === 0 ? (
               <View style={styles.emptyState}>
                 <View style={styles.emptyIconCircle}>
-                  <Ionicons name="notifications-off-outline" size={32} color="#94A3B8" />
+                  <Ionicons
+                    name="notifications-off-outline"
+                    size={32}
+                    color={Colors.textSecondary}
+                  />
                 </View>
-                <Text style={styles.emptyTitle}>All Caught Up!</Text>
+                <Text style={styles.emptyTitle}>All caught up</Text>
                 <Text style={styles.emptyDesc}>
-                  No new alerts or reminders. Keep up the great health habits!
+                  Nothing new right now. Log a meal or a glass of water to keep your day on track.
                 </Text>
+                <Pressable
+                  onPress={() => openItem({ target: { type: 'foodLog' } } as NotificationItem)}
+                  style={({ pressed }) => [styles.emptyCta, pressed ? styles.pressedSubtle : null]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Log a meal"
+                >
+                  <Text style={styles.emptyCtaText}>Log a meal</Text>
+                </Pressable>
               </View>
             ) : (
               notifications.map(item => (
-                <View
+                <Pressable
                   key={item.id}
-                  style={[styles.notifCard, item.isUnread ? styles.notifCardUnread : null]}
+                  onPress={() => openItem(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.title}. ${item.description}`}
+                  style={({ pressed }) => [
+                    styles.notifCard,
+                    item.isUnread ? styles.notifCardUnread : null,
+                    pressed ? styles.pressedSubtle : null,
+                  ]}
                 >
-                  <View style={[styles.iconBox, getIconBoxStyle(item.type)]}>
+                  <View style={[styles.iconBox, { backgroundColor: item.tintColor }]}>
                     <Ionicons name={item.iconName} size={20} color={item.accentColor} />
                   </View>
 
@@ -248,21 +291,9 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
                   </View>
 
                   {item.isUnread ? <View style={styles.unreadDot} /> : null}
-                </View>
+                </Pressable>
               ))
             )}
-
-            {notifications.length > 0 ? (
-              <Pressable
-                style={({ pressed }) => [styles.clearAllBtn, pressed ? styles.pressedSubtle : null]}
-                onPress={clearAll}
-                accessibilityRole="button"
-                accessibilityLabel="Clear all notifications"
-              >
-                <Ionicons name="trash-outline" size={14} color="#94A3B8" style={styles.trashIcon} />
-                <Text style={styles.clearAllText}>Clear All Notifications</Text>
-              </Pressable>
-            ) : null}
           </ScrollView>
         </View>
       </View>
@@ -326,9 +357,9 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: Colors.surfaceContainer,
     alignItems: 'center',
     justifyContent: 'center',
@@ -355,12 +386,36 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginTop: 1,
   },
+  headerTitleBlock: {
+    flex: 1,
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    backgroundColor: Colors.card,
+  },
   actionBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyCta: {
+    marginTop: 16,
+    minHeight: 44,
+    paddingHorizontal: 20,
     borderRadius: 10,
     borderCurve: 'continuous',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyCtaText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 14,
+    color: Colors.onPrimary,
   },
   pressedActionBtn: {
     opacity: 0.88,
@@ -369,7 +424,7 @@ const styles = StyleSheet.create({
   },
   actionBtnText: {
     fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 11,
+    fontSize: 13,
     color: Colors.primary,
   },
   content: {

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMovement } from '../hooks/useMovement';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
+import { fmtInt } from '@/utils/format';
 import { StepGaugeVisualizer, StepGaugeVisualizerRef } from './StepGaugeVisualizer';
 
 export interface HeroStepCardRef {
@@ -62,20 +63,8 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
 
         <View style={styles.metricsBar}>
           <View style={styles.metricItem}>
-            <View style={[styles.metricIconCircle, { backgroundColor: Colors.stepsTrack }]}>
-              <Ionicons name="footsteps" size={15} color={Colors.steps} />
-            </View>
-            <Text style={styles.metricValue} numberOfLines={1}>
-              {currentSteps.toLocaleString()}
-            </Text>
-            <Text style={styles.metricLabel}>STEPS</Text>
-          </View>
-
-          <View style={styles.verticalDivider} />
-
-          <View style={styles.metricItem}>
-            <View style={[styles.metricIconCircle, { backgroundColor: Colors.waterTrack }]}>
-              <Ionicons name="time" size={15} color={Colors.water} />
+            <View style={[styles.metricIconCircle, { backgroundColor: Colors.stepsLight }]}>
+              <Ionicons name="time" size={15} color={Colors.steps} />
             </View>
             <Text style={styles.metricValue} numberOfLines={1}>
               {activeMinutes} min
@@ -90,7 +79,7 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
               <Ionicons name="flame" size={15} color={Colors.steps} />
             </View>
             <Text style={styles.metricValue} numberOfLines={1}>
-              {stepBurnKcal} kcal
+              {fmtInt(stepBurnKcal)} kcal
             </Text>
             <Text style={styles.metricLabel}>CALORIES</Text>
           </View>
@@ -98,8 +87,8 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
           <View style={styles.verticalDivider} />
 
           <View style={styles.metricItem}>
-            <View style={[styles.metricIconCircle, { backgroundColor: Colors.proteinLight }]}>
-              <Ionicons name="navigate" size={15} color={Colors.proteinDark} />
+            <View style={[styles.metricIconCircle, { backgroundColor: Colors.stepsTrack }]}>
+              <Ionicons name="navigate" size={15} color={Colors.steps} />
             </View>
             <Text style={styles.metricValue} numberOfLines={1}>
               {distanceKm} km

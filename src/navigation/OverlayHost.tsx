@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { DEFAULT_MEAL } from '@/services/domain/meals';
 import { View, StyleSheet } from 'react-native';
 import { useOverlay } from './OverlayContext';
@@ -47,6 +47,16 @@ export const OverlayHost: React.FC<OverlayHostProps> = ({ screenWidth }) => {
 
   const prefillBarcode = activeModal?.type === 'foodLog' ? activeModal.prefillBarcode : undefined;
 
+  // Log food keeps its query when it reopens from the scanner or camera, and starts clean otherwise
+  const type = activeModal?.type ?? null;
+  const prevTypeRef = useRef<ActiveModalType | null>(null);
+  const resumeFoodLog =
+    type === 'foodLog' &&
+    (prevTypeRef.current === 'barcodeScanner' || prevTypeRef.current === 'foodVision');
+  useEffect(() => {
+    prevTypeRef.current = type;
+  }, [type]);
+
   const boundedWidth = Math.min(screenWidth, 480);
 
   return (
@@ -60,6 +70,7 @@ export const OverlayHost: React.FC<OverlayHostProps> = ({ screenWidth }) => {
           openModal({ type: 'barcodeScanner', initialMeal: activeMealType })
         }
         prefillBarcode={prefillBarcode}
+        resumeSession={resumeFoodLog}
       />
 
       <FoodVisionModal
@@ -77,6 +88,7 @@ export const OverlayHost: React.FC<OverlayHostProps> = ({ screenWidth }) => {
       <BarcodeScannerModal
         visible={isOpen('barcodeScanner')}
         onClose={closeModal}
+        onBack={() => openModal({ type: 'foodLog', initialMeal: activeMealType })}
         initialMealType={activeMealType}
         onEnterManually={barcode =>
           openModal({ type: 'foodLog', prefillBarcode: barcode, initialMeal: activeMealType })

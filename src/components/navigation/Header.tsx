@@ -10,6 +10,7 @@ import { DEFAULT_AVATAR_URL } from '@/data/avatars';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { FULL_DAY_NAMES, SHORT_MONTHS, parseDateString } from '@/utils/dateUtils';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { fmtInt } from '@/utils/format';
 
 interface HeaderProps {
   onSearchPress?: () => void;
@@ -53,20 +54,46 @@ const HeaderComponent: React.FC<HeaderProps> = ({
 
   // 60fps UI-thread driven morphing styles
   const avatarStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: reducedMotion ? 1 : scrollY ? interpolate(scrollY.value, [0, 45], [1, 0.72], 'clamp') : 1 }],
+    transform: [
+      {
+        scale: reducedMotion
+          ? 1
+          : scrollY
+            ? interpolate(scrollY.value, [0, 45], [1, 0.72], 'clamp')
+            : 1,
+      },
+    ],
   }));
 
   const welcomeStyle = useAnimatedStyle(() => ({
-    opacity: reducedMotion ? (isScrolled ? 0 : 1) : scrollY ? interpolate(scrollY.value, [0, 25], [1, 0], 'clamp') : 1,
+    opacity: reducedMotion
+      ? isScrolled
+        ? 0
+        : 1
+      : scrollY
+        ? interpolate(scrollY.value, [0, 25], [1, 0], 'clamp')
+        : 1,
     transform: [
-      { translateY: !reducedMotion && scrollY ? interpolate(scrollY.value, [0, 25], [0, -6], 'clamp') : 0 },
+      {
+        translateY:
+          !reducedMotion && scrollY ? interpolate(scrollY.value, [0, 25], [0, -6], 'clamp') : 0,
+      },
     ],
   }));
 
   const collapsedStyle = useAnimatedStyle(() => ({
-    opacity: reducedMotion ? (isScrolled ? 1 : 0) : scrollY ? interpolate(scrollY.value, [20, 45], [0, 1], 'clamp') : 0,
+    opacity: reducedMotion
+      ? isScrolled
+        ? 1
+        : 0
+      : scrollY
+        ? interpolate(scrollY.value, [20, 45], [0, 1], 'clamp')
+        : 0,
     transform: [
-      { translateY: !reducedMotion && scrollY ? interpolate(scrollY.value, [20, 45], [6, 0], 'clamp') : 0 },
+      {
+        translateY:
+          !reducedMotion && scrollY ? interpolate(scrollY.value, [20, 45], [6, 0], 'clamp') : 0,
+      },
     ],
   }));
 
@@ -83,8 +110,14 @@ const HeaderComponent: React.FC<HeaderProps> = ({
               onPress={onAvatarPress}
               hitSlop={HIT_SLOP_6}
               accessibilityRole="button"
-              accessibilityLabel="Change avatar"
+              accessibilityLabel="Open profile"
             >
+              <Ionicons
+                name="person"
+                size={24}
+                color={Colors.textMuted}
+                style={styles.avatarPlaceholder}
+              />
               <UserAvatar avatarUrl={userGoals.avatarUrl || DEFAULT_AVATAR_URL} size={51} />
             </Pressable>
           </Animated.View>
@@ -141,12 +174,6 @@ const HeaderComponent: React.FC<HeaderProps> = ({
                     isOverBudget ? styles.caloriePillOver : styles.caloriePillOk,
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.calorieDot,
-                      isOverBudget ? styles.calorieDotOver : styles.calorieDotOk,
-                    ]}
-                  />
                   <Text
                     style={[
                       styles.calorieText,
@@ -155,8 +182,8 @@ const HeaderComponent: React.FC<HeaderProps> = ({
                     numberOfLines={1}
                   >
                     {calLeft >= 0
-                      ? `${calLeft.toLocaleString()} cal left`
-                      : `${Math.abs(calLeft).toLocaleString()} cal over`}
+                      ? `${fmtInt(calLeft)} kcal left`
+                      : `${fmtInt(Math.abs(calLeft))} kcal over`}
                   </Text>
                 </View>
               </Animated.View>
@@ -173,9 +200,9 @@ const HeaderComponent: React.FC<HeaderProps> = ({
             onPress={onSearchPress}
             hitSlop={HIT_SLOP_8}
             accessibilityRole="button"
-            accessibilityLabel="Search and log food"
+            accessibilityLabel="Log food"
           >
-            <Ionicons name="search-outline" size={18} color={Colors.iconNavy} />
+            <Ionicons name="restaurant-outline" size={18} color={Colors.iconNavy} />
           </Pressable>
 
           <Pressable
@@ -245,6 +272,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  avatarPlaceholder: {
+    position: 'absolute',
   },
   avatarPressed: {
     opacity: 0.88,

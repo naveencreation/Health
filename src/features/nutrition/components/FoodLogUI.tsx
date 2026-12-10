@@ -97,9 +97,10 @@ export const MacroSummary: React.FC<{
   const c = carbs * ATWATER.carbs;
   const f = fat * ATWATER.fat;
   const sum = p + c + f;
+  // Carbs, Protein, Fat: the order of the Today calorie card
   const cols = [
-    { label: 'Protein', value: protein, color: Colors.protein },
     { label: 'Carbs', value: carbs, color: Colors.carbs },
+    { label: 'Protein', value: protein, color: Colors.protein },
     { label: 'Fat', value: fat, color: Colors.fat },
   ];
   return (
@@ -110,7 +111,7 @@ export const MacroSummary: React.FC<{
           accessible
           accessibilityLabel={`${Math.round(calories)} calories`}
         >
-          <Text style={[styles.macroValue, { color: Colors.primary }]}>{Math.round(calories)}</Text>
+          <Text style={styles.macroValue}>{Math.round(calories)}</Text>
           <Text style={styles.macroLabel}>kcal</Text>
         </View>
         {cols.map(col => (
@@ -133,8 +134,8 @@ export const MacroSummary: React.FC<{
       </View>
       {sum > 0 ? (
         <View style={styles.split}>
-          <View style={[styles.splitSeg, { flex: p, backgroundColor: Colors.protein }]} />
           <View style={[styles.splitSeg, { flex: c, backgroundColor: Colors.carbs }]} />
+          <View style={[styles.splitSeg, { flex: p, backgroundColor: Colors.protein }]} />
           <View style={[styles.splitSeg, { flex: f, backgroundColor: Colors.fat }]} />
         </View>
       ) : null}

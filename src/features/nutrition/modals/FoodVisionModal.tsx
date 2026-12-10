@@ -395,8 +395,12 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
 
   const renderPicker = () => (
     <>
-      {header('Snap and log', `${mealTitle} · ${dayLabel}`)}
+      {header('Snap and log', dayLabel || 'Log a meal from a photo')}
       <ScrollView style={styles.flex1} contentContainerStyle={styles.body}>
+        <View>
+          <SectionLabel title="Logging to" />
+          <MealSwitcher value={mealSlot} onChange={setMealSlot} showIcons={false} />
+        </View>
         <View style={styles.pickRow}>
           <Pressable
             style={({ pressed }) => [

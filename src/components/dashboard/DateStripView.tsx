@@ -23,6 +23,9 @@ import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { parseDateString, MONTH_NAMES, dateKey, pad2 } from '@/utils/dateUtils';
 
+/** 32 px arrow + 6 px slop each side = 44 px target */
+const ARROW_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
+
 export interface DateStripDay {
   dateStr: string;
   dayName: string; // 'SUN', 'MON', etc.
@@ -63,6 +66,8 @@ export interface DateStripViewProps {
   activityLabel?: string | null;
   /** Appended to week capsule labels (e.g. ', workout logged'); omitted by default. */
   describeStripProgress?: (progress: number) => string;
+  /** One line under the month grid explaining the day rings. */
+  legend?: string;
   style?: import('react-native').StyleProp<import('react-native').ViewStyle>;
 }
 
@@ -83,6 +88,7 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
   earliestMonth,
   describeProgress,
   activityLabel = 'has entries',
+  legend = 'A full ring means the daily goal was reached',
   describeStripProgress,
   style,
 }) => {
@@ -219,7 +225,13 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
   const monthGrid = useMemo(() => {
     const firstWeekday = new Date(calendarYear, calendarMonth, 1).getDay();
     const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
-    const cellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
+    const allCells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
+    // Rows that are entirely in the future carry nothing to pick: stop at the current week
+    const todayParts = todayStr.split('-').map(Number);
+    const isTodayMonth = todayParts[0] === calendarYear && todayParts[1] - 1 === calendarMonth;
+    const cellCount = isTodayMonth
+      ? Math.min(allCells, Math.ceil((firstWeekday + todayParts[2]) / 7) * 7)
+      : allCells;
 
     return Array.from({ length: cellCount }, (_, index) => {
       const date = new Date(calendarYear, calendarMonth, index - firstWeekday + 1);
@@ -296,6 +308,7 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
                   style={[styles.arrowCircle, !canGoPrevMonth && styles.arrowCircleDisabled]}
                   onPress={prevMonth}
                   disabled={!canGoPrevMonth}
+                  hitSlop={ARROW_HIT_SLOP}
                   accessibilityRole="button"
                   accessibilityLabel="Previous month"
                   accessibilityState={{ disabled: !canGoPrevMonth }}
@@ -306,6 +319,7 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
                   style={[styles.arrowCircle, !canGoNextMonth && styles.arrowCircleDisabled]}
                   onPress={nextMonth}
                   disabled={!canGoNextMonth}
+                  hitSlop={ARROW_HIT_SLOP}
                   accessibilityRole="button"
                   accessibilityLabel="Next month"
                   accessibilityState={{ disabled: !canGoNextMonth }}
@@ -318,7 +332,7 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
                 <Pressable
                   style={({ pressed }) => [styles.arrowCircle, pressed ? styles.btnPressed : null]}
                   onPress={onPrevWeek}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  hitSlop={ARROW_HIT_SLOP}
                   accessibilityRole="button"
                   accessibilityLabel="Previous week"
                 >
@@ -333,7 +347,7 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
                   ]}
                   onPress={onNextWeek}
                   disabled={!canGoForward}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  hitSlop={ARROW_HIT_SLOP}
                   accessibilityRole="button"
                   accessibilityLabel="Next week"
                   accessibilityState={{ disabled: !canGoForward }}
@@ -356,6 +370,7 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
           pointerEvents={isCalendarOpen ? 'none' : 'auto'}
           accessibilityElementsHidden={isCalendarOpen}
           importantForAccessibility={isCalendarOpen ? 'no-hide-descendants' : 'auto'}
+          aria-hidden={isCalendarOpen}
           onLayout={event => setWeekHeight(event.nativeEvent.layout.height)}
         >
           <View style={styles.stripRow} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
@@ -489,6 +504,7 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
           pointerEvents={isCalendarOpen ? 'auto' : 'none'}
           accessibilityElementsHidden={!isCalendarOpen}
           importantForAccessibility={!isCalendarOpen ? 'no-hide-descendants' : 'auto'}
+          aria-hidden={!isCalendarOpen}
           onLayout={event => setMonthHeight(event.nativeEvent.layout.height)}
         >
           <View style={styles.modalWeekdaysRow}>
@@ -512,6 +528,7 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
                       disabled && styles.modalDayCellFuture,
                     ]}
                     disabled={disabled}
+                    focusable={isCalendarOpen && !disabled}
                     accessibilityRole="button"
                     accessibilityLabel={`${cell.dayNum} ${MONTH_NAMES[cell.month]} ${cell.year}${cell.isToday ? ', today' : ''}${cell.isFuture ? ', future date' : ''}${cell.isBeforeHistory ? ', before available history' : ''}${!disabled ? `, ${describeProgress(cell.progress)}` : ''}${cell.hasActivity && activityLabel ? `, ${activityLabel}` : ''}`}
                     accessibilityState={{ disabled, selected: cell.isSelected }}
@@ -565,6 +582,7 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
               );
             })}
           </View>
+          <Text style={styles.calendarLegend}>{legend}</Text>
         </Animated.View>
       </Animated.View>
     </View>
@@ -637,9 +655,9 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   arrowCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
@@ -766,6 +784,13 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 12,
     color: Colors.textSecondary,
+  },
+  calendarLegend: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 6,
   },
   modalGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   modalDaySlot: {

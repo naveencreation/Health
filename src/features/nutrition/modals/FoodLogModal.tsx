@@ -75,9 +75,16 @@ interface FoodLogModalProps {
   onOpenFoodVision?: () => void;
   onOpenBarcodeScanner?: () => void;
   prefillBarcode?: string | null;
+  /**
+   * True when the sheet reopens after the barcode scanner or camera: keep the query and chip
+   * the user had. Any other opening (a meal's +) starts clean.
+   */
+  resumeSession?: boolean;
 }
 
 const HIT_SLOP_4 = { top: 4, bottom: 4, left: 4, right: 4 };
+// 38 px tinted trigger + 3 px each side = 44 px target
+const HIT_SLOP_3 = { top: 3, bottom: 3, left: 3, right: 3 };
 
 interface FoodItemRowProps {
   item: FoodItem;
@@ -134,10 +141,15 @@ const FoodItemRow = React.memo<FoodItemRowProps>(
               pressed && ui.pressed,
             ]}
             onPress={() => onQuickAdd(item)}
+            hitSlop={HIT_SLOP_3}
             accessibilityRole="button"
             accessibilityLabel={`Quick add 1 serving of ${item.name}`}
           >
-            <Ionicons name="add" size={22} color={logged ? Colors.primary : Colors.onPrimary} />
+            <Ionicons
+              name="add"
+              size={20}
+              color={logged ? Colors.textSlate600 : Colors.primaryDark}
+            />
           </Pressable>
         </View>
       </View>
@@ -177,6 +189,18 @@ const OptionRow: React.FC<{
   </>
 );
 
+/** Chips that pick a list of foods by when/whose they are; the rest are food categories. */
+const TIME_FILTER_IDS: readonly string[] = ['popular', 'recent', 'yesterday', 'all', 'custom'];
+
+/** Time and ownership chips first (Popular, Recent, Yesterday, All, My foods), then categories. */
+const groupFilters = (list: readonly { id: FoodFilterId; label: string }[]) => {
+  const tagged = list.map(f => ({ ...f, isTime: TIME_FILTER_IDS.includes(f.id) }));
+  return [...tagged.filter(f => f.isTime), ...tagged.filter(f => !f.isTime)];
+};
+
+/** A search with this few results also offers the ways to add what is missing. */
+const THIN_RESULTS = 2;
+
 type Toast = { title: string; detail: string; items: LoggedMealItem[] };
 
 const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
@@ -186,6 +210,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   onOpenFoodVision,
   onOpenBarcodeScanner,
   prefillBarcode,
+  resumeSession = false,
 }) => {
   const insets = useSafeAreaInsets();
   const { foodDatabase, addCustomFood } = useFoodData();
@@ -204,11 +229,22 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
     setSelectedMealType(mealType);
   }, [mealType, visible]);
 
+  // A fresh opening (from a meal's +) clears the last search; coming back from the scanner keeps it
+  const resumeRef = useRef(resumeSession);
+  resumeRef.current = resumeSession;
+  useEffect(() => {
+    if (!visible || resumeRef.current) return;
+    setSearchQuery('');
+    setSelectedCategory(DEFAULT_FOOD_FILTER);
+    setSelectedFood(null);
+    setQuantity(1);
+  }, [visible]);
+
   const mealTitle = mealLabel(selectedMealType);
   const categoriesList = MEAL_FILTERS[selectedMealType];
 
   const [customName, setCustomName] = useState('');
-  const [customUnit, setCustomUnit] = useState('serving');
+  const [customUnit, setCustomUnit] = useState('');
   const [customCals, setCustomCals] = useState('');
   const [customCarbs, setCustomCarbs] = useState('');
   const [customProtein, setCustomProtein] = useState('');
@@ -443,7 +479,27 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   );
 
   const renderListFooter = () =>
-    filteredFoods.length > 0 ? (
+    query && filteredFoods.length > 0 && filteredFoods.length <= THIN_RESULTS ? (
+      <View style={[ui.card, styles.thinCard]}>
+        <OptionRow
+          icon="add"
+          title={`Create "${query}"`}
+          subtitle="Enter calories once, reuse it later"
+          onPress={() => openCustom(query)}
+          accessibilityLabel="Create custom food"
+        />
+        {onOpenBarcodeScanner ? (
+          <OptionRow
+            divider
+            icon="barcode-outline"
+            title="Scan a barcode"
+            subtitle="For packaged food"
+            onPress={onOpenBarcodeScanner}
+            accessibilityLabel="Scan barcode"
+          />
+        ) : null}
+      </View>
+    ) : filteredFoods.length > 0 ? (
       <Pressable
         style={({ pressed }) => [styles.createRow, pressed && ui.pressed]}
         onPress={() => openCustom(query)}
@@ -461,7 +517,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
       ? {
           icon: 'search' as const,
           title: `No match for "${query}"`,
-          body: 'Log it another way. It takes under a minute.',
+          body: 'Check the spelling, or add it yourself. It takes under a minute.',
         }
       : selectedCategory === 'yesterday'
         ? {
@@ -473,7 +529,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
           ? {
               icon: 'time-outline' as const,
               title: 'No recent foods yet',
-              body: `Foods you log for ${selectedMealType} over the past 7 days appear here.`,
+              body: 'Foods you log over the past 7 days appear here, whichever meal they were for.',
             }
           : selectedCategory === 'custom'
             ? {
@@ -488,13 +544,14 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
               };
 
     const options: React.ComponentProps<typeof OptionRow>[] = [];
-    if (searching && onOpenFoodVision) {
+    if (searching) {
+      // Creating it is the sure way out, so it leads
       options.push({
-        icon: 'camera-outline',
-        title: 'Snap a photo',
-        subtitle: 'Nomzo estimates it from your plate',
-        onPress: onOpenFoodVision,
-        accessibilityLabel: 'Scan food with AI camera',
+        icon: 'add',
+        title: `Create "${query}"`,
+        subtitle: 'Enter calories once, reuse it later',
+        onPress: () => openCustom(query),
+        accessibilityLabel: 'Create custom food',
       });
     }
     if (searching && onOpenBarcodeScanner) {
@@ -506,6 +563,15 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
         accessibilityLabel: 'Scan barcode',
       });
     }
+    if (searching && onOpenFoodVision) {
+      options.push({
+        icon: 'camera-outline',
+        title: 'Snap a photo',
+        subtitle: 'Nomzo estimates it from your plate',
+        onPress: onOpenFoodVision,
+        accessibilityLabel: 'Scan food with AI camera',
+      });
+    }
     if (!searching && selectedCategory !== 'custom') {
       options.push({
         icon: 'star-outline',
@@ -515,13 +581,15 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
         accessibilityLabel: 'Browse popular foods',
       });
     }
-    options.push({
-      icon: 'add',
-      title: searching ? `Create "${query}"` : 'Create a food',
-      subtitle: 'Enter calories once, reuse it later',
-      onPress: () => openCustom(query),
-      accessibilityLabel: 'Create custom food',
-    });
+    if (!searching) {
+      options.push({
+        icon: 'add',
+        title: 'Create a food',
+        subtitle: 'Enter calories once, reuse it later',
+        onPress: () => openCustom(query),
+        accessibilityLabel: 'Create custom food',
+      });
+    }
 
     return (
       <View style={styles.empty}>
@@ -564,7 +632,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
 
     closeCustom();
     setCustomName('');
-    setCustomUnit('serving');
+    setCustomUnit('');
     setCustomPhotoUri(null);
     setCustomCals('');
     setCustomCarbs('');
@@ -701,7 +769,8 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
 
           <View style={styles.formGroup}>
             <LabeledInput
-              label="Name"
+              label="Name (required)"
+              accessibilityLabel="Name"
               placeholder="e.g. Mom's besan chilla"
               value={customName}
               onChangeText={setCustomName}
@@ -709,15 +778,16 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
             />
             <LabeledInput
               label="Serving"
-              placeholder="piece, katori, bowl"
+              placeholder="e.g. piece, katori, bowl"
               value={customUnit}
               onChangeText={setCustomUnit}
             />
             <LabeledInput
-              label="Calories per serving"
+              label="Calories per serving (required)"
+              accessibilityLabel="Calories per serving"
               unit="kcal"
               keyboardType="numeric"
-              placeholder="150"
+              placeholder="e.g. 150"
               value={customCals}
               onChangeText={setCustomCals}
             />
@@ -739,7 +809,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
                     label={label}
                     unit="g"
                     keyboardType="numeric"
-                    placeholder={placeholder}
+                    placeholder={`e.g. ${placeholder}`}
                     value={value}
                     onChangeText={setter}
                   />
@@ -755,6 +825,9 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
             onPress={handleCreateCustomFood}
             disabled={!canSaveCustom}
           />
+          {!canSaveCustom ? (
+            <Text style={styles.formHint}>Add a name and calories to save.</Text>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -850,20 +923,23 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
           style={styles.chipsScroll}
           contentContainerStyle={styles.chips}
         >
-          {categoriesList.map(cat => {
+          {groupFilters(categoriesList).map((cat, index, all) => {
             const on = selectedCategory === cat.id;
+            const startsCategories = index > 0 && all[index - 1].isTime && !cat.isTime;
             return (
-              <Pressable
-                key={cat.id}
-                style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && ui.pressed]}
-                onPress={() => setSelectedCategory(cat.id)}
-                hitSlop={HIT_SLOP_4}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={`Filter by ${cat.label}`}
-              >
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>{cat.label}</Text>
-              </Pressable>
+              <React.Fragment key={cat.id}>
+                {startsCategories ? <View style={styles.chipDivider} /> : null}
+                <Pressable
+                  style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && ui.pressed]}
+                  onPress={() => setSelectedCategory(cat.id)}
+                  hitSlop={HIT_SLOP_4}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`Filter by ${cat.label}`}
+                >
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{cat.label}</Text>
+                </Pressable>
+              </React.Fragment>
             );
           })}
         </ScrollView>
@@ -897,7 +973,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
       statusBarTranslucent={true}
     >
       <StatusBar style="dark" />
-      <View style={styles.root}>
+      <View style={styles.root} accessibilityViewIsModal aria-modal>
         {selectedFood
           ? renderDetail(selectedFood)
           : isCustomMode
@@ -997,6 +1073,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  chipDivider: { width: 1, height: 22, alignSelf: 'center', backgroundColor: Colors.borderSubtle },
   chipOn: { backgroundColor: Colors.inverseSurface, borderColor: Colors.inverseSurface },
   chipText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.textSecondary },
   chipTextOn: { color: Colors.textInverse },
@@ -1074,15 +1151,19 @@ const styles = StyleSheet.create({
   },
   countBadgeText: { fontFamily: Fonts.urbanist.bold, fontSize: 11, color: Colors.primaryDark },
   addBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.primary,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderCurve: 'continuous',
+    marginHorizontal: 3,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primaryMuted,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 0,
   },
-  addBtnLogged: { backgroundColor: Colors.primaryLight },
+  addBtnLogged: { backgroundColor: Colors.surfaceInset, borderColor: Colors.borderSubtle },
   createRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1110,6 +1191,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   emptyCard: { alignSelf: 'stretch', marginTop: 18 },
+  thinCard: { marginTop: 16 },
 
   detailTopBar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 },
   detailHero: { flexDirection: 'row', alignItems: 'center', gap: 16 },
@@ -1161,6 +1243,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   formGroup: { gap: 16 },
+  formHint: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 13,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
   macroGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   macroCell: { flexBasis: '45%', flexGrow: 1 },
 

@@ -24,6 +24,7 @@ import { MarkdownText } from '../common/MarkdownText';
 import { RiaActionCard } from '@/features/ria/cards/RiaActionCard';
 import { useRiaChat, CardHandlers } from '@/features/ria/hooks/useRiaChat';
 import { FALLBACK_ACTIONS, getContextualActions } from '@/features/ria/services/contextualActions';
+import { recoveryForError } from '@/features/ria/services/errorRecovery';
 import { hasUserMessages as chatHasUserMessages } from '@/features/ria/services/conversations';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 
@@ -76,7 +77,8 @@ const formatMessageTime = (timestamp: string): string => {
     return createdAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   }
 
-  return createdAt.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  // The date divider above the messages carries the day; each bubble shows only the time
+  return createdAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 };
 
 const formatConversationDate = (timestamp: string): string => {
@@ -96,25 +98,50 @@ const formatConversationDate = (timestamp: string): string => {
 const MessageRow = React.memo(function MessageRow({
   msg,
   handlers,
+  onRetry,
+  onAddKey,
 }: {
   msg: ChatMessage;
   handlers: CardHandlers;
   minute: number;
+  onRetry: () => void;
+  onAddKey: () => void;
 }) {
   const isRia = msg.sender === 'ria';
+  const recovery = msg.isError ? recoveryForError(msg.errorCode) : null;
   if (isRia || msg.isError) {
     return (
       <View style={styles.riaRow}>
         <Image source={RIA_AVATAR} style={styles.riaAvatar} contentFit="contain" />
         <View style={styles.riaColumn}>
           {msg.isError ? (
-            <View style={styles.riaBubble}>
+            <View style={[styles.riaBubble, styles.errorBubble]}>
+              <View style={styles.errorHeader}>
+                <Ionicons name="alert-circle" size={16} color={Colors.errorDark} />
+                <Text style={styles.errorLabel}>Nomzo couldn&apos;t answer</Text>
+              </View>
               <Text
                 accessibilityLiveRegion="polite"
-                style={[styles.messageText, styles.errorMsgText]}
+                style={[styles.messageText, styles.messageTextRia]}
               >
                 {msg.text}
               </Text>
+              {recovery ? (
+                <>
+                  {recovery.hint ? <Text style={styles.errorHint}>{recovery.hint}</Text> : null}
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.errorActionBtn,
+                      pressed ? styles.primaryBtnPressed : null,
+                    ]}
+                    onPress={recovery.kind === 'addKey' ? onAddKey : onRetry}
+                    accessibilityRole="button"
+                    accessibilityLabel={recovery.label}
+                  >
+                    <Text style={styles.errorActionText}>{recovery.label}</Text>
+                  </Pressable>
+                </>
+              ) : null}
             </View>
           ) : msg.text || msg.card ? (
             // Text and action card share one bubble; a hairline separates them
@@ -359,6 +386,10 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
 
   const minute = currentMinute();
 
+  const visibleStreamingText = stripActionBlock(streamingText);
+  const handleRetry = () => {
+    chat.retryLastReply();
+  };
   const canSend = inputQuery.trim().length > 0 && !isStreaming;
   const hasUserMessages = chatHasUserMessages(messages);
   const isNewChat = !hasUserMessages && !isStreaming;
@@ -377,15 +408,17 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
       <View style={[styles.screen, styles.connectContent]}>
         {keyCheckError ? (
           <>
+            <Image source={RIA_AVATAR} style={styles.connectAvatar} contentFit="contain" />
             <Text accessibilityLiveRegion="polite" style={styles.connectBody}>
-              Could not check your connection. Please try again.
+              Nomzo couldn&apos;t check your Gemini connection. Check your internet, then try again.
             </Text>
             <Pressable
               accessibilityRole="button"
               onPress={refreshKeyStatus}
               style={styles.primaryBtn}
+              accessibilityLabel="Try again"
             >
-              <Text>Try again</Text>
+              <Text style={styles.primaryBtnText}>Try again</Text>
             </Pressable>
           </>
         ) : (
@@ -410,7 +443,7 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
       >
         <Image source={RIA_AVATAR} style={styles.connectAvatar} contentFit="contain" />
         <Text style={styles.connectTitle} accessibilityRole="header" maxFontSizeMultiplier={1.3}>
-          Meet Nomzo, your nutrition coach
+          Meet Nomzo, your health coach
         </Text>
         <Text style={styles.connectBody}>
           Nomzo knows your goals and what you ate today, so its answers fit your day.
@@ -434,7 +467,8 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
         <View style={styles.connectCard}>
           <Text style={styles.connectCardTitle}>Connect Gemini to start</Text>
           <Text style={styles.connectCardBody}>
-            Nomzo runs on Google Gemini with your own API key. Setup takes about a minute.
+            Nomzo runs on Google Gemini with your own API key. It&apos;s free and needs a Google
+            account. Setup takes about a minute.
           </Text>
           <Pressable
             style={({ pressed }) => [styles.primaryBtn, pressed ? styles.primaryBtnPressed : null]}
@@ -467,7 +501,7 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
               Nomzo
             </Text>
             <Text style={styles.headerSub} numberOfLines={1}>
-              Your nutrition coach
+              Your food and training coach
             </Text>
           </View>
           <Pressable
@@ -479,7 +513,7 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
             accessibilityRole="button"
             accessibilityLabel="Chat history"
           >
-            <Ionicons name="time-outline" size={20} color={Colors.textPrimary} />
+            <Ionicons name="chatbubbles-outline" size={20} color={Colors.textPrimary} />
           </Pressable>
           <Pressable
             onPress={handleNewConversation}
@@ -501,6 +535,7 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
             accessibilityLabel={`Today: ${caloriesLeft} kcal ${isOver ? 'over' : 'left'}, protein ${Math.round(totalProtein)} of ${proteinTarget} grams`}
           >
             <Ionicons name="today-outline" size={16} color={Colors.textSecondary} />
+            <Text style={styles.todayStripLabel}>Today</Text>
             <Text style={styles.todayStripText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
               <Text style={styles.todayStripValue}>{caloriesLeft}</Text> kcal{' '}
               {isOver ? 'over' : 'left'}
@@ -637,17 +672,24 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
                 ) : null}
 
                 {timeline.map(msg => (
-                  <MessageRow key={msg.id} msg={msg} handlers={cardHandlers} minute={minute} />
+                  <MessageRow
+                    key={msg.id}
+                    msg={msg}
+                    handlers={cardHandlers}
+                    minute={minute}
+                    onRetry={handleRetry}
+                    onAddKey={onOpenBYOKSetup}
+                  />
                 ))}
 
                 {isStreaming ? (
                   <View style={styles.riaRow}>
                     <Image source={RIA_AVATAR} style={styles.riaAvatar} contentFit="contain" />
                     <View style={styles.riaColumn}>
-                      {streamingText ? (
+                      {visibleStreamingText ? (
                         <View style={styles.riaBubble}>
                           <MarkdownText
-                            content={stripActionBlock(streamingText) || 'Thinking…'}
+                            content={visibleStreamingText}
                             isUser={false}
                             baseStyle={[styles.messageText, styles.messageTextRia]}
                           />
@@ -656,7 +698,7 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
                       <View style={styles.streamingIndicatorRow} accessibilityLiveRegion="polite">
                         <View style={styles.streamingStatusDot} />
                         <Text style={styles.streamingLabel}>
-                          {streamingText ? 'Nomzo is writing…' : 'Nomzo is thinking…'}
+                          {visibleStreamingText ? 'Nomzo is writing…' : 'Nomzo is thinking…'}
                         </Text>
                       </View>
                     </View>
@@ -814,7 +856,7 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
             <View style={styles.historyHeader}>
               <View>
                 <Text style={styles.confirmEyebrow}>NOMZO AI COACH</Text>
-                <Text style={styles.historyTitle}>Recent conversations</Text>
+                <Text style={styles.historyTitle}>Conversations</Text>
               </View>
               <Pressable
                 style={styles.historyClose}
@@ -863,18 +905,20 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
                 </Text>
               </Pressable>
             </View>
-            <View style={styles.historySearchField}>
-              <Ionicons name="search-outline" size={16} color={Colors.textMuted} />
-              <TextInput
-                style={styles.historySearchInput}
-                value={historySearch}
-                onChangeText={setHistorySearch}
-                placeholder="Search conversations"
-                accessibilityLabel="Search conversations"
-                placeholderTextColor={Colors.textMuted}
-                returnKeyType="search"
-              />
-            </View>
+            {visibleConversations.length > 0 || historySearch ? (
+              <View style={styles.historySearchField}>
+                <Ionicons name="search-outline" size={16} color={Colors.textMuted} />
+                <TextInput
+                  style={styles.historySearchInput}
+                  value={historySearch}
+                  onChangeText={setHistorySearch}
+                  placeholder="Search conversations"
+                  accessibilityLabel="Search conversations"
+                  placeholderTextColor={Colors.textMuted}
+                  returnKeyType="search"
+                />
+              </View>
+            ) : null}
             {visibleConversations.length > 0 ? (
               <ScrollView
                 style={styles.historyList}
@@ -936,7 +980,9 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
                 <Text style={styles.historyEmptyBody}>
                   {historySearch
                     ? 'Try a different search term.'
-                    : 'Start a new chat and it will appear here.'}
+                    : historyTab === 'archived'
+                      ? 'Archive a conversation from its menu to keep it here.'
+                      : 'Your current chat is saved here when you start a new one.'}
                 </Text>
               </View>
             )}
@@ -997,7 +1043,7 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
                   </Text>
                 </Pressable>
                 <Pressable style={styles.historyActionRow} onPress={requestDeleteConversation}>
-                  <Ionicons name="trash-outline" size={19} color="#DC2626" />
+                  <Ionicons name="trash-outline" size={19} color={Colors.errorDark} />
                   <Text style={styles.historyDeleteText}>Delete conversation</Text>
                 </Pressable>
               </>
@@ -1117,7 +1163,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 10,
     borderCurve: 'continuous',
-    backgroundColor: Colors.primaryDeep,
+    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1184,6 +1230,11 @@ const styles = StyleSheet.create({
   pressedCloseBtn: {
     opacity: 0.88,
     transform: [{ scale: 0.97 }],
+  },
+  todayStripLabel: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 12,
+    color: Colors.textSecondary,
   },
   todayStrip: {
     flexDirection: 'row',
@@ -1412,9 +1463,43 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.medium,
     color: Colors.textPrimary,
   },
-  errorMsgText: {
-    fontFamily: Fonts.urbanist.medium,
-    color: '#DC2626',
+  errorBubble: {
+    borderWidth: 1,
+    borderColor: Colors.errorContainer,
+  },
+  errorHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  errorLabel: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.errorDark,
+  },
+  errorHint: {
+    fontFamily: Fonts.urbanist.regular,
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: 4,
+  },
+  errorActionBtn: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    marginTop: 10,
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 0,
+  },
+  errorActionText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 14,
+    color: Colors.onPrimary,
   },
   riaBubbleWithCard: {
     alignSelf: 'stretch',
@@ -1461,11 +1546,11 @@ const styles = StyleSheet.create({
   },
   scrollLatestButton: {
     position: 'absolute',
-    right: 16,
-    bottom: 12,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    right: 12,
+    bottom: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderCurve: 'continuous',
     backgroundColor: Colors.card,
     borderWidth: 1,
@@ -1510,7 +1595,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   quickChip: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 14,
     justifyContent: 'center',
     backgroundColor: Colors.card,
@@ -1637,7 +1722,7 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   confirmCancel: {
-    minHeight: 38,
+    minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 11,
   },
@@ -1647,7 +1732,7 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   confirmPrimary: {
-    minHeight: 38,
+    minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 14,
     borderRadius: 10,
@@ -1862,7 +1947,7 @@ const styles = StyleSheet.create({
   historyDeleteText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
-    color: '#DC2626',
+    color: Colors.errorDark,
   },
   historyDeleteBody: {
     fontFamily: Fonts.urbanist.regular,
@@ -1872,12 +1957,12 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   historyDeleteButton: {
-    minHeight: 38,
+    minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 14,
     borderRadius: 10,
     borderCurve: 'continuous',
-    backgroundColor: '#DC2626',
+    backgroundColor: Colors.errorDark,
   },
   historyActionCancel: {
     alignItems: 'center',

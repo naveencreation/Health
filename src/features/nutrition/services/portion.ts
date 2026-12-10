@@ -66,3 +66,14 @@ export function portionUnitLabel(unit?: string): string {
   const firstWord = trimmed.split(/[\s(]/)[0].toLowerCase();
   return firstWord.length <= MAX_UNIT_WORD_LENGTH ? firstWord : 'serving';
 }
+
+/**
+ * Amount line of a logged meal row: "1 piece", "2 katori", "1.5 × 100g". The quantity is always
+ * shown so a bare unit never stands alone.
+ */
+export function formatLoggedServing(quantity: number, unit?: string): string {
+  const qty = String(Math.round((quantity > 0 ? quantity : 1) * 100) / 100);
+  const trimmed = (unit ?? '').trim();
+  if (!trimmed) return `${qty} serving${qty === '1' ? '' : 's'}`;
+  return /^\d/.test(trimmed) ? `${qty} × ${trimmed}` : `${qty} ${trimmed}`;
+}

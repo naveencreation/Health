@@ -9,13 +9,28 @@ import { useDailyLog } from '@/context';
 import { WaterLogEntry } from '@/types';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { getBeverageName, getBeverageBg } from '../services/beverages';
+import {
+  getBeverageName,
+  getBeverageBg,
+  countsTowardWater,
+  effectiveWaterMl,
+} from '../services/beverages';
 import { waterHistoryGroups } from '../services/waterHistory';
 import { renderBeverageIconElement } from '../components/beverageIcons';
 import { WaterEntryEditSheet } from '../components/WaterEntryEditSheet';
 import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
 import { useUndoToast } from '@/hooks/useUndoToast';
-import { formatDayHeader, formatTime12h } from '@/utils/format';
+import { parseDateString } from '@/utils/dateUtils';
+import { fmtInt, fmtShortDate, formatTime12h } from '@/utils/format';
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** "Wed, 2 Dec · 300 mL": the day and the water that counted toward its goal. */
+const dayHeader = (dateStr: string, countedMl: number): string => {
+  const d = parseDateString(dateStr);
+  const day = isNaN(d.getTime()) ? dateStr : `${WEEKDAYS[d.getDay()]}, ${fmtShortDate(dateStr)}`;
+  return `${day} · ${fmtInt(countedMl)} mL`;
+};
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 
@@ -94,7 +109,7 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
     () =>
       waterHistoryGroups(dailyLogs, selectedDate).map(group => ({
         ...group,
-        headerTitle: formatDayHeader(group.dateStr),
+        headerTitle: dayHeader(group.dateStr, effectiveWaterMl(dailyLogs[group.dateStr])),
       })),
     [dailyLogs, selectedDate]
   );
@@ -218,10 +233,13 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
                         </Text>
                         <Text style={styles.beverageTime}>
                           {formatTime12h(entry.loggedAt, '08:00 AM')}
+                          {countsTowardWater(entry.beverageType)
+                            ? ''
+                            : " · Doesn't count toward water"}
                         </Text>
                       </View>
 
-                      <Text style={styles.beverageAmount}>{entry.amountMl} mL</Text>
+                      <Text style={styles.beverageAmount}>{fmtInt(entry.amountMl)} mL</Text>
 
                       <Pressable
                         style={({ pressed }) => [
@@ -229,7 +247,6 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
                           pressed && styles.btnPressed,
                         ]}
                         onPress={e => handleOpenMenu(entry, group.dateStr, e)}
-                        hitSlop={HIT_SLOP_10}
                         accessibilityRole="button"
                         accessibilityLabel={`Options for ${entry.amountMl} mL entry`}
                       >
@@ -399,7 +416,11 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   menuTriggerBtn: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -10,
   },
   popoverOverlay: {
     flex: 1,

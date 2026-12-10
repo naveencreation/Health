@@ -13,7 +13,8 @@ interface HeroCalorieCardProps {
   onEditGoal?: () => void;
 }
 
-const HIT_SLOP_6 = { top: 6, bottom: 6, left: 6, right: 6 };
+// 25 px link + 10 px above and below = 45 px target
+const HIT_SLOP_GOAL = { top: 10, bottom: 10, left: 8, right: 8 };
 
 const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }) => {
   const { totalConsumed, totalBurned, remainingCalories, totalCarbs, totalProtein, totalFat } =
@@ -61,7 +62,7 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
             <Pressable
               onPress={onEditGoal}
               style={({ pressed }) => [styles.editBtn, pressed ? styles.pressedBtnSubtle : null]}
-              hitSlop={HIT_SLOP_6}
+              hitSlop={HIT_SLOP_GOAL}
               accessibilityRole="button"
               accessibilityLabel={`Edit calorie goal, ${budget.toLocaleString()} kcal`}
             >

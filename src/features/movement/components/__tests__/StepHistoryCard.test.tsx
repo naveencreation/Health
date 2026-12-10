@@ -94,24 +94,16 @@ describe('StepHistoryCard', () => {
 
     // 4 sample rows data
     expect(getByText('850')).toBeTruthy();
-    expect(getByText('8m')).toBeTruthy();
-    expect(getByText('40')).toBeTruthy();
-    expect(getByText('0.7')).toBeTruthy();
+    expect(getByText(/8 min · 40 kcal · 0.7 km/)).toBeTruthy();
 
     expect(getByText('950')).toBeTruthy();
-    expect(getByText('9m')).toBeTruthy();
-    expect(getByText('45')).toBeTruthy();
-    expect(getByText('0.8')).toBeTruthy();
+    expect(getByText(/9 min · 45 kcal · 0.8 km/)).toBeTruthy();
 
     expect(getByText('1,200')).toBeTruthy();
-    expect(getByText('12m')).toBeTruthy();
-    expect(getByText('60')).toBeTruthy();
-    expect(getByText('1.0')).toBeTruthy();
+    expect(getByText(/12 min · 60 kcal · 1.0 km/)).toBeTruthy();
 
     expect(getByText('800')).toBeTruthy();
-    expect(getByText('7m')).toBeTruthy();
-    expect(getByText('38')).toBeTruthy();
-    expect(getByText('0.6')).toBeTruthy();
+    expect(getByText(/7 min · 38 kcal · 0.6 km/)).toBeTruthy();
 
     // Action buttons (View All + 4 kebab buttons = 5 buttons)
     const buttons = getAllByRole('button');

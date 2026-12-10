@@ -35,6 +35,15 @@ export function recentFoodIds(logs: LogsByDate, date: string, meal: MealType): S
   return ids;
 }
 
+/** Ids of foods logged in any meal in the RECENT_DAYS days before `date`. */
+export function recentFoodIdsAnyMeal(logs: LogsByDate, date: string): Set<string> {
+  const ids = new Set<string>();
+  for (let i = 1; i <= RECENT_DAYS; i++) {
+    logs[daysBefore(date, i)]?.meals?.forEach(m => ids.add(m.foodId));
+  }
+  return ids;
+}
+
 function popularFoods(foods: readonly FoodItem[], meal: MealType): FoodItem[] {
   const rule = POPULAR_BY_MEAL[meal];
   const picked = foods.filter(f => rule.ids.includes(f.id) || rule.categories.includes(f.category));
@@ -76,8 +85,12 @@ export function filterFoods({
     }
     case 'recent': {
       if (!selectedDate) return [];
-      const ids = recentFoodIds(logs, selectedDate, meal);
-      return foods.filter(f => ids.has(f.id));
+      // Anything logged lately, whichever meal; this meal's foods come first
+      const forMeal = recentFoodIds(logs, selectedDate, meal);
+      const anyMeal = recentFoodIdsAnyMeal(logs, selectedDate);
+      const pick = (f: FoodItem) => anyMeal.has(f.id);
+      const slotFirst = foods.filter(f => pick(f) && forMeal.has(f.id));
+      return [...slotFirst, ...foods.filter(f => pick(f) && !forMeal.has(f.id))];
     }
     case 'popular':
       return popularFoods(foods, meal);

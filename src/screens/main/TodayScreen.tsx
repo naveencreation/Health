@@ -17,6 +17,8 @@ import { Colors } from '@/theme/colors';
 
 interface TodayScreenProps {
   onSignInPress?: () => void;
+  /** Avatar tap: go to the Profile tab (the avatar is changed from there). */
+  onOpenProfile?: () => void;
   scrollRef?: React.RefObject<ScrollView | null>;
   initialScrollOffset?: number;
   onScrollPositionChange?: (offset: number) => void;
@@ -24,11 +26,14 @@ interface TodayScreenProps {
 
 const TodayScreenComponent: React.FC<TodayScreenProps> = ({
   onSignInPress,
+  onOpenProfile,
   scrollRef,
   initialScrollOffset = 0,
   onScrollPositionChange,
 }) => {
-  const { openModal } = useOverlay();
+  const { openModal, activeModal } = useOverlay();
+  // Behind an open overlay the page is out of reach for screen readers and keyboard focus
+  const covered = Boolean(activeModal);
   // While a workout draft exists the floating pill covers the bottom of the list.
   const hasWorkoutDraft = Boolean(useOptionalTrainingSession()?.draft);
   const openFoodLog = useCallback(
@@ -43,7 +48,10 @@ const TodayScreenComponent: React.FC<TodayScreenProps> = ({
     () => openModal({ type: 'notifications' }),
     [openModal]
   );
-  const handleAvatarPress = useCallback(() => openModal({ type: 'avatarPicker' }), [openModal]);
+  const handleAvatarPress = useCallback(() => {
+    if (onOpenProfile) onOpenProfile();
+    else openModal({ type: 'avatarPicker' });
+  }, [onOpenProfile, openModal]);
   const handleEditGoal = useCallback(() => openModal({ type: 'goals' }), [openModal]);
   const handleOpenWater = useCallback(() => openModal({ type: 'waterTracker' }), [openModal]);
   const handleOpenWeight = useCallback(() => openModal({ type: 'weightTracker' }), [openModal]);
@@ -72,7 +80,12 @@ const TodayScreenComponent: React.FC<TodayScreenProps> = ({
   });
 
   return (
-    <View style={styles.container}>
+    <View
+      style={styles.container}
+      accessibilityElementsHidden={covered}
+      importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+      aria-hidden={covered}
+    >
       <Header
         scrollY={scrollY}
         isScrolled={isScrolled}

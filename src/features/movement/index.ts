@@ -7,6 +7,7 @@ export * from './components/HealthConnectSyncCard';
 export * from './components/RunningShoeSvg';
 export * from './components/StepOutlineIcons';
 
+export * from './modals/StepSettingsModal';
 export * from './screens/StepTrackerScreen';
 export * from './screens/StepReportScreen';
 

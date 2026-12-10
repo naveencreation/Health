@@ -22,8 +22,8 @@ describe('HealthConnectSyncCard', () => {
       <HealthConnectSyncCard isConnected={false} onConnect={mockConnect} />
     );
 
-    expect(getByText('Auto-Sync Steps')).toBeTruthy();
-    expect(getByText('Google Fit · Samsung Health · Watch')).toBeTruthy();
+    expect(getByText('Sync with Health Connect')).toBeTruthy();
+    expect(getByText('Steps from Samsung Health, your watch and other apps')).toBeTruthy();
     expect(getByText('Set Up')).toBeTruthy();
 
     fireEvent.press(getByLabelText('Connect Health Connect'));

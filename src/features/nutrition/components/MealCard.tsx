@@ -13,10 +13,12 @@ import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { MotionDurations, MotionCurves } from '@/theme/motion';
 import { LoggedMealItem, MealType } from '@/types';
+import { fmtInt } from '@/utils/format';
 import { useNutrition } from '../hooks/useNutrition';
 import { AnimatedProgressBar } from '@/components/common/AnimatedProgressBar';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { formatLoggedServing } from '../services/portion';
 
 interface MealCardProps {
   mealType: MealType;
@@ -29,7 +31,8 @@ interface MealCardProps {
 }
 
 const HIT_SLOP_8 = { top: 8, bottom: 8, left: 8, right: 8 };
-const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
+// 36 px visual circle + 4 px each side = 44 px target
+const HIT_SLOP_4 = { top: 4, bottom: 4, left: 4, right: 4 };
 
 const MealCardComponent: React.FC<MealCardProps> = ({
   mealType,
@@ -56,10 +59,12 @@ const MealCardComponent: React.FC<MealCardProps> = ({
 
   useEffect(() => {
     const target = isExpanded ? 1 : 0;
-    expandAnim.value = reducedMotion ? target : withTiming(target, {
-      duration: MotionDurations.emphasized,
-      easing: MotionCurves.accordion,
-    });
+    expandAnim.value = reducedMotion
+      ? target
+      : withTiming(target, {
+          duration: MotionDurations.emphasized,
+          easing: MotionCurves.accordion,
+        });
   }, [isExpanded, reducedMotion, expandAnim]);
 
   useEffect(() => {
@@ -121,18 +126,18 @@ const MealCardComponent: React.FC<MealCardProps> = ({
           accessibilityLabel={`${title}, ${hasItems ? (isExpanded ? 'collapse details' : 'expand details') : 'add food to ' + title}`}
         >
           <View style={styles.thumbnailCircle}>
+            {/* The slot emoji sits behind the photo so the circle is never empty while it loads */}
+            <Text style={styles.fallbackEmoji}>{iconFallback}</Text>
             {!imgError && resolvedImageSource ? (
               <Image
                 source={resolvedImageSource}
-                style={styles.thumbnailImg}
+                style={[StyleSheet.absoluteFill, styles.thumbnailImg]}
                 contentFit="cover"
                 cachePolicy="memory-disk"
                 transition={typeof resolvedImageSource === 'number' ? 0 : 150}
                 onError={() => setImgError(true)}
               />
-            ) : (
-              <Text style={styles.fallbackEmoji}>{iconFallback}</Text>
-            )}
+            ) : null}
           </View>
 
           <View style={styles.textContainer}>
@@ -147,23 +152,30 @@ const MealCardComponent: React.FC<MealCardProps> = ({
 
             <Text style={styles.recommendedText}>
               {hasItems
-                ? `${totalMealCals} / ${targetCals} kcal • ${isOverBudget ? 'Above target' : `${targetCals - totalMealCals} left`}`
-                : `Target: ${targetCals} kcal • Tap to log`}
+                ? `${fmtInt(totalMealCals)} / ${fmtInt(targetCals)} kcal${isOverBudget ? '' : ` • ${fmtInt(targetCals - totalMealCals)} left`}`
+                : `Target: ${fmtInt(targetCals)} kcal • Tap to log`}
             </Text>
 
             <AnimatedProgressBar
               progress={mealProgress}
-              fillColor={isOverBudget ? Colors.primaryDark : Colors.primary}
+              fillColor={isOverBudget ? Colors.warning : Colors.primary}
               height={4}
-              trackColor="rgba(15, 23, 42, 0.06)"
+              trackColor={Colors.primaryLight}
               style={{ marginTop: 4 }}
             />
+            {isOverBudget ? (
+              <View style={styles.overChip}>
+                <Text style={styles.overChipText}>
+                  +{fmtInt(totalMealCals - targetCals)} kcal over
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           {hasItems ? (
             <View style={styles.calorieBadge}>
-              <Text style={styles.calorieNumber}>{totalMealCals}</Text>
-              <Text style={styles.calorieUnit}>cal</Text>
+              <Text style={styles.calorieNumber}>{fmtInt(totalMealCals)}</Text>
+              <Text style={styles.calorieUnit}>kcal</Text>
             </View>
           ) : null}
         </Pressable>
@@ -178,14 +190,20 @@ const MealCardComponent: React.FC<MealCardProps> = ({
           accessibilityRole="button"
           accessibilityLabel={`Add food to ${title}`}
         >
-          <Ionicons name="add" size={20} color={Colors.protein} />
+          <Ionicons name="add" size={20} color={Colors.primaryDark} />
         </Pressable>
       </View>
 
       {hasItems ? (
-        <Animated.View style={[styles.itemsContainer, collapseContainerStyle]}>
+        <Animated.View
+          style={[styles.itemsContainer, collapseContainerStyle]}
+          pointerEvents={isExpanded ? 'auto' : 'none'}
+          accessibilityElementsHidden={!isExpanded}
+          importantForAccessibility={isExpanded ? 'auto' : 'no-hide-descendants'}
+          aria-hidden={!isExpanded}
+        >
           <Animated.View
-            style={contentInnerStyle}
+            style={[styles.itemsInner, contentInnerStyle]}
             onLayout={e => {
               const h = e.nativeEvent.layout.height;
               if (h > 0 && Math.abs(h - contentHeight) > 1) {
@@ -197,77 +215,81 @@ const MealCardComponent: React.FC<MealCardProps> = ({
               const isLast = index === items.length - 1;
               return (
                 <View key={item.id} style={[styles.foodRow, !isLast ? styles.foodRowBorder : null]}>
-                  <View style={styles.foodInfo}>
-                    <Text style={styles.foodName} numberOfLines={1}>
+                  <View style={styles.foodTopLine}>
+                    <Text style={styles.foodName} numberOfLines={2}>
                       {item.name}
                     </Text>
-                    <Text style={styles.foodServing} numberOfLines={1}>
-                      {item.servingUnit}
+                    <Text style={styles.foodCalories}>
+                      {fmtInt(item.calories)} <Text style={styles.foodCaloriesUnit}>kcal</Text>
                     </Text>
                   </View>
 
-                  <View style={styles.foodActions}>
-                    <View style={styles.stepperCapsule}>
-                      {/* 0.5 is the floor; removing an item is only done through the X */}
-                      <Pressable
-                        style={({ pressed }) => [
-                          styles.stepperBtn,
-                          item.quantity <= 0.5 ? styles.stepperBtnDisabled : null,
-                          pressed ? styles.pressedSubtle : null,
-                        ]}
-                        hitSlop={HIT_SLOP_8}
-                        disabled={item.quantity <= 0.5}
-                        onPress={() => {
-                          updateMealQuantity(
-                            item.id,
-                            item.quantity > 1 ? Math.round((item.quantity - 1) * 10) / 10 : 0.5
-                          );
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Decrease ${item.name} quantity`}
-                        accessibilityState={{ disabled: item.quantity <= 0.5 }}
-                      >
-                        <Ionicons name="remove" size={16} color={Colors.textSlate600} />
-                      </Pressable>
-
-                      <Text style={styles.stepperQty}>{item.quantity}</Text>
-
-                      <Pressable
-                        style={({ pressed }) => [
-                          styles.stepperBtn,
-                          pressed ? styles.pressedSubtle : null,
-                        ]}
-                        hitSlop={HIT_SLOP_8}
-                        onPress={() => {
-                          if (item.quantity === 0.5) {
-                            updateMealQuantity(item.id, 1);
-                          } else {
-                            updateMealQuantity(item.id, Math.round((item.quantity + 1) * 10) / 10);
-                          }
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Increase ${item.name} quantity`}
-                      >
-                        <Ionicons name="add" size={16} color={Colors.textSlate600} />
-                      </Pressable>
-                    </View>
-
-                    <Text style={styles.foodCalories}>
-                      {item.calories} <Text style={styles.foodCaloriesUnit}>cal</Text>
+                  <View style={styles.foodBottomLine}>
+                    <Text style={styles.foodServing} numberOfLines={1}>
+                      {formatLoggedServing(item.quantity, item.servingUnit)}
                     </Text>
 
-                    <Pressable
-                      style={({ pressed }) => [
-                        styles.deleteBtn,
-                        pressed ? styles.pressedSubtle : null,
-                      ]}
-                      hitSlop={HIT_SLOP_10}
-                      onPress={() => setPendingDelete(item)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Remove ${item.name}`}
-                    >
-                      <Ionicons name="close" size={16} color={Colors.textMuted} />
-                    </Pressable>
+                    <View style={styles.foodActions}>
+                      <View style={styles.stepperCapsule}>
+                        <View style={styles.stepperPill} pointerEvents="none" />
+                        {/* 0.5 is the floor; removing an item is only done through the X */}
+                        <Pressable
+                          style={({ pressed }) => [
+                            styles.stepperBtn,
+                            item.quantity <= 0.5 ? styles.stepperBtnDisabled : null,
+                            pressed ? styles.pressedSubtle : null,
+                          ]}
+                          disabled={item.quantity <= 0.5}
+                          onPress={() => {
+                            updateMealQuantity(
+                              item.id,
+                              item.quantity > 1 ? Math.round((item.quantity - 1) * 10) / 10 : 0.5
+                            );
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Decrease ${item.name} quantity`}
+                          accessibilityState={{ disabled: item.quantity <= 0.5 }}
+                        >
+                          <Ionicons name="remove" size={18} color={Colors.textSlate600} />
+                        </Pressable>
+
+                        <Text style={styles.stepperQty}>{item.quantity}</Text>
+
+                        <Pressable
+                          style={({ pressed }) => [
+                            styles.stepperBtn,
+                            pressed ? styles.pressedSubtle : null,
+                          ]}
+                          onPress={() => {
+                            if (item.quantity === 0.5) {
+                              updateMealQuantity(item.id, 1);
+                            } else {
+                              updateMealQuantity(
+                                item.id,
+                                Math.round((item.quantity + 1) * 10) / 10
+                              );
+                            }
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Increase ${item.name} quantity`}
+                        >
+                          <Ionicons name="add" size={18} color={Colors.textSlate600} />
+                        </Pressable>
+                      </View>
+
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.deleteBtn,
+                          pressed ? styles.pressedSubtle : null,
+                        ]}
+                        hitSlop={HIT_SLOP_4}
+                        onPress={() => setPendingDelete(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${item.name}`}
+                      >
+                        <Ionicons name="close" size={16} color={Colors.textMuted} />
+                      </Pressable>
+                    </View>
                   </View>
                 </View>
               );
@@ -432,6 +454,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  overChip: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.warningLight,
+  },
+  overChipText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 11,
+    color: Colors.warningDark,
+  },
   calorieBadge: {
     alignItems: 'flex-end',
     marginLeft: 8,
@@ -452,9 +488,9 @@ const styles = StyleSheet.create({
     height: 38,
     borderRadius: 19,
     borderCurve: 'continuous',
-    backgroundColor: Colors.proteinLight,
+    backgroundColor: Colors.primaryLight,
     borderWidth: 1,
-    borderColor: Colors.proteinBorder,
+    borderColor: Colors.primaryMuted,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 0,
@@ -469,53 +505,67 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.surfaceInset,
     paddingTop: 4,
   },
+  // Bottom padding is part of the measured height so the macro strip is never clipped
+  itemsInner: {
+    paddingBottom: 4,
+  },
   foodRow: {
+    paddingVertical: 10,
+    paddingHorizontal: 2,
+  },
+  foodTopLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  foodBottomLine: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 2,
+    gap: 8,
   },
   foodRowBorder: {
     borderBottomWidth: 1,
     borderBottomColor: Colors.surfaceLow,
   },
-  foodInfo: {
-    flex: 1,
-    marginRight: 10,
-  },
   foodName: {
+    flex: 1,
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 15,
     color: Colors.textPrimary,
   },
   foodServing: {
+    flex: 1,
     fontFamily: Fonts.urbanist.regular,
     fontSize: 12,
     color: Colors.textSecondary,
-    marginTop: 2,
   },
   foodActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 14,
     flexShrink: 0,
   },
+  // 44 px tall hit row; the 36 px tinted pill sits centred behind the buttons
   stepperCapsule: {
     flexDirection: 'row',
     alignItems: 'center',
+    height: 44,
+  },
+  stepperPill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 4,
+    bottom: 4,
     backgroundColor: Colors.surfaceInset,
     borderRadius: 10,
     borderCurve: 'continuous',
-    height: 30,
-    paddingHorizontal: 5,
-    gap: 4,
   },
   stepperBtn: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderCurve: 'continuous',
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -523,7 +573,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.bold,
     fontSize: 13,
     color: Colors.textPrimary,
-    minWidth: 24,
+    minWidth: 28,
     textAlign: 'center',
     includeFontPadding: false,
   },
@@ -531,7 +581,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.bold,
     fontSize: 14,
     color: Colors.textPrimary,
-    minWidth: 54,
     textAlign: 'right',
   },
   foodCaloriesUnit: {
@@ -539,9 +588,9 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   deleteBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     borderCurve: 'continuous',
     backgroundColor: Colors.surfaceInset,
     alignItems: 'center',

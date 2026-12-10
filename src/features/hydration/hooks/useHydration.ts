@@ -2,10 +2,14 @@ import { useCallback, useMemo } from 'react';
 import { useDailyLog, useGoals } from '@/context';
 import { WaterLogEntry } from '@/types';
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
+import { effectiveWaterMl } from '../services/beverages';
 
 export interface UseHydrationReturn {
   date: string;
+  /** Water that counts toward the goal (alcohol excluded) */
   currentWaterMl: number;
+  /** Everything logged that day, counted or not */
+  loggedTotalMl: number;
   targetWaterMl: number;
   percentage: number;
   waterEntries: WaterLogEntry[];
@@ -37,7 +41,8 @@ export function useHydration(): UseHydrationReturn {
   const { userGoals } = useGoals();
 
   const logForDate = dailyLogs?.[selectedDate] || currentLog;
-  const currentWaterMl = logForDate?.waterMl || 0;
+  const loggedTotalMl = logForDate?.waterMl || 0;
+  const currentWaterMl = effectiveWaterMl(logForDate);
   const targetWaterMl = userGoals?.waterGoalMl || BIOMETRIC_DEFAULTS.waterGoalMl;
 
   const percentage = useMemo(() => {
@@ -79,6 +84,7 @@ export function useHydration(): UseHydrationReturn {
   return {
     date: selectedDate,
     currentWaterMl,
+    loggedTotalMl,
     targetWaterMl,
     percentage,
     waterEntries,

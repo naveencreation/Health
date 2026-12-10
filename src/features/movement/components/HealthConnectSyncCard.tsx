@@ -12,6 +12,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { haptics } from '@/utils/haptics';
 import { Fonts } from '@/theme/typography';
+import { Colors } from '@/theme/colors';
 
 const HEALTH_CONNECT_LOGO = require('../../../../assets/health_connect_logo.webp');
 
@@ -59,7 +60,7 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
               source={HEALTH_CONNECT_LOGO}
               style={styles.logoConnected}
               contentFit="contain"
-              accessibilityLabel="Google Health Connect logo"
+              accessibilityLabel="Health Connect logo"
             />
             <View style={styles.pulseDot} />
             <Text style={styles.connectedTitle}>Health Connect Active</Text>
@@ -76,7 +77,6 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
               style={({ pressed }) => [styles.syncIconBtn, pressed && styles.btnPressed]}
               onPress={handleConnectPress}
               disabled={loading}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessibilityRole="button"
               accessibilityLabel="Sync steps data now"
             >
@@ -107,12 +107,14 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
           source={HEALTH_CONNECT_LOGO}
           style={styles.logoSetup}
           contentFit="contain"
-          accessibilityLabel="Google Health Connect logo"
+          accessibilityLabel="Health Connect logo"
         />
 
         <View style={styles.setupInfo}>
-          <Text style={styles.setupTitle}>Auto-Sync Steps</Text>
-          <Text style={styles.setupSubtitle}>Google Fit · Samsung Health · Watch</Text>
+          <Text style={styles.setupTitle}>Sync with Health Connect</Text>
+          <Text style={styles.setupSubtitle}>
+            Steps from Samsung Health, your watch and other apps
+          </Text>
         </View>
 
         <Pressable
@@ -205,9 +207,10 @@ const styles = StyleSheet.create({
     color: '#15803D',
   },
   syncIconBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    marginRight: -8,
     backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
@@ -249,9 +252,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#0F172A',
-    paddingVertical: 8,
-    paddingHorizontal: 14,
+    backgroundColor: Colors.steps,
+    minHeight: 44,
+    paddingHorizontal: 16,
     borderRadius: 10,
     borderCurve: 'continuous',
   },

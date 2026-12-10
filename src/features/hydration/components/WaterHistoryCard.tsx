@@ -7,14 +7,14 @@ import { useHydration } from '../hooks/useHydration';
 import { WaterLogEntry } from '@/types';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { getBeverageName, getBeverageBg } from '../services/beverages';
+import { getBeverageName, getBeverageBg, countsTowardWater } from '../services/beverages';
 import { waterRowsForDay } from '../services/waterHistory';
 import { renderBeverageIconElement } from './beverageIcons';
 import { WaterEntryEditSheet } from './WaterEntryEditSheet';
 import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
-import { formatTime12h } from '@/utils/format';
+import { formatTime12h, fmtInt } from '@/utils/format';
 
-const EmptyClipboardIllustration: React.FC = () => (
+const EmptyClipboardIllustration: React.FC<{ title: string }> = ({ title }) => (
   <View style={styles.emptyContainer}>
     <Svg width={100} height={85} viewBox="0 0 100 85" fill="none">
       <G transform="rotate(-9 35 42)">
@@ -57,7 +57,7 @@ const EmptyClipboardIllustration: React.FC = () => (
         />
       </G>
     </Svg>
-    <Text style={styles.emptyTitle}>Add your first glass</Text>
+    <Text style={styles.emptyTitle}>{title}</Text>
   </View>
 );
 
@@ -69,7 +69,7 @@ export interface WaterHistoryCardProps {
 export const WaterHistoryCard: React.FC<WaterHistoryCardProps> = ({ onViewAll, style }) => {
   const {
     date,
-    currentWaterMl: totalWaterMl,
+    loggedTotalMl: totalWaterMl,
     waterEntries,
     removeWaterEntry,
     updateWaterEntry,
@@ -151,7 +151,7 @@ export const WaterHistoryCard: React.FC<WaterHistoryCardProps> = ({ onViewAll, s
       </View>
       <View style={styles.headerDivider} />
       {!hasEntries ? (
-        <EmptyClipboardIllustration />
+        <EmptyClipboardIllustration title="No water logged this day" />
       ) : (
         <View style={styles.listContainer}>
           {previewEntries.map((entry, index) => {
@@ -174,15 +174,15 @@ export const WaterHistoryCard: React.FC<WaterHistoryCardProps> = ({ onViewAll, s
                   <Text style={styles.beverageName}>{getBeverageName(entry.beverageType)}</Text>
                   <Text style={styles.beverageTime}>
                     {formatTime12h(entry.loggedAt ?? new Date(), '08:00 AM')}
+                    {countsTowardWater(entry.beverageType) ? '' : " · Doesn't count toward water"}
                   </Text>
                 </View>
 
-                <Text style={styles.beverageAmount}>{entry.amountMl} mL</Text>
+                <Text style={styles.beverageAmount}>{fmtInt(entry.amountMl)} mL</Text>
 
                 <Pressable
                   style={({ pressed }) => [styles.menuTriggerBtn, pressed && styles.btnPressed]}
                   onPress={e => handleOpenActionMenu(entry, e)}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   accessibilityRole="button"
                   accessibilityLabel={`Options for ${entry.amountMl} mL entry`}
                 >
@@ -237,7 +237,8 @@ export const WaterHistoryCard: React.FC<WaterHistoryCardProps> = ({ onViewAll, s
               </View>
               <Text style={styles.deleteConfirmTitle}>Delete Hydration Entry?</Text>
               <Text style={styles.deleteConfirmSubtitle}>
-                This will remove {entryToDelete?.amountMl} mL from the selected day’s logged total.
+                This will remove {fmtInt(entryToDelete?.amountMl ?? 0)} mL from the selected day’s
+                logged total.
               </Text>
             </View>
 
@@ -310,7 +311,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingVertical: 4,
+    minHeight: 44,
     paddingHorizontal: 6,
   },
   viewAllText: {
@@ -378,7 +379,11 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   menuTriggerBtn: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -10,
   },
   moreFooterBtn: {
     flexDirection: 'row',

@@ -5,7 +5,7 @@ import { useHydration } from '../hooks/useHydration';
 import { WaterGaugeVisualizer } from './WaterGaugeVisualizer';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { getBeverageName } from '../services/beverages';
+import { countsTowardWater, getBeverageName } from '../services/beverages';
 import { DEFAULT_BEVERAGE, DEFAULT_CUP_ML } from '../services/hydrationPrefs';
 import { renderBeverageIconElement } from './beverageIcons';
 
@@ -34,7 +34,7 @@ export const HeroDropletCard: React.FC<HeroDropletCardProps> = ({
   onDeduct,
   style,
 }) => {
-  const { currentWaterMl, targetWaterMl, waterEntries } = useHydration();
+  const { currentWaterMl, loggedTotalMl, targetWaterMl, waterEntries } = useHydration();
 
   const currentWater = typeof propWater === 'number' ? propWater : currentWaterMl;
 
@@ -44,15 +44,15 @@ export const HeroDropletCard: React.FC<HeroDropletCardProps> = ({
 
   const hasMatchingBeverage = useMemo(() => {
     if (!waterEntries || waterEntries.length === 0) {
-      return currentWater > 0;
+      return loggedTotalMl > 0;
     }
     const targetType = (beverageType || 'water').toLowerCase();
     return waterEntries.some(
       e => (e.beverageType || 'water').toLowerCase() === targetType && e.amountMl > 0
     );
-  }, [waterEntries, beverageType, currentWater]);
+  }, [waterEntries, beverageType, loggedTotalMl]);
 
-  const canDeduct = hasMatchingBeverage && currentWater > 0 && !isFutureDate;
+  const canDeduct = hasMatchingBeverage && loggedTotalMl > 0 && !isFutureDate;
 
   const handlePressDrink = () => {
     if (isFutureDate) return;
@@ -69,7 +69,7 @@ export const HeroDropletCard: React.FC<HeroDropletCardProps> = ({
       <WaterGaugeVisualizer
         currentWater={currentWater}
         maxWater={goalWater}
-        activeColor="#2196F3"
+        activeColor={Colors.water}
         onPressGoal={onOpenGoalModal}
       />
 
@@ -101,7 +101,7 @@ export const HeroDropletCard: React.FC<HeroDropletCardProps> = ({
               : 'Deduct water button disabled'
           }
         >
-          <Ionicons name="remove" size={20} color={canDeduct ? '#0284C7' : '#94A3B8'} />
+          <Ionicons name="remove" size={20} color={canDeduct ? Colors.water : Colors.textMuted} />
         </Pressable>
 
         <Pressable
@@ -111,12 +111,12 @@ export const HeroDropletCard: React.FC<HeroDropletCardProps> = ({
           accessibilityLabel={`Container size ${cupSize} mL, beverage ${getBeverageName(beverageType)}. Tap to change.`}
         >
           <View style={styles.cupIconBox}>
-            {renderBeverageIconElement(beverageType, 18, '#0284C7')}
+            {renderBeverageIconElement(beverageType, 18, Colors.water)}
           </View>
           <Text style={styles.cupSizeText} numberOfLines={1}>
             {cupSize} mL
           </Text>
-          <Ionicons name="chevron-down" size={16} color="#0284C7" style={styles.cupChevron} />
+          <Ionicons name="chevron-down" size={16} color={Colors.water} style={styles.cupChevron} />
         </Pressable>
 
         <Pressable
@@ -133,6 +133,9 @@ export const HeroDropletCard: React.FC<HeroDropletCardProps> = ({
           <Ionicons name="add" size={20} color="#FFFFFF" />
         </Pressable>
       </View>
+      {!countsTowardWater(beverageType) && (
+        <Text style={styles.noWaterNote}>{"Doesn't count toward water"}</Text>
+      )}
     </View>
   );
 };
@@ -167,6 +170,12 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 12,
     color: '#059669',
+  },
+  noWaterNote: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 12,
+    color: Colors.textMuted,
+    marginTop: 8,
   },
   stepperTrioRow: {
     flexDirection: 'row',

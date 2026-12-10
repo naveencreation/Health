@@ -139,8 +139,8 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
 
             <View style={styles.settingCard}>
               <View style={styles.cardHeaderRow}>
-                <View style={[styles.cardIconBox, { backgroundColor: Colors.proteinLight }]}>
-                  <Ionicons name="notifications-outline" size={18} color={Colors.success} />
+                <View style={[styles.cardIconBox, { backgroundColor: Colors.waterLight }]}>
+                  <Ionicons name="notifications-outline" size={18} color={Colors.water} />
                 </View>
                 <View style={styles.cardTextCol}>
                   <Text style={styles.cardTitle}>Drink Reminders</Text>

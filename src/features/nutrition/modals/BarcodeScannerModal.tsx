@@ -18,7 +18,10 @@ import { haptics } from '@/utils/haptics';
 
 interface BarcodeScannerModalProps {
   visible: boolean;
+  /** Leaves the scan flow for good (after adding a food, or going on to another screen). */
   onClose: () => void;
+  /** The X / back: return to where the scanner was opened (Log food). Falls back to onClose. */
+  onBack?: () => void;
   initialMealType?: MealType;
   onEnterManually?: (barcode: string) => void;
   onOpenManualSearch?: () => void;
@@ -30,6 +33,7 @@ const FRAME_H = 180;
 export function BarcodeScannerModal({
   visible,
   onClose,
+  onBack,
   initialMealType = DEFAULT_MEAL,
   onEnterManually,
   onOpenManualSearch,
@@ -63,6 +67,13 @@ export function BarcodeScannerModal({
     onClose();
   };
 
+  // The user's own dismissal goes back one step instead of closing the whole Log food flow
+  const handleBack = () => {
+    haptics.selection();
+    reset();
+    (onBack ?? onClose)();
+  };
+
   const handleAddMeal = (mealType: MealType, product: NormalizedFoodItem, multiplier: number) => {
     // One serving per quantity unit; the converter scales per-100 g values
     const foodItem = normalizedFoodToFoodItem(product);
@@ -91,7 +102,7 @@ export function BarcodeScannerModal({
       visible={visible}
       animationType="slide"
       presentationStyle="fullScreen"
-      onRequestClose={handleClose}
+      onRequestClose={handleBack}
       statusBarTranslucent={true}
     >
       <StatusBar style={permission?.granted && !isSheetOpen ? 'light' : 'dark'} />
@@ -100,7 +111,7 @@ export function BarcodeScannerModal({
           <SheetHeader
             title="Scan packaged food"
             subtitle="Barcodes on packs and labels"
-            onClose={handleClose}
+            onClose={handleBack}
             closeLabel="Close camera"
           />
           <View style={styles.permissionBody}>
@@ -177,7 +188,7 @@ export function BarcodeScannerModal({
               <View style={[styles.topBar, { top: insets.top + 10 }]}>
                 <Pressable
                   style={({ pressed }) => [styles.glassBtn, pressed && styles.pressed]}
-                  onPress={handleClose}
+                  onPress={handleBack}
                   accessibilityRole="button"
                   accessibilityLabel="Close scanner"
                 >
@@ -220,7 +231,7 @@ export function BarcodeScannerModal({
                 onAddMeal={handleAddMeal}
                 onScanAgain={scanAgain}
                 onEnterManually={handleManualEntry}
-                onClose={handleClose}
+                onClose={handleBack}
                 mealCalories={mealCalories}
                 allowance={mealCalories ? allowanceKcal(calorieBudget, caloriesBurned) : undefined}
               />

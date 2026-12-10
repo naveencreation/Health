@@ -47,16 +47,15 @@ describe('HeroStepCard', () => {
     mockSteps = 6000;
   });
 
-  test('renders step count, progress percentage, and 4 micro-metrics', async () => {
+  test('renders step count, progress percentage, and 3 micro-metrics', async () => {
     const { getByText, getAllByText } = await render(<HeroStepCard />);
 
     expect(getByText('DAILY STEP GOAL')).toBeTruthy();
     expect(getByText('60% of goal')).toBeTruthy();
     expect(getByText('/10,000 steps')).toBeTruthy();
 
-    // 4 Micro-metric columns
-    expect(getByText('STEPS')).toBeTruthy();
-    expect(getAllByText('6,000').length).toBe(2); // In Gauge + in Micro-metrics
+    // 3 micro-metric columns; the step count itself shows once, in the gauge
+    expect(getAllByText('6,000').length).toBe(1);
     expect(getByText('TIME')).toBeTruthy();
     expect(getByText('60 min')).toBeTruthy();
     expect(getByText('CALORIES')).toBeTruthy();

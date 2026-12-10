@@ -4,6 +4,7 @@ import { useAuth, useDailyLog, useGoals } from '@/context';
 import { AIService, MetabolicAdaptiveEngine } from '@/services/ai';
 import type { ChatMessage, ConversationRecord } from '@/services/ai/types/ai.types';
 import { RiaCardParser } from '@/services/ai/cards/RiaCardParser';
+import { AIErrorMapper } from '@/services/ai/errors/AIErrorMapper';
 import { stripActionBlock } from '@/services/ai/cards/cardRegistry';
 import { mealForHour, toMealType } from '@/services/domain/meals';
 import { validatePlanChange } from '@/services/domain/goalsForm';
@@ -299,15 +300,17 @@ export function useRiaChat() {
       if (controller.signal.aborted || (err as { type?: string })?.type === 'STREAM_CANCELLED') {
         return;
       }
-      const failure = err as { userMessage?: string; message?: string } | undefined;
+      // Always the mapped, user-facing text; the raw provider message never reaches the chat
+      const failure = AIErrorMapper.fromRawError(err);
       showMessages([
         ...messagesRef.current,
         {
           id: newId('ria_err'),
           sender: 'ria',
-          text: failure?.userMessage || failure?.message || GENERIC_ERROR_TEXT,
+          text: failure.userMessage || GENERIC_ERROR_TEXT,
           timestamp: messageTimestamp(),
           isError: true,
+          errorCode: failure.type,
         },
       ]);
     } finally {
@@ -359,6 +362,25 @@ export function useRiaChat() {
     } finally {
       sendingRef.current = false;
     }
+  };
+
+  /** Re-asks the last question after a failed reply: drops the error bubble and that question. */
+  const retryLastReply = async (): Promise<SendOutcome> => {
+    const current = messagesRef.current;
+    if (isStreaming || sendingRef.current || !current[current.length - 1]?.isError) {
+      return 'ignored';
+    }
+    let userIndex = -1;
+    for (let i = current.length - 1; i >= 0; i--) {
+      if (current[i].sender === 'user') {
+        userIndex = i;
+        break;
+      }
+    }
+    if (userIndex < 0) return 'ignored';
+    const text = current[userIndex].text;
+    showMessages(current.slice(0, userIndex));
+    return sendMessage(text);
   };
 
   // Saves the open chat to history. A chat reopened from history keeps its record,
@@ -544,6 +566,7 @@ export function useRiaChat() {
     isStreaming,
     streamingText,
     sendMessage,
+    retryLastReply,
     stopGenerating,
     conversations,
     startNewConversation,

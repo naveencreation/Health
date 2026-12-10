@@ -9,6 +9,7 @@ import Animated, {
 import { RadialGauge } from '@/components/common/RadialGauge';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { fmtInt } from '@/utils/format';
 import { DropletVisualizer, DropletVisualizerRef } from './DropletVisualizer';
 
 export interface WaterGaugeVisualizerRef {
@@ -58,9 +59,9 @@ export const WaterGaugeVisualizer = forwardRef<WaterGaugeVisualizerRef, WaterGau
         max={maxWater}
         gradient={{ id: 'gaugeProgressGrad', from: activeColor, to: GRADIENT_END_COLOR }}
         readout={{
-          value: String(currentWater),
-          goal: `/${maxWater} mL`,
-          goalAccessibilityLabel: `Daily goal ${maxWater} mL, tap to edit`,
+          value: fmtInt(currentWater),
+          goal: `/${fmtInt(maxWater)} mL`,
+          goalAccessibilityLabel: `Daily goal ${fmtInt(maxWater)} mL, tap to edit`,
           top: 190,
           valueFontSize: 42,
           valueLineHeight: 46,
@@ -72,7 +73,7 @@ export const WaterGaugeVisualizer = forwardRef<WaterGaugeVisualizerRef, WaterGau
           width: DROPLET_WIDTH,
           height: DROPLET_HEIGHT,
           onPress: handleDropletPress,
-          accessibilityLabel: 'Water droplet. Tap to make water slosh',
+          accessibilityLabel: 'Water level',
           children: (
             <Animated.View style={animatedDropletStyle}>
               <DropletVisualizer
