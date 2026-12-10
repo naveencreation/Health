@@ -47,14 +47,7 @@ export const Chip: React.FC<ChipProps> = ({
   style,
   testID,
 }) => {
-  // A selected chip must look different from an unselected one of the same tone
-  const effectiveTone: ChipTone = !selected
-    ? tone
-    : tone === 'neutral'
-      ? 'training'
-      : tone === 'training'
-        ? 'trainingSolid'
-        : tone;
+  const effectiveTone: ChipTone = selected && tone === 'neutral' ? 'training' : tone;
   const palette = TONE_MAP[effectiveTone];
   const radius = onPress ? ControlRadii.chip : ControlRadii.pill;
 

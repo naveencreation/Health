@@ -2,17 +2,15 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
-import { Fonts } from '@/theme/typography';
-import { ControlRadii } from '@/theme/controls';
+import { Fonts, ArchitecturalSurfaces } from '@/theme/typography';
 import { Button } from '@/components/common/Button';
 import { Chip } from '@/components/common/Chip';
-import { HeadlineReveal, PressableScale } from '@/components/motion';
+import { HeadlineReveal, PressableScale, StaggerIn } from '@/components/motion';
 import { SubScreenHeader } from '@/components/profile/ProfileUI';
 import { haptics } from '@/utils/haptics';
 import { BodyMap } from '../components/BodyMap';
 import { useTraining } from '../hooks/useTraining';
 import { MUSCLE_METADATA } from '../services/muscleAnalytics';
-import { ALL_MUSCLES, MUSCLE_GROUPS } from '../services/sessionBuilder';
 import { MuscleId } from '../types/training.types';
 
 const MUSCLE_LABELS = new Map<string, string>(MUSCLE_METADATA.map(m => [m.id, m.label]));
@@ -37,14 +35,6 @@ export const TrainFocusScreen: React.FC<TrainFocusScreenProps> = ({
   const { settings } = useTraining();
   const [selected, setSelected] = useState<MuscleId[]>(() => initialMuscles ?? []);
 
-  const canContinue = selected.length > 0;
-  const allOn = ALL_MUSCLES.every(m => selected.includes(m));
-
-  const toggleAll = () => {
-    haptics.selection();
-    setSelected(allOn ? [] : [...ALL_MUSCLES]);
-  };
-
   const toggle = (m: MuscleId) => {
     haptics.selection();
     setSelected(prev => (prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m]));
@@ -58,9 +48,10 @@ export const TrainFocusScreen: React.FC<TrainFocusScreenProps> = ({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.mapWrap}>
-          <Text style={styles.eyebrow}>Step 1 of 2</Text>
-          <HeadlineReveal lines={['What do you want to train?']} textStyle={styles.h1} />
+        <Text style={styles.eyebrow}>STEP 1 OF 2</Text>
+        <HeadlineReveal lines={['CHOOSE YOUR FOCUS']} textStyle={styles.h1} />
+
+        <StaggerIn style={styles.stack}>
           <View style={styles.mapCard}>
             {(['front', 'back'] as const).map(side => (
               <View key={side} style={styles.mapCol}>
@@ -69,82 +60,59 @@ export const TrainFocusScreen: React.FC<TrainFocusScreenProps> = ({
                   side={side}
                   mode="select"
                   selectedMuscles={selected}
-                  height={200}
+                  height={300}
                   onToggleMuscle={toggle}
                   testID={`train-focus-map-${side}`}
                 />
+                <Text style={styles.sideLabel}>{side === 'front' ? 'FRONT' : 'BACK'}</Text>
               </View>
             ))}
           </View>
-          <Text style={styles.caption} testID="train-focus-count">
-            {selected.length > 0
-              ? `${selected.length} ${selected.length === 1 ? 'muscle' : 'muscles'} selected`
-              : 'Tap the muscles you want to train'}
-          </Text>
-        </View>
-        <Chip
-          label="Full body"
-          style={styles.fullWidth}
-          tone={allOn ? 'trainingSolid' : 'neutral'}
-          hitTarget
-          selected={allOn}
-          onPress={toggleAll}
-          testID="train-focus-full-body"
-        />
-        {MUSCLE_GROUPS.map(g => {
-          return (
-            <View key={g.id} style={styles.group} testID={`train-focus-group-${g.id}`}>
-              <Text style={styles.groupTitle} accessibilityRole="header">
-                {g.label}
-              </Text>
-              <View style={styles.chips}>
-                {g.muscles.map(m => (
-                  <Chip
-                    key={m}
-                    label={MUSCLE_LABELS.get(m) ?? m}
-                    tone={selected.includes(m) ? 'trainingSolid' : 'neutral'}
-                    hitTarget
-                    selected={selected.includes(m)}
-                    onPress={() => toggle(m)}
-                    testID={`train-focus-chip-${m}`}
-                  />
-                ))}
-              </View>
+          <Text style={styles.caption}>Tap the muscles you want to train, front and back.</Text>
+
+          <View style={styles.chips} testID="train-focus-chips">
+            {selected.map(m => (
+              <Chip
+                key={m}
+                label={MUSCLE_LABELS.get(m) ?? m}
+                tone="training"
+                removable
+                hitTarget
+                accessibilityRole="button"
+                onPress={() => toggle(m)}
+                testID={`train-focus-chip-${m}`}
+              />
+            ))}
+          </View>
+
+          <Button
+            label="Continue"
+            variant="training"
+            disabled={selected.length === 0}
+            onPress={() => onContinue(selected)}
+            testID="train-focus-continue"
+          />
+
+          <Text style={styles.eyebrow}>OR START WITH</Text>
+          <PressableScale
+            onPress={onCardio}
+            style={styles.tile}
+            size="large"
+            accessibilityRole="button"
+            accessibilityLabel="Cardio. Run, bike, row or skip, by distance and time"
+            testID="train-focus-cardio"
+          >
+            <View style={styles.tileIcon}>
+              <Ionicons name="heart-outline" size={20} color={Colors.trainingDark} />
             </View>
-          );
-        })}
-        <PressableScale
-          onPress={onCardio}
-          style={styles.cardio}
-          accessibilityRole="button"
-          accessibilityLabel="Cardio. Run, bike, row or skip"
-          testID="train-focus-cardio"
-        >
-          <Ionicons name="heart-outline" size={22} color={Colors.trainingDark} />
-          <Text style={styles.cardioText}>
-            Cardio <Text style={styles.cardioSub}>· Run, bike, row or skip</Text>
-          </Text>
-          <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
-        </PressableScale>
-        <PressableScale
-          onPress={() => onContinue([])}
-          style={styles.skipBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Skip and browse all exercises"
-          testID="train-focus-skip"
-        >
-          <Text style={styles.skipText}>Skip and browse all exercises</Text>
-        </PressableScale>
+            <View style={styles.flex1}>
+              <Text style={styles.tileTitle}>Cardio</Text>
+              <Text style={styles.tileSub}>Run, bike, row or skip, by distance and time</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
+          </PressableScale>
+        </StaggerIn>
       </ScrollView>
-      <View style={styles.footer}>
-        <Button
-          label={canContinue ? 'Continue' : 'Choose an area to continue'}
-          variant="training"
-          disabled={!canContinue}
-          onPress={() => onContinue(selected)}
-          testID="train-focus-continue"
-        />
-      </View>
     </View>
   );
 };
@@ -152,25 +120,35 @@ export const TrainFocusScreen: React.FC<TrainFocusScreenProps> = ({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   flex1: { flex: 1 },
-  content: { padding: 16, paddingBottom: 24, gap: 12, alignItems: 'stretch' },
+  content: { padding: 16, paddingBottom: 32, gap: 6 },
+  stack: { gap: 14, marginTop: 8 },
   eyebrow: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 11,
+    letterSpacing: 1,
     color: Colors.textSecondary,
   },
   h1: {
-    fontFamily: Fonts.urbanist.extraBold,
-    fontSize: 24,
-    lineHeight: 30,
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 28,
+    lineHeight: 34,
     color: Colors.textPrimary,
   },
-  // No card around the figures: they sit on the page like the rest of the screen
   mapCard: {
+    ...ArchitecturalSurfaces.card,
+    backgroundColor: Colors.card,
+    borderColor: Colors.border,
     flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingVertical: 8,
+    paddingVertical: 14,
   },
   mapCol: { alignItems: 'center', gap: 6 },
+  sideLabel: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 10,
+    letterSpacing: 1,
+    color: Colors.textMuted,
+  },
   caption: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
@@ -178,32 +156,25 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, minHeight: 44 },
-  fullWidth: { alignSelf: 'stretch', justifyContent: 'center' },
-  mapWrap: { gap: 6 },
-  group: { gap: 4 },
-  groupTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 16, color: Colors.textPrimary },
-  cardio: {
-    minHeight: 56,
+  tile: {
+    ...ArchitecturalSurfaces.card,
+    backgroundColor: Colors.card,
+    borderColor: Colors.border,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    borderRadius: ControlRadii.card,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.card,
+    gap: 12,
+    padding: 14,
+    minHeight: 64,
+  },
+  tileIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     elevation: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.trainingLight,
   },
-  cardioText: { flex: 1, fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.textPrimary },
-  cardioSub: { fontFamily: Fonts.urbanist.medium, color: Colors.textSecondary },
-  footer: {
-    padding: 12,
-    gap: 8,
-    backgroundColor: Colors.background,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-  },
-  skipBtn: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  skipText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.trainingDark },
+  tileTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 16, color: Colors.textPrimary },
+  tileSub: { fontFamily: Fonts.urbanist.medium, fontSize: 13, color: Colors.textSecondary },
 });

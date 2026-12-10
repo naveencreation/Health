@@ -5,11 +5,7 @@ import {
   buildFocusPool,
   computeWeekStats,
   defaultPicks,
-  defaultTargetFor,
   doneExerciseIds,
-  estimateSessionMinutes,
-  ALL_MUSCLES,
-  MUSCLE_GROUPS,
   lastSessionSummary,
   mondayKey,
   relativeDayLabel,
@@ -220,55 +216,5 @@ describe('relativeDayLabel', () => {
     expect(relativeDayLabel('2026-12-08', now)).toBe('yesterday');
     expect(relativeDayLabel('2026-12-06', now)).toBe('3 days ago');
     expect(relativeDayLabel('nope', now)).toBe('');
-  });
-});
-
-describe('beginner defaultPicks', () => {
-  const pool = [
-    ex('barbell-adv', 'chest', { level: 'Advanced', equipment: 'Barbell' }),
-    ex('barbell-int', 'chest', { level: 'Intermediate', equipment: 'Barbell' }),
-    ex('barbell-beg', 'chest', { level: 'Beginner', equipment: 'Barbell' }),
-    ex('machine-beg', 'chest', { level: 'Beginner', equipment: 'Machine' }),
-    ex('db-int', 'triceps', { level: 'Intermediate', equipment: 'Dumbbell' }),
-    ex('cable-beg', 'triceps', { level: 'Beginner', equipment: 'Cable' }),
-    ex('bw-adv', 'triceps', { level: 'Advanced', equipment: 'Bodyweight' }),
-  ];
-
-  it('targets four and prefers beginner, then machine-style equipment', () => {
-    const picks = defaultPicks(pool, ['chest', 'triceps'], new Set(), undefined, {
-      beginnerMode: true,
-    });
-    expect(picks).toHaveLength(4);
-    expect(picks[0]).toBe('machine-beg');
-    expect(picks[1]).toBe('cable-beg');
-    expect(picks).not.toContain('barbell-adv');
-  });
-
-  it('is unchanged without the option', () => {
-    expect(defaultPicks(pool, ['chest', 'triceps'], new Set())).toHaveLength(6);
-  });
-});
-
-describe('estimateSessionMinutes', () => {
-  it('is 10 minutes an exercise with a 25 minute floor', () => {
-    expect(estimateSessionMinutes(1)).toBe(25);
-    expect(estimateSessionMinutes(3)).toBe(30);
-    expect(estimateSessionMinutes(6)).toBe(60);
-  });
-});
-
-describe('muscle groups', () => {
-  it('cover all fifteen muscles exactly once', () => {
-    expect(ALL_MUSCLES).toHaveLength(15);
-    expect(new Set(ALL_MUSCLES).size).toBe(15);
-    for (const g of MUSCLE_GROUPS) expect(g.muscles.length).toBeGreaterThan(0);
-  });
-});
-
-describe('defaultTargetFor', () => {
-  it('words the target by exercise type', () => {
-    expect(defaultTargetFor({ exerciseType: 'weight_reps' } as any)).toBe('3 sets × 8–12 reps');
-    expect(defaultTargetFor({ exerciseType: 'duration' } as any)).toBe('3 sets × 45 sec');
-    expect(defaultTargetFor({ exerciseType: 'distance_duration' } as any)).toBe('1 km in 10 min');
   });
 });

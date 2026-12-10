@@ -189,10 +189,10 @@ describe('TrainingHubScreen internal navigation', () => {
       </SafeAreaProvider>
     );
     expect(hub.getByTestId('train-focus-screen')).toBeTruthy();
-    expect(hub.getByText('What do you want to train?')).toBeTruthy();
+    expect(hub.getByText('CHOOSE YOUR FOCUS')).toBeTruthy();
     await fireEvent.press(hub.getByTestId('train-focus-cardio'));
     expect(hub.getByTestId('train-build-screen')).toBeTruthy();
-    expect(hub.getAllByText('Your cardio').length).toBeGreaterThan(0);
+    expect(hub.getAllByText('Cardio').length).toBeGreaterThan(0);
   });
 
   it('closes the hub when a workout starts from a hub rooted on the focus screen', async () => {
@@ -218,7 +218,7 @@ describe('TrainingHubScreen internal navigation', () => {
       </SafeAreaProvider>
     );
     expect(hub.getByTestId('train-build-screen')).toBeTruthy();
-    expect(hub.getByText('Your workout')).toBeTruthy();
+    expect(hub.getByText('Build your session')).toBeTruthy();
   });
 
   it('navigates from ExerciseDetail Add to routine -> Create a new routine into RoutineEditorScreen', async () => {
@@ -270,11 +270,9 @@ describe('TrainingHubScreen internal navigation', () => {
       </SafeAreaProvider>
     );
     expect(hub.queryByTestId('hub-tab-library')).toBeNull();
-    expect(hub.queryByLabelText('Workout history')).toBeNull();
-    expect(hub.getByText('Training')).toBeTruthy();
     expect(hub.getByLabelText('Back to Today')).toBeTruthy();
     await fireEvent.press(hub.getByTestId('dashboard-tile-library'));
-    expect(hub.getByText('Exercises')).toBeTruthy();
+    expect(hub.getByText('Exercise library')).toBeTruthy();
     await fireEvent.press(hub.getByLabelText('Overview'));
     expect(hub.getByTestId('training-dashboard')).toBeTruthy();
     expect(onBack).not.toHaveBeenCalled();

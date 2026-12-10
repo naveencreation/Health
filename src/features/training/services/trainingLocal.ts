@@ -27,11 +27,8 @@ export interface TrainingProfile {
   /** Activity multiplier for the calories calculator */
   activity?: number;
 }
-/** Lifting experience the user picked in the Training intro (null = not answered) */
-export type TrainingExperience = 'new' | 'some' | 'experienced';
 export interface TrainingLocalPrefs {
   onboardingDone: boolean;
-  experience: TrainingExperience | null;
   /** Gym pass row on the Training profile */
   showGymPass: boolean;
   /** Recovery (beta) switched on */
@@ -44,7 +41,6 @@ export interface TrainingLocalPrefs {
 }
 export const DEFAULT_LOCAL_PREFS: TrainingLocalPrefs = {
   onboardingDone: false,
-  experience: null,
   showGymPass: true,
   recoveryEnabled: false,
   circuitDim: true,
@@ -62,10 +58,6 @@ export function normalizePrefs(raw: unknown): TrainingLocalPrefs {
   if (typeof p.activity === 'number') profile.activity = p.activity;
   return {
     onboardingDone: raw.onboardingDone === true,
-    experience:
-      raw.experience === 'new' || raw.experience === 'some' || raw.experience === 'experienced'
-        ? raw.experience
-        : null,
     showGymPass: raw.showGymPass !== false,
     recoveryEnabled: raw.recoveryEnabled === true,
     circuitDim: raw.circuitDim !== false,
@@ -310,7 +302,3 @@ export const recoveryStore = createLocalStore<RecoveryData>(
 
 export const allLocalStores = [prefsStore, journalStore, gymPassStore, circuitStore, recoveryStore];
 export { newLocalId };
-
-/** Beginner picks and the beginner plan apply only to users who said they're new to lifting. */
-export const isLiftingBeginner = (experience: TrainingExperience | null): boolean =>
-  experience === 'new';

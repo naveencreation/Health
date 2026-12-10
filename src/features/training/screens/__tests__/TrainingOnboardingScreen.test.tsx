@@ -53,37 +53,17 @@ describe('TrainingOnboardingScreen', () => {
     await waitFor(() => expect(prefsStore.get('guest').onboardingDone).toBe(true));
   });
 
-  it('asks about lifting experience and saves the choice', async () => {
-    const { getByTestId, getByText } = await renderIntro();
-    await fireEvent.press(getByTestId('onb-next'));
-    expect(getByText('How much have you lifted before?')).toBeTruthy();
-    await fireEvent.press(getByTestId('onb-exp-new'));
-    await waitFor(() => expect(prefsStore.get('guest').experience).toBe('new'));
-    await fireEvent.press(getByTestId('onb-exp-experienced'));
-    await waitFor(() => expect(prefsStore.get('guest').experience).toBe('experienced'));
-  });
-
-  it('lets Continue pass the experience step with nothing picked', async () => {
-    const { getByTestId, getByText } = await renderIntro();
-    await fireEvent.press(getByTestId('onb-next'));
-    await fireEvent.press(getByTestId('onb-next'));
-    expect(getByText('Where do you train?')).toBeTruthy();
-  });
-
   it('continues to places and back returns to the welcome step', async () => {
     const { getByTestId, getByText, queryByTestId } = await renderIntro();
     await fireEvent.press(getByTestId('onb-next'));
-    await fireEvent.press(getByTestId('onb-next'));
     expect(getByText('Where do you train?')).toBeTruthy();
     expect(queryByTestId('training-welcome-art', { includeHiddenElements: true })).toBeNull();
-    await fireEvent.press(getByTestId('onb-back'));
     await fireEvent.press(getByTestId('onb-back'));
     expect(getByTestId('training-welcome-art', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('selects a place', async () => {
     const { getByTestId } = await renderIntro();
-    await fireEvent.press(getByTestId('onb-next'));
     await fireEvent.press(getByTestId('onb-next'));
     await fireEvent.press(getByTestId('onb-place-gym_home_db'));
     expect(mockSetActiveGymId).toHaveBeenCalledWith('gym_home_db');
@@ -92,7 +72,6 @@ describe('TrainingOnboardingScreen', () => {
   it('sets the weekly goal and finishes with Start training', async () => {
     const onDone = jest.fn();
     const { getByTestId, getByText } = await renderIntro(onDone);
-    await fireEvent.press(getByTestId('onb-next'));
     await fireEvent.press(getByTestId('onb-next'));
     await fireEvent.press(getByTestId('onb-next'));
     expect(getByText('How often will you train?')).toBeTruthy();
