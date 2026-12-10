@@ -164,6 +164,27 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
     />
   );
 
+  // First use: nothing to schedule yet, so lead with the two ways to get started
+  const isFirstUse = activeRoutines.length === 0 && !activeProgram;
+  const actionButtons = (
+    <View style={styles.actions}>
+      <Button
+        variant="training"
+        icon="add"
+        label="New routine"
+        onPress={onCreateRoutine}
+        testID="new-routine-btn"
+      />
+      <Button
+        variant="secondary"
+        icon="layers-outline"
+        label="Ready-made plans"
+        onPress={() => setPlansOpen(true)}
+        testID="ready-made-plans-btn"
+      />
+    </View>
+  );
+
   return (
     <View style={styles.container}>
       {!hideHeader ? (
@@ -196,107 +217,143 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
           </PressableScale>
         ) : null}
 
-        <View style={styles.planHead}>
-          <Text style={styles.eyebrow}>{mode === 'rotation' ? 'Rotation' : 'Weekly plan'}</Text>
-          <SegmentedControl
-            value={mode}
-            onChange={v => setMode(v as 'fixed' | 'rotation')}
-            options={[
-              { value: 'fixed', label: 'Fixed week' },
-              { value: 'rotation', label: 'Rotation' },
-            ]}
-          />
-        </View>
-
-        {mode === 'fixed' ? (
-          <View style={styles.planCard} testID="plan-fixed">
-            {WEEKDAY_ROWS.map(day => {
-              const label = dayLabel(day.idx);
-              const today = day.idx === todayIdx;
-              return (
-                <PressableScale
-                  key={day.idx}
-                  onPress={() => setDayEditing(day.idx)}
-                  style={[styles.planRow, today && styles.planRowToday]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${day.full}, ${label.text}`}
-                  testID={`plan-day-${day.idx}`}
-                >
-                  <Text style={[styles.dayName, today && styles.dayNameToday]}>{day.short}</Text>
-                  <Text style={[styles.dayRoutine, label.rest && styles.dayRest]} numberOfLines={1}>
-                    {label.text}
-                  </Text>
-                  <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-                </PressableScale>
-              );
-            })}
+        {isFirstUse ? (
+          <View style={styles.firstUse} testID="routines-first-use">
+            <Text style={styles.firstUseTitle}>Pick a ready-made plan</Text>
+            <Text style={styles.planHint}>
+              A plan schedules your week for you. Or build your own routine from scratch.
+            </Text>
+            <Button
+              variant="training"
+              icon="layers-outline"
+              label="Pick a ready-made plan"
+              onPress={() => setPlansOpen(true)}
+              testID="first-use-plans-btn"
+            />
+            <Button
+              variant="secondary"
+              icon="add"
+              label="New routine"
+              onPress={onCreateRoutine}
+              testID="first-use-new-routine-btn"
+            />
           </View>
-        ) : (
-          <View style={styles.planCard} testID="plan-rotation">
-            {activeProgram?.scheduleKind === 'rotation' && activeTemplate ? (
-              <>
-                <Text style={styles.planHint}>
-                  Next up is whatever follows your last workout, whatever the day.
-                </Text>
-                <View style={styles.rotStrip}>
-                  {activeTemplate.days.map((d, i) => (
-                    <View
-                      key={`${d.label}-${i}`}
-                      style={[
-                        styles.rotSeg,
-                        i < rotationNext && styles.rotSegDone,
-                        i === rotationNext && styles.rotSegNext,
-                      ]}
-                    />
-                  ))}
-                </View>
-                {activeTemplate.days.map((d, i) => (
-                  <PressableScale
-                    key={`${d.label}-${i}`}
-                    onPress={() => onOpenProgram(activeTemplate)}
-                    style={styles.planRow}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${d.label}${i === rotationNext ? ', next' : ''}`}
-                    testID={`rotation-step-${i}`}
-                  >
-                    <View style={[styles.badge, i < rotationNext && styles.badgeDone]}>
-                      {i < rotationNext ? (
-                        <Ionicons name="checkmark" size={16} color={Colors.onPrimary} />
-                      ) : (
-                        <Text style={styles.badgeText}>{String.fromCharCode(65 + (i % 26))}</Text>
-                      )}
-                    </View>
-                    <View style={styles.flex1}>
-                      <Text style={styles.dayRoutine}>{d.label}</Text>
-                      <Text style={styles.rotSub}>
-                        {i === rotationNext ? 'Next · ' : ''}
-                        {d.exercises.length} exercises
+        ) : null}
+
+        {!isFirstUse ? (
+          <>
+            <View style={styles.planHead}>
+              <Text style={styles.eyebrow}>{mode === 'rotation' ? 'Rotation' : 'Weekly plan'}</Text>
+              <SegmentedControl
+                value={mode}
+                onChange={v => setMode(v as 'fixed' | 'rotation')}
+                options={[
+                  { value: 'fixed', label: 'Fixed week' },
+                  { value: 'rotation', label: 'Rotation' },
+                ]}
+              />
+            </View>
+
+            {mode === 'fixed' ? (
+              <View style={styles.planCard} testID="plan-fixed">
+                {WEEKDAY_ROWS.map(day => {
+                  const label = dayLabel(day.idx);
+                  const today = day.idx === todayIdx;
+                  return (
+                    <PressableScale
+                      key={day.idx}
+                      onPress={() => setDayEditing(day.idx)}
+                      style={[styles.planRow, today && styles.planRowToday]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${day.full}, ${label.text}`}
+                      testID={`plan-day-${day.idx}`}
+                    >
+                      <Text style={[styles.dayName, today && styles.dayNameToday]}>
+                        {day.short}
                       </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-                  </PressableScale>
-                ))}
-              </>
+                      <Text
+                        style={[styles.dayRoutine, label.rest && styles.dayRest]}
+                        numberOfLines={1}
+                      >
+                        {label.text}
+                      </Text>
+                      <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                    </PressableScale>
+                  );
+                })}
+              </View>
             ) : (
-              <View style={styles.rotEmpty}>
-                <Text style={styles.planHint}>
-                  A rotation moves to the next day each time you finish a workout. Pick a ready-made
-                  plan and set it to Rotation.
-                </Text>
-                <Button
-                  variant="trainingTint"
-                  icon="layers-outline"
-                  label="Ready-made plans"
-                  onPress={() => setPlansOpen(true)}
-                  testID="rotation-browse-plans-btn"
-                />
+              <View style={styles.planCard} testID="plan-rotation">
+                {activeProgram?.scheduleKind === 'rotation' && activeTemplate ? (
+                  <>
+                    <Text style={styles.planHint}>
+                      Next up is whatever follows your last workout, whatever the day.
+                    </Text>
+                    <View style={styles.rotStrip}>
+                      {activeTemplate.days.map((d, i) => (
+                        <View
+                          key={`${d.label}-${i}`}
+                          style={[
+                            styles.rotSeg,
+                            i < rotationNext && styles.rotSegDone,
+                            i === rotationNext && styles.rotSegNext,
+                          ]}
+                        />
+                      ))}
+                    </View>
+                    {activeTemplate.days.map((d, i) => (
+                      <PressableScale
+                        key={`${d.label}-${i}`}
+                        onPress={() => onOpenProgram(activeTemplate)}
+                        style={styles.planRow}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${d.label}${i === rotationNext ? ', next' : ''}`}
+                        testID={`rotation-step-${i}`}
+                      >
+                        <View style={[styles.badge, i < rotationNext && styles.badgeDone]}>
+                          {i < rotationNext ? (
+                            <Ionicons name="checkmark" size={16} color={Colors.onPrimary} />
+                          ) : (
+                            <Text style={styles.badgeText}>
+                              {String.fromCharCode(65 + (i % 26))}
+                            </Text>
+                          )}
+                        </View>
+                        <View style={styles.flex1}>
+                          <Text style={styles.dayRoutine}>{d.label}</Text>
+                          <Text style={styles.rotSub}>
+                            {i === rotationNext ? 'Next · ' : ''}
+                            {d.exercises.length} exercises
+                          </Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                      </PressableScale>
+                    ))}
+                  </>
+                ) : (
+                  <View style={styles.rotEmpty}>
+                    <Text style={styles.planHint}>
+                      A rotation moves to the next day each time you finish a workout. Pick a
+                      ready-made plan and set it to Rotation.
+                    </Text>
+                    <Button
+                      variant="trainingTint"
+                      icon="layers-outline"
+                      label="Ready-made plans"
+                      onPress={() => setPlansOpen(true)}
+                      testID="rotation-browse-plans-btn"
+                    />
+                  </View>
+                )}
               </View>
             )}
-          </View>
-        )}
+          </>
+        ) : null}
 
-        <Text style={[styles.eyebrow, styles.sectionGap]}>Your routines</Text>
-        {activeRoutines.length === 0 ? (
+        {!isFirstUse ? (
+          <Text style={[styles.eyebrow, styles.sectionGap]}>Your routines</Text>
+        ) : null}
+        {isFirstUse ? null : activeRoutines.length === 0 ? (
           <Text style={styles.planHint}>
             No routines yet. Create one and add your exercises, or start from a ready-made plan.
           </Text>
@@ -329,22 +386,7 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
           </View>
         ) : null}
 
-        <View style={styles.actions}>
-          <Button
-            variant="training"
-            icon="add"
-            label="New routine"
-            onPress={onCreateRoutine}
-            testID="new-routine-btn"
-          />
-          <Button
-            variant="secondary"
-            icon="layers-outline"
-            label="Ready-made plans"
-            onPress={() => setPlansOpen(true)}
-            testID="ready-made-plans-btn"
-          />
-        </View>
+        {isFirstUse ? null : actionButtons}
       </ScrollView>
 
       <ConfirmationModal
@@ -434,6 +476,16 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   flex1: { flex: 1 },
+  firstUse: {
+    gap: 10,
+    padding: 16,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.trainingBorder,
+    backgroundColor: Colors.trainingLight,
+  },
+  firstUseTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 18, color: Colors.textPrimary },
   scrollContent: {
     padding: 16,
     gap: 12,

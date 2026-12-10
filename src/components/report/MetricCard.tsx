@@ -7,8 +7,8 @@ import { PressableScale } from './PressableScale';
 
 export interface MetricTrend {
   text: string;
-  /** 'good' = success green, 'neutral' = slate */
-  tone: 'good' | 'neutral';
+  /** 'good' = emerald, 'bad' = rose (weight moving away from the goal), 'neutral' = slate */
+  tone: 'good' | 'bad' | 'neutral';
   icon?: React.ComponentProps<typeof Ionicons>['name'];
 }
 
@@ -24,8 +24,14 @@ export interface MetricCardProps {
   /** Muted second footer line */
   note?: string;
   /** Replaces the chart when the metric has no data this period */
-  empty?: { message: string; hint: string } | null;
+  empty?: {
+    message: string;
+    hint: string;
+    action?: { label: string; onPress: () => void; color?: string };
+  } | null;
   onDetails?: () => void;
+  /** Link text when it is not a Details screen, e.g. 'Training progress' */
+  detailsLabel?: string;
   /** Children draw their own horizontal padding (the donut) */
   bleed?: boolean;
   children?: React.ReactNode;
@@ -43,6 +49,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   note,
   empty,
   onDetails,
+  detailsLabel,
   bleed,
   children,
 }) => (
@@ -59,22 +66,22 @@ export const MetricCard: React.FC<MetricCardProps> = ({
           onPress={onDetails}
           hitSlop={HIT_SLOP}
           accessibilityRole="button"
-          accessibilityLabel={`${title} details`}
+          accessibilityLabel={detailsLabel ?? `${title} details`}
           style={styles.detailsBtn}
         >
-          <Text style={styles.detailsText}>Details</Text>
+          <Text style={styles.detailsText}>{detailsLabel ?? 'Details'}</Text>
           <Ionicons name="chevron-forward" size={14} color={Colors.textPrimary} />
         </PressableScale>
       ) : null}
     </View>
 
-    {value !== undefined ? (
+    {value !== undefined && !empty ? (
       <View
         style={styles.valueRow}
         accessible
         accessibilityLabel={`${title}, ${value} ${unit ?? ''}`}
       >
-        <Text style={[styles.value, !!empty && styles.valueEmpty]}>{value}</Text>
+        <Text style={styles.value}>{value}</Text>
         {unit ? <Text style={styles.unit}>{unit}</Text> : null}
       </View>
     ) : null}
@@ -83,6 +90,19 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       <View style={styles.empty}>
         <Text style={styles.emptyMessage}>{empty.message}</Text>
         <Text style={styles.emptyHint}>{empty.hint}</Text>
+        {empty.action ? (
+          <PressableScale
+            onPress={empty.action.onPress}
+            accessibilityRole="button"
+            accessibilityLabel={empty.action.label}
+            style={[
+              styles.emptyAction,
+              empty.action.color ? { backgroundColor: empty.action.color } : null,
+            ]}
+          >
+            <Text style={styles.emptyActionText}>{empty.action.label}</Text>
+          </PressableScale>
+        ) : null}
       </View>
     ) : (
       <>
@@ -96,7 +116,13 @@ export const MetricCard: React.FC<MetricCardProps> = ({
                   <Ionicons
                     name={trend.icon}
                     size={15}
-                    color={trend.tone === 'good' ? Colors.success : Colors.textSecondary}
+                    color={
+                      trend.tone === 'good'
+                        ? Colors.success
+                        : trend.tone === 'bad'
+                          ? Colors.weightGain
+                          : Colors.textSecondary
+                    }
                   />
                 ) : null}
               </View>
@@ -143,10 +169,12 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   detailsBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    marginTop: 2,
+    marginTop: -12,
   },
   detailsText: {
     fontFamily: Fonts.urbanist.extraBold,
@@ -167,9 +195,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
     color: Colors.textPrimary,
     fontVariant: ['tabular-nums'],
-  },
-  valueEmpty: {
-    color: Colors.borderMedium,
   },
   unit: {
     flexShrink: 1,
@@ -219,6 +244,21 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: Colors.textPrimary,
     textAlign: 'center',
+  },
+  emptyAction: {
+    minHeight: 44,
+    marginTop: 6,
+    paddingHorizontal: 20,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyActionText: {
+    fontFamily: Fonts.urbanist.extraBold,
+    fontSize: 14,
+    color: Colors.textInverse,
   },
   emptyHint: {
     fontFamily: Fonts.urbanist.medium,

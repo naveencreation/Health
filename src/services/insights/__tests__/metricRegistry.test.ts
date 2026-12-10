@@ -10,7 +10,17 @@ import {
 import type { CalorieSeries, MetricSeries, StepSeries, WeightSeries } from '../metricSeries.types';
 import { CALORIE_ZONE_FRACTION, meetsGoal } from '../seriesSummary';
 
-const summary = { avg: 1800, diff: -50, hits: 3, elapsed: 5, max: 2000, min: 1500 };
+const summary = {
+  avg: 1800,
+  diff: -50,
+  hits: 3,
+  elapsed: 5,
+  logged: 4,
+  completeBuckets: 5,
+  partialToday: false,
+  max: 2000,
+  min: 1500,
+};
 
 const calories: CalorieSeries = {
   metric: 'calories',
@@ -48,6 +58,7 @@ const weight: WeightSeries = {
     netChangeKg: -0.6,
     targetKg: 75,
     loggedCount: 2,
+    lastWeighIn: null,
   },
 };
 
@@ -104,20 +115,50 @@ describe('detail tiles and footer', () => {
     const tiles = buildDetailTiles({ ...calories, summary: null }, { ...day, avg: null });
     expect(tiles[0]).toEqual({ label: 'Average', value: '–', unit: undefined });
     expect(tiles[1].value).toBe('–');
-    expect(tiles[2]).toEqual({ label: 'In zone', value: '0', unit: '/0' });
+    // No "/0" denominator
+    expect(tiles[2]).toEqual({ label: 'In zone', value: '–', unit: undefined });
   });
 
   it('names the bucket in the steps tiles', () => {
     const tiles = buildDetailTiles(steps, { avg: 10000, bucket: 'month', logged: [] });
     expect(tiles.map(t => t.label)).toEqual(['Average', 'Best month', 'Goal months']);
-    expect(tiles[2]).toEqual({ label: 'Goal months', value: '3', unit: '/5' });
+    expect(tiles[2]).toEqual({ label: 'Goal months', value: '3', unit: '/4 logged' });
   });
 
   it('shows the weight change with its sign and unit', () => {
     const tiles = buildDetailTiles(weight, { avg: 79.9, bucket: 'day', logged: [80.2, 79.6] });
     expect(tiles[0]).toEqual({ label: 'Latest', value: '79.6', unit: 'kg' });
-    expect(tiles[1]).toEqual({ label: 'Change', value: '−0.6', unit: 'kg' });
-    expect(tiles[2]).toEqual({ label: 'Weigh-ins', value: '2', unit: '/3' });
+    // Loss toward the 75 kg target reads as good
+    expect(tiles[1]).toEqual({ label: 'Change', value: '−0.6', unit: 'kg', tone: 'good' });
+    // Month view: no weekly target wording
+    expect(tiles[2]).toEqual({ label: 'Weigh-ins', value: '2', unit: 'logged' });
+  });
+
+  it('tints a gain away from the goal and reads weigh-ins against the weekly target', () => {
+    const gain: WeightSeries = {
+      ...weight,
+      weight: { ...weight.weight, netChangeKg: 6, targetKg: 75, currentKg: 87 },
+    };
+    const tiles = buildDetailTiles(gain, {
+      avg: 85,
+      bucket: 'month',
+      logged: [81, 87],
+      timeframe: 'weekly',
+    });
+    expect(tiles[1]).toMatchObject({ value: '+6.0', tone: 'bad' });
+    expect(tiles[2].unit).toBe('of 3 a week');
+  });
+
+  it('puts a unit on every numeric calorie and step tile', () => {
+    const cal = buildDetailTiles(calories, { ...day, avg: 1800 });
+    expect(cal.map(t => t.unit)).toEqual(['kcal', 'kcal', '/4 logged']);
+    const st = buildDetailTiles(steps, { ...day, avg: 10000 });
+    expect(st.map(t => t.unit)).toEqual(['steps', 'steps', '/4 logged']);
+  });
+
+  it('says "So far today" when only today is logged', () => {
+    const partial = { ...calories, summary: { ...summary, logged: 1, partialToday: true } };
+    expect(buildDetailTiles(partial, { ...day, avg: 550 })[0].label).toBe('So far today');
   });
 
   it('writes the footer line per metric', () => {

@@ -21,40 +21,31 @@ export const KcalExplainerSheet: React.FC<KcalExplainerSheetProps> = ({
   onToggleAddToBudget,
   onClose,
 }) => {
-  const bmrDeduction = Math.max(0, session.estimatedGrossKcal - session.estimatedNetKcal);
+  const showOverlap = session.overlapStepsKcal > 0;
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} title="How workout calories are estimated">
+    <BottomSheet visible={visible} onClose={onClose} title="Workout calories">
       <View style={styles.breakdownCard}>
-        <Row
-          label="Estimated gross burn (0.85 duty × MET)"
-          value={`${session.estimatedGrossKcal} kcal`}
-        />
-        <Row label="− Resting BMR already in TDEE" value={`−${bmrDeduction} kcal`} />
-        <Row label="= Estimated net strength burn" value={`${session.estimatedNetKcal} kcal`} />
-        <Row
-          label="− Overlap with Health Connect steps"
-          value={`−${session.overlapStepsKcal} kcal`}
-        />
+        <Row label="Burned during this workout" value={`${session.estimatedNetKcal} kcal`} />
+        {showOverlap ? (
+          <Row label="Already counted in your steps" value={`−${session.overlapStepsKcal} kcal`} />
+        ) : null}
         <View style={styles.divider} />
         <Row
-          label={
-            addWorkoutKcalToBudget ? 'Added to today’s budget' : 'Net active estimate (not added)'
-          }
+          label={addWorkoutKcalToBudget ? 'Added to today’s budget' : 'Not added to today’s budget'}
           value={`${session.countedKcal} kcal`}
           highlight
         />
       </View>
 
       <Text style={styles.disclaimer}>
-        Calorify reads Health Connect step counts and hourly step windows (READ_STEPS) rather than
-        direct calorimetry. Step-derived estimates overlapping your workout window are deducted so
-        activity isn’t counted twice.
+        Nomzo estimates this from how long you trained and how hard each exercise is. It is an
+        estimate, not a measurement.
       </Text>
 
       <Text style={styles.disclaimer}>
-        Your daily calorie budget uses your TDEE activity multiplier. Keeping add-back Off prevents
-        double-counting when your multiplier already reflects regular training.
+        Your daily budget already allows for normal activity, so workout calories are only added if
+        you turn that on below.
       </Text>
 
       {onToggleAddToBudget ? (

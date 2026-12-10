@@ -5,7 +5,14 @@ import { computeMovementAnalytics } from '@/features/movement/services';
 import { computeHydrationAnalytics, splitWaterByDay } from '@/features/hydration/services';
 import { computeWeightAnalytics } from '@/features/weight/services';
 import { GOAL_RULE } from '@/services/insights/metricRegistry';
-import { PeriodDay } from '@/services/insights/periodRange';
+import {
+  PeriodDay,
+  PeriodRange,
+  comparisonPhrase,
+  completedBucketCount,
+} from '@/services/insights/periodRange';
+import { buildAlignedChange, PeriodChange } from '@/services/insights/metricTrend';
+import { findLastWeighIn } from '@/services/insights/lastWeighIn';
 import { summarizeSeries } from '@/services/insights/seriesSummary';
 import type {
   CalorieSeries,
@@ -17,6 +24,9 @@ import type {
   WeightSeries,
 } from '@/services/insights/metricSeries.types';
 import { kgFactor } from '@/utils/units';
+
+/** Daily buckets (week, month); the yearly view groups days into months. */
+const isDaily = (days: PeriodDay[]) => !days.some(d => d.monthDates);
 
 const pointsOf = (days: { dateStr: string }[], values: number[]) =>
   days.map((d, i) => ({ dateStr: d.dateStr, value: values[i] }));
@@ -31,7 +41,9 @@ function buildCalorieSeries(
   const goal = goals.dailyCalorieBudget;
   const calDays = computeCalorieDays(days, goal, dailyLogs);
   const values = calDays.map(d => d.calories);
-  const summary = summarizeSeries(pointsOf(calDays, values), goal, todayStr, GOAL_RULE.calories);
+  const summary = summarizeSeries(pointsOf(calDays, values), goal, todayStr, GOAL_RULE.calories, {
+    excludeToday: isDaily(days),
+  });
   const macroDays = computeMacroRatioDays(days, userGoals, dailyLogs);
   const macroLogged = macroDays.filter(
     d => (d.proteinGrams ?? 0) + (d.carbsGrams ?? 0) + (d.fatGrams ?? 0) > 0
@@ -70,7 +82,9 @@ function buildStepSeries(days: PeriodDay[], ctx: MetricSeriesContext, elapsed: n
   const goal = resolveGoals(userGoals).stepGoal;
   const { stepDays, stepSummary } = computeMovementAnalytics(days, dailyLogs, goal);
   const values = stepDays.map(d => d.steps);
-  const summary = summarizeSeries(pointsOf(stepDays, values), goal, todayStr, GOAL_RULE.steps);
+  const summary = summarizeSeries(pointsOf(stepDays, values), goal, todayStr, GOAL_RULE.steps, {
+    excludeToday: isDaily(days),
+  });
   return {
     metric: 'steps',
     values,
@@ -103,7 +117,8 @@ function buildWaterSeries(
     pointsOf(waterCompletionDays, values),
     goal,
     todayStr,
-    GOAL_RULE.water
+    GOAL_RULE.water,
+    { excludeToday: isDaily(days) }
   );
   const top = drinkTypesBreakdown.find(d => d.amountMl > 0);
   return {
@@ -152,6 +167,7 @@ function buildWeightSeries(
       netChangeKg: weightSummary.netChangeKg,
       targetKg: weightSummary.targetWeightKg,
       loggedCount,
+      lastWeighIn: findLastWeighIn(dailyLogs, ctx.todayStr),
     },
   };
 }
@@ -197,4 +213,24 @@ export function buildMetricSeries(
     case 'weight':
       return buildWeightSeries(days, ctx, elapsed);
   }
+}
+
+/**
+ * The "vs previous period" line for a metric, like for like: a partly finished week, month or year
+ * is compared with the same number of buckets of the one before, and today (still open) is left
+ * out. The Insights card and the Details screen both use it, so they always agree.
+ */
+export function buildMetricComparison(
+  metric: InsightMetric,
+  range: PeriodRange,
+  prevRange: PeriodRange,
+  ctx: MetricSeriesContext
+): PeriodChange | null {
+  const done = completedBucketCount(range, ctx.todayStr);
+  const aligned = done < range.days.length;
+  const n = aligned ? done : range.days.length;
+  if (n === 0) return null;
+  const current = buildMetricSeries(metric, range.days.slice(0, n), ctx);
+  const previous = buildMetricSeries(metric, prevRange.days.slice(0, n), ctx);
+  return buildAlignedChange(metric, current, previous, comparisonPhrase(range, aligned));
 }

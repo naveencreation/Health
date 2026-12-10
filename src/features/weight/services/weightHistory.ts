@@ -9,6 +9,8 @@ export interface WeightHistoryRow {
   weightKg: number;
   /** Change against the previous (older) weigh-in; against the start weight for the oldest */
   deltaKg: number;
+  /** The oldest weigh-in: there is nothing to compare it with, so lists show no change */
+  isFirstEver: boolean;
   /** ISO time */
   loggedAt?: string;
   note?: string;
@@ -28,7 +30,7 @@ export function weightHistoryRows(
   logs: Record<string, DailyLog | undefined>,
   startWeightKg?: number
 ): WeightHistoryRow[] {
-  const rows: Omit<WeightHistoryRow, 'deltaKg'>[] = [];
+  const rows: Omit<WeightHistoryRow, 'deltaKg' | 'isFirstEver'>[] = [];
 
   for (const date of Object.keys(logs)) {
     const log = logs[date];
@@ -59,9 +61,12 @@ export function weightHistoryRows(
 
   return rows.map((row, i) => {
     const older = rows[i + 1];
-    if (older) return { ...row, deltaKg: roundTenth(row.weightKg - older.weightKg) };
+    if (older) {
+      return { ...row, deltaKg: roundTenth(row.weightKg - older.weightKg), isFirstEver: false };
+    }
     return {
       ...row,
+      isFirstEver: true,
       deltaKg: startWeightKg ? roundTenth(row.weightKg - startWeightKg) : 0,
     };
   });

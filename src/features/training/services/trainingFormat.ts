@@ -49,3 +49,13 @@ export function formatRestClock(sec: number): string {
   const safe = Math.max(0, Math.round(Number.isFinite(sec) ? sec : 0));
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;
 }
+
+/**
+ * A timed set as shown in history: "10:00" for a hold or run, "5 km · 10:00" when a distance was
+ * logged. Never a raw "600 sec", and never a bodyweight multiplier.
+ */
+export function formatTimedSet(set: { durationSec?: number; distanceKm?: number }): string {
+  const clock = formatRestClock(set.durationSec ?? 0);
+  const km = Number(set.distanceKm) || 0;
+  return km > 0 ? `${+km.toFixed(2)} km · ${clock}` : clock;
+}

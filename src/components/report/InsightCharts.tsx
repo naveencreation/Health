@@ -878,6 +878,8 @@ export interface StatTile {
   label: string;
   value: string;
   unit?: string;
+  /** Colours the value: 'good' is the direction the user wants, 'bad' the opposite */
+  tone?: 'good' | 'bad';
 }
 
 /** Three-up stat tiles; the first is tinted with the page background. */
@@ -891,7 +893,14 @@ export const StatTiles: React.FC<{ stats: StatTile[] }> = ({ stats }) => (
         accessibilityLabel={`${s.label}: ${s.value}${s.unit ? ` ${s.unit}` : ''}`}
       >
         <Text style={styles.tileLabel}>{s.label}</Text>
-        <Text numberOfLines={1} style={styles.tileValue}>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.tileValue,
+            s.tone === 'good' && { color: Colors.weightLoss },
+            s.tone === 'bad' && { color: Colors.weightGain },
+          ]}
+        >
           {s.value}
           {s.unit ? <Text style={styles.tileUnit}>{` ${s.unit}`}</Text> : null}
         </Text>
@@ -996,13 +1005,13 @@ const styles = StyleSheet.create({
   },
   tileValue: {
     fontFamily: Fonts.urbanist.extraBold,
-    fontSize: 22,
+    fontSize: 20,
     color: Colors.textPrimary,
     fontVariant: ['tabular-nums'],
   },
   tileUnit: {
     fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
+    fontSize: 12,
     color: Colors.textSecondary,
   },
 });

@@ -19,7 +19,7 @@ import {
 } from '../services/weightHistory';
 import { LogWeightModal } from '../modals/LogWeightModal';
 import { kgToDisplay } from '@/utils/units';
-import { formatDayHeader, formatTime12h } from '@/utils/format';
+import { formatDayHeader, formatTime12h, fmtSignedDelta } from '@/utils/format';
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 
@@ -115,7 +115,8 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
   );
 
   const handleOpenMenu = (entry: WeightHistoryRow, event: any) => {
-    const y = event?.nativeEvent?.pageY || 300;
+    // Open just below the kebab so the menu never covers the change badge
+    const y = (event?.nativeEvent?.pageY || 300) + 26;
     const x = event?.nativeEvent?.pageX;
     setActiveMenu({ entry, positionY: y, positionX: x });
   };
@@ -212,9 +213,7 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
                 {group.entries.map((entry, idx) => {
                   const isFirst = idx === 0;
                   const displayWeight = toDisplay(entry.weightKg).toFixed(1);
-                  const displayDelta = toDisplay(Math.abs(entry.deltaKg)).toFixed(1);
                   const isZero = Math.abs(entry.deltaKg) < 0.05;
-                  const isLoss = !isZero && entry.deltaKg < 0;
                   const isGain = !isZero && entry.deltaKg > 0;
                   const timeString = formatTime12h(entry.loggedAt);
 
@@ -247,34 +246,34 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
                         ) : null}
                       </View>
 
-                      <View style={styles.deltaBadge}>
-                        <View
-                          style={[
-                            styles.deltaIconCircle,
-                            isGain && styles.deltaIconCircleGain,
-                            isZero && styles.deltaIconCircleZero,
-                          ]}
-                        >
-                          <Ionicons
-                            name={isZero ? 'remove' : isGain ? 'chevron-up' : 'chevron-down'}
-                            size={11}
-                            color={Colors.onPrimary}
-                          />
+                      {entry.isFirstEver ? (
+                        <Text style={styles.firstWeighInText}>First weigh-in</Text>
+                      ) : (
+                        <View style={styles.deltaBadge}>
+                          <View
+                            style={[
+                              styles.deltaIconCircle,
+                              isGain && styles.deltaIconCircleGain,
+                              isZero && styles.deltaIconCircleZero,
+                            ]}
+                          >
+                            <Ionicons
+                              name={isZero ? 'remove' : isGain ? 'chevron-up' : 'chevron-down'}
+                              size={11}
+                              color={Colors.onPrimary}
+                            />
+                          </View>
+                          <Text
+                            style={[
+                              styles.deltaText,
+                              isGain && styles.deltaTextGain,
+                              isZero && styles.deltaTextZero,
+                            ]}
+                          >
+                            {fmtSignedDelta(toDisplay(entry.deltaKg), unit)}
+                          </Text>
                         </View>
-                        <Text
-                          style={[
-                            styles.deltaText,
-                            isGain && styles.deltaTextGain,
-                            isZero && styles.deltaTextZero,
-                          ]}
-                        >
-                          {isZero
-                            ? `0.0 ${unit}`
-                            : isLoss
-                              ? `- ${displayDelta} ${unit}`
-                              : `+ ${displayDelta} ${unit}`}
-                        </Text>
-                      </View>
+                      )}
 
                       <Pressable
                         style={({ pressed }) => [
@@ -509,6 +508,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: Fonts.urbanist.medium,
     color: Colors.textSlate600,
+  },
+  firstWeighInText: {
+    fontSize: 12,
+    fontFamily: Fonts.urbanist.medium,
+    color: Colors.textSecondary,
+    marginRight: 4,
   },
   deltaBadge: {
     flexDirection: 'row',

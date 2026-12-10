@@ -9,6 +9,8 @@ import { useWeight } from '@/features/weight/hooks/useWeight';
 import { useMovement } from '@/features/movement/hooks/useMovement';
 import { AnimatedProgressBar } from '../common/AnimatedProgressBar';
 import { SneakerIcon, DropIcon, ScaleIcon, BodyIcon } from './MetricIcons';
+import { fmtSignedDelta } from '@/utils/format';
+import { kgToDisplay } from '@/utils/units';
 import { BMI_BAR_MAX, BMI_CATEGORIES, BMI_SCALE_MIN } from '@/services/domain/bmi';
 
 interface TodayMetricGridProps {
@@ -117,9 +119,11 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
     unit,
     displayCurrentWeight,
     displayTargetWeight,
-    displayDelta,
+    deltaKg,
+    hasDelta,
+    deltaSinceLabel,
     isLoss,
-    isGain,
+    weighInCount,
     progressPercent,
     bmi,
     bmiCategory,
@@ -131,7 +135,11 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
   const bmiColor = bmiCategory ? bmiCategory.color : Colors.textMuted;
   const unitWord = unit === 'kg' ? 'kilograms' : 'pounds';
   const goalText = `Goal ${displayTargetWeight} ${unit}`;
-  const hasDelta = isLoss || isGain;
+  // A progress bar from start to goal needs at least two weigh-ins to mean anything
+  const showWeightBar = weighInCount >= 2;
+  const deltaText = hasDelta
+    ? `${fmtSignedDelta(kgToDisplay(deltaKg, unit), unit)} ${deltaSinceLabel}`
+    : '';
 
   return (
     <View style={styles.grid} testID="today-metric-grid">
@@ -186,18 +194,22 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
           tint={Colors.weightTrack}
           value={displayCurrentWeight}
           unit={unit}
-          context={hasDelta ? `${isLoss ? '▼' : '▲'} ${displayDelta} · ${goalText}` : goalText}
+          context={hasDelta ? deltaText : goalText}
           bar={
-            <AnimatedProgressBar
-              progress={progressPercent / 100}
-              height={BAR}
-              trackColor={Colors.weightTrack}
-              fillColor={Colors.weight}
-            />
+            showWeightBar ? (
+              <AnimatedProgressBar
+                progress={progressPercent / 100}
+                height={BAR}
+                trackColor={Colors.weightTrack}
+                fillColor={Colors.weight}
+              />
+            ) : (
+              <View style={styles.barPlaceholder} />
+            )
           }
           onPress={onOpenWeight}
           a11yLabel={`Weight ${displayCurrentWeight} ${unitWord}${
-            hasDelta ? `, ${isLoss ? 'down' : 'up'} ${displayDelta}` : ''
+            hasDelta ? `, ${isLoss ? 'down' : 'up'} ${deltaText}` : ''
           }. ${goalText}. Opens weight tracker`}
         />
         <Tile
@@ -212,7 +224,7 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
           onPress={hasHeight ? onOpenWeight : (onEditGoal ?? onOpenWeight)}
           a11yLabel={
             hasHeight
-              ? `BMI ${bmi.toFixed(1)}, ${bmiCategory.name}. Opens weight tracker`
+              ? `BMI ${bmi.toFixed(1)}, ${bmiCategory.name}. Opens BMI details in the weight tracker`
               : 'BMI, add your height to see it. Opens goals'
           }
         />
@@ -287,6 +299,9 @@ const styles = StyleSheet.create({
   },
   bar: {
     marginTop: 12,
+  },
+  barPlaceholder: {
+    height: BAR,
   },
   bmiTrack: {
     flexDirection: 'row',

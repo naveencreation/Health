@@ -13,6 +13,7 @@ import { Stepper } from '@/components/common/Stepper';
 import { SubScreenHeader } from '@/components/profile/ProfileUI';
 import { displayToKg, kgToDisplay, WeightUnit } from '@/utils/units';
 import { useTraining } from '../hooks/useTraining';
+import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { EquipmentType, GymProfile } from '../types/training.types';
 
 const EQUIPMENT_CHOICES: EquipmentType[] = [
@@ -122,6 +123,23 @@ export const GymProfileEditorScreen: React.FC<GymProfileEditorScreenProps> = ({
     setCustomBarInput('');
   };
 
+  const guard = useDiscardGuard(
+    JSON.stringify([
+      name,
+      [...equipment].sort(),
+      barKg,
+      availableBarsKg,
+      platesPairs,
+      dumbbellMin,
+      dumbbellMax,
+      dumbbellStep,
+      machineStepKg,
+      machineRows.map(r => [r.name, r.step]),
+    ]),
+    onBack,
+    'gym'
+  );
+
   const handleSave = () => {
     const min =
       dumbbellMin === initialDisplay.min ? initialMinKg : displayToKg(Number(dumbbellMin), unit);
@@ -157,6 +175,7 @@ export const GymProfileEditorScreen: React.FC<GymProfileEditorScreenProps> = ({
     };
     saveGymProfile(next);
     if (!existing) setActiveGymId(id);
+    guard.markSaved();
     onBack();
   };
 
@@ -188,7 +207,7 @@ export const GymProfileEditorScreen: React.FC<GymProfileEditorScreenProps> = ({
       <SubScreenHeader
         title={existing ? 'Edit gym' : 'New gym profile'}
         backLabel={backLabel}
-        onBack={onBack}
+        onBack={guard.requestBack}
       />
 
       <ScrollView
@@ -409,6 +428,7 @@ export const GymProfileEditorScreen: React.FC<GymProfileEditorScreenProps> = ({
           onPress={handleSave}
         />
       </SafeAreaView>
+      {guard.modal}
     </KeyboardAvoidingView>
   );
 };

@@ -70,3 +70,17 @@ export const formatDayHeader = (dateStr: string, opts: { weekday?: boolean } = {
 
 /** 'high' → 'High'. */
 export const capitalize = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
+
+/** A signed change such as "−14.0 kg" or "+0.5 kg" (a real minus sign, no space after it). */
+export const fmtSignedDelta = (value: number, unit: string, digits = 1): string => {
+  const abs = Math.abs(value);
+  if (+abs.toFixed(digits) === 0) return `${(0).toFixed(digits)} ${unit}`;
+  return `${value < 0 ? '−' : '+'}${abs.toFixed(digits)} ${unit}`;
+};
+
+/** "1 Oct" for a YYYY-MM-DD key. Returns the input on failure. */
+export const fmtShortDate = (dateStr: string): string => {
+  const d = parseDateString(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
+};

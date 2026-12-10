@@ -12,20 +12,23 @@ jest.mock('@/navigation/OverlayContext', () => ({
 }));
 
 const mockActivateProgram = jest.fn();
+let mockNoRoutines = false;
 
 jest.mock('../../hooks/useTraining', () => {
   const { PROGRAM_TEMPLATES } = require('../../data/programTemplates');
   return {
     useTraining: () => ({
-      routines: [
-        {
-          id: 'rtn_1',
-          name: 'Upper A',
-          archived: false,
-          exercises: [{ exerciseId: 'bench-press', sets: 3, repMin: 8, repMax: 12 }],
-          updatedAt: '2026-12-06T08:00:00.000Z',
-        },
-      ],
+      routines: mockNoRoutines
+        ? []
+        : [
+            {
+              id: 'rtn_1',
+              name: 'Upper A',
+              archived: false,
+              exercises: [{ exerciseId: 'bench-press', sets: 3, repMin: 8, repMax: 12 }],
+              updatedAt: '2026-12-06T08:00:00.000Z',
+            },
+          ],
       programs: PROGRAM_TEMPLATES,
       activeProgram: null,
       customExercises: [],
@@ -50,6 +53,7 @@ const TEST_SAFE_METRICS = {
 describe('RoutinesProgramsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockNoRoutines = false;
   });
 
   it('lists routines and opens the ready-made plans', async () => {
@@ -115,5 +119,23 @@ describe('RoutinesProgramsScreen', () => {
         routineWeekdays: { '1': 'rtn_1' },
       })
     );
+  });
+
+  it('leads with ready-made plans and hides the all-rest week when nothing exists yet', async () => {
+    mockNoRoutines = true;
+    const { getByTestId, queryByTestId, queryAllByText } = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <RoutinesProgramsScreen
+          onBack={jest.fn()}
+          onCreateRoutine={jest.fn()}
+          onEditRoutine={jest.fn()}
+          onOpenProgram={jest.fn()}
+        />
+      </SafeAreaProvider>
+    );
+    expect(getByTestId('routines-first-use')).toBeTruthy();
+    expect(getByTestId('first-use-new-routine-btn')).toBeTruthy();
+    expect(queryByTestId('plan-fixed')).toBeNull();
+    expect(queryAllByText('Rest day').length).toBe(0);
   });
 });

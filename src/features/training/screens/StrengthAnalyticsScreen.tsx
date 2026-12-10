@@ -68,7 +68,7 @@ export const StrengthAnalyticsScreen: React.FC<StrengthAnalyticsScreenProps> = (
     [buckets, goalWorkouts]
   );
   const streakWeeks = useMemo(
-    () => computeWeeklyTrainingStreak(activeSessions, settings.weeklyWorkoutGoal),
+    () => computeWeeklyTrainingStreak(activeSessions, Math.max(1, settings.weeklyWorkoutGoal || 3)),
     [activeSessions, settings.weeklyWorkoutGoal]
   );
 
@@ -150,7 +150,9 @@ export const StrengthAnalyticsScreen: React.FC<StrengthAnalyticsScreenProps> = (
             </View>
             <View style={styles.kpiCard}>
               <CountUp to={streakWeeks} format={n => `${n} wk`} style={styles.kpiVal} />
-              <Text style={styles.kpiLabel}>Goal streak</Text>
+              <Text style={styles.kpiLabel}>
+                Week streak (goal {Math.max(1, settings.weeklyWorkoutGoal || 3)}/wk)
+              </Text>
             </View>
           </View>
 

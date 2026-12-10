@@ -18,13 +18,20 @@ export interface InsightHeroCardProps {
   eyebrow: string;
   headline: string;
   body: string;
+  /** 'cheer' shows the celebrating mascot; 'none' leaves it out (poor or thin result) */
+  mood?: 'cheer' | 'none';
 }
 
 const CARD_H = 188;
 const MASCOT_ENTRANCE_MS = 420;
 
 /** Coral gradient verdict card with the mascot leaning in from the corner. */
-export const InsightHeroCard: React.FC<InsightHeroCardProps> = ({ eyebrow, headline, body }) => {
+export const InsightHeroCard: React.FC<InsightHeroCardProps> = ({
+  eyebrow,
+  headline,
+  body,
+  mood = 'cheer',
+}) => {
   const reduced = useReducedMotion();
   const progress = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
@@ -63,15 +70,17 @@ export const InsightHeroCard: React.FC<InsightHeroCardProps> = ({ eyebrow, headl
         <Path d="M0 170 Q90 150 190 166 T372 156 V188 H0Z" fill={Colors.card} opacity={0.14} />
       </Svg>
 
-      <View style={styles.textColumn}>
+      <View style={mood === 'cheer' ? styles.textColumn : undefined}>
         <Text style={styles.eyebrow}>{eyebrow}</Text>
         <Text style={styles.headline}>{headline}</Text>
         <Text style={styles.body}>{body}</Text>
       </View>
 
-      <Animated.View style={[styles.mascotWrap, mascotStyle]} pointerEvents="none">
-        <Image source={MASCOT} style={styles.mascot} contentFit="contain" />
-      </Animated.View>
+      {mood === 'cheer' ? (
+        <Animated.View style={[styles.mascotWrap, mascotStyle]} pointerEvents="none">
+          <Image source={MASCOT} style={styles.mascot} contentFit="contain" />
+        </Animated.View>
+      ) : null}
     </View>
   );
 };

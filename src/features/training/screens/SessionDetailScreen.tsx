@@ -12,7 +12,12 @@ import { Button } from '@/components/common/Button';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { EmptyState } from '@/components/common/EmptyState';
 import { SubScreenHeader } from '@/components/profile/ProfileUI';
-import { calculateSessionVolumeKg, estimateWorkoutCalories } from '@/services/domain/trainingMath';
+import {
+  calculateSessionVolumeKg,
+  estimateWorkoutCalories,
+  sessionDurationSec,
+  totalCardioSec,
+} from '@/services/domain/trainingMath';
 import { toDateString } from '@/utils/dateUtils';
 import { displayToKg, kgToDisplay, WeightUnit } from '@/utils/units';
 import { getCatalogExerciseById, getExerciseCatalog } from '../data/exerciseCatalog';
@@ -22,7 +27,12 @@ import { KcalExplainerSheet } from '../components/KcalExplainerSheet';
 import { useTraining } from '../hooks/useTraining';
 import { useStartWorkout } from '../hooks/useStartWorkout';
 import { detectSessionPrs } from '../services/prDetector';
-import { formatDurationMin, formatSessionDate, formatVolume } from '../services/trainingFormat';
+import {
+  formatDurationMin,
+  formatSessionDate,
+  formatTimedSet,
+  formatVolume,
+} from '../services/trainingFormat';
 import { SessionExercise, SetKind } from '../types/training.types';
 
 const KIND_BADGE: Partial<Record<SetKind, string>> = {
@@ -63,6 +73,25 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
     () => [...getExerciseCatalog(), ...customExercises.filter(c => !c.deleted)],
     [customExercises]
   );
+
+  // Older sessions saved before cardio time counted: show the logged cardio length and re-estimate
+  const shownDurationSec = session ? sessionDurationSec(session.durationSec, session.exercises) : 0;
+  const legacyCardio = Boolean(session) && shownDurationSec > (session?.durationSec ?? 0);
+  const shownKcal = useMemo(() => {
+    if (!session) return 0;
+    if (!legacyCardio) return session.estimatedNetKcal;
+    const metMap: Record<string, number> = {};
+    for (const c of catalog) metMap[c.id] = c.met;
+    return estimateWorkoutCalories({
+      startedAt: session.startedAt,
+      endedAt: session.endedAt,
+      durationSec: shownDurationSec,
+      exercises: session.exercises,
+      bodyWeightKg: session.bodyWeightKg ?? bodyWeightKg,
+      metByExerciseId: metMap,
+    }).estimatedNetKcal;
+  }, [session, legacyCardio, catalog, shownDurationSec, bodyWeightKg]);
+  const cardioSec = session ? totalCardioSec(session.exercises) : 0;
 
   if (!session) {
     return (
@@ -153,7 +182,7 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
     const kcal = estimateWorkoutCalories({
       startedAt: session.startedAt,
       endedAt: session.endedAt,
-      durationSec: session.durationSec,
+      durationSec: sessionDurationSec(session.durationSec, exDraft),
       exercises: exDraft,
       bodyWeightKg: sessionBw,
       metByExerciseId: metMap,
@@ -168,6 +197,7 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
       ...session,
       name: (nameDraft.trim() || session.name).slice(0, 150),
       note: noteDraft.trim() || undefined,
+      durationSec: sessionDurationSec(session.durationSec, exDraft),
       exercises: exDraft,
       totalVolumeKg,
       completedSets,
@@ -195,9 +225,11 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
       const sets = ex.sets
         .filter(x => x.done)
         .map(x =>
-          x.weightKg != null
-            ? `${+kgToDisplay(x.weightKg, weightUnit).toFixed(1)} ${weightUnit} × ${x.reps ?? 0}`
-            : `${x.reps ?? x.durationSec ?? 0}`
+          ex.exerciseType === 'duration' || ex.exerciseType === 'distance_duration'
+            ? formatTimedSet(x)
+            : x.weightKg != null
+              ? `${+kgToDisplay(x.weightKg, weightUnit).toFixed(1)} ${weightUnit} × ${x.reps ?? 0}`
+              : `${x.reps ?? x.durationSec ?? 0}`
         );
       lines.push(`${ex.name}: ${sets.join(', ')}`);
     }
@@ -290,7 +322,7 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
         <View style={styles.summaryCard}>
           <View style={styles.summaryTopRow}>
             <Text style={styles.dateText}>
-              {formatSessionDate(session.date)} · {formatDurationMin(session.durationSec)}
+              {formatSessionDate(session.date)} · {formatDurationMin(shownDurationSec)}
             </Text>
             {session.prCount > 0 ? (
               <View style={styles.prPill}>
@@ -304,15 +336,15 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
           <View style={styles.metricsRow}>
             <Metric label="EXERCISES" value={String(session.exercises.length)} />
             <Metric label="SETS" value={String(session.completedSets)} />
-            <Metric label="VOLUME" value={formatVolume(session.totalVolumeKg, weightUnit)} />
-            <Metric label="TIME" value={`${Math.round(session.durationSec / 60)}m`} />
+            {session.totalVolumeKg > 0 || cardioSec === 0 ? (
+              <Metric label="VOLUME" value={formatVolume(session.totalVolumeKg, weightUnit)} />
+            ) : (
+              <Metric label="CARDIO" value={formatDurationMin(cardioSec)} />
+            )}
+            <Metric label="TIME" value={`${Math.round(shownDurationSec / 60)}m`} />
           </View>
           <View style={styles.metricsRow}>
-            <Metric
-              label="Est. burned"
-              value={`~${session.estimatedNetKcal} kcal`}
-              valueColor={Colors.primary}
-            />
+            <Metric label="Est. burned" value={`~${shownKcal} kcal`} valueColor={Colors.primary} />
           </View>
           <PressableScale
             onPress={() => setExplainerVisible(true)}
@@ -544,15 +576,17 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
                       )
                     ) : (
                       <Text style={styles.setVal}>
-                        {ex.exerciseType === 'bodyweight_reps'
-                          ? Number(s.weightKg) > 0
-                            ? `+${kgToDisplay(s.weightKg!, weightUnit)} ${weightUnit} × ${s.reps ?? 0} reps`
-                            : `BW × ${s.reps ?? 0} reps`
-                          : ex.exerciseType === 'assisted'
-                            ? `−${kgToDisplay(Math.abs(s.weightKg ?? 0), weightUnit)} ${weightUnit} assisted × ${s.reps ?? 0} reps`
-                            : `${s.weightKg != null ? `${kgToDisplay(s.weightKg, weightUnit)} ${weightUnit}` : 'BW'} × ${
-                                s.reps ?? s.durationSec ?? 0
-                              } ${s.durationSec && !s.reps ? 'sec' : 'reps'}`}
+                        {ex.exerciseType === 'duration' || ex.exerciseType === 'distance_duration'
+                          ? formatTimedSet(s)
+                          : ex.exerciseType === 'bodyweight_reps'
+                            ? Number(s.weightKg) > 0
+                              ? `+${kgToDisplay(s.weightKg!, weightUnit)} ${weightUnit} × ${s.reps ?? 0} reps`
+                              : `BW × ${s.reps ?? 0} reps`
+                            : ex.exerciseType === 'assisted'
+                              ? `−${kgToDisplay(Math.abs(s.weightKg ?? 0), weightUnit)} ${weightUnit} assisted × ${s.reps ?? 0} reps`
+                              : `${s.weightKg != null ? `${kgToDisplay(s.weightKg, weightUnit)} ${weightUnit}` : 'BW'} × ${
+                                  s.reps ?? s.durationSec ?? 0
+                                } ${s.durationSec && !s.reps ? 'sec' : 'reps'}`}
                       </Text>
                     )}
                   </View>

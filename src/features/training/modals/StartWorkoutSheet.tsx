@@ -29,6 +29,8 @@ export interface StartWorkoutSheetProps {
   onPickExercises?: () => void;
   /** Opens with the past-workout panel on this local day (YYYY-MM-DD). */
   presetPastDate?: string;
+  /** Highlights the suggested start (the Overview "Train again" opens the sheet this way). */
+  suggestion?: { kind: 'todayPlan' } | { kind: 'routine'; routineId: string };
 }
 
 const TIME_PRESETS = ['07:00', '12:30', '18:00', '20:00'];
@@ -83,6 +85,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
   onPickByMuscle,
   onPickExercises,
   presetPastDate,
+  suggestion,
 }) => {
   const {
     programs,
@@ -213,7 +216,11 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
             testID="start-todays-plan"
           >
             <View style={styles.flex1}>
-              <Text style={styles.planEyebrow}>TODAY’S ROUTINE</Text>
+              <Text style={styles.planEyebrow}>
+                {suggestion?.kind === 'todayPlan'
+                  ? 'SUGGESTED · TODAY’S ROUTINE'
+                  : 'TODAY’S ROUTINE'}
+              </Text>
               <Text style={styles.planTitle}>{scheduledDay.label}</Text>
               <Text style={styles.planMeta}>{scheduledDay.exercises.length} exercises queued</Text>
             </View>
@@ -250,6 +257,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
               <View style={styles.routineList}>
                 {activeRoutines.map(r => {
                   const last = r.lastDoneAt ? relativeDayLabel(r.lastDoneAt) : '';
+                  const suggested = suggestion?.kind === 'routine' && suggestion.routineId === r.id;
                   return (
                     <PressableScale
                       key={r.id}
@@ -257,13 +265,14 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
                         onClose();
                         start({ kind: 'routine', routine: r });
                       }}
-                      style={styles.routineRow}
+                      style={[styles.routineRow, suggested && styles.routineRowSuggested]}
                       accessibilityRole="button"
                       accessibilityLabel={`Start ${r.name}`}
                     >
                       <View style={styles.flex1}>
                         <Text style={styles.routineName}>{r.name}</Text>
                         <Text style={styles.routineMeta}>
+                          {suggested ? 'Suggested · ' : ''}
                           {r.exercises.length} exercises{last ? ` · ${last}` : ''}
                         </Text>
                       </View>
@@ -599,6 +608,10 @@ const styles = StyleSheet.create({
   routineList: {
     gap: 8,
     marginBottom: 14,
+  },
+  routineRowSuggested: {
+    backgroundColor: Colors.trainingLight,
+    borderColor: Colors.training,
   },
   routineRow: {
     flexDirection: 'row',

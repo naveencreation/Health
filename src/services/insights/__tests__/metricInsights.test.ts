@@ -2,7 +2,8 @@ import { trendProjection, weekendPattern, percentChange, goalStreak } from '../m
 import { smoothPath } from '../chartPaths';
 
 describe('trendProjection', () => {
-  it('needs two logged points', () => {
+  it('needs three logged points: two are not a trend', () => {
+    expect(trendProjection([72, null, 71])).toBeNull();
     expect(trendProjection([null, 72, null])).toBeNull();
     expect(trendProjection([])).toBeNull();
   });

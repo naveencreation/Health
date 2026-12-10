@@ -8,17 +8,12 @@ import { Fonts } from '@/theme/typography';
 import { useDailyLog, useGoals } from '@/context';
 import { haptics } from '@/utils/haptics';
 import { useProGate, ProPaywallModal } from '@/features/subscription';
-import {
-  buildPeriodRange,
-  defaultSelectedIndex,
-  ReportTimeframe,
-} from '@/services/insights/periodRange';
-import { buildMetricSeries } from '@/features/insights';
+import { buildPeriodRange, ReportTimeframe } from '@/services/insights/periodRange';
+import { buildMetricComparison, buildMetricSeries } from '@/features/insights';
 import type { InsightMetric } from '@/services/insights/metricSeries.types';
 import { averageOfLogged } from '@/services/insights/metricInsights';
 import { buildMetricTip } from '@/services/insights/metricTip';
 import { METRICS, buildDetailTiles, buildTotalLine } from '@/services/insights/metricRegistry';
-import { buildPeriodChange } from '@/services/insights/metricTrend';
 import { InsightMetricChart } from '@/components/report/InsightMetricChart';
 import { StatTiles } from '@/components/report/InsightCharts';
 
@@ -37,6 +32,14 @@ const TIMEFRAMES: { id: ReportTimeframe; label: string }[] = [
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 
+/** Chart-card and callout tint per metric, so a water tip does not look like a weight tip. */
+const TIP_TINT: Record<InsightMetric, { bg: string; border: string }> = {
+  calories: { bg: Colors.primaryLight, border: Colors.primaryMuted },
+  steps: { bg: Colors.stepsLight, border: Colors.stepsBorder },
+  water: { bg: Colors.waterLight, border: Colors.waterBorder },
+  weight: { bg: Colors.weightLight, border: Colors.weightBorder },
+};
+
 export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric, onClose }) => {
   const insets = useSafeAreaInsets();
   const { dailyLogs, todayStr } = useDailyLog();
@@ -54,24 +57,23 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
     () => buildPeriodRange(timeframe, periodOffset - 1, todayStr, dailyLogs),
     [timeframe, periodOffset, todayStr, dailyLogs]
   );
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(() =>
-    defaultSelectedIndex(range, todayStr)
-  );
+  // Nothing is selected until the user taps, so no tooltip hides the goal line by default
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   const ctx = useMemo(() => ({ dailyLogs, userGoals, todayStr }), [dailyLogs, userGoals, todayStr]);
   const series = useMemo(
     () => buildMetricSeries(metric, range.days, ctx),
     [metric, range.days, ctx]
   );
-  const prevSeries = useMemo(
-    () => buildMetricSeries(metric, prevRange.days, ctx),
-    [metric, prevRange.days, ctx]
+  const change = useMemo(
+    () => buildMetricComparison(metric, range, prevRange, ctx),
+    [metric, range, prevRange, ctx]
   );
 
   const unit = series.metric === 'weight' ? series.weight.unit : 'kg';
-  const avg = averageOfLogged(series.values);
-  const prevAvg = averageOfLogged(prevSeries.values);
-  const change = buildPeriodChange(metric, avg, prevAvg, range.comparisonLabel);
+  // Goal metrics average their finished logged days (today only while it is the sole data)
+  const avg = series.summary?.avg ?? averageOfLogged(series.values);
+  const partialToday = series.summary?.partialToday ?? false;
   const isYear = timeframe === 'yearly';
   const bucket = isYear ? 'month' : 'day';
 
@@ -81,7 +83,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
     await haptics.selection();
     setTimeframe(tf);
     setPeriodOffset(0);
-    setSelectedIndex(defaultSelectedIndex(buildPeriodRange(tf, 0, todayStr, {}), todayStr));
+    setSelectedIndex(null);
   };
 
   const changePeriod = (delta: number) => {
@@ -89,9 +91,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
     if (next === periodOffset) return;
     haptics.selection();
     setPeriodOffset(next);
-    setSelectedIndex(
-      defaultSelectedIndex(buildPeriodRange(timeframe, next, todayStr, {}), todayStr)
-    );
+    setSelectedIndex(null);
   };
 
   const handleSelect = (i: number) => {
@@ -100,7 +100,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
   };
 
   const logged = series.values.filter((v): v is number => v !== null && v > 0);
-  const detail = { avg, bucket, logged } as const;
+  const detail = { avg, bucket, logged, timeframe } as const;
   const tiles = buildDetailTiles(series, detail);
 
   const scope =
@@ -122,6 +122,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
       ? undefined
       : range.days.map((d, i) => ({ dateStr: d.dateStr, value: series.values[i] ?? 0 })),
     weightUnit: unit,
+    partialToday,
     weightToGoal:
       targetKg !== undefined && currentKg !== null && currentKg !== undefined
         ? Math.abs(currentKg - targetKg) * (weightStats?.unitFactor ?? 1)
@@ -195,7 +196,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
             <View style={styles.chevrons}>
               <Pressable
                 onPress={() => changePeriod(-1)}
-                hitSlop={HIT_SLOP_10}
+                style={styles.chevronBtn}
                 accessibilityRole="button"
                 accessibilityLabel="Previous time period"
               >
@@ -204,7 +205,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
               <Pressable
                 onPress={() => changePeriod(1)}
                 disabled={!range.canGoForward}
-                hitSlop={HIT_SLOP_10}
+                style={styles.chevronBtn}
                 accessibilityRole="button"
                 accessibilityLabel="Next time period"
                 accessibilityState={{ disabled: !range.canGoForward }}
@@ -212,7 +213,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
                 <Ionicons
                   name="chevron-forward"
                   size={20}
-                  color={range.canGoForward ? Colors.textSecondary : Colors.borderMedium}
+                  color={range.canGoForward ? Colors.textSecondary : Colors.textLight}
                 />
               </Pressable>
             </View>
@@ -256,7 +257,14 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
         </View>
 
         {tip ? (
-          <View style={styles.tipCard} accessible accessibilityLabel={`Nomzo tip. ${tip}`}>
+          <View
+            style={[
+              styles.tipCard,
+              { backgroundColor: TIP_TINT[metric].bg, borderColor: TIP_TINT[metric].border },
+            ]}
+            accessible
+            accessibilityLabel={`Nomzo tip. ${tip}`}
+          >
             <Image source={MASCOT} style={styles.tipMascot} contentFit="contain" />
             <Text style={styles.tipText}>{tip}</Text>
           </View>
@@ -378,8 +386,14 @@ const styles = StyleSheet.create({
   },
   chevrons: {
     flexDirection: 'row',
-    gap: 10,
-    paddingTop: 2,
+    marginTop: -12,
+    marginRight: -10,
+  },
+  chevronBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chartWrap: {
     paddingHorizontal: 16,

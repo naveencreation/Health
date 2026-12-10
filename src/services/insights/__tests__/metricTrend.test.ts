@@ -1,4 +1,4 @@
-import { buildOverviewTrend, buildPeriodChange } from '../metricTrend';
+import { buildAlignedChange, buildOverviewTrend, buildPeriodChange } from '../metricTrend';
 import type { CalorieSeries, StepSeries, WaterSeries, WeightSeries } from '../metricSeries.types';
 
 const sum = (hits: number, elapsed: number, avg = 1800) => ({
@@ -6,6 +6,9 @@ const sum = (hits: number, elapsed: number, avg = 1800) => ({
   diff: 0,
   hits,
   elapsed,
+  logged: elapsed,
+  completeBuckets: elapsed,
+  partialToday: false,
   max: avg,
   min: avg,
 });
@@ -57,6 +60,7 @@ const weight = (over: Partial<WeightSeries['weight']>): WeightSeries => ({
     netChangeKg: -1,
     targetKg: 75,
     loggedCount: 3,
+    lastWeighIn: null,
     ...over,
   },
 });
@@ -72,49 +76,58 @@ describe('buildOverviewTrend', () => {
   });
 
   describe('calories', () => {
-    it('compares zone days with last week', () => {
-      const up = buildOverviewTrend(calories(5, 7), calories(3, 7), true);
-      expect(up.trend).toEqual({
-        text: '5 of 7 days in your zone',
+    const change = buildPeriodChange('calories', 1900, 1700, 'the same days last week');
+
+    it('counts logged days only and shows the shared comparison line', () => {
+      const o = buildOverviewTrend(calories(5, 7), change, true);
+      expect(o.trend).toEqual({
+        text: '5 of 7 logged days in your zone',
         tone: 'good',
         icon: 'trending-up',
       });
-      expect(up.note).toBe('Up from 3 of 7 last week');
-      expect(buildOverviewTrend(calories(2, 7), calories(3, 7), true).note).toBe(
-        'Down from 3 of 7 last week'
-      );
-      expect(buildOverviewTrend(calories(3, 7), calories(3, 7), true).note).toBe(
-        'Same as 3 of 7 last week'
+      expect(o.note).toBe('Up 12% vs the same days last week');
+    });
+
+    it('singularises one logged day', () => {
+      expect(buildOverviewTrend(calories(1, 1), null, true).trend?.text).toBe(
+        '1 of 1 logged day in your zone'
       );
     });
 
-    it('judges on half the elapsed days when there is no previous week', () => {
+    it('judges on half the logged days when there is no comparison', () => {
       expect(buildOverviewTrend(calories(2, 4), null, true).trend?.tone).toBe('good');
       const low = buildOverviewTrend(calories(1, 4), null, true);
       expect(low.trend?.tone).toBe('neutral');
       expect(low.note).toBe('Your zone is your goal, give or take 10%');
     });
+
+    it('labels a day that is only today as so far, without a verdict', () => {
+      const partial = { ...calories(0, 1), summary: { ...sum(0, 1, 550), partialToday: true } };
+      expect(buildOverviewTrend(partial, null, true).trend?.text).toBe(
+        'So far today, based on 1 logged day'
+      );
+    });
   });
 
   describe('steps', () => {
-    it('reports the percent change in the average', () => {
-      expect(buildOverviewTrend(steps(11000), steps(10000), true).trend).toEqual({
-        text: 'Trending up 10% this week',
+    it('shows the same comparison line as the details', () => {
+      const up = buildPeriodChange('steps', 11000, 10000, 'the same days last week');
+      expect(buildOverviewTrend(steps(11000), up, true).trend).toEqual({
+        text: 'Up 10% vs the same days last week',
         tone: 'good',
         icon: 'trending-up',
       });
-      expect(buildOverviewTrend(steps(9000), steps(10000), true).trend).toMatchObject({
-        text: 'Trending down 10% this week',
+      const down = buildPeriodChange('steps', 9000, 10000, 'last week');
+      expect(buildOverviewTrend(steps(9000), down, true).trend).toMatchObject({
+        text: 'Down 10% vs last week',
         tone: 'neutral',
+        icon: 'trending-down',
       });
-      expect(buildOverviewTrend(steps(10000), steps(10000), true).trend?.text).toBe(
-        'Holding steady this week'
-      );
     });
 
-    it('falls back to goal days without a previous week', () => {
+    it('falls back to goal days over logged days without a comparison', () => {
       const o = buildOverviewTrend(steps(10000), null, true);
-      expect(o.trend?.text).toBe('4 of 7 days at goal');
+      expect(o.trend?.text).toBe('4 of 7 logged days at goal');
       expect(o.note).toBe('40.0 km walked · 2,240 kcal burned');
     });
   });
@@ -134,7 +147,7 @@ describe('buildOverviewTrend', () => {
         '3-day goal streak'
       );
       expect(buildOverviewTrend(water(values, null), null, false).trend?.text).toBe(
-        '3 of 4 days at goal'
+        '3 of 4 logged days at goal'
       );
     });
 
@@ -159,10 +172,8 @@ describe('buildOverviewTrend', () => {
       expect(o.note).toBe('11.0 lbs to go');
     });
 
-    it('is neutral when moving away, or when there is no target', () => {
-      expect(buildOverviewTrend(weight({ netChangeKg: 1 }), null, true).trend?.tone).toBe(
-        'neutral'
-      );
+    it('is rose when moving away from the target, neutral when there is none', () => {
+      expect(buildOverviewTrend(weight({ netChangeKg: 1 }), null, true).trend?.tone).toBe('bad');
       expect(buildOverviewTrend(weight({ targetKg: undefined }), null, true).trend?.tone).toBe(
         'neutral'
       );
@@ -216,5 +227,15 @@ describe('buildPeriodChange', () => {
       direction: 'same',
       tone: 'neutral',
     });
+  });
+});
+
+describe('buildAlignedChange', () => {
+  it('compares the averages of the logged buckets of two series', () => {
+    const cur = { ...steps(0), values: [9000, 11000, 0] };
+    const prev = { ...steps(0), values: [8000, 8000, 8000] };
+    expect(buildAlignedChange('steps', cur, prev, 'the same days last week')?.text).toBe(
+      'Up 25% vs the same days last week'
+    );
   });
 });

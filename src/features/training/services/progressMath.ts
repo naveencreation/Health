@@ -1,4 +1,4 @@
-import { calculateE1rm } from '@/services/domain/trainingMath';
+import { calculateE1rm, isCardioType } from '@/services/domain/trainingMath';
 import { parseDateString, toDateString } from '@/utils/dateUtils';
 import { ExerciseDefinition, MuscleId, WorkoutSession, WorkoutSet } from '../types/training.types';
 
@@ -225,6 +225,8 @@ export function setsByMuscle(
   for (const s of sessions) {
     if (s.deleted || s.date < fromKey || s.date > toKey) continue;
     for (const ex of s.exercises) {
+      // Cardio is timed, not a muscle working set
+      if (isCardioType(ex.exerciseType)) continue;
       const n = workingSets(ex.sets).length;
       if (!n) continue;
       const meta = lookup[ex.exerciseId];

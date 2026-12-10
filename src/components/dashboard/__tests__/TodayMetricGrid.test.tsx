@@ -14,7 +14,10 @@ jest.mock('@/features/weight/hooks/useWeight', () => ({
     unit: 'kg',
     displayCurrentWeight: '72.4',
     displayTargetWeight: '68.0',
-    displayDelta: '0.3',
+    deltaKg: -0.3,
+    hasDelta: true,
+    deltaSinceLabel: 'since 30 Sep',
+    weighInCount: 3,
     isLoss: true,
     isGain: false,
     progressPercent: 40,
@@ -50,7 +53,7 @@ describe('TodayMetricGrid', () => {
 
     expect(getByText('Body & activity')).toBeTruthy();
     expect(getByText('of 2,500 mL')).toBeTruthy();
-    expect(getByText('▼ 0.3 · Goal 68.0 kg')).toBeTruthy();
+    expect(getByText('−0.3 kg since 30 Sep')).toBeTruthy();
     expect(getByText(/23\.6/)).toBeTruthy();
     expect(getByText('Normal')).toBeTruthy();
     expect(getByText('of 10,000 steps')).toBeTruthy();

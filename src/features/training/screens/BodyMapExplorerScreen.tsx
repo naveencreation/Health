@@ -10,7 +10,7 @@ import { Chip } from '@/components/common/Chip';
 import { SegmentedControl } from '@/components/common/SegmentedControl';
 import { SubScreenHeader } from '@/components/profile/ProfileUI';
 import { getExerciseCatalog } from '../data/exerciseCatalog';
-import { applyExerciseVisibility, searchExercises } from '../services/exerciseSearch';
+import { applyExerciseVisibility, countExercisesForMuscles } from '../services/exerciseSearch';
 import { MUSCLE_METADATA } from '../services/muscleAnalytics';
 import { BodyMap } from '../components/BodyMap';
 import { useTraining } from '../hooks/useTraining';
@@ -44,12 +44,7 @@ export const BodyMapExplorerScreen: React.FC<BodyMapExplorerScreenProps> = ({
       [...customExercises, ...getExerciseCatalog()],
       exerciseOverrides
     );
-    return searchExercises({
-      exercises: all,
-      muscles: selected,
-      myGymOnly,
-      gym: activeGym,
-    }).length;
+    return countExercisesForMuscles(all, selected, { myGymOnly, gym: activeGym });
   }, [activeGym, customExercises, selected, exerciseOverrides, myGymOnly]);
 
   return (

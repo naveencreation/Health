@@ -52,6 +52,11 @@ jest.mock('@/components/motion/haptic', () => ({
   fireHaptic: (k: string) => mockHaptic(k),
 }));
 let mockSessions: any[] = [];
+let mockStreakWeeks = 0;
+jest.mock('../../services/trainingAnalytics', () => ({
+  ...jest.requireActual('../../services/trainingAnalytics'),
+  computeWeeklyTrainingStreak: () => mockStreakWeeks,
+}));
 let mockWeeklyGoal: number | undefined;
 
 jest.mock('react-native-svg', () => ({
@@ -174,18 +179,17 @@ describe('WorkoutCompleteScreen', () => {
         </SafeAreaProvider>
       );
 
+    mockStreakWeeks = 0;
     const plain = await wrap();
     expect(plain.getByText('Another one in the bank')).toBeTruthy();
     await plain.unmount();
 
-    // the session in the mock is dated 2026-12-06; three days ending there make a streak
-    mockSessions = [
-      { id: 'p1', date: '2026-12-05', startedAt: '2026-12-05T10:00:00Z' },
-      { id: 'p2', date: '2026-12-04', startedAt: '2026-12-04T10:00:00Z' },
-    ];
+    mockStreakWeeks = 2;
     const streak = await wrap();
     expect(streak.getByText('Streak alive')).toBeTruthy();
-    expect(streak.getByText('3 days in a row. The hard part is not stopping.')).toBeTruthy();
+    expect(
+      streak.getByText('2 weeks in a row hitting your weekly goal. The hard part is not stopping.')
+    ).toBeTruthy();
     await streak.unmount();
   });
 

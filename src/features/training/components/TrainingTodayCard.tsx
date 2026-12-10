@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { LabelMorph, PressableScale } from '@/components/motion';
+import { PressableScale } from '@/components/motion';
+import { useDailyLog } from '@/context';
 import { Colors } from '@/theme/colors';
 import { Fonts, ArchitecturalSurfaces } from '@/theme/typography';
 import { useOverlay } from '@/navigation/OverlayContext';
@@ -36,7 +37,9 @@ export const TrainingTodayCard: React.FC<TrainingTodayCardProps> = ({
 
   const [startSheetOpen, setStartSheetOpen] = useState(false);
 
-  const todayStr = toDateString();
+  const { selectedDate, todayStr: contextToday } = useDailyLog();
+  const todayStr = contextToday ?? toDateString();
+  const isToday = !selectedDate || selectedDate === todayStr;
   const weeklyDone = useMemo(() => {
     const buckets = buildWeeklyWorkoutBuckets(sessions, 1);
     return buckets[0]?.workouts ?? 0;
@@ -60,20 +63,36 @@ export const TrainingTodayCard: React.FC<TrainingTodayCardProps> = ({
   );
   const focus = useMemo(() => suggestFocus(sessions), [sessions]);
 
+  // Sessions on the date the Today screen is showing (used when it is not today)
+  const selectedSessions = useMemo(
+    () => sessions.filter(s => !s.deleted && s.date === selectedDate),
+    [sessions, selectedDate]
+  );
+  const pastSummary = useMemo(() => {
+    if (selectedSessions.length === 0) return 'No workout logged';
+    const first = selectedSessions[0].name;
+    const more = selectedSessions.length - 1;
+    return `Trained · ${first}${more > 0 ? ` +${more} more` : ''}`;
+  }, [selectedSessions]);
+
   // Mirrors the Overview hero: live, done, planned, rest, then today's focus
   const headline = draft
     ? `In progress · ${draft.name}`
-    : trainedToday
-      ? 'Done for today · nice work'
-      : scheduledDay
-        ? `${scheduledDay.label} · ${scheduledDay.exercises.length} exercises`
-        : activeProgram
-          ? `Rest day${nextDay ? ` · Next: ${nextDay.label}` : ''}`
-          : focus.hasHistory
-            ? `Today's focus · ${focus.label}`
-            : `${weeklyDone} of ${goal} workouts this week`;
+    : !isToday
+      ? pastSummary
+      : trainedToday
+        ? 'Done for today · nice work'
+        : scheduledDay
+          ? `${scheduledDay.label} · ${scheduledDay.exercises.length} exercises`
+          : activeProgram
+            ? `Rest day${nextDay ? ` · Next: ${nextDay.label}` : ''}`
+            : focus.hasHistory
+              ? `Today's focus · ${focus.label}`
+              : `${weeklyDone} of ${goal} workouts this week`;
 
   const subtitle = draft ? 'Open your active session' : 'Library, routines and progress';
+  // Past dates get no quick-start button; a live session can still be resumed from any date
+  const showQuickBtn = Boolean(draft) || isToday;
 
   const openHub = () => openModal({ type: 'trainingHub' });
 
@@ -96,20 +115,21 @@ export const TrainingTodayCard: React.FC<TrainingTodayCardProps> = ({
           </Text>
         </PressableScale>
 
-        <PressableScale
-          onPress={() => (draft ? expand() : setStartSheetOpen(true))}
-          style={[styles.quickBtn, draft ? styles.quickBtnActive : styles.quickBtnIdle]}
-          accessibilityRole="button"
-          accessibilityLabel={
-            draft ? 'Resume workout' : trainedToday ? 'Train again' : 'Start workout'
-          }
-          testID="today-training-quick-btn"
-        >
-          <LabelMorph
-            label={draft ? 'Resume' : trainedToday ? 'Again' : 'Start'}
-            style={[styles.quickBtnText, !draft && styles.quickBtnTextIdle]}
-          />
-        </PressableScale>
+        {showQuickBtn ? (
+          <PressableScale
+            onPress={() => (draft ? expand() : setStartSheetOpen(true))}
+            style={[styles.quickBtn, draft ? styles.quickBtnActive : styles.quickBtnIdle]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              draft ? 'Resume workout' : trainedToday ? 'Train again' : 'Start workout'
+            }
+            testID="today-training-quick-btn"
+          >
+            <Text style={[styles.quickBtnText, !draft && styles.quickBtnTextIdle]}>
+              {draft ? 'Resume' : trainedToday ? 'Train again' : 'Start'}
+            </Text>
+          </PressableScale>
+        ) : null}
       </View>
 
       <StartWorkoutSheet
@@ -151,7 +171,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.bold,
     fontSize: 11,
     letterSpacing: 0.6,
-    color: Colors.trainingDark,
+    color: Colors.textSecondary,
   },
   title: {
     fontFamily: Fonts.urbanist.bold,
@@ -164,7 +184,7 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   quickBtn: {
-    minWidth: 76,
+    flexShrink: 0,
     minHeight: 44,
     paddingHorizontal: 16,
     borderRadius: 14,

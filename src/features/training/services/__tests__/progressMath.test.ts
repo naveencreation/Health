@@ -100,6 +100,12 @@ describe('muscle maths', () => {
     expect(m.triceps).toBe(2);
     expect(m.calves).toBe(0);
   });
+  it('does not count cardio sets as muscle working sets', () => {
+    const run = makeSession('2026-12-08', { sets: 3, exerciseId: 'running', muscle: 'quadriceps' });
+    run.exercises[0].exerciseType = 'distance_duration';
+    const m = setsByMuscle([run], {}, '2026-12-07', '2026-12-09');
+    expect(m.quadriceps).toBe(0);
+  });
   it('builds the radar and a summary', () => {
     const radar = radarFromSets(setsByMuscle(ss, lookup, '2026-12-07', '2026-12-09'));
     expect(radar.find(a => a.id === 'chest')?.sets).toBe(4);

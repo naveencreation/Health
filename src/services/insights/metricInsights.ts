@@ -1,7 +1,11 @@
 import { parseDateString } from '@/utils/dateUtils';
 
+/** Weigh-ins needed before a trend line is drawn. */
+export const MIN_TREND_POINTS = 3;
+
 /**
- * Least-squares line through the logged points (at least two), evaluated at the last index.
+ * Least-squares line through the logged points (at least three: two points are not a trend),
+ * evaluated at the last index.
  * Used for the dotted weight "trend" that runs to the end of the period.
  */
 export function trendProjection(values: (number | null)[]): number | null {
@@ -9,7 +13,7 @@ export function trendProjection(values: (number | null)[]): number | null {
   values.forEach((v, x) => {
     if (v !== null && v !== undefined) pts.push({ x, y: v });
   });
-  if (pts.length < 2) return null;
+  if (pts.length < MIN_TREND_POINTS) return null;
   const n = pts.length;
   const mx = pts.reduce((s, p) => s + p.x, 0) / n;
   const my = pts.reduce((s, p) => s + p.y, 0) / n;

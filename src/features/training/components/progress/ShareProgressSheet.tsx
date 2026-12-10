@@ -47,7 +47,7 @@ export const ShareProgressSheet: React.FC<{
   const numbers: [string, string][] =
     kind === 'streak'
       ? [
-          [String(stats.streak), 'day streak'],
+          [String(stats.streak), 'week streak'],
           [String(stats.sessions), 'sessions'],
           [formatVolume(stats.volumeKg, unit), 'lifted'],
         ]
@@ -55,7 +55,7 @@ export const ShareProgressSheet: React.FC<{
         ? [
             [String(stats.weekSessions), 'sessions'],
             [String(stats.weekSets), 'sets'],
-            [String(stats.streak), 'day streak'],
+            [String(stats.streak), 'week streak'],
           ]
         : [
             [String(stats.ba?.daysApart ?? 0), 'days apart'],

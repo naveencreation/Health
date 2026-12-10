@@ -6,16 +6,16 @@ import {
   computeTotals,
   diffDays,
   setsByMuscle,
-  trainingStreak,
 } from '../services/progressMath';
 import type { ShareStats } from '../services/shareText';
+import { computeWeeklyTrainingStreak } from '../services/trainingAnalytics';
 import { useProgressData } from './useProgressData';
 
 const label = (id: string) => MUSCLE_METADATA.find(m => m.id === id)?.label ?? id;
 
 /** Numbers behind the share cards (streak, week, muscles, before/after pair). */
 export function useShareStats(): ShareStats {
-  const { sessions, lookup, todayKey, store } = useProgressData();
+  const { sessions, lookup, todayKey, store, settings } = useProgressData();
   const photos = store.photos;
   return useMemo(() => {
     const wk = addDaysKey(todayKey, -6);
@@ -24,7 +24,7 @@ export function useShareStats(): ShareStats {
     const totals = computeTotals(sessions);
     const pair = photos.length >= 2 ? [photos[0], photos[photos.length - 1]] : null;
     return {
-      streak: trainingStreak(sessions, todayKey),
+      streak: computeWeeklyTrainingStreak(sessions, settings.weeklyWorkoutGoal),
       sessions: totals.sessions,
       volumeKg: totals.volumeKg,
       weekSessions: week.length,
@@ -42,5 +42,5 @@ export function useShareStats(): ShareStats {
           }
         : null,
     };
-  }, [sessions, lookup, todayKey, photos]);
+  }, [sessions, lookup, todayKey, photos, settings.weeklyWorkoutGoal]);
 }

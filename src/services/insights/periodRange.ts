@@ -220,3 +220,22 @@ export const reportAxisOf = (d: PeriodDay): string | number => d.reportAxis ?? d
 
 /** Every date a bucket covers: its own day, or the dates of the group it stands for. */
 export const bucketDatesOf = (d: PeriodDay): string[] => d.monthDates ?? [d.dateStr];
+
+/** Buckets that have fully finished: today's (and any later) bucket is still open. */
+export function completedBucketCount(range: PeriodRange, todayStr: string): number {
+  return range.days.filter(d => {
+    const end = d.monthDates ? d.monthDates[d.monthDates.length - 1] : d.dateStr;
+    return end < todayStr;
+  }).length;
+}
+
+/**
+ * Wording for "vs ..." when the current period is only partly done and is compared with the same
+ * number of buckets of the previous one; otherwise the plain comparisonLabel.
+ */
+export function comparisonPhrase(range: PeriodRange, aligned: boolean): string {
+  if (!aligned) return range.comparisonLabel;
+  if (range.timeframe === 'weekly') return 'the same days last week';
+  if (range.timeframe === 'monthly') return `the same days of ${range.comparisonLabel}`;
+  return `the same months of ${range.comparisonLabel}`;
+}

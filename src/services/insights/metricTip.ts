@@ -13,7 +13,12 @@ export interface MetricTipInput {
   /** Weight only */
   weightUnit?: string;
   weightToGoal?: number | null;
+  /** The average is only today so far, not a finished day (calories and water) */
+  partialToday?: boolean;
 }
+
+/** One glass of water, mL: the size of a gap a single extra glass can close. */
+export const GLASS_ML = 250;
 
 /** One warm, honest sentence for the Nomzo tip card, or null when there is nothing to say. */
 export function buildMetricTip(input: MetricTipInput): string | null {
@@ -36,6 +41,11 @@ export function buildMetricTip(input: MetricTipInput): string | null {
 
   if (!goal) return null;
   const diff = avg - goal;
+  if (input.partialToday && metric !== 'steps') {
+    return metric === 'calories'
+      ? `You have logged ${Math.round(avg).toLocaleString()} kcal so far today. Check back tonight for the full picture.`
+      : `You have had ${fmtLitres(avg)} L so far today, with ${fmtLitres(goal)} L to aim for.`;
+  }
   if (metric === 'calories') {
     if (meetsGoal(avg, goal, 'band')) {
       return `You are averaging ${Math.round(avg).toLocaleString()} kcal a day, right in your zone.`;
@@ -43,9 +53,15 @@ export function buildMetricTip(input: MetricTipInput): string | null {
     return `You are averaging ${Math.round(avg).toLocaleString()} kcal a day, about ${Math.round(Math.abs(diff)).toLocaleString()} ${diff > 0 ? 'above' : 'below'} your goal.`;
   }
   if (metric === 'water') {
-    return diff >= 0
-      ? `You are averaging ${fmtLitres(avg)} L a day, at or above your ${fmtLitres(goal)} L goal.`
-      : `You are averaging ${fmtLitres(avg)} L a day. A glass more each day would reach your ${fmtLitres(goal)} L goal.`;
+    if (diff >= 0) {
+      return `You are averaging ${fmtLitres(avg)} L a day, at or above your ${fmtLitres(goal)} L goal.`;
+    }
+    const gap = goal - avg;
+    const gapText =
+      gap <= GLASS_ML
+        ? 'A glass more each day'
+        : `About ${Math.ceil(gap / GLASS_ML)} glasses (${fmtLitres(gap)} L) more a day`;
+    return `You are averaging ${fmtLitres(avg)} L a day. ${gapText} would reach your ${fmtLitres(goal)} L goal.`;
   }
   return diff >= 0
     ? `You are averaging ${Math.round(avg).toLocaleString()} steps a day, past your ${Math.round(goal).toLocaleString()} goal.`

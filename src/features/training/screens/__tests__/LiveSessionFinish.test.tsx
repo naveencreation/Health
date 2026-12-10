@@ -6,6 +6,7 @@ import { LiveSessionScreen } from '../LiveSessionScreen';
 const mockFinish = jest.fn();
 const mockDiscard = jest.fn(async () => {});
 const mockToggleSetDone = jest.fn();
+const mockUpdateSet = jest.fn();
 let mockSets: any[] = [];
 
 const mockExercise = () => ({
@@ -54,6 +55,7 @@ jest.mock('../../hooks/useTrainingSession', () => ({
     finish: mockFinish,
     discardWorkout: mockDiscard,
     toggleSetDone: mockToggleSetDone,
+    updateSet: mockUpdateSet,
     needsRecoveryPrompt: false,
     previousRoutineVolumeKg: null,
     suggestedTargets: {},
@@ -79,6 +81,8 @@ const renderScreen = () =>
   );
 
 const set = (id: string, done: boolean) => ({ id, kind: 'N', weightKg: 60, reps: 8, done });
+/** A planned set with nothing typed in yet. */
+const emptySet = (id: string) => ({ id, kind: 'N', done: false });
 
 describe('LiveSessionScreen finish flow', () => {
   beforeEach(() => {
@@ -87,7 +91,7 @@ describe('LiveSessionScreen finish flow', () => {
   });
 
   it('asks before finishing when sets are unchecked, and finishes on confirm', async () => {
-    mockSets = [set('a', true), set('b', false), set('c', false)];
+    mockSets = [set('a', true), emptySet('b'), emptySet('c')];
     const view = await renderScreen();
 
     await fireEvent.press(view.getByTestId('live-finish-btn'));
@@ -103,6 +107,30 @@ describe('LiveSessionScreen finish flow', () => {
     await waitFor(() => expect(mockFinish).toHaveBeenCalledTimes(1));
   });
 
+  it('offers to mark filled but unticked sets done before finishing', async () => {
+    mockSets = [set('a', true), set('b', false), emptySet('c')];
+    const view = await renderScreen();
+
+    await fireEvent.press(view.getByTestId('live-finish-btn'));
+    expect(view.getByText('Mark filled sets done and finish')).toBeTruthy();
+    expect(view.getByText('Finish without them')).toBeTruthy();
+    expect(view.getByText('Keep going')).toBeTruthy();
+
+    await fireEvent.press(view.getByTestId('finish-confirm-extra'));
+    await waitFor(() => expect(mockFinish).toHaveBeenCalledTimes(1));
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+
+    await fireEvent.press(view.getByTestId('live-finish-btn'));
+    await fireEvent.press(view.getByTestId('finish-confirm-confirm'));
+    expect(mockUpdateSet).toHaveBeenCalledTimes(1);
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      'x1',
+      'b',
+      expect.objectContaining({ done: true, weightKg: 60, reps: 8 })
+    );
+    await waitFor(() => expect(mockFinish).toHaveBeenCalledTimes(2));
+  });
+
   it('finishes straight away when every set is done', async () => {
     mockSets = [set('a', true), set('b', true)];
     const view = await renderScreen();
@@ -111,7 +139,7 @@ describe('LiveSessionScreen finish flow', () => {
   });
 
   it('offers to discard when finish reports nothing completed', async () => {
-    mockSets = [set('a', false)];
+    mockSets = [emptySet('a')];
     mockFinish.mockResolvedValue({ status: 'empty' });
     const view = await renderScreen();
 
@@ -125,7 +153,7 @@ describe('LiveSessionScreen finish flow', () => {
   });
 
   it('keeps the primary button in the sticky bar and completes the next set', async () => {
-    mockSets = [set('a', true), set('b', false)];
+    mockSets = [set('a', true), emptySet('b')];
     const view = await renderScreen();
     expect(view.getByText('Set done')).toBeTruthy();
     expect(view.getByLabelText('Complete set 2')).toBeTruthy();

@@ -3,7 +3,7 @@ import { StyleSheet, View, Text, Pressable, ScrollView, useWindowDimensions } fr
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useAuth, useGoals } from '@/context';
+import { useAuth, useDailyLog, useGoals } from '@/context';
 import { useOverlay } from '@/navigation/OverlayContext';
 import { useSubScreenStack } from '@/navigation/useSubScreenStack';
 import { useScrollRestore } from '@/hooks/useScrollRestore';
@@ -37,6 +37,11 @@ import { DEFAULT_RIA_TONE } from '@/services/ai/types/ai.types';
 import { kgToDisplay } from '@/utils/units';
 import { fmtInt } from '@/utils/format';
 import { computeBmi, getBmiCategory } from '@/services/domain/bmi';
+import {
+  latestWeighIn,
+  startWeightKg as resolveStartWeightKg,
+  weighInDiffersFromProfile,
+} from '@/services/domain/weight';
 
 export type ProfileSubView =
   | 'main'
@@ -69,6 +74,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
 }) => {
   const { width: screenWidth } = useWindowDimensions();
   const { userGoals } = useGoals();
+  const { dailyLogs } = useDailyLog();
   const { openModal } = useOverlay();
   const { currentUser } = useAuth();
   const { isPro, isEarlyAccess } = usePro();
@@ -138,9 +144,12 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
   const isLbs = userGoals.weightUnit === 'lbs';
   const unit = isLbs ? 'lbs' : 'kg';
   const fmtW = (kg: number) => kgToDisplay(kg, isLbs ? 'lbs' : 'kg').toFixed(1);
-  const weightKg = userGoals.currentWeightKg;
+  // "Now" is the latest weigh-in; the plan itself still runs on the profile weight
+  const lastWeighIn = latestWeighIn(dailyLogs);
+  const weightKg = lastWeighIn?.kg ?? userGoals.currentWeightKg;
   const targetKg = userGoals.targetWeightKg || weightKg;
-  const startKg = userGoals.startWeightKg || weightKg;
+  const startKg = resolveStartWeightKg(dailyLogs, userGoals) || weightKg;
+  const planWeightDiffers = weighInDiffersFromProfile(lastWeighIn, userGoals.currentWeightKg);
   const totalChange = Math.abs(targetKg - startKg);
   const doneChange = Math.min(totalChange, Math.max(0, Math.abs(weightKg - startKg)));
   // Moving away from the target (gaining on a loss plan) counts as no progress
@@ -260,6 +269,12 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
             <View style={styles.track}>
               <View style={[styles.fill, { width: `${Math.round(progress * 100)}%` }]} />
             </View>
+            {planWeightDiffers && lastWeighIn ? (
+              <Text style={[styles.planMeta, styles.mt6]}>
+                Plan uses {fmtW(userGoals.currentWeightKg)} {unit}. Last weigh-in{' '}
+                {fmtW(lastWeighIn.kg)} {unit} <Text style={styles.planHintAction}>· Use this</Text>
+              </Text>
+            ) : null}
             {totalChange > 0 ? (
               <Text style={[styles.planMeta, styles.mt6]}>
                 {progress >= 1
@@ -450,6 +465,7 @@ const styles = StyleSheet.create({
   plan: { padding: 16, gap: 14 },
   planHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   planTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.textPrimary },
+  planHintAction: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.primaryDark },
   planEdit: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.primaryDark },
   planWeightRow: { flexDirection: 'row', justifyContent: 'space-between' },
   planMeta: { fontFamily: Fonts.urbanist.regular, fontSize: 13, color: Colors.textSecondary },

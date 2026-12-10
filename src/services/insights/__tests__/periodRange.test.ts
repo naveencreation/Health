@@ -1,5 +1,7 @@
 import {
   buildPeriodRange,
+  comparisonPhrase,
+  completedBucketCount,
   defaultSelectedIndex,
   formatReportRangeLabel,
   resolveSelectedIndex,
@@ -142,5 +144,24 @@ describe('report buckets', () => {
     expect(resolveSelectedIndex(null, 3, 7)).toBe(3);
     expect(resolveSelectedIndex(9, 3, 4)).toBe(3);
     expect(resolveSelectedIndex(2, 3, 0)).toBe(0);
+  });
+});
+
+describe('completedBucketCount and comparisonPhrase', () => {
+  it('leaves today out of the finished buckets', () => {
+    const r = buildPeriodRange('weekly', 0, '2026-11-18', {}); // Wednesday
+    expect(completedBucketCount(r, '2026-11-18')).toBe(2);
+    expect(
+      completedBucketCount(buildPeriodRange('weekly', -1, '2026-11-18', {}), '2026-11-18')
+    ).toBe(7);
+    expect(
+      completedBucketCount(buildPeriodRange('yearly', 0, '2026-11-18', {}), '2026-11-18')
+    ).toBe(10);
+  });
+
+  it('names the same-days comparison only when aligned', () => {
+    const r = buildPeriodRange('weekly', 0, '2026-11-18', {});
+    expect(comparisonPhrase(r, true)).toBe('the same days last week');
+    expect(comparisonPhrase(r, false)).toBe('previous week');
   });
 });

@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { resolveGoals } from '@/services/domain/goals';
+import { startWeightKg as resolveStartWeightKg } from '@/services/domain/weight';
 import { WEIGHT_KG_RANGE } from '@/services/domain/plan';
-import { View, Text, StyleSheet, Pressable, Modal, Platform, ScrollView } from 'react-native';
+import { View, Text, TextInput, StyleSheet, Pressable, Modal, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useGoals } from '@/context';
+import { useDailyLog, useGoals } from '@/context';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,15 +27,16 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
 }) => {
   const insets = useSafeAreaInsets();
   const { userGoals, updateGoals } = useGoals();
+  const { dailyLogs } = useDailyLog();
 
   const [unit, setUnit] = useState<'kg' | 'lbs'>(userGoals.weightUnit || 'kg');
-  const [startKg, setStartKg] = useState<number>(resolveGoals(userGoals).startWeightKg);
+  const [startKg, setStartKg] = useState<number>(resolveStartWeightKg(dailyLogs, userGoals));
   const [goalKg, setGoalKg] = useState<number>(resolveGoals(userGoals).targetWeightKg);
 
   useEffect(() => {
     if (visible) {
       setUnit(userGoals.weightUnit || 'kg');
-      setStartKg(resolveGoals(userGoals).startWeightKg);
+      setStartKg(resolveStartWeightKg(dailyLogs, userGoals));
       setGoalKg(resolveGoals(userGoals).targetWeightKg);
     }
   }, [
@@ -46,6 +48,58 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
   ]);
 
   const toDisplay = (valKg: number) => kgToDisplay(valKg, unit);
+
+  // Tapping a number swaps it for a keypad field; steppers stay for small nudges
+  const [editing, setEditing] = useState<'start' | 'goal' | null>(null);
+  const [editText, setEditText] = useState('');
+
+  const beginEdit = (which: 'start' | 'goal') => {
+    setEditText(toDisplay(which === 'start' ? startKg : goalKg).toFixed(1));
+    setEditing(which);
+  };
+
+  const commitEdit = () => {
+    if (!editing) return;
+    const value = Number(editText.replace(',', '.'));
+    if (Number.isFinite(value) && value > 0) {
+      const kg = unit === 'kg' ? value : displayToKg(value, 'lbs');
+      const clamped = Math.max(WEIGHT_KG_RANGE.min, Math.min(WEIGHT_KG_RANGE.max, kg));
+      const rounded =
+        unit === 'kg' ? Math.round(clamped * 10) / 10 : Math.round(clamped * 100) / 100;
+      if (editing === 'start') setStartKg(rounded);
+      else setGoalKg(rounded);
+    }
+    setEditing(null);
+  };
+
+  const renderValue = (which: 'start' | 'goal', kg: number) =>
+    editing === which ? (
+      <View style={styles.valueDisplay}>
+        <TextInput
+          style={[styles.valueText, styles.valueInput]}
+          value={editText}
+          onChangeText={setEditText}
+          onBlur={commitEdit}
+          onSubmitEditing={commitEdit}
+          keyboardType="decimal-pad"
+          autoFocus
+          selectTextOnFocus
+          returnKeyType="done"
+          accessibilityLabel={`${which === 'start' ? 'Starting' : 'Goal'} weight in ${unit}`}
+        />
+        <Text style={styles.unitText}>{unit}</Text>
+      </View>
+    ) : (
+      <Pressable
+        style={styles.valueDisplay}
+        onPress={() => beginEdit(which)}
+        accessibilityRole="button"
+        accessibilityLabel={`${which === 'start' ? 'Starting' : 'Goal'} weight ${toDisplay(kg).toFixed(1)} ${unit}. Tap to type`}
+      >
+        <Text style={styles.valueText}>{toDisplay(kg).toFixed(1)}</Text>
+        <Text style={styles.unitText}>{unit}</Text>
+      </Pressable>
+    );
 
   const handleStepStart = (deltaCurrentUnit: number) => {
     if (unit === 'kg') {
@@ -115,7 +169,7 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
               onPress={onClose}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessibilityRole="button"
-              accessibilityLabel="Close weight settings"
+              accessibilityLabel="Close"
             >
               <Ionicons name="close" size={20} color="#64748B" />
             </Pressable>
@@ -163,7 +217,7 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                   accessibilityRole="button"
                   accessibilityLabel={`Decrease starting weight by 1 ${unit}`}
                 >
-                  <Text style={styles.stepperBtnText}>-1</Text>
+                  <Text style={styles.stepperBtnText}>-1.0</Text>
                 </Pressable>
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
@@ -177,10 +231,7 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                   <Text style={styles.stepperBtnText}>-0.1</Text>
                 </Pressable>
 
-                <View style={styles.valueDisplay}>
-                  <Text style={styles.valueText}>{toDisplay(startKg).toFixed(1)}</Text>
-                  <Text style={styles.unitText}>{unit}</Text>
-                </View>
+                {renderValue('start', startKg)}
 
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
@@ -202,7 +253,7 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                   accessibilityRole="button"
                   accessibilityLabel={`Increase starting weight by 1 ${unit}`}
                 >
-                  <Text style={styles.stepperBtnText}>+1</Text>
+                  <Text style={styles.stepperBtnText}>+1.0</Text>
                 </Pressable>
               </View>
             </View>
@@ -219,7 +270,7 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                   accessibilityRole="button"
                   accessibilityLabel={`Decrease goal weight by 1 ${unit}`}
                 >
-                  <Text style={styles.stepperBtnText}>-1</Text>
+                  <Text style={styles.stepperBtnText}>-1.0</Text>
                 </Pressable>
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
@@ -233,10 +284,7 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                   <Text style={styles.stepperBtnText}>-0.1</Text>
                 </Pressable>
 
-                <View style={styles.valueDisplay}>
-                  <Text style={styles.valueText}>{toDisplay(goalKg).toFixed(1)}</Text>
-                  <Text style={styles.unitText}>{unit}</Text>
-                </View>
+                {renderValue('goal', goalKg)}
 
                 <Pressable
                   style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
@@ -258,7 +306,7 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                   accessibilityRole="button"
                   accessibilityLabel={`Increase goal weight by 1 ${unit}`}
                 >
-                  <Text style={styles.stepperBtnText}>+1</Text>
+                  <Text style={styles.stepperBtnText}>+1.0</Text>
                 </Pressable>
               </View>
             </View>
@@ -267,7 +315,7 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
               <Ionicons
                 name={isLoss ? 'trending-down-outline' : 'trending-up-outline'}
                 size={18}
-                color={isLoss ? '#10B981' : '#F43F5E'}
+                color={Colors.textSecondary}
               />
               <Text style={styles.summaryText}>
                 Plan: {totalDeltaKg === 0 ? 'Maintain' : isLoss ? 'Lose' : 'Gain'}{' '}
@@ -370,7 +418,7 @@ const styles = StyleSheet.create({
   },
   unitTab: {
     flex: 1,
-    paddingVertical: 10,
+    minHeight: 44,
     borderRadius: 8,
     borderCurve: 'continuous',
     alignItems: 'center',
@@ -427,7 +475,16 @@ const styles = StyleSheet.create({
   valueDisplay: {
     flexDirection: 'row',
     alignItems: 'baseline',
+    justifyContent: 'center',
+    minHeight: 44,
     paddingHorizontal: 12,
+  },
+  valueInput: {
+    minWidth: 80,
+    padding: 0,
+    textAlign: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.weight,
   },
   valueText: {
     fontSize: 26,
@@ -443,7 +500,7 @@ const styles = StyleSheet.create({
   summaryBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDF4',
+    backgroundColor: Colors.surfaceLow,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 10,
@@ -452,12 +509,12 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: '#DCFCE7',
+    borderColor: Colors.borderInset,
   },
   summaryText: {
     fontSize: 13,
     fontFamily: Fonts.urbanist.medium,
-    color: '#166534',
+    color: Colors.textSecondary,
   },
   summaryBold: {
     fontFamily: Fonts.urbanist.bold,

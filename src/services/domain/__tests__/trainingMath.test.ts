@@ -7,10 +7,13 @@ import {
   calculateTargetLoadFromRpe,
   computeStepOverlapKcal,
   estimateWorkoutCalories,
+  isCardioType,
   isWorkoutAddBackDefaultOn,
   resolveDefaultRestSec,
   rirToRpe,
   rpeToRir,
+  sessionDurationSec,
+  totalCardioSec,
 } from '../trainingMath';
 
 describe('trainingMath domain engine', () => {
@@ -174,5 +177,73 @@ describe('trainingMath domain engine', () => {
     });
     // net MET 4 * 68 kg * 1h * 0.85
     expect(est.estimatedNetKcal).toBe(Math.round(4 * BIOMETRIC_DEFAULTS.currentWeightKg * 0.85));
+  });
+
+  describe('cardio sets', () => {
+    const run = {
+      exerciseId: 'run',
+      exerciseType: 'distance_duration' as const,
+      sets: [
+        { kind: 'N' as const, durationSec: 600, done: true },
+        { kind: 'N' as const, durationSec: 600, done: true },
+        { kind: 'N' as const, durationSec: 600, done: true },
+      ],
+    };
+
+    it('identifies cardio and totals only completed non-warm-up durations', () => {
+      expect(isCardioType('distance_duration')).toBe(true);
+      expect(isCardioType('duration')).toBe(false);
+      const withExtras = {
+        ...run,
+        sets: [
+          ...run.sets,
+          { kind: 'W' as const, durationSec: 300, done: true },
+          { kind: 'N' as const, durationSec: 300, done: false },
+        ],
+      };
+      expect(totalCardioSec([withExtras])).toBe(1800);
+    });
+
+    it('session duration is never shorter than the cardio logged', () => {
+      expect(sessionDurationSec(60, [run])).toBe(1800);
+      expect(sessionDurationSec(2400, [run])).toBe(2400);
+    });
+
+    it('excludes cardio from kg volume', () => {
+      expect(calculateSessionVolumeKg([run], 80)).toBe(0);
+    });
+
+    it('estimates cardio kcal from its duration and MET', () => {
+      const est = estimateWorkoutCalories({
+        startedAt: '2026-12-06T18:00:00.000Z',
+        endedAt: '2026-12-06T18:01:00.000Z',
+        durationSec: 1800,
+        exercises: [run],
+        bodyWeightKg: 80,
+        metByExerciseId: { run: 8 },
+      });
+      // gross 8 * 80 * 0.5 h = 320, net (8 - 1) * 80 * 0.5 = 280, no duty factor for a continuous run
+      expect(est.estimatedGrossKcal).toBe(320);
+      expect(est.estimatedNetKcal).toBe(280);
+      expect(est.avgMet).toBe(8);
+    });
+
+    it('splits a mixed session: cardio by its clock, strength by the remaining time', () => {
+      const lift = {
+        exerciseId: 'a',
+        exerciseType: 'weight_reps' as const,
+        sets: [{ kind: 'N' as const, weightKg: 10, reps: 10, done: true }],
+      };
+      const est = estimateWorkoutCalories({
+        startedAt: '2026-12-06T18:00:00.000Z',
+        endedAt: '2026-12-06T19:00:00.000Z',
+        durationSec: 3600,
+        exercises: [lift, run],
+        bodyWeightKg: 80,
+        metByExerciseId: { a: 5, run: 8 },
+      });
+      // strength: net 4 * 80 * 0.5 h * 0.85 = 136; cardio net 7 * 80 * 0.5 = 280
+      expect(est.estimatedNetKcal).toBe(416);
+    });
   });
 });

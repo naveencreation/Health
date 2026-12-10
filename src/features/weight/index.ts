@@ -11,3 +11,4 @@ export * from './modals/WeightGoalSettingsModal';
 
 export * from './hooks/useWeight';
 export * from './services';
+export * from './components/BmiSection';

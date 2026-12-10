@@ -44,7 +44,7 @@ describe('RestDock', () => {
     expect(getByText(/^1:2[34]$/)).toBeTruthy();
     expect(getByText('RESTING')).toBeTruthy();
     expect(getByText('TAP TO CHANGE')).toBeTruthy();
-    expect(getByText('Swipe the timer sideways to skip the rest.')).toBeTruthy();
+    expect(getByText('Skip to start your next set sooner.')).toBeTruthy();
 
     await fireEvent.press(getByLabelText('Add 15 seconds to rest'));
     expect(baseProps.onAdjust).toHaveBeenCalledWith(15);

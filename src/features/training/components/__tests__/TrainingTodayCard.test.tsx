@@ -14,6 +14,11 @@ jest.mock('@/navigation/OverlayContext', () => ({
   useBackHandler: jest.fn(),
 }));
 
+let mockSelectedDate = '2026-12-10';
+jest.mock('@/context', () => ({
+  useDailyLog: () => ({ selectedDate: mockSelectedDate, todayStr: '2026-12-10' }),
+}));
+
 jest.mock('../../hooks/useTraining', () => ({
   useTraining: () => ({
     sessions: [
@@ -69,6 +74,7 @@ const TEST_SAFE_METRICS = {
 describe('TrainingTodayCard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSelectedDate = '2026-12-10';
   });
 
   it('mirrors the hero state and opens Option B trainingHub on card press', async () => {
@@ -99,5 +105,27 @@ describe('TrainingTodayCard', () => {
       expect(String(node.props?.accessibilityLabel ?? '')).not.toMatch(/Open training/);
       node = node.parent;
     }
+  });
+
+  it('uses date-neutral copy and hides the quick button on a past date', async () => {
+    mockSelectedDate = '2026-12-06';
+    const { getByText, queryByTestId, queryByText } = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <TrainingTodayCard />
+      </SafeAreaProvider>
+    );
+    expect(getByText('Trained · Upper A')).toBeTruthy();
+    expect(queryByText(/Done for today/)).toBeNull();
+    expect(queryByTestId('today-training-quick-btn')).toBeNull();
+  });
+
+  it('says no workout logged on an empty past date', async () => {
+    mockSelectedDate = '2026-12-05';
+    const { getByText } = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <TrainingTodayCard />
+      </SafeAreaProvider>
+    );
+    expect(getByText('No workout logged')).toBeTruthy();
   });
 });

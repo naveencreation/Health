@@ -47,7 +47,20 @@ export const InsightMetricChart: React.FC<InsightMetricChartProps> = ({
 
   const single = (i: number): TooltipSpec | null => {
     const v = values[i];
-    if (v === null || v <= 0) return null;
+    if (v === null || v <= 0) {
+      // A finished day with nothing logged says so, instead of staying blank; future days stay quiet
+      if (i >= series.elapsed) return null;
+      return {
+        title: days[i].tooltipTitle,
+        rows: [
+          {
+            label: METRICS[metric].title,
+            value: formatBucketValue(metric, null),
+            color: Colors.borderMedium,
+          },
+        ],
+      };
+    }
     return {
       title: days[i].tooltipTitle,
       rows: [
@@ -90,7 +103,7 @@ export const InsightMetricChart: React.FC<InsightMetricChartProps> = ({
         goal={goalValue}
         tooltip={i => {
           const total = nums[i];
-          if (!(total > 0)) return null;
+          if (!(total > 0)) return single(i);
           const m = macros[i];
           const sum = m ? m.protein + m.carbs + m.fat : 0;
           if (!m || sum <= 0) return single(i);
@@ -118,7 +131,7 @@ export const InsightMetricChart: React.FC<InsightMetricChartProps> = ({
         goal={goalValue}
         goalLabel={`GOAL ${fmtLitres(goalValue, 2)} L`}
         tooltip={i => {
-          if (!(nums[i] > 0)) return null;
+          if (!(nums[i] > 0)) return single(i);
           const s = split[i];
           if (!s || s.otherMl <= 0) return single(i);
           return {

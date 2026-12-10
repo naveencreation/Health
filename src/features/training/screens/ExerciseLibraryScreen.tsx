@@ -21,7 +21,11 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { HeaderIconButton, SubScreenHeader } from '@/components/profile/ProfileUI';
 import { getExerciseCatalog } from '../data/exerciseCatalog';
 import { MUSCLE_ZONES } from '../data/muscleZones';
-import { applyExerciseVisibility, searchExercises } from '../services/exerciseSearch';
+import {
+  applyExerciseVisibility,
+  countExercisesForMuscles,
+  searchExercises,
+} from '../services/exerciseSearch';
 import { MUSCLE_METADATA } from '../services/muscleAnalytics';
 import { ExerciseRow } from '../components/ExerciseRow';
 import { useTraining } from '../hooks/useTraining';
@@ -287,15 +291,32 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
     return zone ? zone.label : `Area (${muscles.length})`;
   }, [muscles]);
 
+  // Same active filters as the list, so By area counts match what the list shows for that area
   const countFor = useCallback(
     (ms: MuscleId[]) =>
-      allExercises.filter(
-        e =>
-          !e.deleted &&
-          !e.archived &&
-          ms.some(m => e.primaryMuscle === m || e.secondaryMuscles.includes(m))
-      ).length,
-    [allExercises]
+      countExercisesForMuscles(allExercises, ms, {
+        query,
+        equipment,
+        levels,
+        myGymOnly,
+        gym: activeGym,
+        showArchived,
+        noKit,
+        onlyMine,
+        types,
+      }),
+    [
+      allExercises,
+      query,
+      equipment,
+      levels,
+      myGymOnly,
+      activeGym,
+      showArchived,
+      noKit,
+      onlyMine,
+      types,
+    ]
   );
 
   const subtitle =

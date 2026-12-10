@@ -1,4 +1,5 @@
 import {
+  formatTimedSet,
   formatDurationMin,
   formatRestClock,
   formatSessionDate,
@@ -33,5 +34,16 @@ describe('trainingFormat', () => {
     expect(formatRestClock(90)).toBe('1:30');
     expect(formatRestClock(5)).toBe('0:05');
     expect(formatRestClock(-3)).toBe('0:00');
+  });
+});
+
+describe('formatTimedSet', () => {
+  it('shows m:ss, never raw seconds', () => {
+    expect(formatTimedSet({ durationSec: 600 })).toBe('10:00');
+    expect(formatTimedSet({ durationSec: 45 })).toBe('0:45');
+  });
+  it('adds the distance when logged', () => {
+    expect(formatTimedSet({ durationSec: 1500, distanceKm: 5 })).toBe('5 km · 25:00');
+    expect(formatTimedSet({ durationSec: 600, distanceKm: 0 })).toBe('10:00');
   });
 });

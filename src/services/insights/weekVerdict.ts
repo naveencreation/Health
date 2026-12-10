@@ -3,16 +3,17 @@ import { SeriesSummary } from './seriesSummary';
 export interface WeekVerdictInput {
   /** Calorie summary in 'band' mode (null when no meals are logged this week) */
   calorie: SeriesSummary | null;
-  /** Steps per day, Mon-Sun (0 = nothing logged) */
-  stepValues: number[];
-  /** Full weekday names, Mon-Sun */
-  dayNames: string[];
 }
 
 export interface WeekVerdict {
   eyebrow: string;
   headline: string;
   body: string;
+  /**
+   * 'cheer' shows the celebrating mascot; 'none' hides it, because a cheering mascot over a poor
+   * or thin week would be tone-deaf.
+   */
+  mood: 'cheer' | 'none';
 }
 
 /** Index of the single best step day, or null unless at least two days are logged and one wins. */
@@ -24,29 +25,43 @@ export function bestStepDayIndex(stepValues: number[]): number | null {
   return stepValues.indexOf(max);
 }
 
-/** The short, warm sentence at the top of Insights. No medical claims. */
-export function buildWeekVerdict({ calorie, stepValues, dayNames }: WeekVerdictInput): WeekVerdict {
+const pluralDays = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+
+/**
+ * The short, warm sentence at the top of Insights, always about calories. Counts logged days
+ * only: an unlogged day is "not logged", not "missed". No medical claims.
+ */
+export function buildWeekVerdict({ calorie }: WeekVerdictInput): WeekVerdict {
   const eyebrow = 'THIS WEEK';
   if (!calorie) {
     return {
       eyebrow,
       headline: 'Your week starts here',
       body: "Log a meal and I'll track your zone.",
+      mood: 'none',
     };
   }
-  const { hits, elapsed } = calorie;
-  const headline = `In your zone\n${hits} of ${elapsed} days`;
-  const bestIdx = bestStepDayIndex(stepValues);
-
-  let body: string;
-  if (bestIdx !== null && dayNames[bestIdx]) {
-    body = `${dayNames[bestIdx]} was your best step day.`;
-  } else if (elapsed > 0 && hits === elapsed) {
-    body = 'Perfect week so far!';
-  } else if (hits >= elapsed / 2) {
-    body = 'Nice rhythm! Keep it going.';
-  } else {
-    body = 'Small steps count. Tomorrow is a fresh start.';
+  const { hits, logged, completeBuckets, partialToday } = calorie;
+  // Fewer than half of the finished days logged: not enough to score
+  if (partialToday || logged * 2 < completeBuckets) {
+    return {
+      eyebrow,
+      headline: `${pluralDays(logged)} logged`,
+      body: 'Log a few more days and I will show how often you land in your zone.',
+      mood: 'none',
+    };
   }
-  return { eyebrow, headline, body };
+  const headline = `In your zone\n${hits} of ${pluralDays(logged)}`;
+  if (hits === logged) {
+    return { eyebrow, headline, body: 'Every logged day on target!', mood: 'cheer' };
+  }
+  if (hits * 2 >= logged) {
+    return { eyebrow, headline, body: 'Nice rhythm! Keep it going.', mood: 'cheer' };
+  }
+  return {
+    eyebrow,
+    headline,
+    body: 'Small steps count. Tomorrow is a fresh start.',
+    mood: 'none',
+  };
 }

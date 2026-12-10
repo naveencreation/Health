@@ -2,13 +2,13 @@ import { buildWeekBalance, WeekBalanceInput, WEEKLY_WEIGH_INS_TARGET } from '../
 
 const base: WeekBalanceInput = {
   calorieHits: 4,
-  elapsed: 5,
+  calorieLogged: 5,
   proteinAvg: 62,
   proteinTarget: 100,
   waterAvg: 2400,
   waterGoal: 2500,
-  stepAvg: 6400,
-  stepGoal: 8000,
+  stepHits: 2,
+  stepLogged: 4,
   weighInDays: 2,
   hasData: true,
 };
@@ -20,7 +20,7 @@ describe('buildWeekBalance', () => {
     expect(v.calories).toBeCloseTo(0.8);
     expect(v.protein).toBeCloseTo(0.62);
     expect(v.water).toBeCloseTo(0.96);
-    expect(v.steps).toBeCloseTo(0.8);
+    expect(v.steps).toBeCloseTo(0.5);
     expect(v.weighIns).toBeCloseTo(2 / 3);
   });
 
@@ -28,8 +28,8 @@ describe('buildWeekBalance', () => {
     const { axes } = buildWeekBalance({
       ...base,
       proteinAvg: 300,
-      elapsed: 0,
-      stepGoal: 0,
+      calorieLogged: 0,
+      stepLogged: 0,
       weighInDays: 9,
     });
     const v = Object.fromEntries(axes.map(a => [a.id, a.value]));
@@ -42,7 +42,7 @@ describe('buildWeekBalance', () => {
   it('names the strongest and weakest axis', () => {
     const b = buildWeekBalance(base);
     expect(b.strongest.id).toBe('water');
-    expect(b.weakest.id).toBe('protein');
+    expect(b.weakest.id).toBe('steps');
   });
 
   it('passes hasData through', () => {
@@ -54,13 +54,13 @@ describe('weigh-in axis', () => {
   it('fills at the weekly target and caps there', () => {
     const base = {
       calorieHits: 0,
-      elapsed: 0,
+      calorieLogged: 0,
       proteinAvg: 0,
       proteinTarget: 0,
       waterAvg: 0,
       waterGoal: 0,
-      stepAvg: 0,
-      stepGoal: 0,
+      stepHits: 0,
+      stepLogged: 0,
       hasData: true,
     };
     const axis = (weighInDays: number) =>
@@ -68,5 +68,40 @@ describe('weigh-in axis', () => {
     expect(axis(0)).toBe(0);
     expect(axis(WEEKLY_WEIGH_INS_TARGET)).toBe(1);
     expect(axis(WEEKLY_WEIGH_INS_TARGET + 4)).toBe(1);
+  });
+});
+
+describe('filledAxes', () => {
+  it('counts axes above zero so the UI can fall back from the radar', () => {
+    const empty = {
+      calorieHits: 0,
+      calorieLogged: 0,
+      proteinAvg: 0,
+      proteinTarget: 100,
+      waterAvg: 0,
+      waterGoal: 2500,
+      stepHits: 0,
+      stepLogged: 0,
+      weighInDays: 0,
+      hasData: true,
+    };
+    expect(buildWeekBalance(empty).filledAxes).toBe(0);
+    expect(buildWeekBalance({ ...empty, waterAvg: 500, weighInDays: 1 }).filledAxes).toBe(2);
+  });
+
+  it('scores steps by days on goal over logged days, like the Steps details', () => {
+    const b = buildWeekBalance({
+      calorieHits: 0,
+      calorieLogged: 0,
+      proteinAvg: 0,
+      proteinTarget: 0,
+      waterAvg: 0,
+      waterGoal: 0,
+      stepHits: 2,
+      stepLogged: 4,
+      weighInDays: 0,
+      hasData: true,
+    });
+    expect(b.axes.find(a => a.id === 'steps')!.value).toBe(0.5);
   });
 });

@@ -107,8 +107,10 @@ describe('AnalyticsScreen (Insights overview)', () => {
     expect(screen.getByText('Insights')).toBeTruthy();
     expect(screen.getByText('16–22 Nov')).toBeTruthy();
     expect(screen.getByText('THIS WEEK')).toBeTruthy();
+    // Mon and Tue are finished and in the zone; today is still open so it is not counted
     expect(screen.getByText(/In your zone/)).toBeTruthy();
-    expect(screen.getByText('Wednesday was your best step day.')).toBeTruthy();
+    expect(screen.getByText(/2 of 2 days/)).toBeTruthy();
+    expect(screen.getByText('Every logged day on target!')).toBeTruthy();
   });
 
   it('renders four metric cards with values from the logs', async () => {
@@ -119,15 +121,15 @@ describe('AnalyticsScreen (Insights overview)', () => {
     expect(screen.getByText('Water')).toBeTruthy();
     expect(screen.getByText('Weight')).toBeTruthy();
 
-    // calories avg of 1900, 2100, 1800 = 1,933; steps avg of 6200, 9400, 11240 = 8,947
-    expect(screen.getByText('1,933')).toBeTruthy();
-    expect(screen.getByText('3 of 3 days in your zone')).toBeTruthy();
+    // Averages leave today (still open) out: calories 1900, 2100 = 2,000; steps 6200, 9400 = 7,800
+    expect(screen.getByText('2,000')).toBeTruthy();
+    expect(screen.getByText('2 of 2 logged days in your zone')).toBeTruthy();
     expect(screen.getByText('Your zone is your goal, give or take 10%')).toBeTruthy();
-    expect(screen.getByText('8,947')).toBeTruthy();
-    expect(screen.getByText('2 of 3 days at goal')).toBeTruthy();
+    expect(screen.getByText('7,800')).toBeTruthy();
+    expect(screen.getByText('1 of 2 logged days at goal')).toBeTruthy();
     expect(screen.getByText(/km walked/)).toBeTruthy();
-    // water avg 2.6 L with all three days at goal
-    expect(screen.getByText('2.6')).toBeTruthy();
+    // water avg 2.55 L with all three days at goal
+    expect(screen.getByText('2.5')).toBeTruthy();
     expect(screen.getByText('3-day goal streak')).toBeTruthy();
     // latest weigh-in, moving toward the lower target
     expect(screen.getByText('72.2')).toBeTruthy();
@@ -152,9 +154,9 @@ describe('AnalyticsScreen (Insights overview)', () => {
     const screen = await render(<AnalyticsScreen />);
     const mondayCal = screen.getAllByLabelText('Monday 16, 1,900 kcal');
     expect(mondayCal).toHaveLength(1);
-    // The selected state defaults to today (Wednesday)
+    // Nothing is selected by default, so no tooltip is pinned over the charts
     const wed = screen.getAllByLabelText(/^Wednesday 18/);
-    expect(wed.every(n => n.props.accessibilityState?.selected)).toBe(true);
+    expect(wed.some(n => n.props.accessibilityState?.selected)).toBe(false);
 
     await fireEvent.press(screen.getByLabelText('Tuesday 17, 9,400 steps'));
     expect(haptics.selection).toHaveBeenCalled();
@@ -210,13 +212,17 @@ describe('AnalyticsScreen (Insights overview)', () => {
     expect(screen.getByText('Nothing to balance yet')).toBeTruthy();
     expect(screen.getByText('No macros yet')).toBeTruthy();
     expect(screen.getByText(/sync them from Health Connect/)).toBeTruthy();
-    expect(screen.getAllByText('–')).toHaveLength(4);
+    // No grey dash readout; each empty card offers an action instead
+    expect(screen.queryByText('–')).toBeNull();
+    expect(screen.getByLabelText('Log water')).toBeTruthy();
+    expect(screen.getByLabelText('Log weight')).toBeTruthy();
+    expect(screen.getByLabelText('Add steps')).toBeTruthy();
   });
 
   it('renders Strength training MetricCard with PR highlight, under-trained muscles, and heatmap/progress links', async () => {
     const openModal = jest.fn();
     (useOptionalOverlay as jest.Mock).mockReturnValue({ openModal });
-    (useOptionalTraining as jest.Mock).mockReturnValue({
+    const trainingMock = {
       settings: { weeklyWorkoutGoal: 4, muscleSetTarget: 10 },
       customExercises: [],
       sessions: [
@@ -259,20 +265,37 @@ describe('AnalyticsScreen (Insights overview)', () => {
           updatedAt: '2026-11-17T10:45:00.000Z',
         },
       ],
-    });
+    };
+    (useOptionalTraining as jest.Mock).mockReturnValue(trainingMock);
 
     const screen = await render(<AnalyticsScreen />);
     expect(screen.getByText('Strength training')).toBeTruthy();
     expect(screen.getByText(/1 PR · Bench Press \(85 kg × 5\)/)).toBeTruthy();
-    expect(screen.getByText(/Under-trained:/)).toBeTruthy();
+    // One session is too little to call any muscle under-trained
+    expect(screen.queryByText(/Under-trained:/)).toBeNull();
+    expect(screen.getByText(/Log a few more sessions/)).toBeTruthy();
+    expect(screen.getByText('workout this wk · 2400 kg')).toBeTruthy();
+    screen.unmount();
 
-    await fireEvent.press(screen.getByTestId('insights-muscle-heatmap-btn'));
+    const [first] = trainingMock.sessions;
+    (useOptionalTraining as jest.Mock).mockReturnValue({
+      ...trainingMock,
+      sessions: [
+        first,
+        { ...first, id: 'ses_w2', prCount: 0, prRecords: [] },
+        { ...first, id: 'ses_w3', prCount: 0, prRecords: [] },
+      ],
+    });
+    const screen2 = await render(<AnalyticsScreen />);
+    expect(screen2.getByText(/Under-trained:/)).toBeTruthy();
+
+    await fireEvent.press(screen2.getByTestId('insights-muscle-heatmap-btn'));
     expect(openModal).toHaveBeenCalledWith({
       type: 'trainingHub',
       initialScreen: 'muscleHeatmap',
     });
 
-    await fireEvent.press(screen.getByLabelText('Strength training details'));
+    await fireEvent.press(screen2.getByLabelText('Training progress'));
     expect(openModal).toHaveBeenCalledWith({
       type: 'trainingHub',
       initialScreen: 'progress',

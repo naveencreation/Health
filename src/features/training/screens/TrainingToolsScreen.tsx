@@ -73,28 +73,40 @@ export const TrainingToolsScreen: React.FC<TrainingToolsScreenProps> = ({
       : []),
   ];
 
+  // Explicit two-column rows: a width on a StaggerIn child would resolve against its wrapper
+  const toolRows = TOOLS.reduce<(typeof TOOLS)[number][][]>((rows, t, i) => {
+    if (i % 2 === 0) rows.push([t]);
+    else rows[rows.length - 1].push(t);
+    return rows;
+  }, []);
+
   return (
     <View style={styles.container} testID="training-tools-screen">
       {!hideHeader ? <SubScreenHeader title="Tools" backLabel={backLabel} onBack={onBack} /> : null}
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.lead}>12 calculators for your training</Text>
         <StaggerIn style={styles.grid}>
-          {TOOLS.map(t => (
-            <PressableScale
-              key={t.id}
-              onPress={() => onOpenTool?.(t.id)}
-              size="large"
-              style={styles.tool}
-              accessibilityRole="button"
-              accessibilityLabel={`${t.name}, ${t.desc}`}
-              testID={`tool-card-${t.id}`}
-            >
-              <View style={styles.toolIcon}>
-                <Ionicons name={t.icon} size={24} color={Colors.trainingDark} />
-              </View>
-              <Text style={styles.toolName}>{t.name}</Text>
-              <Text style={styles.toolDesc}>{t.desc}</Text>
-            </PressableScale>
+          {toolRows.map(row => (
+            <View key={row[0].id} style={styles.gridRow}>
+              {row.map(t => (
+                <PressableScale
+                  key={t.id}
+                  onPress={() => onOpenTool?.(t.id)}
+                  size="large"
+                  style={styles.tool}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t.name}, ${t.desc}`}
+                  testID={`tool-card-${t.id}`}
+                >
+                  <View style={styles.toolIcon}>
+                    <Ionicons name={t.icon} size={24} color={Colors.trainingDark} />
+                  </View>
+                  <Text style={styles.toolName}>{t.name}</Text>
+                  <Text style={styles.toolDesc}>{t.desc}</Text>
+                </PressableScale>
+              ))}
+              {row.length === 1 ? <View style={styles.toolSpacer} /> : null}
+            </View>
           ))}
         </StaggerIn>
         <PfLabel>MORE FROM TRAINING</PfLabel>
@@ -125,10 +137,11 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginBottom: 12,
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  grid: { gap: 10 },
+  gridRow: { flexDirection: 'row', gap: 10 },
+  toolSpacer: { flex: 1 },
   tool: {
-    width: '48%',
-    flexGrow: 1,
+    flex: 1,
     minHeight: 124,
     padding: 14,
     gap: 4,

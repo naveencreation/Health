@@ -32,6 +32,18 @@ const TONE_MAP: Record<ChipTone, { bg: string; border: string; fg: string }> = {
   muted: { bg: Colors.surfaceInset, border: Colors.border, fg: Colors.textSecondary },
 };
 
+/** Selected state per tone: always a solid fill so it is distinct from the tinted rest state. */
+const SELECTED_TONE_MAP: Record<ChipTone, { bg: string; border: string; fg: string }> = {
+  neutral: { bg: Colors.trainingLight, border: Colors.trainingBorder, fg: Colors.trainingDark },
+  training: { bg: Colors.training, border: Colors.training, fg: Colors.onPrimary },
+  trainingSolid: { bg: Colors.training, border: Colors.training, fg: Colors.onPrimary },
+  primary: { bg: Colors.primary, border: Colors.primary, fg: Colors.onPrimary },
+  protein: { bg: Colors.proteinDark, border: Colors.proteinDark, fg: Colors.onPrimary },
+  warn: { bg: Colors.warningDark, border: Colors.warningDark, fg: Colors.onPrimary },
+  error: { bg: Colors.error, border: Colors.error, fg: Colors.onPrimary },
+  muted: { bg: Colors.textSecondary, border: Colors.textSecondary, fg: Colors.onPrimary },
+};
+
 /** Visual pill stays ~34 px; hitSlop lifts the touch target to 44 px without growing layouts. */
 const CHIP_HIT_SLOP = { top: 5, bottom: 5, left: 4, right: 4 };
 
@@ -47,8 +59,7 @@ export const Chip: React.FC<ChipProps> = ({
   style,
   testID,
 }) => {
-  const effectiveTone: ChipTone = selected && tone === 'neutral' ? 'training' : tone;
-  const palette = TONE_MAP[effectiveTone];
+  const palette = selected ? SELECTED_TONE_MAP[tone] : TONE_MAP[tone];
   const radius = onPress ? ControlRadii.chip : ControlRadii.pill;
 
   const content = (

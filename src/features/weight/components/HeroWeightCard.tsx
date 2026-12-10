@@ -5,6 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useWeight } from '../hooks/useWeight';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
+import { fmtSignedDelta } from '@/utils/format';
+import { kgToDisplay } from '@/utils/units';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 
@@ -18,11 +20,13 @@ const MIN_VISIBLE_PROGRESS_PCT = 4;
 export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({ onOpenUpdateModal, style }) => {
   const {
     unit,
-    hasRecordedWeight,
+    lastWeighInLabel,
+    hasDelta,
+    deltaKg,
+    deltaSinceLabel,
     displayCurrentWeight: displayCurrent,
     displayStartWeight: displayStart,
     displayTargetWeight: displayGoal,
-    displayDelta,
     isLoss,
     isGain,
     progressPercent,
@@ -49,8 +53,11 @@ export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({ onOpenUpdateModa
 
   return (
     <View style={[styles.card, style]}>
-      <Text style={styles.cardTitle}>
-        {hasRecordedWeight ? 'Current' : 'Profile weight (no entry for this date)'}
+      <Text style={styles.cardTitle}>Current weight</Text>
+      <Text style={styles.subtitle}>
+        {lastWeighInLabel
+          ? `Last weigh-in ${lastWeighInLabel}`
+          : 'From your profile. Log a weigh-in to track it.'}
       </Text>
 
       <View style={styles.metricRow}>
@@ -59,36 +66,31 @@ export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({ onOpenUpdateModa
           <Text style={styles.weightUnitText}>{unit}</Text>
         </View>
 
-        <View
-          style={[
-            styles.deltaBadge,
-            isLoss && styles.deltaBadgeLoss,
-            isGain && styles.deltaBadgeGain,
-          ]}
-        >
-          <View
-            style={[
-              styles.deltaIconCircle,
-              isLoss && styles.deltaIconCircleLoss,
-              isGain && styles.deltaIconCircleGain,
-            ]}
-          >
-            <Ionicons name={isGain ? 'chevron-up' : 'chevron-down'} size={12} color="#FFFFFF" />
+        {hasDelta ? (
+          <View style={styles.deltaBadge}>
+            <View
+              style={[
+                styles.deltaIconCircle,
+                isLoss && styles.deltaIconCircleLoss,
+                isGain && styles.deltaIconCircleGain,
+              ]}
+            >
+              <Ionicons name={isGain ? 'chevron-up' : 'chevron-down'} size={12} color="#FFFFFF" />
+            </View>
+            <View>
+              <Text
+                style={[
+                  styles.deltaText,
+                  isLoss && styles.deltaTextLoss,
+                  isGain && styles.deltaTextGain,
+                ]}
+              >
+                {fmtSignedDelta(kgToDisplay(deltaKg, unit), unit)}
+              </Text>
+              <Text style={styles.deltaCaption}>{deltaSinceLabel}</Text>
+            </View>
           </View>
-          <Text
-            style={[
-              styles.deltaText,
-              isLoss && styles.deltaTextLoss,
-              isGain && styles.deltaTextGain,
-            ]}
-          >
-            {isLoss
-              ? `- ${displayDelta} ${unit}`
-              : isGain
-                ? `+ ${displayDelta} ${unit}`
-                : `- 0.0 ${unit}`}
-          </Text>
-        </View>
+        ) : null}
       </View>
 
       <View
@@ -119,9 +121,9 @@ export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({ onOpenUpdateModa
         style={({ pressed }) => [styles.updateButton, pressed && styles.updateButtonPressed]}
         onPress={onOpenUpdateModal}
         accessibilityRole="button"
-        accessibilityLabel="Update weight"
+        accessibilityLabel="Log weigh-in"
       >
-        <Text style={styles.updateButtonText}>Update</Text>
+        <Text style={styles.updateButtonText}>Log weigh-in</Text>
       </Pressable>
     </View>
   );
@@ -146,6 +148,17 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     letterSpacing: -0.3,
     marginBottom: 6,
+  },
+  subtitle: {
+    fontSize: 13,
+    fontFamily: Fonts.urbanist.medium,
+    color: Colors.textSecondary,
+    marginBottom: 6,
+  },
+  deltaCaption: {
+    fontSize: 11,
+    fontFamily: Fonts.urbanist.medium,
+    color: Colors.textSecondary,
   },
   metricRow: {
     flexDirection: 'row',

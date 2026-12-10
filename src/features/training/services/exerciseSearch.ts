@@ -168,3 +168,38 @@ export function searchExercises(opts: SearchExercisesOptions): ExerciseDefinitio
   );
   return scored.map(item => item.ex);
 }
+
+export interface ExerciseCountFilters extends Omit<
+  SearchExercisesOptions,
+  'exercises' | 'muscles'
+> {
+  /** Library-only extras that the library list also applies on top of searchExercises. */
+  noKit?: boolean;
+  onlyMine?: boolean;
+  types?: string[];
+  showArchived?: boolean;
+}
+
+/**
+ * The one definition of "how many exercises match" for a set of muscles under the active filters.
+ * The library list, its By area sheet and Pick by muscle all count with it so numbers agree.
+ */
+export function countExercisesForMuscles(
+  exercises: ExerciseDefinition[],
+  muscles: MuscleId[],
+  filters: ExerciseCountFilters = {}
+): number {
+  const { noKit, onlyMine, types, showArchived, ...search } = filters;
+  return searchExercises({
+    ...search,
+    exercises,
+    muscles,
+    includeArchived: showArchived || search.includeArchived,
+  }).filter(
+    ex =>
+      (!showArchived || ex.archived) &&
+      (!noKit || ex.equipment === 'Bodyweight') &&
+      (!onlyMine || ex.isCustom) &&
+      (!types || types.length === 0 || types.includes(ex.exerciseType))
+  ).length;
+}

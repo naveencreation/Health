@@ -4,9 +4,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { Ionicons } from '@expo/vector-icons';
+import { ActionIcons } from '@/theme/icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { HeroWeightCard } from '../components/HeroWeightCard';
+import { BmiSection } from '../components/BmiSection';
 import { WeightHistoryCard } from '../components/WeightHistoryCard';
 import type { WeightHistoryRow } from '../services/weightHistory';
 import { useUndoToast } from '@/hooks/useUndoToast';
@@ -87,7 +89,7 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
             accessibilityRole="button"
             accessibilityLabel="Back to today dashboard"
           >
-            <Ionicons name="arrow-back" size={20} color={Colors.iconNavy} />
+            <Ionicons name={ActionIcons.back} size={20} color={Colors.iconNavy} />
           </Pressable>
         </View>
 
@@ -130,6 +132,8 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
             setIsLogModalVisible(true);
           }}
         />
+
+        <BmiSection />
 
         <WeightHistoryCard
           onEditEntry={handleEditEntry}

@@ -32,6 +32,7 @@ describe('weightHistoryRows', () => {
     const rows = weightHistoryRows(logs, 84);
     expect(rows.map(r => r.id)).toEqual(['c', 'b', 'a']);
     expect(rows.map(r => r.deltaKg)).toEqual([-0.6, -0.2, -3]);
+    expect(rows.map(r => r.isFirstEver)).toEqual([false, false, true]);
   });
 
   test('the oldest row has no delta without a start weight', () => {
@@ -63,9 +64,9 @@ describe('weightHistoryRows', () => {
 describe('groupWeightRowsByDate', () => {
   test('groups rows by day and keeps the order', () => {
     const rows = [
-      { id: 'c', date: '2026-11-02', weightKg: 80, deltaKg: 0 },
-      { id: 'b', date: '2026-11-02', weightKg: 80, deltaKg: 0 },
-      { id: 'a', date: '2026-11-01', weightKg: 80, deltaKg: 0 },
+      { id: 'c', date: '2026-11-02', weightKg: 80, deltaKg: 0, isFirstEver: false },
+      { id: 'b', date: '2026-11-02', weightKg: 80, deltaKg: 0, isFirstEver: false },
+      { id: 'a', date: '2026-11-01', weightKg: 80, deltaKg: 0, isFirstEver: false },
     ];
     const groups = groupWeightRowsByDate(rows);
     expect(groups.map(g => [g.dateStr, g.entries.map(e => e.id)])).toEqual([

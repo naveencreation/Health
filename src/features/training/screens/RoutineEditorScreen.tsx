@@ -329,6 +329,11 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
   };
 
   const estimatedMin = estimateRoutineMinutes(exercises);
+  const saveBlocker = !name.trim()
+    ? 'Name your routine to save'
+    : exercises.length === 0
+      ? 'Add an exercise to save'
+      : null;
   const planIdx = exercises.findIndex(r => r.rowId === planRowId);
   const planRow = planIdx >= 0 ? exercises[planIdx] : null;
   const planRowName = planRow
@@ -590,12 +595,18 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
           <Text style={styles.footerSub} testID="routine-estimate">
             {estimatedMin > 0 ? `About ${estimatedMin} min` : 'Add exercises to see the time'}
           </Text>
+          {saveBlocker ? (
+            <Text style={styles.footerReason} testID="routine-save-reason">
+              {saveBlocker}
+            </Text>
+          ) : null}
         </View>
         <View style={styles.footerBtn}>
           <Button
             variant="training"
             label="Save routine"
             onPress={handleSave}
+            disabled={saveBlocker !== null}
             fullWidth
             testID="routine-save-btn"
           />
@@ -933,6 +944,7 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.border,
   },
   footerTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.textPrimary },
+  footerReason: { fontFamily: Fonts.urbanist.semiBold, fontSize: 12, color: Colors.warningDark },
   footerSub: { fontFamily: Fonts.urbanist.medium, fontSize: 12, color: Colors.textSecondary },
   footerBtn: { width: 148 },
   pickerLayer: {

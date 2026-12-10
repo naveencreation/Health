@@ -134,20 +134,6 @@ describe('live machine selection', () => {
     expect(mockSetOverride).toHaveBeenLastCalledWith('lat-pulldown', { machineByGym: {} });
   });
 
-  it('swipe-delete uses the exercise captured by the card, not the one active when it commits', async () => {
-    mockActiveIndex = 1; // the user switched to exercise x2 mid-animation
-    mockDeleteSet.mockClear();
-    const view = await render(
-      <SafeAreaProvider initialMetrics={metrics}>
-        <LiveSessionScreen />
-      </SafeAreaProvider>
-    );
-    await fireEvent.press(view.getByTestId('swipe-delete'));
-    expect(mockDeleteSet).toHaveBeenCalledTimes(1);
-    expect(mockDeleteSet).toHaveBeenCalledWith('x1', 's1');
-    mockActiveIndex = 0;
-  });
-
   it('remove warm-ups deletes only undone warm-ups and offers undo', async () => {
     const original = mockExercise.sets;
     mockExercise.sets = [

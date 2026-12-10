@@ -2,13 +2,23 @@ import { useMemo } from 'react';
 import { resolveGoals } from '@/services/domain/goals';
 import { useDailyLog, useGoals } from '@/context';
 import { kgToDisplay } from '@/utils/units';
+import { fmtShortDate } from '@/utils/format';
 import { computeBmi, getBmiCategory, type BmiCategory } from '@/services/domain/bmi';
+import {
+  startWeightKg as resolveStartWeightKg,
+  weighInsNewestFirst,
+} from '@/services/domain/weight';
 
 export interface UseWeightReturn {
   date: string;
   unit: 'kg' | 'lbs';
+  /** Latest weigh-in; the profile weight only when nothing was ever logged */
   currentWeightKg: number;
   hasRecordedWeight: boolean;
+  /** "1 Oct", the date of the latest weigh-in; null when none */
+  lastWeighInLabel: string | null;
+  /** Number of logged weigh-ins */
+  weighInCount: number;
   startWeightKg: number;
   targetWeightKg: number;
   displayCurrentWeight: string;
@@ -16,69 +26,46 @@ export interface UseWeightReturn {
   displayTargetWeight: string;
   displayDelta: string;
   progressPercent: number;
+  /** Change against the weigh-in before the latest; 0 with fewer than two */
   deltaKg: number;
+  /** True when there are two or more weigh-ins to compare */
+  hasDelta: boolean;
+  /** "since 30 Sep": the date of the weigh-in the change is measured from */
+  deltaSinceLabel: string | null;
   isLoss: boolean;
   isGain: boolean;
   /** null when no height is on file */
   bmi: number | null;
   bmiCategory: BmiCategory | null;
+  heightCm: number | null;
 }
 
 /**
  * Domain-specific hook encapsulating weight metrics, BMI calculation,
- * progress toward target weight, delta vs previous weigh-in, and logging actions.
+ * progress toward target weight and the change since the previous weigh-in.
+ * "Current" always means the latest weigh-in, whatever day is selected.
  */
 export function useWeight(): UseWeightReturn {
-  const { currentLog, dailyLogs, selectedDate } = useDailyLog();
-
+  const { dailyLogs, selectedDate } = useDailyLog();
   const { userGoals } = useGoals();
 
   const unit: 'kg' | 'lbs' = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
-
-  const logForDate = dailyLogs?.[selectedDate] || currentLog;
   const goals = resolveGoals(userGoals);
-  const currentWeightRaw = logForDate?.weightKg ?? goals.currentWeightKg;
-  const currentWeightKg = Math.round(currentWeightRaw * 100) / 100;
 
-  const startWeightRaw = goals.startWeightKg;
-  const targetWeightRaw = goals.targetWeightKg;
+  const weighIns = useMemo(() => weighInsNewestFirst(dailyLogs), [dailyLogs]);
+  const latest = weighIns[0] ?? null;
+  const previous = weighIns[1] ?? null;
 
-  const startWeightKg = Math.round(startWeightRaw * 10) / 10;
-  const targetWeightKg = Math.round(targetWeightRaw * 10) / 10;
+  const currentWeightKg = Math.round((latest?.kg ?? goals.currentWeightKg) * 100) / 100;
+  const startWeightKg = Math.round(resolveStartWeightKg(dailyLogs, userGoals) * 10) / 10;
+  const targetWeightKg = Math.round(goals.targetWeightKg * 10) / 10;
 
   const displayCurrentWeight = kgToDisplay(currentWeightKg, unit).toFixed(1);
   const displayStartWeight = kgToDisplay(startWeightKg, unit).toFixed(1);
   const displayTargetWeight = kgToDisplay(targetWeightKg, unit).toFixed(1);
 
-  const weightEntries = useMemo(() => {
-    return Array.isArray(logForDate?.weightEntries) ? logForDate.weightEntries : [];
-  }, [logForDate?.weightEntries]);
-
-  const deltaKg = useMemo(() => {
-    if (weightEntries.length > 1) {
-      const diff = weightEntries[0].weightKg - weightEntries[1].weightKg;
-      return Math.round(diff * 10) / 10;
-    }
-
-    const sortedDates = Object.keys(dailyLogs || {})
-      .filter(
-        d =>
-          d < selectedDate &&
-          typeof dailyLogs[d]?.weightKg === 'number' &&
-          dailyLogs[d]!.weightKg! > 0
-      )
-      .sort((a, b) => b.localeCompare(a));
-
-    if (sortedDates.length > 0) {
-      const prevDayWeight = dailyLogs[sortedDates[0]].weightKg!;
-      const diff = currentWeightKg - prevDayWeight;
-      return Math.round(diff * 10) / 10;
-    }
-
-    const diffFromStart = currentWeightKg - startWeightKg;
-    return Math.round(diffFromStart * 10) / 10;
-  }, [weightEntries, dailyLogs, selectedDate, currentWeightKg, startWeightKg]);
-
+  const hasDelta = latest !== null && previous !== null;
+  const deltaKg = hasDelta ? Math.round((latest.kg - previous.kg) * 10) / 10 : 0;
   const displayDelta = kgToDisplay(Math.abs(deltaKg), unit).toFixed(1);
   const isLoss = deltaKg < 0;
   const isGain = deltaKg > 0;
@@ -87,27 +74,26 @@ export function useWeight(): UseWeightReturn {
     const totalSpan = Math.abs(startWeightKg - targetWeightKg);
     if (totalSpan === 0) return 100;
 
-    let completed = 0;
-    if (startWeightKg >= targetWeightKg) {
-      completed = startWeightKg - currentWeightKg;
-    } else {
-      completed = currentWeightKg - startWeightKg;
-    }
+    const completed =
+      startWeightKg >= targetWeightKg
+        ? startWeightKg - currentWeightKg
+        : currentWeightKg - startWeightKg;
 
     const pct = Math.round((completed / totalSpan) * 100);
     return Math.max(0, Math.min(100, pct));
   }, [startWeightKg, targetWeightKg, currentWeightKg]);
 
-  const heightCm = userGoals.heightCm;
+  const heightCm = userGoals.heightCm || null;
   const bmi = useMemo(() => computeBmi(currentWeightKg, heightCm), [currentWeightKg, heightCm]);
-
   const bmiCategory = useMemo(() => (bmi === null ? null : getBmiCategory(bmi)), [bmi]);
 
   return {
     date: selectedDate,
     unit,
     currentWeightKg,
-    hasRecordedWeight: typeof logForDate?.weightKg === 'number',
+    hasRecordedWeight: latest !== null,
+    lastWeighInLabel: latest ? fmtShortDate(latest.date) : null,
+    weighInCount: weighIns.length,
     startWeightKg,
     targetWeightKg,
     displayCurrentWeight,
@@ -116,9 +102,12 @@ export function useWeight(): UseWeightReturn {
     displayDelta,
     progressPercent,
     deltaKg,
+    hasDelta,
+    deltaSinceLabel: hasDelta ? `since ${fmtShortDate(previous.date)}` : null,
     isLoss,
     isGain,
     bmi,
     bmiCategory,
+    heightCm,
   };
 }

@@ -1,5 +1,5 @@
 import type { DailyLog, UserGoals } from '@/types';
-import { buildMetricSeries } from '../metricSeries';
+import { buildMetricComparison, buildMetricSeries } from '../metricSeries';
 import type { MetricSeriesContext } from '@/services/insights/metricSeries.types';
 import { buildPeriodRange } from '@/services/insights/periodRange';
 
@@ -128,5 +128,57 @@ describe('buildMetricSeries', () => {
         false
       );
     });
+  });
+});
+
+describe('buildMetricComparison', () => {
+  const prevRange = buildPeriodRange('weekly', -1, TODAY, logs);
+
+  it('compares the finished days with the same days of last week', () => {
+    // Mon 2 Nov and Tue 3 Nov are finished; today (Wed) is left out
+    const prevLogs = {
+      ...logs,
+      '2026-10-26': log('2026-10-26', { steps: 4500 }),
+      '2026-10-27': log('2026-10-27', { steps: 4500 }),
+      // A day after the compared span must not count
+      '2026-10-30': log('2026-10-30', { steps: 20000 }),
+    };
+    const c = buildMetricComparison(
+      'steps',
+      range,
+      buildPeriodRange('weekly', -1, TODAY, prevLogs),
+      { ...ctx(), dailyLogs: prevLogs }
+    );
+    expect(c?.text).toBe('Up 33% vs the same days last week');
+  });
+
+  it('has nothing to compare when no day has finished yet', () => {
+    const monday = buildPeriodRange('weekly', 0, '2026-11-02', logs);
+    expect(
+      buildMetricComparison('steps', monday, buildPeriodRange('weekly', -1, '2026-11-02', logs), {
+        ...ctx(),
+        todayStr: '2026-11-02',
+      })
+    ).toBeNull();
+  });
+
+  it('uses the plain label for a finished past week', () => {
+    const past = buildPeriodRange('weekly', -1, TODAY, logs);
+    const before = buildPeriodRange('weekly', -2, TODAY, logs);
+    const c = buildMetricComparison('steps', past, before, ctx());
+    expect(c === null || c.text.endsWith('previous week')).toBe(true);
+    expect(prevRange.days).toHaveLength(7);
+  });
+});
+
+describe('weight series last weigh-in', () => {
+  it('finds the last weigh-in even from an earlier period', () => {
+    const next = buildPeriodRange('weekly', 0, '2026-11-20', logs);
+    const s = buildMetricSeries('weight', next.days, {
+      ...ctx(),
+      todayStr: '2026-11-20',
+    });
+    expect(s.hasData).toBe(false);
+    expect(s.weight.lastWeighIn).toEqual({ weightKg: 80, dateStr: '2026-11-02' });
   });
 });

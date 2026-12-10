@@ -24,9 +24,12 @@ import { KcalExplainerSheet } from '../components/KcalExplainerSheet';
 import { BodyMap } from '../components/BodyMap';
 import { useTraining } from '../hooks/useTraining';
 import { useTrainingSession } from '../hooks/useTrainingSession';
-import { buildWeeklyWorkoutBuckets } from '../services/trainingAnalytics';
+import {
+  buildWeeklyWorkoutBuckets,
+  computeWeeklyTrainingStreak,
+} from '../services/trainingAnalytics';
 import { formatRestClock, formatVolume } from '../services/trainingFormat';
-import { pickFinishHeadline, trainingDayStreak } from '../services/finishHeadline';
+import { pickFinishHeadline } from '../services/finishHeadline';
 import {
   MuscleId,
   PrRecordKind,
@@ -155,17 +158,20 @@ export const WorkoutCompleteScreen: React.FC = () => {
     return withThis > without && withThis === goal;
   }, [session, sessions, settings.weeklyWorkoutGoal]);
   const celebrate = prs.length > 0 || hitWeeklyGoal;
-  const streakDays = useMemo(
+  const streakWeeks = useMemo(
     () =>
       session
-        ? trainingDayStreak([...sessions.filter(s => s.id !== session.id), session], session.date)
+        ? computeWeeklyTrainingStreak(
+            [...sessions.filter(s => s.id !== session.id), session],
+            Math.max(1, settings.weeklyWorkoutGoal || 3)
+          )
         : 0,
-    [session, sessions]
+    [session, sessions, settings.weeklyWorkoutGoal]
   );
   const headline = pickFinishHeadline({
     prCount: prs.length,
     weeklyGoalReached: hitWeeklyGoal,
-    streakDays,
+    streakWeeks,
   });
   const [confettiTrigger, setConfettiTrigger] = useState(0);
   const celebratedRef = useRef(false);

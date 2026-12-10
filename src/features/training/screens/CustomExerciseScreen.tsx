@@ -20,6 +20,7 @@ import {
   TrackingType,
 } from '../types/training.types';
 import { haptics } from '@/utils/haptics';
+import { useDiscardGuard } from '../hooks/useDiscardGuard';
 
 const EQUIPMENT_CHOICES: EquipmentType[] = [
   'Dumbbell',
@@ -90,6 +91,23 @@ export const CustomExerciseScreen: React.FC<CustomExerciseScreenProps> = ({
 
   const [nameError, setNameError] = useState<string | null>(null);
 
+  const guard = useDiscardGuard(
+    JSON.stringify([
+      name,
+      trackingType,
+      primaryMuscle,
+      equipment,
+      isCompound,
+      stepsText,
+      aliasText,
+      [...secondary].sort(),
+      level,
+      zoneId,
+    ]),
+    onBack,
+    'exercise'
+  );
+
   const handleSave = () => {
     const cleanName = name.trim().slice(0, 150);
     if (!cleanName) {
@@ -135,6 +153,7 @@ export const CustomExerciseScreen: React.FC<CustomExerciseScreenProps> = ({
     };
     saveCustomExercise(exercise);
     onSaved?.(exercise);
+    guard.markSaved();
     onBack();
   };
 
@@ -142,7 +161,7 @@ export const CustomExerciseScreen: React.FC<CustomExerciseScreenProps> = ({
     <View style={styles.root} testID="custom-exercise-screen">
       <SubScreenHeader
         title={initialExercise ? 'Edit custom exercise' : 'New custom exercise'}
-        onBack={onBack}
+        onBack={guard.requestBack}
         backLabel={backLabel}
       />
 
@@ -354,6 +373,7 @@ export const CustomExerciseScreen: React.FC<CustomExerciseScreenProps> = ({
           testID="custom-ex-save-btn"
         />
       </ScrollView>
+      {guard.modal}
     </View>
   );
 };

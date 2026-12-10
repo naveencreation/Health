@@ -1,7 +1,8 @@
 import { Colors } from '@/theme/colors';
 import { fmtCompact, fmtInt, fmtLitres } from '@/utils/format';
 import type { InsightMetric, MetricSeries } from './metricSeries.types';
-import type { GoalRule } from './seriesSummary';
+import type { GoalRule, SeriesSummary } from './seriesSummary';
+import { WEEKLY_WEIGH_INS_TARGET } from './weekBalance';
 
 /**
  * How each goal metric counts a day as met: calories sit in a band around the goal, steps and
@@ -107,6 +108,8 @@ export interface DetailTile {
   label: string;
   value: string;
   unit?: string;
+  /** Colours the value: 'good' is the direction the user wants, 'bad' the opposite (weight only) */
+  tone?: 'good' | 'bad';
 }
 
 /** A chart bucket is a day, or a calendar month in the yearly view. */
@@ -118,10 +121,15 @@ export interface DetailContext {
   bucket: BucketName;
   /** The logged (positive) bucket values, oldest first */
   logged: number[];
+  /** Selected timeframe; the weigh-in tile reads against a weekly target only in the week view */
+  timeframe?: 'weekly' | 'monthly' | 'yearly';
 }
 
+/** Logged-bucket denominator: "/4 logged". Hidden when nothing is logged (no "/0"). */
+const outOfLogged = (s: SeriesSummary | null) => (s ? `/${s.logged} logged` : undefined);
+
 const goalTiles = (
-  series: { summary: MetricSeries['summary'] },
+  series: { summary: SeriesSummary | null },
   bucket: BucketName,
   best: string,
   bestUnit?: string
@@ -129,42 +137,57 @@ const goalTiles = (
   const s = series.summary;
   return [
     { label: `Best ${bucket}`, value: s ? best : '–', unit: s ? bestUnit : undefined },
-    { label: `Goal ${bucket}s`, value: String(s?.hits ?? 0), unit: `/${s?.elapsed ?? 0}` },
+    { label: `Goal ${bucket}s`, value: s ? String(s.hits) : '–', unit: outOfLogged(s) },
   ];
 };
 
-/** The three tiles above a metric's chart in its detail screen. */
+/** The three tiles above a metric's chart in its detail screen. Every numeric tile carries a unit. */
 export function buildDetailTiles(series: MetricSeries, ctx: DetailContext): DetailTile[] {
   const { avg, bucket, logged } = ctx;
   const s = series.summary;
+  const avgLabel = s?.partialToday ? 'So far today' : 'Average';
   switch (series.metric) {
     case 'calories':
       return [
         {
-          label: 'Average',
+          label: avgLabel,
           value: avg === null ? '–' : fmtInt(avg),
           unit: avg === null ? undefined : 'kcal',
         },
-        { label: 'Highest', value: s ? fmtInt(s.max) : '–' },
-        { label: 'In zone', value: String(s?.hits ?? 0), unit: `/${s?.elapsed ?? 0}` },
+        { label: 'Highest', value: s ? fmtInt(s.max) : '–', unit: s ? 'kcal' : undefined },
+        { label: 'In zone', value: s ? String(s.hits) : '–', unit: outOfLogged(s) },
       ];
     case 'steps':
       return [
-        { label: 'Average', value: avg === null ? '–' : fmtInt(avg) },
-        ...goalTiles(series, bucket, s ? fmtInt(s.max) : '–'),
+        {
+          label: avgLabel,
+          value: avg === null ? '–' : fmtInt(avg),
+          unit: avg === null ? undefined : 'steps',
+        },
+        ...goalTiles(series, bucket, s ? fmtInt(s.max) : '–', 'steps'),
       ];
     case 'water':
       return [
         {
-          label: 'Average',
+          label: avgLabel,
           value: avg === null ? '–' : fmtLitres(avg, 1),
           unit: avg === null ? undefined : 'L',
         },
         ...goalTiles(series, bucket, s ? fmtLitres(s.max, 1) : '–', 'L'),
       ];
     case 'weight': {
-      const { netChangeKg, unitFactor, unit, loggedCount } = series.weight;
+      const { netChangeKg, unitFactor, unit, loggedCount, targetKg, currentKg } = series.weight;
       const latest = logged.length ? logged[logged.length - 1] : null;
+      let tone: DetailTile['tone'];
+      if (
+        netChangeKg !== null &&
+        Math.abs(netChangeKg) >= 0.05 &&
+        targetKg !== undefined &&
+        currentKg !== null
+      ) {
+        const wantsLoss = targetKg < currentKg;
+        tone = (wantsLoss ? netChangeKg < 0 : netChangeKg > 0) ? 'good' : 'bad';
+      }
       return [
         {
           label: 'Latest',
@@ -178,8 +201,13 @@ export function buildDetailTiles(series: MetricSeries, ctx: DetailContext): Deta
               ? '–'
               : `${netChangeKg > 0 ? '+' : netChangeKg < 0 ? '−' : ''}${Math.abs(netChangeKg * unitFactor).toFixed(1)}`,
           unit: netChangeKg === null ? undefined : unit,
+          tone,
         },
-        { label: 'Weigh-ins', value: String(loggedCount), unit: `/${series.elapsed}` },
+        {
+          label: 'Weigh-ins',
+          value: String(loggedCount),
+          unit: ctx.timeframe === 'weekly' ? `of ${WEEKLY_WEIGH_INS_TARGET} a week` : 'logged',
+        },
       ];
     }
   }

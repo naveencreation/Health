@@ -17,6 +17,9 @@ export interface ConfirmSheetProps {
   busy?: boolean;
   /** M10: the confirm is a press-and-hold button (use for irreversible discards). */
   holdToConfirm?: boolean;
+  /** A middle option (shown under the primary confirm, above cancel); switches to a stacked layout. */
+  extraLabel?: string;
+  onExtra?: () => void;
   onConfirm: () => void;
   onCancel: () => void;
   testID?: string;
@@ -32,41 +35,71 @@ export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
   destructive = false,
   busy = false,
   holdToConfirm = false,
+  extraLabel,
+  onExtra,
   onConfirm,
   onCancel,
   testID,
 }) => (
   <BottomSheet visible={visible} onClose={onCancel} title={title} testID={testID}>
     <Text style={styles.body}>{body}</Text>
-    <View style={styles.row}>
-      <View style={styles.col}>
+    {extraLabel && onExtra ? (
+      <View style={styles.stack}>
+        <Button
+          variant={destructive ? 'danger' : 'training'}
+          label={confirmLabel}
+          onPress={onConfirm}
+          disabled={busy}
+          fullWidth
+          testID={testID ? `${testID}-confirm` : undefined}
+        />
         <Button
           variant="secondary"
+          label={extraLabel}
+          onPress={onExtra}
+          disabled={busy}
+          fullWidth
+          testID={testID ? `${testID}-extra` : undefined}
+        />
+        <Button
+          variant="ghost"
           label={cancelLabel}
           onPress={onCancel}
+          fullWidth
           testID={testID ? `${testID}-cancel` : undefined}
         />
       </View>
-      <View style={styles.col}>
-        {holdToConfirm ? (
-          <HoldToConfirm
-            label={confirmLabel}
-            onConfirm={onConfirm}
-            color={destructive ? Colors.error : Colors.training}
-            disabled={busy}
-            testID={testID ? `${testID}-confirm` : undefined}
-          />
-        ) : (
+    ) : (
+      <View style={styles.row}>
+        <View style={styles.col}>
           <Button
-            variant={destructive ? 'danger' : 'training'}
-            label={confirmLabel}
-            onPress={onConfirm}
-            disabled={busy}
-            testID={testID ? `${testID}-confirm` : undefined}
+            variant="secondary"
+            label={cancelLabel}
+            onPress={onCancel}
+            testID={testID ? `${testID}-cancel` : undefined}
           />
-        )}
+        </View>
+        <View style={styles.col}>
+          {holdToConfirm ? (
+            <HoldToConfirm
+              label={confirmLabel}
+              onConfirm={onConfirm}
+              color={destructive ? Colors.error : Colors.training}
+              disabled={busy}
+              testID={testID ? `${testID}-confirm` : undefined}
+            />
+          ) : (
+            <Button
+              variant={destructive ? 'danger' : 'training'}
+              label={confirmLabel}
+              onPress={onConfirm}
+              disabled={busy}
+              testID={testID ? `${testID}-confirm` : undefined}
+            />
+          )}
+        </View>
       </View>
-    </View>
+    )}
   </BottomSheet>
 );
 
@@ -84,5 +117,8 @@ const styles = StyleSheet.create({
   },
   col: {
     flex: 1,
+  },
+  stack: {
+    gap: 10,
   },
 });

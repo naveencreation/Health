@@ -1,5 +1,6 @@
 import type { DailyLog, UserGoals } from '@/types';
 import type { SeriesSummary } from './seriesSummary';
+import type { LastWeighIn } from './lastWeighIn';
 
 export type InsightMetric = 'calories' | 'steps' | 'water' | 'weight';
 
@@ -62,6 +63,8 @@ export interface WeightSeries extends SeriesBase {
     netChangeKg: number | null;
     targetKg?: number;
     loggedCount: number;
+    /** Latest weigh-in on or before today, even from an earlier period (null when none ever) */
+    lastWeighIn: LastWeighIn | null;
   };
 }
 

@@ -1,6 +1,3 @@
-import { parseDateString, toDateString } from '@/utils/dateUtils';
-import { WorkoutSession } from '../types/training.types';
-
 export type FinishHeadlineKey = 'pr' | 'goal' | 'streak' | 'bank';
 
 export interface FinishHeadline {
@@ -11,28 +8,16 @@ export interface FinishHeadline {
   body: string;
 }
 
-/** Days in a row (ending on `endDate`) that have at least one saved session. */
-export function trainingDayStreak(sessions: WorkoutSession[], endDate: string): number {
-  const days = new Set(sessions.filter(s => !s.deleted).map(s => s.date));
-  let streak = 0;
-  const cursor = parseDateString(endDate);
-  while (days.has(toDateString(cursor))) {
-    streak++;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  return streak;
-}
-
 /**
  * The finish headline, first match wins: a new personal record, the weekly goal reached, a streak
- * of three or more days, otherwise the default.
+ * of two or more weeks that met the weekly goal, otherwise the default.
  */
 export function pickFinishHeadline(input: {
   prCount: number;
   weeklyGoalReached: boolean;
-  streakDays: number;
+  streakWeeks: number;
 }): FinishHeadline {
-  const { prCount, weeklyGoalReached, streakDays } = input;
+  const { prCount, weeklyGoalReached, streakWeeks } = input;
   if (prCount > 0) {
     return {
       key: 'pr',
@@ -52,12 +37,12 @@ export function pickFinishHeadline(input: {
       body: 'You hit the sessions you set out to do this week.',
     };
   }
-  if (streakDays >= 3) {
+  if (streakWeeks >= 2) {
     return {
       key: 'streak',
       pill: null,
       headline: 'Streak alive',
-      body: `${streakDays} days in a row. The hard part is not stopping.`,
+      body: `${streakWeeks} weeks in a row hitting your weekly goal. The hard part is not stopping.`,
     };
   }
   return {

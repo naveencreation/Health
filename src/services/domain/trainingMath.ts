@@ -86,7 +86,38 @@ export interface MathSetInput {
   kind: 'N' | 'W' | 'D' | 'F';
   weightKg?: number;
   reps?: number;
+  durationSec?: number;
   done?: boolean;
+}
+
+/** Cardio is the duration-based "distance and time" type (runs, rows, rides). Planks are not. */
+export function isCardioType(exerciseType: string | undefined): boolean {
+  return exerciseType === 'distance_duration';
+}
+
+/** Total seconds of the completed cardio sets (warm-ups excluded, like every working total). */
+export function totalCardioSec(
+  exercises: { exerciseType: string; sets: MathSetInput[] }[]
+): number {
+  let total = 0;
+  for (const ex of exercises) {
+    if (!isCardioType(ex.exerciseType)) continue;
+    for (const s of ex.sets) {
+      if (s.done && s.kind !== 'W') total += Math.max(0, Math.round(Number(s.durationSec) || 0));
+    }
+  }
+  return total;
+}
+
+/**
+ * Session length: the elapsed clock, but never less than the cardio time actually logged
+ * (a 30 minute run ticked off in one minute is still a 30 minute session).
+ */
+export function sessionDurationSec(
+  elapsedSec: number,
+  exercises: { exerciseType: string; sets: MathSetInput[] }[]
+): number {
+  return Math.max(Math.round(Number(elapsedSec) || 0), totalCardioSec(exercises));
 }
 
 export function calculateSetVolumeKg(
@@ -255,14 +286,26 @@ export function estimateWorkoutCalories(
   const durSec = Math.max(0, Number(input.durationSec) || 0);
   const hours = durSec / 3600;
 
-  let totalCompletedSets = 0;
-  const completedPerEx = input.exercises.map(ex => {
-    const doneSets = ex.sets.filter(s => s.done).length;
-    totalCompletedSets += doneSets;
-    return { ex, doneSets };
-  });
+  // Cardio is paid by the clock it ran for; strength shares the remaining time by completed sets
+  const cardioSec = Math.min(durSec, totalCardioSec(input.exercises));
+  const strengthHours = Math.max(0, durSec - cardioSec) / 3600;
 
-  if (totalCompletedSets === 0 || durSec === 0) {
+  let totalCompletedSets = 0;
+  const strengthPerEx: { ex: MathSessionExerciseInput; doneSets: number }[] = [];
+  const cardioPerEx: { ex: MathSessionExerciseInput; sec: number }[] = [];
+  let anyDone = false;
+  for (const ex of input.exercises) {
+    const doneSets = ex.sets.filter(st => st.done).length;
+    if (doneSets > 0) anyDone = true;
+    if (isCardioType(ex.exerciseType)) {
+      cardioPerEx.push({ ex, sec: totalCardioSec([ex]) });
+    } else {
+      totalCompletedSets += doneSets;
+      strengthPerEx.push({ ex, doneSets });
+    }
+  }
+
+  if (!anyDone || durSec === 0) {
     return {
       estimatedGrossKcal: 0,
       estimatedNetKcal: 0,
@@ -276,14 +319,27 @@ export function estimateWorkoutCalories(
   let weightedNetKcal = 0;
   let weightedGrossKcal = 0;
 
-  for (const { ex, doneSets } of completedPerEx) {
-    if (doneSets === 0) continue;
+  for (const { ex, doneSets } of strengthPerEx) {
+    if (doneSets === 0 || totalCompletedSets === 0) continue;
     const grossMet = input.metByExerciseId[ex.exerciseId] ?? 5.0;
     const netMet = Math.max(0, grossMet - 1.0);
-    const shareHours = hours * (doneSets / totalCompletedSets);
+    const shareHours = strengthHours * (doneSets / totalCompletedSets);
     weightedGrossMetSum += grossMet * (doneSets / totalCompletedSets);
     weightedGrossKcal += grossMet * bw * shareHours * STRENGTH_DUTY_FACTOR;
     weightedNetKcal += netMet * bw * shareHours * STRENGTH_DUTY_FACTOR;
+  }
+
+  for (const { ex, sec } of cardioPerEx) {
+    if (sec === 0) continue;
+    const grossMet = input.metByExerciseId[ex.exerciseId] ?? 7.0;
+    const netMet = Math.max(0, grossMet - 1.0);
+    const exHours = sec / 3600;
+    weightedGrossKcal += grossMet * bw * exHours;
+    weightedNetKcal += netMet * bw * exHours;
+  }
+  if (cardioSec > 0) {
+    // Time-weighted average MET across the whole session
+    weightedGrossMetSum = hours > 0 ? weightedGrossKcal / (bw * hours) : 0;
   }
 
   const estimatedGrossKcal = Math.round(weightedGrossKcal);

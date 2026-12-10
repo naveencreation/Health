@@ -21,36 +21,25 @@ export interface TrainingOnboardingScreenProps {
 const STEPS = ['welcome', 'places', 'goal'] as const;
 type StepId = (typeof STEPS)[number];
 
-const PLACES = [
-  {
-    id: 'gym_commercial',
-    icon: 'barbell-outline',
-    label: 'Commercial gym',
-    sub: 'Barbells, machines, cables',
-  },
-  {
-    id: 'gym_home_db',
-    icon: 'home-outline',
-    label: 'Home with dumbbells',
-    sub: 'A pair of dumbbells and your body',
-  },
-  {
-    id: 'gym_bodyweight',
-    icon: 'body-outline',
-    label: 'Bodyweight only',
-    sub: 'No equipment at all',
-  },
-] as const;
+const PRESET_META: Record<string, { icon: keyof typeof Ionicons.glyphMap; sub: string }> = {
+  'Commercial gym': { icon: 'barbell-outline', sub: 'Barbells, machines, cables' },
+  'Home: dumbbells': { icon: 'home-outline', sub: 'A pair of dumbbells and your body' },
+  'Bodyweight only': { icon: 'body-outline', sub: 'No equipment at all' },
+  Custom: { icon: 'fitness-outline', sub: 'Your own setup' },
+};
 
 /** First run inside Training: welcome, place, weekly goal. Full screen, skippable, shown once. */
 export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> = ({ onDone }) => {
   const { settings, updateSettings, gymProfiles, setActiveGymId, activeGym } = useTraining();
+  const places = gymProfiles.filter(g => !g.deleted);
+  // Choices stay local until the final CTA; Skip and back discard them.
+  const [placeId, setPlaceId] = useState(activeGym.id);
+  const [goal, setGoal] = useState(settings.weeklyWorkoutGoal);
   const prefs = useLocalStore(prefsStore);
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotionPref();
   const [i, setI] = useState(0);
   const step: StepId = STEPS[i];
-  const goal = settings.weeklyWorkoutGoal;
   const last = i === STEPS.length - 1;
 
   const prevI = useRef(0);
@@ -83,12 +72,16 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
   }));
   const artStyle = useAnimatedStyle(() => ({ opacity: art.value }));
 
-  const finish = () => {
+  const finish = (commit = false) => {
+    if (commit) {
+      if (placeId !== activeGym.id && places.some(g => g.id === placeId)) setActiveGymId(placeId);
+      if (goal !== settings.weeklyWorkoutGoal) updateSettings({ weeklyWorkoutGoal: goal });
+    }
     prefs.update(cur => ({ ...cur, onboardingDone: true }));
     onDone();
   };
   const back = () => setI(cur => Math.max(0, cur - 1));
-  const onBack = () => (i > 0 ? back() : finish());
+  const onBack = () => (i > 0 ? back() : finish(false));
 
   return (
     <Modal visible animationType="fade" statusBarTranslucent onRequestClose={onBack}>
@@ -120,7 +113,7 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
             ))}
           </View>
           <PressableScale
-            onPress={finish}
+            onPress={() => finish(false)}
             style={styles.skip}
             accessibilityRole="button"
             accessibilityLabel="Skip"
@@ -147,25 +140,26 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
               <View style={styles.gap}>
                 <Text style={styles.h1}>Where do you train?</Text>
                 <Text style={styles.p}>
-                  Your equipment decides which exercises you see. Add more places later.
+                  Your equipment decides which exercises you see. You can add more places later.
                 </Text>
-                {PLACES.filter(p => gymProfiles.some(g => g.id === p.id)).map(p => {
-                  const on = activeGym.id === p.id;
+                {places.map(g => {
+                  const on = placeId === g.id;
+                  const meta = PRESET_META[g.preset] ?? PRESET_META.Custom;
                   return (
                     <PressableScale
-                      key={p.id}
+                      key={g.id}
                       size="large"
-                      onPress={() => setActiveGymId(p.id)}
+                      onPress={() => setPlaceId(g.id)}
                       style={[styles.place, on && styles.placeOn]}
                       accessibilityRole="radio"
                       accessibilityState={{ selected: on }}
-                      accessibilityLabel={p.label}
-                      testID={`onb-place-${p.id}`}
+                      accessibilityLabel={g.name}
+                      testID={`onb-place-${g.id}`}
                     >
-                      <Ionicons name={p.icon} size={24} color={Colors.trainingDark} />
+                      <Ionicons name={meta.icon} size={24} color={Colors.trainingDark} />
                       <View style={styles.flex1}>
-                        <Text style={styles.placeName}>{p.label}</Text>
-                        <Text style={styles.placeSub}>{p.sub}</Text>
+                        <Text style={styles.placeName}>{g.name}</Text>
+                        <Text style={styles.placeSub}>{meta.sub}</Text>
                       </View>
                       <Ionicons
                         name={on ? 'radio-button-on' : 'radio-button-off'}
@@ -195,7 +189,7 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
                   {[1, 2, 3, 4, 5, 6, 7].map(d => (
                     <PressableScale
                       key={d}
-                      onPress={() => updateSettings({ weeklyWorkoutGoal: d })}
+                      onPress={() => setGoal(d)}
                       style={[styles.day, d === goal && styles.dayOn]}
                       accessibilityRole="button"
                       accessibilityLabel={`${d} days a week`}
@@ -213,7 +207,7 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
 
         <PressableScale
           size="large"
-          onPress={() => (last ? finish() : setI(i + 1))}
+          onPress={() => (last ? finish(true) : setI(i + 1))}
           style={styles.next}
           accessibilityRole="button"
           accessibilityLabel={last ? 'Start training' : 'Continue'}

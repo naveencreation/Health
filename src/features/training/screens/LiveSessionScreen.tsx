@@ -12,6 +12,7 @@ import { haptics } from '@/utils/haptics';
 import { calculateSessionVolumeKg } from '@/services/domain/trainingMath';
 import { displayToKg, WeightUnit } from '@/utils/units';
 import { getCatalogExerciseById, getExerciseCatalog } from '../data/exerciseCatalog';
+import { isFilledUntickedSet, markFilledSetsDonePatches } from '../services/finishSets';
 import { applyExerciseVisibility } from '../services/exerciseSearch';
 import { calculateBarbellPlates } from '../services/plateCalculator';
 import { getSupersetBadges } from '../services/supersetHelpers';
@@ -225,9 +226,6 @@ export const LiveSessionScreen: React.FC = () => {
     },
     [deleteSet, showUndo]
   );
-  // The card passes the exercise uid captured at swipe time, not whichever is active ~380 ms later
-  const swipeDeleteSet = deleteSetWithUndo;
-
   const handleSetRowLayout = useCallback((setId: string, y: number) => {
     setRowYRef.current[setId] = y;
   }, []);
@@ -369,8 +367,26 @@ export const LiveSessionScreen: React.FC = () => {
 
   if (!draft) return null;
 
+  const filledUnticked = draft.exercises.reduce(
+    (sum, ex) => sum + ex.sets.filter(isFilledUntickedSet).length,
+    0
+  );
+
+  const finishWithFilledSets = () => {
+    setFinishConfirmVisible(false);
+    const nowIso = new Date().toISOString();
+    for (const fix of markFilledSetsDonePatches(draft.exercises, nowIso)) {
+      updateSet(fix.exUid, fix.setId, fix.patch);
+    }
+    void runFinish();
+  };
+
   const requestFinish = () => {
     if (finishing) return;
+    if (filledUnticked > 0) {
+      setFinishConfirmVisible(true);
+      return;
+    }
     const total = draft.exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
     const done = draft.exercises.reduce((sum, ex) => sum + ex.sets.filter(s => s.done).length, 0);
     if (done > 0 && total - done > 0) {
@@ -554,7 +570,6 @@ export const LiveSessionScreen: React.FC = () => {
                     onApplyProgression={applyProgression}
                     onOpenKeypad={openKeypad}
                     onOpenSetMenu={openSetMenu}
-                    onDeleteSet={swipeDeleteSet}
                     onPressPlates={setPlateModalWeightKg}
                     onSetRowLayout={handleSetRowLayout}
                     onToggleDone={toggleDone}
@@ -767,12 +782,29 @@ export const LiveSessionScreen: React.FC = () => {
       <ConfirmSheet
         visible={finishConfirmVisible}
         title="Finish workout?"
-        body={`${unfinishedCount} ${unfinishedCount === 1 ? 'set is' : 'sets are'} not completed. They won't be saved.`}
-        confirmLabel="Finish"
+        body={
+          filledUnticked > 0
+            ? `${filledUnticked} ${filledUnticked === 1 ? 'set has' : 'sets have'} numbers but ${filledUnticked === 1 ? 'was' : 'were'} not ticked. Empty sets are dropped.`
+            : `${unfinishedCount} ${unfinishedCount === 1 ? 'set is' : 'sets are'} not completed. They won't be saved.`
+        }
+        confirmLabel={filledUnticked > 0 ? 'Mark filled sets done and finish' : 'Finish'}
+        extraLabel={filledUnticked > 0 ? 'Finish without them' : undefined}
+        onExtra={
+          filledUnticked > 0
+            ? () => {
+                setFinishConfirmVisible(false);
+                void runFinish();
+              }
+            : undefined
+        }
         cancelLabel="Keep going"
         busy={finishing}
         onCancel={() => setFinishConfirmVisible(false)}
         onConfirm={() => {
+          if (filledUnticked > 0) {
+            finishWithFilledSets();
+            return;
+          }
           setFinishConfirmVisible(false);
           void runFinish();
         }}

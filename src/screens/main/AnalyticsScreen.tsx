@@ -7,11 +7,11 @@ import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { useDailyLog, useGoals } from '@/context';
 import { haptics } from '@/utils/haptics';
-import { buildPeriodRange, defaultSelectedIndex } from '@/services/insights/periodRange';
-import { buildMetricSeries } from '@/features/insights';
+import { buildPeriodRange } from '@/services/insights/periodRange';
+import { buildMetricComparison, buildMetricSeries } from '@/features/insights';
 import type { InsightMetric } from '@/services/insights/metricSeries.types';
 import { buildWeekVerdict } from '@/services/insights/weekVerdict';
-import { buildWeekBalance, BalanceAxisId } from '@/services/insights/weekBalance';
+import { buildWeekBalance, BalanceAxisId, MIN_RADAR_AXES } from '@/services/insights/weekBalance';
 import { METRICS } from '@/services/insights/metricRegistry';
 import { buildOverviewTrend } from '@/services/insights/metricTrend';
 import { ATWATER } from '@/services/domain/nutritionMath';
@@ -32,6 +32,8 @@ import { useScrollRestore } from '@/hooks/useScrollRestore';
 import { InsightHeroCard } from '@/components/report/InsightHeroCard';
 import { MetricCard } from '@/components/report/MetricCard';
 import { RadarChart } from '@/components/report/RadarChart';
+import { BalanceBars } from '@/components/report/BalanceBars';
+import { MONTH_NAMES, parseDateString } from '@/utils/dateUtils';
 import { MacroDonut } from '@/components/report/MacroDonut';
 import { InsightMetricChart } from '@/components/report/InsightMetricChart';
 import { fmtInt, fmtLitres } from '@/utils/format';
@@ -44,7 +46,8 @@ export interface AnalyticsScreenProps {
   onScrollPositionChange?: (offset: number) => void;
 }
 
-const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
+/** Muscle-balance notes need a few sessions of history before they mean anything. */
+const MIN_SESSIONS_FOR_BALANCE = 3;
 
 const BALANCE_ICON: Record<BalanceAxisId, React.ComponentProps<typeof Ionicons>['name']> = {
   calories: 'flame',
@@ -78,7 +81,8 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
   );
 
   // One selected day drives all the charts
-  const [selectedIndex, setSelectedIndex] = useState(() => defaultSelectedIndex(range, todayStr));
+  // Nothing is selected until the user taps a day, so no tooltip sits over the chart by default
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   const [detailMetric, setDetailMetric] = useState<InsightMetric | null>(null);
   // The detail screen slides over the charts; Android back slides it out
@@ -93,13 +97,14 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
   const steps = useMemo(() => buildMetricSeries('steps', range.days, ctx), [range.days, ctx]);
   const water = useMemo(() => buildMetricSeries('water', range.days, ctx), [range.days, ctx]);
   const weight = useMemo(() => buildMetricSeries('weight', range.days, ctx), [range.days, ctx]);
-  const prevCalories = useMemo(
-    () => buildMetricSeries('calories', prevRange.days, ctx),
-    [prevRange.days, ctx]
+  // Like-for-like comparison against last week (the same finished days), shared with Details
+  const calChange = useMemo(
+    () => buildMetricComparison('calories', range, prevRange, ctx),
+    [range, prevRange, ctx]
   );
-  const prevSteps = useMemo(
-    () => buildMetricSeries('steps', prevRange.days, ctx),
-    [prevRange.days, ctx]
+  const stepChange = useMemo(
+    () => buildMetricComparison('steps', range, prevRange, ctx),
+    [range, prevRange, ctx]
   );
 
   const changeWeek = (delta: number) => {
@@ -107,9 +112,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
     if (next === periodOffset) return;
     haptics.selection();
     setPeriodOffset(next);
-    setSelectedIndex(
-      defaultSelectedIndex(buildPeriodRange('weekly', next, todayStr, {}), todayStr)
-    );
+    setSelectedIndex(null);
   };
 
   const handleSelect = useCallback((i: number) => {
@@ -123,12 +126,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
     detailStack.open('detail');
   };
 
-  const dayNames = range.days.map(d => d.dayName.split(' ')[0]);
-  const verdict = buildWeekVerdict({
-    calorie: calories.summary,
-    stepValues: steps.values.map(v => v ?? 0),
-    dayNames,
-  });
+  const verdict = buildWeekVerdict({ calorie: calories.summary });
 
   const chartProps = {
     days: range.days,
@@ -144,19 +142,19 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
   const w = weight.weight;
   const balance = buildWeekBalance({
     calorieHits: calS?.hits ?? 0,
-    elapsed: calS?.elapsed ?? 0,
+    calorieLogged: calS?.logged ?? 0,
     proteinAvg: calories.protein?.avg ?? 0,
     proteinTarget: calories.protein?.target ?? 0,
     waterAvg: waterS?.avg ?? 0,
     waterGoal: water.goal ?? 0,
-    stepAvg: stepS?.avg ?? 0,
-    stepGoal: steps.goal ?? 0,
+    stepHits: stepS?.hits ?? 0,
+    stepLogged: stepS?.logged ?? 0,
     weighInDays: w.loggedCount,
     hasData: calories.hasData || steps.hasData || water.hasData || weight.hasData,
   });
 
-  const calOverview = buildOverviewTrend(calories, prevCalories, periodOffset === 0);
-  const stepOverview = buildOverviewTrend(steps, prevSteps, periodOffset === 0);
+  const calOverview = buildOverviewTrend(calories, calChange, periodOffset === 0);
+  const stepOverview = buildOverviewTrend(steps, stepChange, periodOffset === 0);
   const waterOverview = buildOverviewTrend(water, null, periodOffset === 0);
   const weightOverview = buildOverviewTrend(weight, null, periodOffset === 0);
 
@@ -166,6 +164,28 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
   const heightCm = userGoals.heightCm;
   const bmi = computeBmi(currentKg, heightCm);
   const weakest = balance.weakest;
+  const lastWeighIn = w.lastWeighIn;
+  const lastWeighInDate = lastWeighIn
+    ? (() => {
+        const d = parseDateString(lastWeighIn.dateStr);
+        return `${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0, 3)}`;
+      })()
+    : null;
+  const weightEmpty = weight.hasData
+    ? null
+    : {
+        message: lastWeighIn
+          ? `Last weigh-in: ${toUnit(lastWeighIn.weightKg)} ${u}`
+          : METRICS.weight.empty.message,
+        hint: lastWeighIn
+          ? `On ${lastWeighInDate}. No weigh-in this week yet.`
+          : METRICS.weight.empty.hint,
+        action: {
+          label: 'Log weight',
+          onPress: () => overlay?.openModal({ type: 'weightTracker' }),
+          color: Colors.weight,
+        },
+      };
 
   const trainingInsights = useMemo(() => {
     if (!training) return null;
@@ -230,7 +250,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
         <View style={styles.weekPill}>
           <Pressable
             onPress={() => changeWeek(-1)}
-            hitSlop={HIT_SLOP_10}
+            style={styles.weekChevron}
             accessibilityRole="button"
             accessibilityLabel="Previous week"
           >
@@ -242,7 +262,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
           <Pressable
             onPress={() => changeWeek(1)}
             disabled={!range.canGoForward}
-            hitSlop={HIT_SLOP_10}
+            style={styles.weekChevron}
             accessibilityRole="button"
             accessibilityLabel="Next week"
             accessibilityState={{ disabled: !range.canGoForward }}
@@ -250,7 +270,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
             <Ionicons
               name="chevron-forward"
               size={16}
-              color={range.canGoForward ? Colors.textPrimary : Colors.borderMedium}
+              color={range.canGoForward ? Colors.textPrimary : Colors.textLight}
             />
           </Pressable>
         </View>
@@ -297,17 +317,21 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
                 }
           }
         >
-          <RadarChart
-            axes={balance.axes.map(a => ({ label: a.label, value: a.value }))}
-            entranceKey={`week-${periodOffset}`}
-          />
+          {balance.filledAxes >= MIN_RADAR_AXES ? (
+            <RadarChart
+              axes={balance.axes.map(a => ({ label: a.label, value: a.value }))}
+              entranceKey={`week-${periodOffset}`}
+            />
+          ) : (
+            <BalanceBars axes={balance.axes.map(a => ({ label: a.label, value: a.value }))} />
+          )}
         </MetricCard>
 
         <MetricCard
           title="Calories"
           description={`${range.label} · goal ${fmtInt(calories.goal ?? 0)} kcal`}
           value={calS ? fmtInt(calS.avg) : '–'}
-          unit="kcal avg / day"
+          unit={calS?.partialToday ? 'kcal so far today' : 'kcal avg / day'}
           trend={calOverview.trend}
           note={calOverview.note}
           empty={calories.hasData ? null : METRICS.calories.empty}
@@ -360,10 +384,21 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
           title="Steps"
           description={`${range.label} · goal ${fmtInt(steps.goal ?? 0)}`}
           value={stepS ? fmtInt(stepS.avg) : '–'}
-          unit="avg / day"
+          unit={stepS?.partialToday ? 'steps so far today' : 'steps avg / day'}
           trend={stepOverview.trend}
           note={stepOverview.note}
-          empty={steps.hasData ? null : METRICS.steps.empty}
+          empty={
+            steps.hasData
+              ? null
+              : {
+                  ...METRICS.steps.empty,
+                  action: {
+                    label: 'Add steps',
+                    onPress: () => overlay?.openModal({ type: 'stepTracker' }),
+                    color: Colors.steps,
+                  },
+                }
+          }
           onDetails={() => openDetails('steps')}
         >
           <InsightMetricChart series={steps} {...chartProps} />
@@ -373,10 +408,21 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
           title="Water"
           description={`${range.label} · goal ${fmtLitres(water.goal ?? 0, 2)} L`}
           value={waterS ? fmtLitres(waterS.avg, 1) : '–'}
-          unit="L avg / day"
+          unit={waterS?.partialToday ? 'L so far today' : 'L avg / day'}
           trend={waterOverview.trend}
           note={waterOverview.note}
-          empty={water.hasData ? null : METRICS.water.empty}
+          empty={
+            water.hasData
+              ? null
+              : {
+                  ...METRICS.water.empty,
+                  action: {
+                    label: 'Log water',
+                    onPress: () => overlay?.openModal({ type: 'waterTracker' }),
+                    color: Colors.water,
+                  },
+                }
+          }
           onDetails={() => openDetails('water')}
         >
           <InsightMetricChart series={water} {...chartProps} />
@@ -391,7 +437,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
           unit={`${u}${bmi !== null && weight.hasData ? ` · BMI ${bmi}` : ''}`}
           trend={weightOverview.trend}
           note={weightOverview.note}
-          empty={weight.hasData ? null : METRICS.weight.empty}
+          empty={weightEmpty}
           onDetails={() => openDetails('weight')}
         >
           <InsightMetricChart series={weight} {...chartProps} />
@@ -402,7 +448,11 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
             title="Strength training"
             description={`Target ${training.settings.weeklyWorkoutGoal} sessions / wk · ${trainingInsights.totalCount} all-time`}
             value={String(trainingInsights.workoutsInRange)}
-            unit={`workouts this wk · ${kgToDisplay(trainingInsights.volumeInRange, u)} ${u}`}
+            unit={`${trainingInsights.workoutsInRange === 1 ? 'workout' : 'workouts'} this wk${
+              trainingInsights.volumeInRange > 0
+                ? ` · ${kgToDisplay(trainingInsights.volumeInRange, u)} ${u}`
+                : ''
+            }`}
             trend={
               trainingInsights.prsInRange > 0
                 ? {
@@ -421,16 +471,18 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
                   : null
             }
             note={
-              trainingInsights.underTrained.length > 0
-                ? `Under-trained: ${trainingInsights.underTrained
-                    .slice(0, 3)
-                    .map(m => m.label)
-                    .join(', ')}${
-                    trainingInsights.underTrained.length > 3
-                      ? ` +${trainingInsights.underTrained.length - 3}`
-                      : ''
-                  }`
-                : 'All muscle groups on track this week'
+              trainingInsights.totalCount < MIN_SESSIONS_FOR_BALANCE
+                ? 'Log a few more sessions to see your muscle balance'
+                : trainingInsights.underTrained.length > 0
+                  ? `Under-trained: ${trainingInsights.underTrained
+                      .slice(0, 3)
+                      .map(m => m.label)
+                      .join(', ')}${
+                      trainingInsights.underTrained.length > 3
+                        ? ` +${trainingInsights.underTrained.length - 3}`
+                        : ''
+                    }`
+                  : 'All muscle groups on track this week'
             }
             empty={
               trainingInsights.totalCount > 0
@@ -440,6 +492,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
                     hint: 'Start from Gym & Training on Today to log workouts and PRs.',
                   }
             }
+            detailsLabel="Training progress"
             onDetails={() => overlay?.openModal({ type: 'trainingHub', initialScreen: 'progress' })}
           >
             {trainingInsights.totalCount > 0 ? (
@@ -560,14 +613,19 @@ const styles = StyleSheet.create({
   weekPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
+    gap: 0,
+    paddingHorizontal: 2,
     borderRadius: 999,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
     elevation: 0,
+  },
+  weekChevron: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   weekText: {
     fontFamily: Fonts.urbanist.extraBold,

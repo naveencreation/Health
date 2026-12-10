@@ -1,3 +1,4 @@
+import { isCardioType } from '@/services/domain/trainingMath';
 import { ExerciseDefinition, MuscleId, WorkoutSession } from '../types/training.types';
 
 export interface MuscleMeta {
@@ -89,6 +90,8 @@ export function computeMuscleStats(
     const inWindow = startMs >= cutoffMs;
 
     for (const ex of session.exercises) {
+      // Cardio is timed, not a muscle working set
+      if (isCardioType(ex.exerciseType)) continue;
       const workingCount = ex.sets.filter(s => s.done && s.kind !== 'W').length;
       if (workingCount === 0) continue;
 

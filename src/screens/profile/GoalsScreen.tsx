@@ -25,6 +25,8 @@ import {
   type GoalsFormValues,
 } from '@/services/domain/goalsForm';
 import { planFor, toGoalType, isTeen as isTeenAge, type GoalType } from '@/services/domain/plan';
+import { displayToKg, kgToDisplay } from '@/utils/units';
+import { latestWeighIn, weighInDiffersFromProfile } from '@/services/domain/weight';
 import { ATWATER, balancedCarbsG, macroKcal } from '@/services/domain/nutritionMath';
 
 interface GoalsScreenProps {
@@ -41,9 +43,12 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
     []
   );
 
-  const { logWeight, todayStr } = useDailyLog();
+  const { logWeight, todayStr, dailyLogs } = useDailyLog();
+  const lastWeighIn = useMemo(() => latestWeighIn(dailyLogs), [dailyLogs]);
   const unit = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
   const [form, setForm] = useState<GoalsFormValues>(() => toGoalsForm(userGoals, unit));
+  const typedWeight = parseDecimal(form.weight);
+  const formWeightKg = typedWeight ? displayToKg(typedWeight, unit) : userGoals.currentWeightKg;
   const [dirty, setDirty] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -130,9 +135,16 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
       return;
     }
     const { currentWeightKg, ...rest } = validGoals;
-    updateGoals({ ...rest, goal: activePreset });
-    // Weight goes through the weight log so it gets an entry like any other weigh-in
-    if (Math.abs(currentWeightKg - userGoals.currentWeightKg) >= 0.05) {
+    const weightChanged = Math.abs(currentWeightKg - userGoals.currentWeightKg) >= 0.05;
+    // Taking the last weigh-in as the plan weight needs no second entry for the same value
+    const matchesLastWeighIn = lastWeighIn && Math.abs(lastWeighIn.kg - currentWeightKg) < 0.05;
+    updateGoals({
+      ...rest,
+      ...(weightChanged && matchesLastWeighIn ? { currentWeightKg: lastWeighIn.kg } : {}),
+      goal: activePreset,
+    });
+    // Any other new weight goes through the weight log so it gets an entry like any weigh-in
+    if (weightChanged && !matchesLastWeighIn) {
       logWeight(currentWeightKg, todayStr);
     }
     setDirty(false);
@@ -532,7 +544,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Current Weight</Text>
-              <Text style={styles.fieldSub}>Used for baseline BMR</Text>
+              <Text style={styles.fieldSub}>Your plan's weight, used for calories</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -549,6 +561,22 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             <Text style={styles.fieldUnit}>{unit}</Text>
           </View>
           {fieldError('weight')}
+          {lastWeighIn && weighInDiffersFromProfile(lastWeighIn, formWeightKg) ? (
+            <Pressable
+              style={styles.weighInHint}
+              onPress={() => {
+                setForm(f => ({ ...f, weight: kgToDisplay(lastWeighIn.kg, unit).toFixed(1) }));
+                setDirty(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Last weigh-in ${kgToDisplay(lastWeighIn.kg, unit).toFixed(1)} ${unit}. Use this as your plan weight`}
+            >
+              <Text style={styles.weighInHintText}>
+                Last weigh-in {kgToDisplay(lastWeighIn.kg, unit).toFixed(1)} {unit} ·{' '}
+                <Text style={styles.weighInHintAction}>Use this</Text>
+              </Text>
+            </Pressable>
+          ) : null}
 
           <View style={styles.fieldDivider} />
 
@@ -850,6 +878,20 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 15,
     color: Colors.textPrimary,
+  },
+  weighInHint: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  weighInHintText: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  weighInHintAction: {
+    fontFamily: Fonts.urbanist.semiBold,
+    color: Colors.primaryDark,
   },
   fieldSub: {
     fontFamily: Fonts.urbanist.regular,

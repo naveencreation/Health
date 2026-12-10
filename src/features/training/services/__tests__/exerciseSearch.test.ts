@@ -1,5 +1,9 @@
 import { getExerciseCatalog } from '../../data/exerciseCatalog';
-import { applyExerciseVisibility, searchExercises } from '../exerciseSearch';
+import {
+  applyExerciseVisibility,
+  countExercisesForMuscles,
+  searchExercises,
+} from '../exerciseSearch';
 
 describe('exerciseSearch', () => {
   const catalog = getExerciseCatalog();
@@ -97,5 +101,26 @@ describe('exerciseSearch', () => {
       beginnerFirst: true,
     });
     expect(queryRes[0].id).toBe('bench-press');
+  });
+});
+
+describe('countExercisesForMuscles', () => {
+  const all = getExerciseCatalog();
+  const bodyweightGym = { equipment: ['Bodyweight'] } as never;
+
+  it('matches the list length for the same muscles and filters', () => {
+    const filters = { myGymOnly: true, gym: bodyweightGym };
+    expect(countExercisesForMuscles(all, ['chest'], filters)).toBe(
+      searchExercises({ exercises: all, muscles: ['chest'], ...filters }).length
+    );
+  });
+
+  it('honours the gym filter so a filtered count is not larger than the unfiltered one', () => {
+    const open = countExercisesForMuscles(all, ['chest']);
+    const gymOnly = countExercisesForMuscles(all, ['chest'], {
+      myGymOnly: true,
+      gym: bodyweightGym,
+    });
+    expect(gymOnly).toBeLessThan(open);
   });
 });

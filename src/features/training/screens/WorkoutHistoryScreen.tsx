@@ -16,7 +16,8 @@ import { CalendarMonth, MonthCalendar } from '../components/MonthCalendar';
 import { useTraining } from '../hooks/useTraining';
 import { useOptionalStartWorkout } from '../hooks/useStartWorkout';
 import { defaultBackdatedTime } from '../services/backdate';
-import { formatSessionDate, formatVolume } from '../services/trainingFormat';
+import { sessionDurationSec } from '@/services/domain/trainingMath';
+import { formatSessionDate, formatTimedSet, formatVolume } from '../services/trainingFormat';
 import { SessionExercise, WorkoutSession } from '../types/training.types';
 
 export interface WorkoutHistoryScreenProps {
@@ -38,7 +39,7 @@ const inMonth = (sessions: WorkoutSession[], c: CalendarMonth) => {
 
 const totals = (list: WorkoutSession[]) => ({
   n: list.length,
-  sec: list.reduce((a, s) => a + (s.durationSec || 0), 0),
+  sec: list.reduce((a, s) => a + sessionDurationSec(s.durationSec || 0, s.exercises), 0),
   sets: list.reduce((a, s) => a + (s.completedSets || 0), 0),
   volumeKg: list.reduce((a, s) => a + (Number(s.totalVolumeKg) || 0), 0),
 });
@@ -64,7 +65,7 @@ function topSetText(ex: SessionExercise, unit: WeightUnit): string {
     }
   }
   if (!best) return '';
-  if (best.durationSec && !best.reps) return `${best.durationSec} s`;
+  if (best.durationSec && !best.reps) return formatTimedSet(best);
   if (best.weightKg) {
     const w = unit === 'lbs' ? best.weightKg * 2.20462 : best.weightKg;
     return `${+w.toFixed(1)} ${unit === 'lbs' ? 'lb' : 'kg'} × ${best.reps ?? 0}`;
@@ -176,7 +177,9 @@ export const WorkoutHistoryScreen: React.FC<WorkoutHistoryScreenProps> = ({
           <Text style={styles.wmeta}>{meta}</Text>
           <View style={styles.wtime}>
             <Ionicons name="time-outline" size={13} color={Colors.textMuted} />
-            <Text style={styles.wmeta}>{Math.round(s.durationSec / 60)} min</Text>
+            <Text style={styles.wmeta}>
+              {Math.round(sessionDurationSec(s.durationSec, s.exercises) / 60)} min
+            </Text>
           </View>
           <View style={styles.wlines}>
             {lines.map(ex => {

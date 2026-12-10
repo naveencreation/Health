@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { resolveGoals } from '@/services/domain/goals';
+import { currentWeightKg as resolveCurrentWeightKg } from '@/services/domain/weight';
 import {
   StyleSheet,
   View,
@@ -37,6 +37,9 @@ export interface LogWeightScreenProps {
   onClose: () => void;
 }
 
+/** Chips are 36 px tall; 4 px above and below makes the 44 px target */
+const CHIP_HIT_SLOP = { top: 4, bottom: 4, left: 0, right: 0 };
+
 const QUICK_TAGS = ['Morning fasted', 'Post workout', 'Pre meal', 'Evening'];
 
 export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
@@ -57,7 +60,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     currentLog,
     todayStr,
   } = useDailyLog();
-  const { userGoals, updateGoals } = useGoals();
+  const { userGoals } = useGoals();
 
   const yesterdayStr = useMemo(() => {
     const d = parseDateString(todayStr);
@@ -73,7 +76,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
 
   const [unit, setUnit] = useState<'kg' | 'lbs'>(userGoals.weightUnit || 'kg');
   const [weightKg, setWeightKg] = useState<number>(() => {
-    return initialWeight ?? currentLog?.weightKg ?? resolveGoals(userGoals).currentWeightKg;
+    return initialWeight ?? currentLog?.weightKg ?? resolveCurrentWeightKg(dailyLogs, userGoals);
   });
 
   const [selectedTag, setSelectedTag] = useState<string>('');
@@ -123,7 +126,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
             setCustomNote('');
           }
         } else {
-          const fallbackKg = currentLog?.weightKg ?? resolveGoals(userGoals).currentWeightKg;
+          const fallbackKg = currentLog?.weightKg ?? resolveCurrentWeightKg(dailyLogs, userGoals);
           setWeightKg(fallbackKg);
           setSelectedTag('');
           setCustomNote('');
@@ -137,7 +140,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
 
   useEffect(() => {
     const startingKg =
-      initialWeight ?? currentLog?.weightKg ?? resolveGoals(userGoals).currentWeightKg;
+      initialWeight ?? currentLog?.weightKg ?? resolveCurrentWeightKg(dailyLogs, userGoals);
     setWeightKg(startingKg);
     setUnit(userGoals.weightUnit || 'kg');
 
@@ -295,7 +298,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
     if (isManualInput && !finishManualInput()) return;
     setUnit(newUnit);
     setIsManualInput(false);
-    updateGoals({ weightUnit: newUnit });
+    // Display-only: the saved unit preference changes in weight settings, not here
   };
 
   const validManualWeight = (text: string): number | null => {
@@ -438,7 +441,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
               onPress={handleClose}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               accessibilityRole="button"
-              accessibilityLabel="Cancel"
+              accessibilityLabel="Close"
             >
               <Ionicons
                 name={ActionIcons.close}
@@ -477,6 +480,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
             <View style={[styles.dateRibbonRow, isKeyboardOpen && styles.dateRibbonRowCompact]}>
               <Pressable
                 style={[styles.dateChip, activeDate === todayStr && styles.dateChipActive]}
+                hitSlop={CHIP_HIT_SLOP}
                 onPress={() => handleDateSelect(todayStr)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: activeDate === todayStr }}
@@ -493,6 +497,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
 
               <Pressable
                 style={[styles.dateChip, activeDate === yesterdayStr && styles.dateChipActive]}
+                hitSlop={CHIP_HIT_SLOP}
                 onPress={() => handleDateSelect(yesterdayStr)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: activeDate === yesterdayStr }}
@@ -509,6 +514,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
 
               <Pressable
                 style={[styles.dateChip, isCustomDate && styles.dateChipActive]}
+                hitSlop={CHIP_HIT_SLOP}
                 onPress={() => setIsDatePickerOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel={`Pick another date, ${customDateChipLabel}`}
@@ -535,6 +541,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
               >
                 <Pressable
                   style={[styles.unitTab, unit === 'kg' && styles.unitTabActive]}
+                  hitSlop={CHIP_HIT_SLOP}
                   onPress={() => handleToggleUnit('kg')}
                   accessibilityRole="tab"
                   accessibilityLabel="Kilograms"
@@ -546,6 +553,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
                 </Pressable>
                 <Pressable
                   style={[styles.unitTab, unit === 'lbs' && styles.unitTabActive]}
+                  hitSlop={CHIP_HIT_SLOP}
                   onPress={() => handleToggleUnit('lbs')}
                   accessibilityRole="tab"
                   accessibilityLabel="Pounds"
@@ -681,6 +689,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
                     <Pressable
                       key={tag}
                       style={[styles.tagPill, isSelected && styles.tagPillActive]}
+                      hitSlop={CHIP_HIT_SLOP}
                       onPress={() => setSelectedTag(isSelected ? '' : tag)}
                       accessibilityRole="button"
                       accessibilityState={{ selected: isSelected }}
@@ -927,7 +936,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 9,
+    minHeight: 36,
     paddingHorizontal: 12,
     borderRadius: 10,
     borderCurve: 'continuous',
@@ -971,7 +980,9 @@ const styles = StyleSheet.create({
   },
   unitTab: {
     paddingHorizontal: 18,
-    paddingVertical: 5,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 8,
   },
   unitTabActive: {
@@ -1110,7 +1121,9 @@ const styles = StyleSheet.create({
   },
   tagPill: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 8,
     borderCurve: 'continuous',
     backgroundColor: Colors.surfaceLow,
@@ -1139,11 +1152,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.borderInset,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 12,
+    minHeight: 48,
   },
   noteTextInput: {
     flex: 1,
-    fontSize: 13,
+    minHeight: 24,
+    fontSize: 14,
     fontFamily: Fonts.urbanist.regular,
     color: Colors.textPrimary,
     padding: 0,

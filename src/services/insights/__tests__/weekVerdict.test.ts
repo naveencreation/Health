@@ -1,64 +1,64 @@
-import { buildWeekVerdict, bestStepDayIndex } from '../weekVerdict';
+import { buildWeekVerdict } from '../weekVerdict';
 import { SeriesSummary } from '../seriesSummary';
 
-const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const summary = (hits: number, elapsed: number): SeriesSummary => ({
+const summary = (
+  hits: number,
+  logged: number,
+  over: Partial<SeriesSummary> = {}
+): SeriesSummary => ({
   avg: 1800,
   diff: 0,
   hits,
-  elapsed,
+  elapsed: logged,
+  logged,
+  completeBuckets: logged,
+  partialToday: false,
   max: 2000,
   min: 1500,
+  ...over,
 });
 
 describe('buildWeekVerdict', () => {
   it('invites a first log when no meals are logged', () => {
-    const v = buildWeekVerdict({
-      calorie: null,
-      stepValues: [9000, 0, 0, 0, 0, 0, 0],
-      dayNames: NAMES,
-    });
-    expect(v).toEqual({
+    expect(buildWeekVerdict({ calorie: null })).toEqual({
       eyebrow: 'THIS WEEK',
       headline: 'Your week starts here',
       body: "Log a meal and I'll track your zone.",
+      mood: 'none',
     });
   });
 
-  it('names the best step day first', () => {
-    const v = buildWeekVerdict({
-      calorie: summary(4, 5),
-      stepValues: [6200, 9400, 11240, 7300, 4100, 0, 0],
-      dayNames: NAMES,
-    });
-    expect(v.headline).toBe('In your zone\n4 of 5 days');
-    expect(v.body).toBe('Wednesday was your best step day.');
+  it('scores logged days only and cheers a perfect run', () => {
+    const v = buildWeekVerdict({ calorie: summary(3, 3) });
+    expect(v.headline).toBe('In your zone\n3 of 3 days');
+    expect(v.body).toBe('Every logged day on target!');
+    expect(v.mood).toBe('cheer');
   });
 
-  it('celebrates a perfect week', () => {
-    const v = buildWeekVerdict({
-      calorie: summary(3, 3),
-      stepValues: [0, 0, 0, 0, 0, 0, 0],
-      dayNames: NAMES,
-    });
-    expect(v.body).toBe('Perfect week so far!');
-  });
-
-  it('encourages a steady rhythm at half or more', () => {
-    const v = buildWeekVerdict({ calorie: summary(2, 4), stepValues: [], dayNames: NAMES });
+  it('encourages a steady rhythm at half or more, with the mascot', () => {
+    const v = buildWeekVerdict({ calorie: summary(2, 4) });
     expect(v.body).toBe('Nice rhythm! Keep it going.');
+    expect(v.mood).toBe('cheer');
   });
 
-  it('stays kind when the zone was missed', () => {
-    const v = buildWeekVerdict({ calorie: summary(1, 5), stepValues: [], dayNames: NAMES });
+  it('stays gentle and hides the mascot on a poor result', () => {
+    const v = buildWeekVerdict({ calorie: summary(0, 4) });
+    expect(v.headline).toBe('In your zone\n0 of 4 days');
     expect(v.body).toBe('Small steps count. Tomorrow is a fresh start.');
+    expect(v.mood).toBe('none');
   });
-});
 
-describe('bestStepDayIndex', () => {
-  it('needs two logged days and a single winner', () => {
-    expect(bestStepDayIndex([0, 5000, 0])).toBeNull();
-    expect(bestStepDayIndex([5000, 5000, 0])).toBeNull();
-    expect(bestStepDayIndex([3000, 0, 8000])).toBe(2);
+  it('asks for logging instead of a score when under half of the days are logged', () => {
+    const v = buildWeekVerdict({ calorie: summary(0, 1, { completeBuckets: 4 }) });
+    expect(v.headline).toBe('1 day logged');
+    expect(v.mood).toBe('none');
+    expect(v.headline).not.toMatch(/zone/);
+  });
+
+  it('asks for logging when only today is logged', () => {
+    const v = buildWeekVerdict({
+      calorie: summary(0, 1, { partialToday: true, completeBuckets: 0 }),
+    });
+    expect(v.headline).toBe('1 day logged');
   });
 });

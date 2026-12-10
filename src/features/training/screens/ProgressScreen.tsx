@@ -30,13 +30,13 @@ import {
   strengthLevel,
   trackedExercises,
   trainedDaysThisWeek,
-  trainingStreak,
   volumeInWindow,
   volumeSpark,
   weekSetBars,
   weekStartKey,
 } from '../services/progressMath';
 import { formatDurationMin, formatSessionDate, formatVolume } from '../services/trainingFormat';
+import { computeWeeklyTrainingStreak } from '../services/trainingAnalytics';
 import { useShareStats } from '../hooks/useShareStats';
 import { monthKeyOf, monthName } from '../services/monthlyRecap';
 import { TrainingBarChart } from '../components/TrainingBarChart';
@@ -115,9 +115,12 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
   const has = sessions.length > 0;
   const target = settings.muscleSetTarget ?? 10;
   const totals = useMemo(() => computeTotals(sessions), [sessions]);
-  const streak = useMemo(() => trainingStreak(sessions, todayKey), [sessions, todayKey]);
-  const heat = useMemo(() => buildHeatGrid(sessions, todayKey, 12), [sessions, todayKey]);
   const weekGoal = Math.max(1, settings.weeklyWorkoutGoal || 3);
+  const streak = useMemo(
+    () => computeWeeklyTrainingStreak(sessions, weekGoal),
+    [sessions, weekGoal]
+  );
+  const heat = useMemo(() => buildHeatGrid(sessions, todayKey, 12), [sessions, todayKey]);
   const weekDays = trainedDaysThisWeek(sessions, todayKey);
 
   const v30 = volumeInWindow(sessions, todayKey, 30);
@@ -386,10 +389,10 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
             <View style={kit.row}>
               <View style={styles.streakRow}>
                 <Ionicons name="flame" size={16} color={Colors.training} />
-                <Text style={kit.rowTitle}>{streak}-day streak</Text>
+                <Text style={kit.rowTitle}>Week streak: {streak}</Text>
               </View>
               <Text style={kit.rowSub}>
-                {weekDays} of {weekGoal} this week
+                {weekDays} of {weekGoal} workouts this week
               </Text>
             </View>
             <ProgressFill

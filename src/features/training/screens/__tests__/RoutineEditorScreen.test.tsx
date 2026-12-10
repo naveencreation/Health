@@ -182,4 +182,16 @@ describe('RoutineEditorScreen', () => {
       })
     );
   });
+
+  it('disables Save with a reason until there is a name and an exercise', async () => {
+    const { getByTestId } = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <RoutineEditorScreen onBack={jest.fn()} />
+      </SafeAreaProvider>
+    );
+    expect(getByTestId('routine-save-reason').props.children).toBe('Name your routine to save');
+    expect(getByTestId('routine-save-btn').props.accessibilityState?.disabled).toBe(true);
+    await fireEvent.changeText(getByTestId('routine-name-input'), 'Push Day');
+    expect(getByTestId('routine-save-reason').props.children).toBe('Add an exercise to save');
+  });
 });

@@ -36,3 +36,44 @@ describe('summarizeSeries', () => {
     ).toBeNull();
   });
 });
+
+describe('summarizeSeries excludeToday', () => {
+  const pts = [
+    { dateStr: '2026-11-02', value: 1800 },
+    { dateStr: '2026-11-03', value: 0 },
+    { dateStr: '2026-11-04', value: 550 },
+  ];
+
+  it('leaves the unfinished day out and counts logged days only', () => {
+    const s = summarizeSeries(pts, 1850, '2026-11-04', 'band', { excludeToday: true })!;
+    expect(s.avg).toBe(1800);
+    expect(s.logged).toBe(1);
+    expect(s.hits).toBe(1);
+    expect(s.completeBuckets).toBe(2);
+    expect(s.elapsed).toBe(3);
+    expect(s.partialToday).toBe(false);
+  });
+
+  it('falls back to today, flagged as so far, when it is the only logged day', () => {
+    const s = summarizeSeries(
+      [
+        { dateStr: '2026-11-02', value: 0 },
+        { dateStr: '2026-11-03', value: 0 },
+        { dateStr: '2026-11-04', value: 550 },
+      ],
+      1850,
+      '2026-11-04',
+      'band',
+      { excludeToday: true }
+    )!;
+    expect(s.avg).toBe(550);
+    expect(s.partialToday).toBe(true);
+    expect(s.logged).toBe(1);
+  });
+
+  it('keeps today in when not asked to exclude it', () => {
+    const s = summarizeSeries(pts, 1850, '2026-11-04', 'band')!;
+    expect(s.logged).toBe(2);
+    expect(s.avg).toBe(1175);
+  });
+});

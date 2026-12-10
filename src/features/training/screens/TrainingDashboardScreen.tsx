@@ -339,10 +339,8 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
         break;
       case 'done': {
         const last = strengthSessionsToday[strengthSessionsToday.length - 1];
-        const routine = routines.find(r => r.id === last?.routineId && !r.deleted && !r.archived);
-        if (scheduledDay) start({ kind: 'todayPlan', day: scheduledDay });
-        else if (routine) start({ kind: 'routine', routine });
-        else setStartSheetOpen(true);
+        // Opens the Start sheet (same as the Today card) with the suggestion highlighted
+        setStartSheetOpen(true);
         break;
       }
       case 'rest':
@@ -356,6 +354,13 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
         break;
     }
   };
+
+  const heroSuggestion = useMemo(() => {
+    if (scheduledDay) return { kind: 'todayPlan' as const };
+    const last = strengthSessionsToday[strengthSessionsToday.length - 1];
+    const routine = routines.find(r => r.id === last?.routineId && !r.deleted && !r.archived);
+    return routine ? { kind: 'routine' as const, routineId: routine.id } : undefined;
+  }, [routines, scheduledDay, strengthSessionsToday]);
 
   const heroLabel = hero.button;
   const heroA11y =
@@ -533,11 +538,11 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
               onPress={() => onNavigate('progress')}
               style={styles.streakPill}
               accessibilityRole="button"
-              accessibilityLabel={`${streakWeeks} week streak. Open progress`}
+              accessibilityLabel={`Week streak: ${streakWeeks}, goal ${goal} workouts a week. Open progress`}
               testID="dashboard-streak"
             >
               <StreakFlame streak={streakWeeks} size={18} color={Colors.trainingDark} />
-              <Text style={styles.streakUnit}>wk</Text>
+              <Text style={styles.streakUnit}>{`wk streak (goal ${goal})`}</Text>
             </PressableScale>
           </View>
           <View style={[styles.card, styles.statsCard]} testID="dashboard-week-stats">
@@ -827,6 +832,7 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
           setPastPreset(undefined);
         }}
         presetPastDate={pastPreset}
+        suggestion={heroSuggestion}
         onManageRoutines={() => onNavigate('routines')}
         onPickByMuscle={() => onNavigate('trainFocus')}
         onPickExercises={() => onNavigate('trainBuild', { muscles: [], trainKind: 'focus' })}

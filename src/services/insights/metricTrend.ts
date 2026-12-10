@@ -1,6 +1,6 @@
 import { fmtInt, fmtLitres } from '@/utils/format';
 import { CALORIE_ZONE_FRACTION } from './seriesSummary';
-import { goalStreak, percentChange } from './metricInsights';
+import { averageOfLogged, goalStreak, percentChange } from './metricInsights';
 import { METRICS } from './metricRegistry';
 import type { InsightMetric, MetricSeries } from './metricSeries.types';
 
@@ -12,8 +12,11 @@ const STEADY_WEIGHT_KG = 0.05;
 
 export interface TrendLine {
   text: string;
-  /** 'good' is the direction the user wants; everything else is neutral, never negative */
-  tone: 'good' | 'neutral';
+  /**
+   * 'good' is the direction the user wants. 'bad' is only for weight moving away from a goal
+   * weight (rose, per the DESIGN delta rules); everything else is neutral, never negative.
+   */
+  tone: 'good' | 'bad' | 'neutral';
   icon?: 'trending-up' | 'trending-down' | 'flame';
 }
 
@@ -26,39 +29,60 @@ export interface OverviewTrend {
 
 const NO_TREND: OverviewTrend = { trend: null };
 
-function calorieTrend(series: MetricSeries, prev: MetricSeries | null): OverviewTrend {
+const loggedDays = (n: number) => `${n} logged ${n === 1 ? 'day' : 'days'}`;
+
+/** Only today is logged so far: say so instead of judging a half-finished day. */
+const PARTIAL_TODAY: TrendLine = {
+  text: 'So far today, based on 1 logged day',
+  tone: 'neutral',
+};
+
+/** The one comparison line, shared with the Details screen: "Up 12% vs the same days last week". */
+function changeLine(change: PeriodChange | null): TrendLine | null {
+  if (!change) return null;
+  return {
+    text: change.text,
+    tone: change.tone,
+    icon:
+      change.direction === 'up'
+        ? 'trending-up'
+        : change.direction === 'down'
+          ? 'trending-down'
+          : undefined,
+  };
+}
+
+function calorieTrend(series: MetricSeries, change: PeriodChange | null): OverviewTrend {
   const s = series.summary;
   if (series.metric !== 'calories' || !s) return NO_TREND;
-  const prevS = prev?.summary ?? null;
-  const better = prevS ? s.hits > prevS.hits : s.hits * 2 >= s.elapsed;
+  if (s.partialToday) {
+    return {
+      trend: PARTIAL_TODAY,
+      note: `Your zone is your goal, give or take ${Math.round(CALORIE_ZONE_FRACTION * 100)}%`,
+    };
+  }
+  const better = s.hits * 2 >= s.logged;
   return {
     trend: {
-      text: `${s.hits} of ${s.elapsed} days in your zone`,
+      text: `${s.hits} of ${loggedDays(s.logged)} in your zone`,
       tone: better ? 'good' : 'neutral',
       icon: better ? 'trending-up' : undefined,
     },
-    note: prevS
-      ? `${s.hits > prevS.hits ? 'Up from' : s.hits < prevS.hits ? 'Down from' : 'Same as'} ${prevS.hits} of ${prevS.elapsed} last week`
+    note: change
+      ? change.text
       : `Your zone is your goal, give or take ${Math.round(CALORIE_ZONE_FRACTION * 100)}%`,
   };
 }
 
-function stepTrend(series: MetricSeries, prev: MetricSeries | null): OverviewTrend {
+function stepTrend(series: MetricSeries, change: PeriodChange | null): OverviewTrend {
   const s = series.summary;
   if (series.metric !== 'steps' || !s) return NO_TREND;
-  const pct = percentChange(s.avg, prev?.summary?.avg);
-  const trend: TrendLine =
-    pct === null
-      ? { text: `${s.hits} of ${s.elapsed} days at goal`, tone: 'neutral' }
-      : pct > 0
-        ? { text: `Trending up ${pct}% this week`, tone: 'good', icon: 'trending-up' }
-        : pct < 0
-          ? {
-              text: `Trending down ${Math.abs(pct)}% this week`,
-              tone: 'neutral',
-              icon: 'trending-down',
-            }
-          : { text: 'Holding steady this week', tone: 'neutral' };
+  const trend: TrendLine = s.partialToday
+    ? PARTIAL_TODAY
+    : (changeLine(change) ?? {
+        text: `${s.hits} of ${loggedDays(s.logged)} at goal`,
+        tone: 'neutral',
+      });
   return {
     trend,
     note: `${series.movement.distanceKm.toFixed(1)} km walked · ${fmtInt(series.movement.burnedKcal)} kcal burned`,
@@ -79,7 +103,7 @@ function waterTrend(series: MetricSeries, isCurrentPeriod: boolean): OverviewTre
     trend:
       streak >= MIN_STREAK_DAYS
         ? { text: `${streak}-day goal streak`, tone: 'good', icon: 'flame' }
-        : { text: `${s.hits} of ${s.elapsed} days at goal`, tone: 'neutral' },
+        : { text: `${s.hits} of ${loggedDays(s.logged)} at goal`, tone: 'neutral' },
     note: `${fmtLitres(series.water.totalMl, 1)} L total${
       top ? ` · mostly ${top.name.toLowerCase()} (${top.pct}%)` : ''
     }`,
@@ -99,10 +123,10 @@ function weightTrend(series: MetricSeries): OverviewTrend {
   } else {
     // Moving toward the target is the good direction, whichever way that points
     const wantsLoss = targetKg !== undefined && currentKg !== null ? targetKg < currentKg : null;
-    const toward = wantsLoss === null ? false : wantsLoss ? net < 0 : net > 0;
+    const toward = wantsLoss === null ? null : wantsLoss ? net < 0 : net > 0;
     trend = {
       text: `${net < 0 ? 'Down' : 'Up'} ${toUnit(Math.abs(net))} ${unit} this week`,
-      tone: toward ? 'good' : 'neutral',
+      tone: toward === null ? 'neutral' : toward ? 'good' : 'bad',
       icon: net < 0 ? 'trending-down' : 'trending-up',
     };
   }
@@ -117,20 +141,20 @@ function weightTrend(series: MetricSeries): OverviewTrend {
 }
 
 /**
- * The headline and note under a metric's overview card. `prev` is the same metric one period
- * earlier (calories and steps compare against it); `isCurrentPeriod` lets today's unfinished
- * goal not break a water streak.
+ * The headline and note under a metric's overview card. `change` is the period comparison
+ * (calories and steps show it; build it with buildAlignedChange so card and Details agree);
+ * `isCurrentPeriod` lets today's unfinished goal not break a water streak.
  */
 export function buildOverviewTrend(
   series: MetricSeries,
-  prev: MetricSeries | null,
+  change: PeriodChange | null,
   isCurrentPeriod: boolean
 ): OverviewTrend {
   switch (series.metric) {
     case 'calories':
-      return calorieTrend(series, prev);
+      return calorieTrend(series, change);
     case 'steps':
-      return stepTrend(series, prev);
+      return stepTrend(series, change);
     case 'water':
       return waterTrend(series, isCurrentPeriod);
     case 'weight':
@@ -161,4 +185,22 @@ export function buildPeriodChange(
     direction: change > 0 ? 'up' : 'down',
     tone: change > 0 && METRICS[metric].risingIsGood ? 'good' : 'neutral',
   };
+}
+
+/**
+ * The period comparison on a like-for-like basis: both series cover the same buckets, so a
+ * partly finished week is compared with the same days of the last one. Null with nothing to compare.
+ */
+export function buildAlignedChange(
+  metric: InsightMetric,
+  current: MetricSeries,
+  previous: MetricSeries,
+  comparisonLabel: string
+): PeriodChange | null {
+  return buildPeriodChange(
+    metric,
+    averageOfLogged(current.values),
+    averageOfLogged(previous.values),
+    comparisonLabel
+  );
 }

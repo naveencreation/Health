@@ -14,12 +14,29 @@ export interface SeriesPoint {
 }
 
 export interface SeriesSummary {
+  /** Average of the counted (logged) buckets */
   avg: number;
   diff: number; // avg - goal
-  hits: number; // logged buckets that met the goal
-  elapsed: number; // buckets that have started (future ones can't meet a goal)
+  /** Counted buckets that met the goal */
+  hits: number;
+  /** Buckets that have started (future ones can't meet a goal) */
+  elapsed: number;
+  /** Buckets that avg/hits/max/min are based on: logged ones, without today while it is in progress */
+  logged: number;
+  /** Buckets that have finished (today excluded); equals elapsed unless excludeToday is set */
+  completeBuckets: number;
+  /** True when today is the only logged bucket, so avg is "so far today" */
+  partialToday: boolean;
   max: number;
   min: number;
+}
+
+export interface SummarizeOptions {
+  /**
+   * Daily buckets only: while today is unfinished, leave it out of avg/hits/min/max unless it is
+   * the only logged day (then `partialToday` is set).
+   */
+  excludeToday?: boolean;
 }
 
 /**
@@ -31,17 +48,29 @@ export function summarizeSeries(
   points: SeriesPoint[],
   goal: number,
   todayStr: string,
-  mode: GoalRule
+  mode: GoalRule,
+  opts: SummarizeOptions = {}
 ): SeriesSummary | null {
-  const logged = points.filter(p => p.value > 0);
-  if (logged.length === 0) return null;
-  const values = logged.map(p => p.value);
+  const loggedAll = points.filter(p => p.value > 0);
+  if (loggedAll.length === 0) return null;
+  let counted = loggedAll;
+  let partialToday = false;
+  if (opts.excludeToday) {
+    const finished = loggedAll.filter(p => p.dateStr !== todayStr);
+    if (finished.length > 0) counted = finished;
+    else partialToday = true;
+  }
+  const values = counted.map(p => p.value);
   const avg = Math.round(values.reduce((s, v) => s + v, 0) / values.length);
+  const elapsed = points.filter(p => p.dateStr <= todayStr).length;
   return {
     avg,
     diff: avg - goal,
     hits: values.filter(v => meetsGoal(v, goal, mode)).length,
-    elapsed: points.filter(p => p.dateStr <= todayStr).length,
+    elapsed,
+    logged: values.length,
+    completeBuckets: opts.excludeToday ? points.filter(p => p.dateStr < todayStr).length : elapsed,
+    partialToday,
     max: Math.max(...values),
     min: Math.min(...values),
   };

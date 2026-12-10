@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
@@ -115,8 +115,6 @@ interface RestDockBodyProps {
   vibrate: boolean;
 }
 
-const SKIP_SWIPE_PX = 60;
-
 const RestDockBody: React.FC<RestDockBodyProps> = ({
   finished,
   remainingSec,
@@ -134,9 +132,6 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
   const reducedMotion = useMotionPreference();
   const enter = useSharedValue(0);
   const doneSV = useSharedValue(finished ? 1 : 0);
-  const skipRef = React.useRef(onSkip);
-  skipRef.current = onSkip;
-
   useEffect(() => {
     enter.value = withTiming(1, {
       duration: MotionDurations.sheet,
@@ -150,19 +145,6 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
       easing: MotionCurves.easeInOut,
     });
   }, [finished, doneSV]);
-
-  // Swiping the panel sideways skips the rest.
-  const pan = React.useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_e, g) =>
-          Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
-        onPanResponderRelease: (_e, g) => {
-          if (Math.abs(g.dx) > SKIP_SWIPE_PX) skipRef.current();
-        },
-      }),
-    []
-  );
 
   const enterStyle = useAnimatedStyle(() => ({
     opacity: enter.value,
@@ -186,7 +168,7 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
   }
 
   return (
-    <Animated.View style={[styles.panel, enterStyle]} testID="rest-dock" {...pan.panHandlers}>
+    <Animated.View style={[styles.panel, enterStyle]} testID="rest-dock">
       <View style={styles.top}>
         <PressableScale
           onPress={() => onAdjust(-15)}
@@ -250,7 +232,7 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
       </Pressable>
 
       <View style={styles.hintRow}>
-        <Text style={styles.hint}>Swipe the timer sideways to skip the rest.</Text>
+        <Text style={styles.hint}>Skip to start your next set sooner.</Text>
         <PressableScale
           onPress={onSkip}
           style={styles.skipBtn}

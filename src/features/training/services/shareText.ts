@@ -6,6 +6,7 @@ import type { WeightUnit } from '@/utils/units';
 export type ShareKind = 'streak' | 'muscles' | 'ba';
 
 export interface ShareStats {
+  /** Consecutive weeks that met the weekly workout goal */
   streak: number;
   sessions: number;
   volumeKg: number;
@@ -19,7 +20,7 @@ export interface ShareStats {
 
 export function buildShareText(kind: ShareKind, s: ShareStats, unit: WeightUnit): string {
   if (kind === 'streak') {
-    return `Consistency on Nomzo: ${s.streak}-day streak, ${s.sessions} sessions, ${formatVolume(s.volumeKg, unit)} lifted.`;
+    return `Consistency on Nomzo: ${s.streak}-week streak, ${s.sessions} sessions, ${formatVolume(s.volumeKg, unit)} lifted.`;
   }
   if (kind === 'muscles') {
     const worked = s.topMuscles.length

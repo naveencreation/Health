@@ -9,6 +9,7 @@ import {
   calculateSessionVolumeKg,
   estimateWorkoutCalories,
   resolveDefaultRestSec,
+  sessionDurationSec,
 } from '@/services/domain/trainingMath';
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
 import { toDateString } from '@/utils/dateUtils';
@@ -1315,6 +1316,13 @@ export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = 
           ? current.backdatedDate
           : toDateString(new Date(current.startedAtMs));
 
+      const completedExercises = current.exercises
+        .map(ex => ({
+          ...ex,
+          sets: ex.sets.filter(s => s.done),
+        }))
+        .filter(ex => ex.sets.length > 0);
+
       const rawDurSec = current.backdated
         ? Math.max(60, current.elapsedBeforeSec)
         : Math.max(
@@ -1325,19 +1333,13 @@ export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = 
                 : getElapsedSec(endMs)
             )
           );
-      const durSec = Math.min(86400, rawDurSec);
+      // Cardio logged after the fact still counts for its full length
+      const durSec = Math.min(86400, sessionDurationSec(rawDurSec, completedExercises));
       // A backdated draft has no real "now": its end is its start plus the entered duration
       const endedAtMs = current.backdated
         ? current.startedAtMs + durSec * 1000
         : Math.max(current.startedAtMs + 60_000, endMs);
       const endedAtIso = new Date(endedAtMs).toISOString();
-
-      const completedExercises = current.exercises
-        .map(ex => ({
-          ...ex,
-          sets: ex.sets.filter(s => s.done),
-        }))
-        .filter(ex => ex.sets.length > 0);
 
       const bodyWeightKg = userGoals.currentWeightKg || BIOMETRIC_DEFAULTS.currentWeightKg;
       const completedSets = completedExercises.reduce((sum, ex) => sum + ex.sets.length, 0);

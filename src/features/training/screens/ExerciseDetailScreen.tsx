@@ -42,7 +42,7 @@ import { ExerciseArt } from '../components/ExerciseArt';
 import { BodyMap } from '../components/BodyMap';
 import { OverflowAction, OverflowMenu } from '../components/OverflowMenu';
 import { TrainingLineChart } from '../components/TrainingLineChart';
-import { formatSessionDate, formatVolume } from '../services/trainingFormat';
+import { formatSessionDate, formatTimedSet, formatVolume } from '../services/trainingFormat';
 import { useTraining } from '../hooks/useTraining';
 import {
   ExerciseDefinition,
@@ -360,10 +360,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
   const secondary = exercise.secondaryMuscles.map(m => MUSCLE_LABELS.get(m) ?? m).join(', ');
 
   const describeSet = (set: WorkoutSet) => {
-    if (type === 'duration') return `${set.durationSec ?? 0} s`;
-    if (type === 'distance_duration') {
-      return `${set.distanceKm ?? 0} km · ${set.durationSec ?? 0} s`;
-    }
+    if (type === 'duration' || type === 'distance_duration') return formatTimedSet(set);
     if (type === 'bodyweight_reps') {
       const added = Math.max(0, Number(set.weightKg) || 0);
       return added > 0 ? `+${fmtCompactW(added)} × ${set.reps ?? 0}` : `BW × ${set.reps ?? 0}`;
