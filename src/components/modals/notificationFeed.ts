@@ -22,9 +22,15 @@ export interface NotificationItem {
 }
 
 // Only what the user read or cleared is remembered (by id), shared by the bell badge and the sheet,
-// so new items still appear after the data changes.
-let readIds: ReadonlySet<string> = new Set();
-let clearedIds: ReadonlySet<string> = new Set();
+// so new items still appear after the data changes. It belongs to one account and one day:
+// a different uid or a new local date starts empty.
+interface FeedState {
+  scope: string;
+  read: ReadonlySet<string>;
+  cleared: ReadonlySet<string>;
+}
+const EMPTY: ReadonlySet<string> = new Set();
+let feedState: FeedState = { scope: '', read: EMPTY, cleared: EMPTY };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(l => l());
 const subscribe = (l: () => void) => {
@@ -33,16 +39,23 @@ const subscribe = (l: () => void) => {
     listeners.delete(l);
   };
 };
-const getRead = () => readIds;
-const getCleared = () => clearedIds;
+const getState = () => feedState;
+
+/** Test helper: forget what was read or cleared. */
+export function resetNotificationFeed() {
+  feedState = { scope: '', read: EMPTY, cleared: EMPTY };
+  emit();
+}
 
 /** The in-app notification feed, derived from live data, with its read and cleared state. */
 export function useNotificationFeed() {
   const { userGoals } = useGoals();
   const { currentUser } = useAuth();
-  const { currentLog, remainingCalories } = useDailyLog();
-  const read = useSyncExternalStore(subscribe, getRead, getRead);
-  const cleared = useSyncExternalStore(subscribe, getCleared, getCleared);
+  const { currentLog, remainingCalories, todayStr } = useDailyLog();
+  const scope = `${currentUser?.id ?? 'guest'}|${todayStr}`;
+  const state = useSyncExternalStore(subscribe, getState, getState);
+  const read = state.scope === scope ? state.read : EMPTY;
+  const cleared = state.scope === scope ? state.cleared : EMPTY;
 
   const firstName = (currentUser?.name || userGoals.name || 'there').split(' ')[0];
 
@@ -169,12 +182,14 @@ export function useNotificationFeed() {
   );
 
   const markAllAsRead = () => {
-    readIds = new Set(dynamicNotifications.map(n => n.id));
+    const base = feedState.scope === scope ? feedState : { scope, read: EMPTY, cleared: EMPTY };
+    feedState = { ...base, read: new Set(dynamicNotifications.map(n => n.id)) };
     emit();
   };
 
   const clearAll = () => {
-    clearedIds = new Set(dynamicNotifications.map(n => n.id));
+    const base = feedState.scope === scope ? feedState : { scope, read: EMPTY, cleared: EMPTY };
+    feedState = { ...base, cleared: new Set(dynamicNotifications.map(n => n.id)) };
     emit();
   };
 

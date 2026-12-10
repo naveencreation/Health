@@ -116,6 +116,19 @@ describe('MovementTrackerCard', () => {
     expect(mockAddSteps).toHaveBeenCalledWith(-1000);
   });
 
+  test('Undo restores every removal made while the toast was showing', async () => {
+    const { getByLabelText, getByText } = await render(<MovementTrackerCard />);
+
+    await fireEvent.press(getByLabelText('Decrease steps by 1,000'));
+    await fireEvent.press(getByLabelText('Decrease steps by 1,000'));
+    expect(getByText('Removed 2,000 steps')).toBeTruthy();
+
+    mockAddSteps.mockClear();
+    await fireEvent.press(getByLabelText('Undo removing 2,000 steps'));
+    expect(mockAddSteps).toHaveBeenCalledTimes(1);
+    expect(mockAddSteps).toHaveBeenCalledWith(2000);
+  });
+
   test('disables subtraction when steps are synced rather than manual', async () => {
     mockCurrentLogState = { ...mockCreateLog(), stepEntries: [] };
     const { getByLabelText } = await render(<MovementTrackerCard />);

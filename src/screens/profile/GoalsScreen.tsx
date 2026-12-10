@@ -118,6 +118,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
       return;
     }
     setTeenNotice(null);
+    setActivityHint(false);
     setActivePreset(preset);
     const plan = presets[preset];
     setForm(f => ({
@@ -129,6 +130,36 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
       fiber: String(plan.targetFiberG),
     }));
     setDirty(true);
+  };
+
+  // The plan follows the activity level while a preset's numbers are still in the form;
+  // a hand-edited budget is left alone and the user is told so
+  const [activityHint, setActivityHint] = useState(false);
+  const selectActivity = (level: ActivityLevelKey) => {
+    if (level === activity) return;
+    const basis = { ...userGoals, activityLevel: level };
+    const current = presets[activePreset];
+    const presetInForm =
+      form.budget === String(current.dailyCalorieBudget) &&
+      form.protein === String(current.targetProteinG) &&
+      form.carbs === String(current.targetCarbsG) &&
+      form.fat === String(current.targetFatG);
+    setActivity(level);
+    setDirty(true);
+    if (presetInForm) {
+      const plan = planFor(basis, activePreset);
+      setActivityHint(false);
+      setForm(f => ({
+        ...f,
+        budget: String(plan.dailyCalorieBudget),
+        protein: String(plan.targetProteinG),
+        carbs: String(plan.targetCarbsG),
+        fat: String(plan.targetFatG),
+        fiber: String(plan.targetFiberG),
+      }));
+    } else {
+      setActivityHint(true);
+    }
   };
 
   const balanceCarbs = () => {
@@ -497,10 +528,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
                     styles.activityOption,
                     activity === level ? styles.activityOptionActive : null,
                   ]}
-                  onPress={() => {
-                    setActivity(level);
-                    setDirty(true);
-                  }}
+                  onPress={() => selectActivity(level)}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: activity === level }}
                   accessibilityLabel={ACTIVITY_LABELS[level]}
@@ -516,6 +544,11 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
                 </Pressable>
               ))}
             </View>
+            {activityHint ? (
+              <Text style={styles.fieldSub}>
+                Your calorie budget didn&apos;t change. Tap a plan above to update it.
+              </Text>
+            ) : null}
           </View>
 
           <View style={styles.fieldDivider} />

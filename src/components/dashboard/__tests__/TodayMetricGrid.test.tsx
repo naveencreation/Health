@@ -68,6 +68,13 @@ describe('TodayMetricGrid', () => {
     expect(h.onEditGoal).not.toHaveBeenCalled();
   });
 
+  it('speaks the weight change without a sign after up or down', async () => {
+    const { getByTestId } = await render(<TodayMetricGrid {...handlers()} />);
+    const label = getByTestId('today-tile-weight').props.accessibilityLabel as string;
+    expect(label).toContain('down 0.3 kilograms since 30 Sep');
+    expect(label).not.toMatch(/[−+-]0\.3/);
+  });
+
   it('asks for height instead of showing a made-up BMI', async () => {
     mockHeightCm = undefined;
     const h = handlers();

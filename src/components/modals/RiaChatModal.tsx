@@ -98,17 +98,20 @@ const formatConversationDate = (timestamp: string): string => {
 const MessageRow = React.memo(function MessageRow({
   msg,
   handlers,
+  isLast,
   onRetry,
   onAddKey,
 }: {
   msg: ChatMessage;
   handlers: CardHandlers;
   minute: number;
+  /** Recovery (retry / add key) only applies to the newest message. */
+  isLast: boolean;
   onRetry: () => void;
   onAddKey: () => void;
 }) {
   const isRia = msg.sender === 'ria';
-  const recovery = msg.isError ? recoveryForError(msg.errorCode) : null;
+  const recovery = msg.isError && isLast ? recoveryForError(msg.errorCode) : null;
   if (isRia || msg.isError) {
     return (
       <View style={styles.riaRow}>
@@ -677,10 +680,11 @@ const RiaChatModalComponent: React.FC<{
                   </Text>
                 ) : null}
 
-                {timeline.map(msg => (
+                {timeline.map((msg, index) => (
                   <MessageRow
                     key={msg.id}
                     msg={msg}
+                    isLast={index === timeline.length - 1}
                     handlers={cardHandlers}
                     minute={minute}
                     onRetry={handleRetry}

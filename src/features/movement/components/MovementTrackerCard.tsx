@@ -116,7 +116,8 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
       haptics.impactLight();
       const deduct = Math.min(1000, manualSteps);
       addSteps(-deduct);
-      undoRemoval.show({ steps: deduct });
+      // Taps while the toast is still up add to it, so one Undo restores them all
+      undoRemoval.show({ steps: (undoRemoval.toast?.steps ?? 0) + deduct });
     }
   }, [addSteps, manualSteps, undoRemoval]);
 

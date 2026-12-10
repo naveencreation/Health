@@ -259,6 +259,24 @@ describe('RiaChatModal (Nomzo tab)', () => {
     expect(lastSaved()).toEqual(otherChat);
   });
 
+  it('offers Retry only on the newest failed reply', async () => {
+    const failed = (id: string, text: string): ChatMessage[] => [
+      { id: `u_${id}`, sender: 'user', text, timestamp: TS },
+      {
+        id: `e_${id}`,
+        sender: 'ria',
+        text: 'Something went wrong',
+        timestamp: TS,
+        isError: true,
+        errorCode: 'UNKNOWN',
+      },
+    ];
+    mockAI.loadChatHistory.mockResolvedValue([...failed('1', 'first'), ...failed('2', 'second')]);
+    const screen = await render(<RiaChatModal />);
+    await screen.findAllByText("Nomzo couldn't answer");
+    expect(screen.getAllByLabelText('Retry')).toHaveLength(1);
+  });
+
   it('opening the chat that is already open just closes the list', async () => {
     const screen = await render(<RiaChatModal />);
     await screen.findByTestId('log-meal');

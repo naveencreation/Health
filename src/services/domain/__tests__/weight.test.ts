@@ -36,6 +36,15 @@ describe('weight domain', () => {
     expect(weighInsNewestFirst(logs).map(w => w.kg)).toEqual([87, 88, 81]);
   });
 
+  it('ignores weigh-ins dated after today', () => {
+    const withFuture = { ...logs, '2026-10-05': log({ weightKg: 70 }) };
+    expect(weighInsNewestFirst(withFuture, '2026-10-02').map(w => w.kg)).toEqual([87, 88, 81]);
+    expect(latestWeighIn(withFuture, '2026-10-02')).toEqual({ kg: 87, date: '2026-10-01' });
+    // default cut-off is the real today, so a far-future entry never wins
+    const far = { ...logs, '2999-01-01': log({ weightKg: 1 }) };
+    expect(latestWeighIn(far)).toEqual({ kg: 87, date: '2026-10-01' });
+  });
+
   it('currentWeightKg falls back to the profile weight', () => {
     expect(currentWeightKg(logs, { currentWeightKg: 95 })).toBe(87);
     expect(currentWeightKg({}, { currentWeightKg: 95 })).toBe(95);

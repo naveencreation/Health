@@ -164,6 +164,23 @@ describe('ProfileScreen Integration', () => {
     expect(getByRole('button', { name: 'Manage Pro Subscription' })).toBeTruthy();
   });
 
+  it('points to My goals, not a dead link, when the last weigh-in differs from the plan weight', async () => {
+    const { useDailyLog } = require('@/context');
+    (useDailyLog as jest.Mock).mockReturnValue({
+      dailyLogs: { '2026-01-02': { date: '2026-01-02', meals: [], activities: [], weightKg: 72 } },
+      currentLog: { meals: [], waterMl: 0, steps: 0 },
+    });
+    const { getByText, queryByText } = await render(<ProfileScreen />, {
+      wrapper: OverlayProvider,
+    });
+    expect(getByText(/· Update in My goals/)).toBeTruthy();
+    expect(queryByText(/Use this/)).toBeNull();
+    (useDailyLog as jest.Mock).mockReturnValue({
+      dailyLogs: {},
+      currentLog: { meals: [], waterMl: 0, steps: 0 },
+    });
+  });
+
   it('opens AchievementCenterScreen from the Achievements row', async () => {
     const { getByRole, findByText } = await render(<ProfileScreen />, { wrapper: OverlayProvider });
 

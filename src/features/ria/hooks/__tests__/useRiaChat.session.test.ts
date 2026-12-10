@@ -129,4 +129,24 @@ describe('useRiaChat session', () => {
     expect(result.current.messages.some(m => m.isError)).toBe(false);
     expect(texts[texts.length - 1]).toBe('All good.');
   });
+
+  it('retryLastReply keeps the question and the error when the key is gone', async () => {
+    ai.isKeyConfigured.mockResolvedValueOnce(true);
+    ai.streamChat.mockRejectedValueOnce(
+      AIErrorMapper.createError('NETWORK_ERROR', 'offline', undefined, true)
+    );
+    const { result } = await renderHook(() => useRiaChat());
+    await act(async () => {
+      await result.current.sendMessage('status?');
+    });
+    const before = result.current.messages;
+    ai.isKeyConfigured.mockResolvedValueOnce(false);
+    let outcome: string | undefined;
+    await act(async () => {
+      outcome = await result.current.retryLastReply();
+    });
+    expect(outcome).toBe('no_key');
+    expect(result.current.messages).toEqual(before);
+    expect(result.current.messages.filter(m => m.text === 'status?')).toHaveLength(1);
+  });
 });

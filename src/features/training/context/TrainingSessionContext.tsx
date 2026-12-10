@@ -167,6 +167,18 @@ function defaultSetForType(
   return base;
 }
 
+const VALUE_KEYS = ['weightKg', 'reps', 'durationSec', 'distanceKm'] as const;
+/** True when a patch carries a number the user entered (not a tick or a rest/kind change). */
+function touchesValue(patch: Partial<WorkoutSet>): boolean {
+  return VALUE_KEYS.some(k => patch[k] !== undefined);
+}
+
+function stripDraftFlags(set: WorkoutSet): WorkoutSet {
+  const out = { ...set };
+  delete out.edited;
+  return out;
+}
+
 function buildSessionExercise(
   def: ExerciseDefinition,
   sessions: WorkoutSession[],
@@ -923,6 +935,7 @@ export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = 
               weightKg: w.weightKg,
               reps: w.reps,
               done: false,
+              edited: true,
             }));
             const nonWarmup = ex.sets.filter(s => s.kind !== 'W');
             return { ...ex, sets: [...warmupRows, ...nonWarmup] };
@@ -1014,7 +1027,17 @@ export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = 
             ex.uid === exUid
               ? {
                   ...ex,
-                  sets: ex.sets.map(s => (s.id === setId ? { ...s, ...patch } : s)),
+                  sets: ex.sets.map(s =>
+                    s.id === setId
+                      ? {
+                          ...s,
+                          ...patch,
+                          ...(patch.done === undefined && touchesValue(patch)
+                            ? { edited: true }
+                            : {}),
+                        }
+                      : s
+                  ),
                 }
               : ex
           ),
@@ -1042,6 +1065,7 @@ export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = 
                       weightKg: s.prevWeightKg ?? s.weightKg,
                       reps: s.prevReps ?? s.reps,
                       durationSec: s.prevDurationSec ?? s.durationSec,
+                      edited: true,
                     }
                   : s
               ),
@@ -1070,6 +1094,7 @@ export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = 
                 weightKg: s.prevWeightKg ?? s.weightKg,
                 reps: s.prevReps ?? s.reps,
                 durationSec: s.prevDurationSec ?? s.durationSec,
+                edited: true,
               })),
             };
           }),
@@ -1092,7 +1117,9 @@ export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = 
             return {
               ...ex,
               sets: ex.sets.map(s =>
-                s.done || s.kind === 'W' ? s : { ...s, weightKg: targetWeightKg, reps: targetReps }
+                s.done || s.kind === 'W'
+                  ? s
+                  : { ...s, weightKg: targetWeightKg, reps: targetReps, edited: true }
               ),
             };
           }),
@@ -1319,7 +1346,8 @@ export const TrainingSessionProvider: React.FC<{ children: React.ReactNode }> = 
       const completedExercises = current.exercises
         .map(ex => ({
           ...ex,
-          sets: ex.sets.filter(s => s.done),
+          // `edited` is a draft-only flag, never persisted or synced
+          sets: ex.sets.filter(s => s.done).map(stripDraftFlags),
         }))
         .filter(ex => ex.sets.length > 0);
 

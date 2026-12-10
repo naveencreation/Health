@@ -29,6 +29,12 @@ describe('buildMetricTip', () => {
     expect(tip).toContain('past your 8,000 goal');
   });
 
+  it('reports steps so far today instead of an average when only today is logged', () => {
+    expect(buildMetricTip({ metric: 'steps', avg: 3200, goal: 8000, partialToday: true })).toBe(
+      '3,200 steps so far today. Your goal is 8,000.'
+    );
+  });
+
   it('describes calories in and out of the zone', () => {
     expect(buildMetricTip({ metric: 'calories', avg: 2100, goal: 2200 })).toContain(
       'right in your zone'

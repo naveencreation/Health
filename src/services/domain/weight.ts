@@ -3,6 +3,7 @@
  * (`goals.currentWeightKg`, used by the calorie plan) is only the fallback. Pure: no React.
  */
 import type { DailyLog, UserGoals } from '@/types';
+import { toDateString } from '@/utils/dateUtils';
 import { resolveGoals } from './goals';
 
 export interface WeighIn {
@@ -19,13 +20,16 @@ const timeOf = (iso?: string): number => {
 
 /**
  * Every logged weight, newest first (date, then logged time). A day with only the legacy
- * `weightKg` and no entries counts as one weigh-in.
+ * `weightKg` and no entries counts as one weigh-in. Dates after `todayStr` (default: today)
+ * are ignored.
  */
 export function weighInsNewestFirst(
-  dailyLogs: Record<string, DailyLog | undefined> | null | undefined
+  dailyLogs: Record<string, DailyLog | undefined> | null | undefined,
+  todayStr: string = toDateString()
 ): WeighIn[] {
   const rows: { kg: number; date: string; t: number }[] = [];
   for (const date of Object.keys(dailyLogs ?? {})) {
+    if (date > todayStr) continue;
     const log = dailyLogs?.[date];
     if (!log) continue;
     const entries = Array.isArray(log.weightEntries) ? log.weightEntries : [];
@@ -45,9 +49,10 @@ export function weighInsNewestFirst(
 
 /** Most recent logged weight, or null when nothing was ever logged. */
 export function latestWeighIn(
-  dailyLogs: Record<string, DailyLog | undefined> | null | undefined
+  dailyLogs: Record<string, DailyLog | undefined> | null | undefined,
+  todayStr?: string
 ): WeighIn | null {
-  return weighInsNewestFirst(dailyLogs)[0] ?? null;
+  return weighInsNewestFirst(dailyLogs, todayStr)[0] ?? null;
 }
 
 /** Latest weigh-in in kg, else the profile weight. */

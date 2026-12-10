@@ -219,6 +219,21 @@ describe('AnalyticsScreen (Insights overview)', () => {
     expect(screen.getByLabelText('Add steps')).toBeTruthy();
   });
 
+  it('words the weight empty state by the viewed week, not today', async () => {
+    (useDailyLog as jest.Mock).mockReturnValue({
+      todayStr: TODAY,
+      dailyLogs: {
+        '2026-11-03': { date: '2026-11-03', meals: [], activities: [], weightKg: 80 },
+        '2026-11-17': { date: '2026-11-17', meals: [], activities: [], weightKg: 78 },
+      },
+    });
+    const screen = await render(<AnalyticsScreen />);
+    // This week has a weigh-in on the 17th, so no empty state; go back to 9-15 Nov
+    await fireEvent.press(screen.getByLabelText('Previous week'));
+    expect(screen.getByText(/On 3 Nov\. No weigh-in this week\.$/)).toBeTruthy();
+    expect(screen.getByText('Last weigh-in: 80.0 kg')).toBeTruthy();
+  });
+
   it('renders Strength training MetricCard with PR highlight, under-trained muscles, and heatmap/progress links', async () => {
     const openModal = jest.fn();
     (useOptionalOverlay as jest.Mock).mockReturnValue({ openModal });

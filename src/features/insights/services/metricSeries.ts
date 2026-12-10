@@ -153,6 +153,10 @@ function buildWeightSeries(
   );
   const values = weightTrendDays.map(d => d.displayWeight);
   const loggedCount = values.filter(v => v !== null).length;
+  // The last weigh-in on or before the end of the viewed period, so a past week does not
+  // show a weight logged after it
+  const lastDay = days[days.length - 1];
+  const rangeEnd = lastDay?.monthDates?.[lastDay.monthDates.length - 1] ?? lastDay?.dateStr;
   return {
     metric: 'weight',
     values,
@@ -167,7 +171,7 @@ function buildWeightSeries(
       netChangeKg: weightSummary.netChangeKg,
       targetKg: weightSummary.targetWeightKg,
       loggedCount,
-      lastWeighIn: findLastWeighIn(dailyLogs, ctx.todayStr),
+      lastWeighIn: findLastWeighIn(dailyLogs, rangeEnd ?? ctx.todayStr),
     },
   };
 }

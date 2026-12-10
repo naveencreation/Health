@@ -264,7 +264,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
             {planWeightDiffers && lastWeighIn ? (
               <Text style={[styles.planMeta, styles.mt6]}>
                 Plan uses {fmtW(userGoals.currentWeightKg)} {unit}. Last weigh-in{' '}
-                {fmtW(lastWeighIn.kg)} {unit} <Text style={styles.planHintAction}>· Use this</Text>
+                {fmtW(lastWeighIn.kg)} {unit} · Update in My goals
               </Text>
             ) : null}
             {totalChange > 0 ? (
@@ -457,7 +457,6 @@ const styles = StyleSheet.create({
   plan: { padding: 16, gap: 14 },
   planHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   planTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.textPrimary },
-  planHintAction: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.primaryDark },
   planEdit: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.primaryDark },
   planWeightRow: { flexDirection: 'row', justifyContent: 'space-between' },
   planMeta: { fontFamily: Fonts.urbanist.regular, fontSize: 13, color: Colors.textSecondary },

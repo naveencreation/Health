@@ -178,7 +178,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
           ? `Last weigh-in: ${toUnit(lastWeighIn.weightKg)} ${u}`
           : METRICS.weight.empty.message,
         hint: lastWeighIn
-          ? `On ${lastWeighInDate}. No weigh-in this week yet.`
+          ? `On ${lastWeighInDate}. No weigh-in this week${periodOffset === 0 ? ' yet' : ''}.`
           : METRICS.weight.empty.hint,
         action: {
           label: 'Log weight',

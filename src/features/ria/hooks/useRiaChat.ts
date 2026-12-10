@@ -380,7 +380,10 @@ export function useRiaChat() {
     if (userIndex < 0) return 'ignored';
     const text = current[userIndex].text;
     showMessages(current.slice(0, userIndex));
-    return sendMessage(text);
+    const outcome = await sendMessage(text);
+    // Nothing was sent (no key, or busy): keep the question and the error as they were
+    if (outcome !== 'sent') showMessages(current);
+    return outcome;
   };
 
   // Saves the open chat to history. A chat reopened from history keeps its record,

@@ -25,7 +25,7 @@ export function buildMetricTip(input: MetricTipInput): string | null {
   const { metric, avg, goal } = input;
   if (avg === null || avg <= 0) return null;
 
-  if (metric === 'steps') {
+  if (metric === 'steps' && !input.partialToday) {
     const pattern = input.dayValues ? weekendPattern(input.dayValues) : null;
     if (pattern) {
       return `Your weekends drop to ~${fmtCompact(pattern.weekendAvg)}. A 20-minute walk on Sunday would lift your average.`;
@@ -41,10 +41,14 @@ export function buildMetricTip(input: MetricTipInput): string | null {
 
   if (!goal) return null;
   const diff = avg - goal;
-  if (input.partialToday && metric !== 'steps') {
-    return metric === 'calories'
-      ? `You have logged ${Math.round(avg).toLocaleString()} kcal so far today. Check back tonight for the full picture.`
-      : `You have had ${fmtLitres(avg)} L so far today, with ${fmtLitres(goal)} L to aim for.`;
+  if (input.partialToday) {
+    if (metric === 'calories') {
+      return `You have logged ${Math.round(avg).toLocaleString()} kcal so far today. Check back tonight for the full picture.`;
+    }
+    if (metric === 'steps') {
+      return `${Math.round(avg).toLocaleString()} steps so far today. Your goal is ${Math.round(goal).toLocaleString()}.`;
+    }
+    return `You have had ${fmtLitres(avg)} L so far today, with ${fmtLitres(goal)} L to aim for.`;
   }
   if (metric === 'calories') {
     if (meetsGoal(avg, goal, 'band')) {

@@ -115,6 +115,7 @@ describe('TrainingSessionContext', () => {
     });
 
     expect(result.current.draft!.exercises[0].sets[0].done).toBe(true);
+    expect(result.current.draft!.exercises[0].sets[0].edited).toBe(true);
     expect(result.current.draft!.restEndsAtMs).not.toBeNull();
     expect(RestNotificationService.scheduleRestEnd).toHaveBeenCalled();
 
@@ -128,6 +129,8 @@ describe('TrainingSessionContext', () => {
     expect(finished.completedSets).toBe(1);
     expect(finished.bodyWeightKg).toBe(75);
     expect(mockSaveSession).toHaveBeenCalled();
+    // The draft-only `edited` flag never reaches the saved (and synced) session
+    expect(finished.exercises[0].sets[0]).not.toHaveProperty('edited');
     // The daily-log activity is written by TrainingContext.saveSession, not duplicated here
     expect(mockSaveSession).toHaveBeenCalledWith(expect.objectContaining({ id: finished.id }));
     expect(mockUpsertTrainingActivity).not.toHaveBeenCalled();

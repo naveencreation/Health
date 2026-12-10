@@ -140,6 +140,10 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
   const deltaText = hasDelta
     ? `${fmtSignedDelta(kgToDisplay(deltaKg, unit), unit)} ${deltaSinceLabel}`
     : '';
+  // Spoken after "down" / "up", so no sign: "down 0.3 kilograms since 30 Sep"
+  const spokenDelta = hasDelta
+    ? `${Math.abs(kgToDisplay(deltaKg, unit)).toFixed(1)} ${unitWord} ${deltaSinceLabel}`
+    : '';
 
   return (
     <View style={styles.grid} testID="today-metric-grid">
@@ -209,7 +213,7 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
           }
           onPress={onOpenWeight}
           a11yLabel={`Weight ${displayCurrentWeight} ${unitWord}${
-            hasDelta ? `, ${isLoss ? 'down' : 'up'} ${deltaText}` : ''
+            hasDelta ? `, ${isLoss ? 'down' : 'up'} ${spokenDelta}` : ''
           }. ${goalText}. Opens weight tracker`}
         />
         <Tile

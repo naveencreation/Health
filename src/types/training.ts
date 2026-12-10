@@ -64,6 +64,8 @@ export interface WorkoutSet {
   distanceKm?: number;
   rpe?: number;
   done: boolean;
+  /** Draft-only: the user entered or copied a value. Stripped when the session is saved. */
+  edited?: boolean;
   completedAt?: string;
   restOverrideSec?: number;
   prevWeightKg?: number | null;

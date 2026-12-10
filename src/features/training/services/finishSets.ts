@@ -1,11 +1,12 @@
 import type { SessionExercise, WorkoutSet } from '../types/training.types';
 
 /**
- * A set the user typed numbers into but never ticked. Warm-ups count too. Timed defaults (a run
+ * A set the user actually edited (typed, stepped or copied numbers into) but never ticked. Defaults
+ * (cardio's 1 km, the previous set's carried-over values, routine targets) do not count. Warm-ups count too. Timed defaults (a run
  * pre-set to 10:00) are not "typed", so only weight, reps or distance make a set filled.
  */
 export function isFilledUntickedSet(set: WorkoutSet): boolean {
-  if (set.done) return false;
+  if (set.done || !set.edited) return false;
   return (
     (Number(set.weightKg) || 0) > 0 ||
     (Number(set.reps) || 0) > 0 ||

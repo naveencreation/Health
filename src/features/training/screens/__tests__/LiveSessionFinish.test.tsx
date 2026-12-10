@@ -83,6 +83,8 @@ const renderScreen = () =>
 const set = (id: string, done: boolean) => ({ id, kind: 'N', weightKg: 60, reps: 8, done });
 /** A planned set with nothing typed in yet. */
 const emptySet = (id: string) => ({ id, kind: 'N', done: false });
+/** A set the user typed numbers into. */
+const editedSet = (id: string) => ({ ...set(id, false), edited: true });
 
 describe('LiveSessionScreen finish flow', () => {
   beforeEach(() => {
@@ -108,7 +110,7 @@ describe('LiveSessionScreen finish flow', () => {
   });
 
   it('offers to mark filled but unticked sets done before finishing', async () => {
-    mockSets = [set('a', true), set('b', false), emptySet('c')];
+    mockSets = [set('a', true), editedSet('b'), emptySet('c')];
     const view = await renderScreen();
 
     await fireEvent.press(view.getByTestId('live-finish-btn'));
@@ -129,6 +131,15 @@ describe('LiveSessionScreen finish flow', () => {
       expect.objectContaining({ done: true, weightKg: 60, reps: 8 })
     );
     await waitFor(() => expect(mockFinish).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not offer to log carried-over defaults the user never edited', async () => {
+    // set('b', false) has weight/reps but no `edited` flag: a copy of the previous set
+    mockSets = [set('a', true), set('b', false)];
+    const view = await renderScreen();
+    await fireEvent.press(view.getByTestId('live-finish-btn'));
+    expect(view.queryByText('Mark filled sets done and finish')).toBeNull();
+    expect(view.getByText('Finish workout?')).toBeTruthy();
   });
 
   it('finishes straight away when every set is done', async () => {

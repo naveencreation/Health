@@ -181,4 +181,26 @@ describe('weight series last weigh-in', () => {
     expect(s.hasData).toBe(false);
     expect(s.weight.lastWeighIn).toEqual({ weightKg: 80, dateStr: '2026-11-02' });
   });
+
+  it('ignores weigh-ins after the viewed week when looking at a past week', () => {
+    const withLater = {
+      ...logs,
+      '2026-11-10': log('2026-11-10', { weightKg: 77 }),
+    };
+    const past = buildPeriodRange('weekly', -1, '2026-11-20', withLater);
+    const s = buildMetricSeries('weight', past.days, {
+      ...ctx(),
+      dailyLogs: withLater,
+      todayStr: '2026-11-20',
+    });
+    expect(s.weight.lastWeighIn?.dateStr).toBe('2026-11-10');
+    const earlier = buildPeriodRange('weekly', -3, '2026-11-20', withLater);
+    const e = buildMetricSeries('weight', earlier.days, {
+      ...ctx(),
+      dailyLogs: withLater,
+      todayStr: '2026-11-20',
+    });
+    // 26 Oct - 1 Nov: both weigh-ins come after it
+    expect(e.weight.lastWeighIn).toBeNull();
+  });
 });
