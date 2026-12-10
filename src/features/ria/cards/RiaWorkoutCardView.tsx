@@ -73,7 +73,7 @@ export const RiaWorkoutCardView: React.FC<RiaWorkoutCardViewProps> = ({
         icon="barbell"
         tone="training"
         title={data.title}
-        subtitle={`${data.exercises.length} exercises`}
+        subtitle={`${data.exercises.length} ${data.exercises.length === 1 ? 'exercise' : 'exercises'}`}
         subtitleDone={isStarted}
         right={
           <View style={styles.durationChip}>

@@ -185,6 +185,7 @@ describe('week stats and activity grid', () => {
       sets: 12,
       prs: 2,
       volumeKg: 5000,
+      durationSec: 3600,
     });
   });
 

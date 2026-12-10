@@ -7,7 +7,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
-import { Fonts } from '@/theme/typography';
+import { Fonts, Typography } from '@/theme/typography';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { BottomSheet } from '@/components/common/BottomSheet';
 import { Button } from '@/components/common/Button';
@@ -54,7 +54,6 @@ export const RestDock: React.FC<RestDockProps> = ({
   restDoneAtMs,
   exerciseName,
   nextSetLabel,
-  getElapsedSec,
   setsDone = 0,
   setsTotal = 0,
   onExpired,
@@ -89,7 +88,6 @@ export const RestDock: React.FC<RestDockProps> = ({
       totalSec={timer.totalSec}
       exerciseName={exerciseName}
       nextSetLabel={nextSetLabel}
-      elapsedSec={getElapsedSec ? getElapsedSec() : null}
       setsDone={setsDone}
       setsTotal={setsTotal}
       onAdjust={onAdjust}
@@ -106,7 +104,6 @@ interface RestDockBodyProps {
   totalSec: number;
   exerciseName?: string;
   nextSetLabel?: string;
-  elapsedSec: number | null;
   setsDone: number;
   setsTotal: number;
   onAdjust: (deltaSec: number) => void;
@@ -121,7 +118,6 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
   totalSec,
   exerciseName,
   nextSetLabel,
-  elapsedSec,
   setsDone,
   setsTotal,
   onAdjust,
@@ -212,12 +208,7 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
           testID="rest-drain-bar"
         />
         <View style={styles.statsRow}>
-          <View style={styles.statSide}>
-            <Text style={styles.statBig}>
-              {elapsedSec != null ? formatRestClock(elapsedSec) : '–'}
-            </Text>
-            <Text style={styles.statSmall}>ELAPSED</Text>
-          </View>
+          <View style={styles.statSide} />
           <View style={styles.statCenter}>
             <Text style={styles.countdown}>{formatRestClock(remainingSec)}</Text>
             <Text style={styles.tapHint}>TAP TO CHANGE</Text>
@@ -396,9 +387,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   statSmall: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 10,
-    letterSpacing: 1,
+    ...Typography.labelSm,
     color: Colors.textMuted,
     marginTop: 2,
   },
@@ -411,9 +400,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   tapHint: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 10.5,
-    letterSpacing: 1,
+    ...Typography.labelSm,
     color: Colors.training,
     marginTop: 4,
   },
@@ -425,8 +412,7 @@ const styles = StyleSheet.create({
   },
   hint: {
     flex: 1,
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 11.5,
+    ...Typography.bodySm,
     color: Colors.textMuted,
   },
   skipBtn: {

@@ -9,12 +9,7 @@ import { useSubScreenStack } from '@/navigation/useSubScreenStack';
 import { useScrollRestore } from '@/hooks/useScrollRestore';
 import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
 import { UserAvatar } from '@/components/common/UserAvatar';
-import {
-  HeaderIconButton,
-  SettingsSection,
-  SettingsRow,
-  profileCard,
-} from '@/components/profile/ProfileUI';
+import { SettingsSection, SettingsRow, profileCard } from '@/components/profile/ProfileUI';
 import {
   MetabolicSummaryScreen,
   GoalsScreen,
@@ -166,8 +161,10 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
   const budget = userGoals.dailyCalorieBudget;
   const balance = budget ? plan.tdee - budget : 0;
   const summarySubtitle = budget
-    ? `Burn ${plan.tdee.toLocaleString()} kcal · ${Math.abs(balance).toLocaleString()} kcal ${balance >= 0 ? 'deficit' : 'surplus'}`
-    : `Burn ${plan.tdee.toLocaleString()} kcal a day`;
+    ? balance === 0
+      ? `Maintenance ${plan.tdee.toLocaleString()} kcal · eating at maintenance`
+      : `Maintenance ${plan.tdee.toLocaleString()} kcal · eating ${Math.abs(balance).toLocaleString()} ${balance > 0 ? 'less' : 'more'}`
+    : `Maintenance ${plan.tdee.toLocaleString()} kcal a day`;
   const orDash = (n?: number) => (n ? fmtInt(n) : '—');
 
   // The base screen stays mounted under sub-screens; keep screen readers out of it
@@ -184,11 +181,6 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
         <Text style={styles.title} accessibilityRole="header">
           Profile
         </Text>
-        <HeaderIconButton
-          icon="settings-outline"
-          label="Account and settings"
-          onPress={() => handleOpenSubView('account')}
-        />
       </View>
 
       <ScrollView
@@ -251,11 +243,11 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
           style={({ pressed }) => [profileCard, styles.plan, pressed && styles.pressed]}
           onPress={() => handleOpenSubView('goals')}
           accessibilityRole="button"
-          accessibilityLabel={`Your plan: ${orDash(budget)} kilocalories a day, weight ${fmtW(weightKg)} ${unit}, goal ${fmtW(targetKg)} ${unit}. Edit goals`}
+          accessibilityLabel={`Your plan: ${orDash(budget)} kilocalories a day, weight ${fmtW(weightKg)} ${unit}, goal ${fmtW(targetKg)} ${unit}. Open My goals`}
         >
           <View style={styles.planHead}>
             <Text style={styles.planTitle}>Your plan</Text>
-            <Text style={styles.planEdit}>Edit</Text>
+            <Text style={styles.planEdit}>My goals</Text>
           </View>
           <View>
             <View style={styles.planWeightRow}>
@@ -340,9 +332,8 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
             iconColor={Colors.warningDark}
             iconBackground={Colors.warningLight}
             title="Achievements"
-            subtitle={`${streakDays}-day streak`}
+            subtitle="Badges and milestones"
             onPress={() => handleOpenSubView('awards')}
-            accessibilityLabel={`Achievements, ${streakDays} day streak`}
           />
         </SettingsSection>
 
@@ -357,16 +348,16 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
           />
           <SettingsRow
             icon="notifications-outline"
-            iconColor={Colors.waterDark}
-            iconBackground={Colors.waterTrack}
+            iconColor={Colors.primaryDark}
+            iconBackground={Colors.burnLight}
             title="Reminders"
             subtitle="Meals, water, steps, quiet hours"
             onPress={() => handleOpenSubView('reminders')}
           />
           <SettingsRow
             icon="shield-checkmark-outline"
-            title="Account & security"
-            subtitle={isGuest ? 'Guest · not backed up' : 'Sign out, delete account'}
+            title="Account"
+            subtitle={isGuest ? 'Guest · not backed up' : 'Backup, sign out, delete account'}
             onPress={() => handleOpenSubView('account')}
           />
           <SettingsRow
@@ -374,18 +365,19 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
             iconColor={Colors.trainingDark}
             iconBackground={Colors.trainingLight}
             title="Training settings"
-            subtitle="Rest timers, gym profiles, C2 calorie add-back"
+            subtitle="Rest timers, places, workout calories"
             onPress={() => handleOpenSubView('trainingSettings')}
           />
-          <SettingsRow
-            icon="document-text-outline"
-            iconColor={Colors.trainingDark}
-            iconBackground={Colors.trainingLight}
-            title="Exercise art & licences"
-            subtitle="Workout Guide (CC BY-SA 4.0), Body Map (MIT)"
-            onPress={() => handleOpenSubView('licences')}
-          />
         </SettingsSection>
+
+        <Pressable
+          style={({ pressed }) => [styles.aboutLink, pressed && styles.pressed]}
+          onPress={() => handleOpenSubView('licences')}
+          accessibilityRole="button"
+          accessibilityLabel="About: exercise art and licences"
+        >
+          <Text style={styles.aboutText}>About · Exercise art & licences</Text>
+        </Pressable>
       </ScrollView>
 
       <ProPaywallModal visible={paywallVisible} onClose={() => setPaywallVisible(false)} />
@@ -470,6 +462,8 @@ const styles = StyleSheet.create({
   planWeightRow: { flexDirection: 'row', justifyContent: 'space-between' },
   planMeta: { fontFamily: Fonts.urbanist.regular, fontSize: 13, color: Colors.textSecondary },
   mt6: { marginTop: 6 },
+  aboutLink: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  aboutText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.textSecondary },
   track: {
     height: 8,
     borderRadius: 4,

@@ -7,11 +7,12 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
 import { Button } from '@/components/common/Button';
+import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { Chip } from '@/components/common/Chip';
 import { SegmentedControl } from '@/components/common/SegmentedControl';
 import { Stepper } from '@/components/common/Stepper';
 import { SubScreenHeader } from '@/components/profile/ProfileUI';
-import { displayToKg, kgToDisplay, WeightUnit } from '@/utils/units';
+import { displayToKg, kgToDisplay, LBS_PER_KG, WeightUnit } from '@/utils/units';
 import { useTraining } from '../hooks/useTraining';
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { EquipmentType, GymProfile } from '../types/training.types';
@@ -40,20 +41,25 @@ export interface GymProfileEditorScreenProps {
 export const GymProfileEditorScreen: React.FC<GymProfileEditorScreenProps> = ({
   gymId,
   onBack,
-  backLabel = 'Back to gym profiles',
+  backLabel = 'Back to places',
 }) => {
   const { userGoals } = useGoals();
-  const { gymProfiles, saveGymProfile, setActiveGymId } = useTraining();
+  const { gymProfiles, saveGymProfile, setActiveGymId, deleteGymProfile, activeGym } =
+    useTraining();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   // Storage stays in kg; everything the user reads or types here is in their unit
   const unit: WeightUnit = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
   const unitLabel = unit === 'lbs' ? 'lb' : 'kg';
   const fmt = (kg: number) => `${kgToDisplay(kg, unit)} ${unitLabel}`;
+  // Plates keep their real size (1.25, not 1.3)
+  const fmtPlate = (kg: number) =>
+    unit === 'kg' ? `${kg} kg` : `${+(kg * LBS_PER_KG).toFixed(2)} lb`;
   const existing = useMemo(
     () => (gymId ? gymProfiles.find(g => g.id === gymId) : undefined),
     [gymId, gymProfiles]
   );
 
-  const [name, setName] = useState(existing?.name ?? 'My Home Gym');
+  const [name, setName] = useState(existing?.name ?? 'My home gym');
   const [equipment, setEquipment] = useState<EquipmentType[]>(
     existing?.equipment ?? ['Dumbbell', 'Barbell', 'Bodyweight']
   );
@@ -160,7 +166,7 @@ export const GymProfileEditorScreen: React.FC<GymProfileEditorScreenProps> = ({
     const id = existing?.id ?? `gym_${Date.now().toString(36)}`;
     const next: GymProfile = {
       id,
-      name: name.trim().slice(0, 120) || 'Custom Gym',
+      name: name.trim().slice(0, 120) || 'My place',
       preset: existing?.preset ?? 'Custom',
       equipment,
       barKg,
@@ -205,7 +211,7 @@ export const GymProfileEditorScreen: React.FC<GymProfileEditorScreenProps> = ({
   return (
     <KeyboardAvoidingView style={styles.container} behavior="padding">
       <SubScreenHeader
-        title={existing ? 'Edit gym' : 'New gym profile'}
+        title={existing ? 'Edit place' : 'New place'}
         backLabel={backLabel}
         onBack={guard.requestBack}
       />
@@ -215,13 +221,13 @@ export const GymProfileEditorScreen: React.FC<GymProfileEditorScreenProps> = ({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <Text style={styles.label}>Profile name</Text>
+        <Text style={styles.label}>Place name</Text>
         <TextInput
           value={name}
           maxLength={120}
           onChangeText={setName}
           style={styles.input}
-          placeholder="Commercial Gym, Garage Rack..."
+          placeholder="Big gym, garage rack..."
           placeholderTextColor={Colors.textMuted}
         />
 
@@ -405,24 +411,56 @@ export const GymProfileEditorScreen: React.FC<GymProfileEditorScreenProps> = ({
           <Text style={styles.cardTitle}>Barbell plate pairs available</Text>
           {PLATE_SIZES.map(sz => (
             <View key={sz} style={styles.plateRow}>
-              <Text style={styles.plateLabel}>{fmt(Number(sz))} pairs</Text>
+              <Text style={styles.plateLabel}>{fmtPlate(Number(sz))} pairs</Text>
               <Stepper
                 value={platesPairs[sz] ?? 0}
                 min={0}
                 max={12}
                 step={1}
-                accessibilityLabel={`${fmt(Number(sz))} plate pairs`}
+                accessibilityLabel={`${fmtPlate(Number(sz))} plate pairs`}
                 onChange={v => setPlatesPairs(prev => ({ ...prev, [sz]: v }))}
               />
             </View>
           ))}
         </View>
+
+        {existing && gymProfiles.filter(g => !g.deleted).length > 1 ? (
+          <Button
+            variant="ghost"
+            label="Delete this place"
+            fullWidth
+            onPress={() => setConfirmDelete(true)}
+            testID="gym-delete-btn"
+          />
+        ) : null}
       </ScrollView>
+
+      <ConfirmationModal
+        visible={confirmDelete}
+        title="Delete this place?"
+        message={`"${existing?.name ?? ''}" and its plate and bar setup will be removed. Your logged workouts stay.`}
+        confirmText="Delete place"
+        confirmStyle="destructive"
+        iconName="trash-outline"
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => {
+          setConfirmDelete(false);
+          if (existing) {
+            if (activeGym?.id === existing.id) {
+              const other = gymProfiles.find(g => !g.deleted && g.id !== existing.id);
+              if (other) setActiveGymId(other.id);
+            }
+            deleteGymProfile(existing.id);
+          }
+          guard.markSaved();
+          onBack();
+        }}
+      />
 
       <SafeAreaView edges={['bottom']} style={styles.footer}>
         <Button
           variant="training"
-          label="Save Gym Profile"
+          label="Save place"
           fullWidth
           disabled={saveDisabled}
           onPress={handleSave}

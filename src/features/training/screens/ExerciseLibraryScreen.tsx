@@ -324,29 +324,6 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
       ? `${visibleTotal} exercises in your library`
       : `${results.length} of ${visibleTotal} exercises`;
 
-  const removable: { key: string; label: string; onRemove: () => void }[] = [];
-  if (types.length)
-    removable.push({
-      key: 'type',
-      label: types.map(t => TYPE_LABELS.find(x => x.id === t)?.label ?? t).join(', '),
-      onRemove: () => setTypes([]),
-    });
-  if (noKit) removable.push({ key: 'nokit', label: 'No kit', onRemove: () => setNoKit(false) });
-  if (equipment.length)
-    removable.push({
-      key: 'equip',
-      label: equipment.join(', '),
-      onRemove: () => setEquipment([]),
-    });
-  if (levels.length)
-    removable.push({ key: 'level', label: levels.join(', '), onRemove: () => setLevels([]) });
-  if (myGymOnly)
-    removable.push({ key: 'gym', label: 'My gym', onRemove: () => setMyGymOnly(false) });
-  if (onlyMine)
-    removable.push({ key: 'mine', label: 'Created by you', onRemove: () => setOnlyMine(false) });
-  if (showArchived)
-    removable.push({ key: 'arch', label: 'Archived', onRemove: () => setShowArchived(false) });
-
   const createButton =
     mode === 'browse' && onOpenCustomExercise ? (
       <HeaderIconButton
@@ -365,6 +342,7 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
             {recentExercises.map(ex => (
               <ExerciseRow
                 key={`rec_${ex.id}`}
+                testID={`library-recent-${ex.id}`}
                 exercise={ex}
                 pickMode={mode === 'pick'}
                 selected={selectedIds.includes(ex.id)}
@@ -480,19 +458,14 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
             onPress={() => setSheet('filters')}
             testID="library-filters-chip"
           />
-          {removable.map(r => (
+          {anyFilter && !(query.trim() && sheetFilterCount === 0 && muscles.length === 0) ? (
             <Chip
-              key={r.key}
-              label={r.label}
+              label="Clear"
               icon="close"
               hitTarget
-              selected
-              tone="training"
-              onPress={r.onRemove}
+              onPress={clearFilters}
+              testID="library-clear-chip"
             />
-          ))}
-          {anyFilter && !(query.trim() && sheetFilterCount === 0 && muscles.length === 0) ? (
-            <Chip label="Clear filters" hitTarget onPress={clearFilters} />
           ) : null}
         </ScrollView>
       </View>
@@ -551,6 +524,7 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
                 {item.items.map((ex, i) => (
                   <ExerciseRow
                     key={ex.id}
+                    testID={`library-row-${ex.id}`}
                     exercise={ex}
                     grouped
                     divider={i > 0}
@@ -673,13 +647,6 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
         </View>
         <Text style={styles.sheetLabel}>Equipment</Text>
         <View style={styles.sheetChips}>
-          <Chip
-            label="No kit"
-            hitTarget
-            selected={noKit}
-            tone={noKit ? 'trainingSolid' : 'neutral'}
-            onPress={() => setNoKit(prev => !prev)}
-          />
           {EQUIPMENT_LIST.map(eq => (
             <Chip
               key={eq}
@@ -707,20 +674,12 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
         <Text style={styles.sheetLabel}>Show</Text>
         <View style={styles.sheetChips}>
           <Chip
-            label="My gym"
+            label="My place only"
             hitTarget
             selected={myGymOnly}
             tone={myGymOnly ? 'trainingSolid' : 'neutral'}
             onPress={() => setMyGymOnly(prev => !prev)}
             testID="library-my-gym-chip"
-          />
-          <Chip
-            label="Beginner first"
-            hitTarget
-            selected={sortBeginnerFirst}
-            tone={sortBeginnerFirst ? 'trainingSolid' : 'neutral'}
-            onPress={() => setSortBeginnerFirst(prev => !prev)}
-            testID="library-beginner-first-chip"
           />
           <Chip
             label="Created by you"
@@ -731,7 +690,7 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
           />
           {mode === 'browse' ? (
             <Chip
-              label="Archived"
+              label="Hidden exercises"
               hitTarget
               selected={showArchived}
               tone={showArchived ? 'trainingSolid' : 'neutral'}
@@ -739,9 +698,20 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
             />
           ) : null}
         </View>
+        <Text style={styles.sheetLabel}>Sort</Text>
+        <View style={styles.sheetChips}>
+          <Chip
+            label="Beginner first"
+            hitTarget
+            selected={sortBeginnerFirst}
+            tone={sortBeginnerFirst ? 'trainingSolid' : 'neutral'}
+            onPress={() => setSortBeginnerFirst(prev => !prev)}
+            testID="library-beginner-first-chip"
+          />
+        </View>
         <View style={styles.sheetActions}>
           <Button
-            label={`${results.length} ${results.length === 1 ? 'exercise' : 'exercises'} in your library`}
+            label={`Show ${results.length} ${results.length === 1 ? 'exercise' : 'exercises'}`}
             variant="training"
             fullWidth
             onPress={() => setSheet(null)}
@@ -750,10 +720,10 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
           <PressableScale
             onPress={clearSheetFilters}
             accessibilityRole="button"
-            accessibilityLabel="Clear filters"
+            accessibilityLabel="Reset filters"
             style={styles.clearLink}
           >
-            <Text style={styles.clearLinkText}>Clear filters</Text>
+            <Text style={styles.clearLinkText}>Reset</Text>
           </PressableScale>
         </View>
       </BottomSheet>

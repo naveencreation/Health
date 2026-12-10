@@ -84,10 +84,10 @@ const ROOT_TABS: {
   title: string;
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { route: 'dashboard', label: 'Overview', title: 'Gym & Training', icon: 'grid-outline' },
-  { route: 'library', label: 'Library', title: 'Exercise library', icon: 'library-outline' },
-  { route: 'routines', label: 'Routines', title: 'Routines & programs', icon: 'clipboard-outline' },
-  { route: 'history', label: 'History', title: 'Workout history', icon: 'calendar-outline' },
+  { route: 'dashboard', label: 'Overview', title: 'Training', icon: 'grid-outline' },
+  { route: 'library', label: 'Library', title: 'Exercises', icon: 'library-outline' },
+  { route: 'routines', label: 'Routines', title: 'Plans', icon: 'clipboard-outline' },
+  { route: 'history', label: 'History', title: 'History', icon: 'calendar-outline' },
   { route: 'progress', label: 'Progress', title: 'Progress', icon: 'trending-up-outline' },
   { route: 'tools', label: 'Tools', title: 'Tools', icon: 'construct-outline' },
 ];
@@ -99,7 +99,7 @@ const isTabRoute = (route: TrainingHubRoute): route is TabRoute =>
 const BACK_LABELS: Partial<Record<TrainingHubRoute, string>> = {
   dashboard: 'Back to overview',
   library: 'Back to library',
-  routines: 'Back to routines',
+  routines: 'Back to plans',
   history: 'Back to history',
   progress: 'Back to progress',
   tools: 'Back to tools',
@@ -110,7 +110,7 @@ const BACK_LABELS: Partial<Record<TrainingHubRoute, string>> = {
   muscleHeatmap: 'Back to heatmap',
   settings: 'Back to settings',
   routineEditor: 'Back to routine',
-  programDetail: 'Back to program',
+  programDetail: 'Back to plan',
   profile: 'Back to profile',
   notes: 'Back to journal',
 };
@@ -525,9 +525,9 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
             right={
               <View style={styles.headerActions}>
                 <HeaderIconButton
-                  icon="calendar-outline"
-                  label="Workout history"
-                  onPress={() => switchRootTab('history')}
+                  icon="journal-outline"
+                  label="Training journal"
+                  onPress={() => push({ route: 'notes' })}
                 />
                 <HeaderIconButton
                   icon="person-outline"

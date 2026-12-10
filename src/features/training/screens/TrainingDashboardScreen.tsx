@@ -47,7 +47,7 @@ import {
   buildWeeklyWorkoutBuckets,
   computeWeeklyTrainingStreak,
 } from '../services/trainingAnalytics';
-import { formatVolume } from '../services/trainingFormat';
+import { formatDurationMin, formatVolume } from '../services/trainingFormat';
 import {
   ActiveProgramState,
   ExerciseDefinition,
@@ -236,6 +236,7 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
 
   const hasHistory = activeSessions.length > 0;
   const isNewUser = !hasHistory && !activeProgram;
+  const exploreOnly = isNewUser || activeSessions.length < 3 || recommended.length === 0;
   const programName = activeProgram
     ? programs.find(pr => pr.id === activeProgram.programId)?.name
     : undefined;
@@ -384,13 +385,13 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
     route: TrainingHubRoute;
   }[] = [
     {
-      label: 'Exercise library',
+      label: 'Exercises',
       sub: `${allExercises.length} exercises`,
       icon: 'library-outline',
       route: 'library',
     },
     {
-      label: 'Routines & plans',
+      label: 'Plans & routines',
       sub: `${routineTiles.length} routines · ${programs.length} plans`,
       icon: 'clipboard-outline',
       route: 'routines',
@@ -402,7 +403,7 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
       route: 'tools',
     },
     {
-      label: 'Workout history',
+      label: 'History',
       sub: `${activeSessions.length} session${activeSessions.length === 1 ? '' : 's'}`,
       icon: 'calendar-outline',
       route: 'history',
@@ -437,7 +438,7 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
   return (
     <View style={styles.container} testID="training-dashboard">
       {!hideHeader ? (
-        <SubScreenHeader title="Gym & Training" onBack={onBack} backLabel="Back to Today" />
+        <SubScreenHeader title="Training" onBack={onBack} backLabel="Back to Today" />
       ) : null}
 
       <ScrollView contentContainerStyle={styles.content}>
@@ -523,10 +524,10 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
                 onPress={() => onNavigate('routines', { segment: 'programs' })}
                 style={styles.linkBtn}
                 accessibilityRole="button"
-                accessibilityLabel="Follow a program"
+                accessibilityLabel="Follow a plan"
                 testID="dashboard-follow-program"
               >
-                <Text style={styles.linkText}>or follow a program</Text>
+                <Text style={styles.linkText}>or follow a plan</Text>
               </PressableScale>
             ) : null}
           </View>
@@ -546,20 +547,31 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
             </PressableScale>
           </View>
           <View style={[styles.card, styles.statsCard]} testID="dashboard-week-stats">
-            <View style={styles.stat}>
-              <Text style={styles.statKey}>VOLUME</Text>
-              <Text style={styles.statVal} testID="dashboard-stat-volume">
-                {weekStats.volumeKg > 0 ? formatVolume(weekStats.volumeKg, weightUnit) : '0'}
-              </Text>
-            </View>
+            {weekStats.volumeKg > 0 ? (
+              <View style={styles.stat}>
+                <Text style={styles.statKey}>VOLUME</Text>
+                <Text style={styles.statVal} testID="dashboard-stat-volume">
+                  {formatVolume(weekStats.volumeKg, weightUnit)}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.stat}>
+                <Text style={styles.statKey}>TIME</Text>
+                <Text style={styles.statVal} testID="dashboard-stat-time">
+                  {formatDurationMin(weekStats.durationSec)}
+                </Text>
+              </View>
+            )}
             <View style={styles.stat}>
               <Text style={styles.statKey}>SETS</Text>
               <CountUp to={weekStats.sets} style={styles.statVal} testID="dashboard-stat-sets" />
             </View>
-            <View style={styles.stat}>
-              <Text style={styles.statKey}>PRS</Text>
-              <CountUp to={weekStats.prs} style={styles.statVal} testID="dashboard-stat-prs" />
-            </View>
+            {weekStats.prs > 0 ? (
+              <View style={styles.stat}>
+                <Text style={styles.statKey}>PRS</Text>
+                <CountUp to={weekStats.prs} style={styles.statVal} testID="dashboard-stat-prs" />
+              </View>
+            ) : null}
             <View
               style={styles.ringWrap}
               accessible
@@ -654,7 +666,7 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
             <View
               style={styles.card}
               accessible
-              accessibilityLabel={`Last 12 weeks, ${activity.sessionCount} sessions`}
+              accessibilityLabel={`Last 12 weeks, ${activity.sessionCount} ${activity.sessionCount === 1 ? 'session' : 'sessions'}`}
             >
               <View style={styles.heatGrid}>
                 {activity.columns.map((col, ci) => (
@@ -674,7 +686,9 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
               </View>
               <View style={styles.rowBetween}>
                 <Text style={styles.mutedSm}>Last 12 weeks</Text>
-                <Text style={styles.mutedSm}>{activity.sessionCount} sessions</Text>
+                <Text style={styles.mutedSm}>
+                  {activity.sessionCount} {activity.sessionCount === 1 ? 'session' : 'sessions'}
+                </Text>
               </View>
             </View>
           </View>
@@ -716,10 +730,16 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
                       <Text style={styles.mutedSm}>Most trained</Text>
                       <Text style={styles.labelMd}>{muscleSnapshot.mostTrained}</Text>
                     </View>
-                    <View>
-                      <Text style={styles.mutedSm}>Needs focus</Text>
-                      <Text style={styles.labelMd}>{muscleSnapshot.needsFocus ?? 'Balanced'}</Text>
-                    </View>
+                    {activeSessions.length >= 3 ? (
+                      <View>
+                        <Text style={styles.mutedSm}>Needs focus</Text>
+                        <Text style={styles.labelMd}>
+                          {muscleSnapshot.needsFocus ?? 'Balanced'}
+                        </Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.mutedSm}>Log 3 workouts to see what needs focus</Text>
+                    )}
                   </>
                 ) : (
                   <Text style={styles.mutedBody}>Train to see your muscle balance</Text>
@@ -731,8 +751,8 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
           {/* 9. Recommended */}
           <ExploreExercises
             customExercises={customExercises}
-            exercises={isNewUser || recommended.length === 0 ? undefined : recommended}
-            title={isNewUser || recommended.length === 0 ? 'Explore exercises' : 'Recommended'}
+            exercises={exploreOnly ? undefined : recommended}
+            title={exploreOnly ? 'Explore exercises' : 'Suggested for you'}
             onOpenExercise={exerciseId => onNavigate('exerciseDetail', { exerciseId })}
             onSeeAll={() => onNavigate('library')}
           />
@@ -887,7 +907,7 @@ const styles = StyleSheet.create({
     elevation: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.successDark,
+    backgroundColor: Colors.training,
   },
   heroEyebrow: {
     fontFamily: Fonts.urbanist.bold,

@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  FlatList,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -22,8 +21,8 @@ import { SubScreenHeader } from '@/components/profile/ProfileUI';
 import { useBackHandler } from '@/navigation/OverlayContext';
 import { useUndoToast } from '@/hooks/useUndoToast';
 import { haptics } from '@/utils/haptics';
-import { getCatalogExerciseById, getExerciseCatalog } from '../data/exerciseCatalog';
-import { applyExerciseVisibility, searchExercises } from '../services/exerciseSearch';
+import { getCatalogExerciseById } from '../data/exerciseCatalog';
+import { ExerciseLibraryScreen } from './ExerciseLibraryScreen';
 import { estimateRoutineMinutes } from '../services/routineEstimate';
 import { UndoToast } from '../components/UndoToast';
 import { BodyMap } from '../components/BodyMap';
@@ -33,13 +32,13 @@ import { useTraining } from '../hooks/useTraining';
 import { MuscleId, Routine, RoutineExercise } from '../types/training.types';
 
 const DAY_CHIPS = [
-  { idx: 1, letter: 'M', full: 'Monday' },
-  { idx: 2, letter: 'T', full: 'Tuesday' },
-  { idx: 3, letter: 'W', full: 'Wednesday' },
-  { idx: 4, letter: 'T', full: 'Thursday' },
-  { idx: 5, letter: 'F', full: 'Friday' },
-  { idx: 6, letter: 'S', full: 'Saturday' },
-  { idx: 0, letter: 'S', full: 'Sunday' },
+  { idx: 1, letter: 'Mo', full: 'Monday' },
+  { idx: 2, letter: 'Tu', full: 'Tuesday' },
+  { idx: 3, letter: 'We', full: 'Wednesday' },
+  { idx: 4, letter: 'Th', full: 'Thursday' },
+  { idx: 5, letter: 'Fr', full: 'Friday' },
+  { idx: 6, letter: 'Sa', full: 'Saturday' },
+  { idx: 0, letter: 'Su', full: 'Sunday' },
 ];
 
 const MAX_ROUTINE_EXERCISES = 40;
@@ -68,7 +67,6 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
   const {
     routines,
     customExercises,
-    exerciseOverrides,
     saveRoutine,
     deleteRoutine,
     activeProgram,
@@ -112,8 +110,6 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
   const [planRowId, setPlanRowId] = useState<string | null>(null);
   const [exercises, setExercises] = useState<EditorRow[]>(initialRows);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickedIds, setPickedIds] = useState<string[]>([]);
-  const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -154,30 +150,9 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
     return true;
   });
 
-  const catalog = useMemo(
-    () =>
-      applyExerciseVisibility(
-        [...getExerciseCatalog(), ...customExercises.filter(c => !c.deleted)],
-        exerciseOverrides
-      ),
-    [customExercises, exerciseOverrides]
-  );
-  const filteredCatalog = useMemo(
-    () => searchExercises({ exercises: catalog, query }).slice(0, 60),
-    [catalog, query]
-  );
+  const openPicker = () => setPickerOpen(true);
 
-  const openPicker = () => {
-    setQuery('');
-    setPickedIds([]);
-    setPickerOpen(true);
-  };
-
-  const togglePicked = useCallback((exId: string) => {
-    setPickedIds(prev => (prev.includes(exId) ? prev.filter(x => x !== exId) : [...prev, exId]));
-  }, []);
-
-  const addPicked = () => {
+  const addPicked = (pickedIds: string[]) => {
     const room = MAX_ROUTINE_EXERCISES - exercises.length;
     const ids = pickedIds.slice(0, Math.max(0, room));
     setExercises(prev => [
@@ -399,10 +374,10 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
             style={styles.foldHead}
             accessibilityRole="button"
             accessibilityState={{ expanded: mapOpen }}
-            accessibilityLabel="Body map"
+            accessibilityLabel="Muscles worked"
             testID="routine-map-toggle"
           >
-            <Text style={styles.foldTitle}>Body map</Text>
+            <Text style={styles.foldTitle}>Muscles this works</Text>
             <Ionicons
               name={mapOpen ? 'chevron-down' : 'chevron-forward'}
               size={18}
@@ -431,7 +406,9 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
-            Exercises ({exercises.length}/{MAX_ROUTINE_EXERCISES})
+            {exercises.length >= MAX_ROUTINE_EXERCISES - 5
+              ? `Exercises (${exercises.length}/${MAX_ROUTINE_EXERCISES})`
+              : `Exercises (${exercises.length})`}
           </Text>
           <PressableScale
             onPress={openPicker}
@@ -615,69 +592,13 @@ export const RoutineEditorScreen: React.FC<RoutineEditorScreenProps> = ({
 
       {pickerOpen ? (
         <View style={styles.pickerLayer} testID="routine-picker">
-          <SubScreenHeader
-            title="Add exercises"
-            onBack={() => setPickerOpen(false)}
+          <ExerciseLibraryScreen
+            mode="pick"
+            recentIds={[]}
             backLabel="Back to routine"
+            onBack={() => setPickerOpen(false)}
+            onConfirmPick={addPicked}
           />
-          <View style={styles.pickerSearch}>
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search exercise name or alias"
-              placeholderTextColor={Colors.textMuted}
-              style={styles.input}
-              accessibilityLabel="Search exercises"
-              testID="routine-picker-search"
-            />
-          </View>
-          <FlatList
-            data={filteredCatalog}
-            keyExtractor={it => it.id}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            style={styles.flex1}
-            contentContainerStyle={styles.pickerList}
-            renderItem={({ item }) => {
-              const picked = pickedIds.includes(item.id);
-              return (
-                <PressableScale
-                  onPress={() => togglePicked(item.id)}
-                  style={styles.pickerRow}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: picked }}
-                  accessibilityLabel={`${item.name}, ${item.equipment}`}
-                  testID={`pick-ex-${item.id}`}
-                >
-                  <View style={styles.flex1}>
-                    <Text style={styles.pickerName}>{item.name}</Text>
-                    <Text style={styles.pickerMeta}>
-                      {item.equipment} · {item.primaryMuscle}
-                    </Text>
-                  </View>
-                  <View style={[styles.checkCircle, picked && styles.checkSelected]}>
-                    {picked ? (
-                      <Ionicons name="checkmark" size={16} color={Colors.onPrimary} />
-                    ) : null}
-                  </View>
-                </PressableScale>
-              );
-            }}
-          />
-          <View style={styles.pickerFooter}>
-            <Button
-              variant="training"
-              fullWidth
-              disabled={pickedIds.length === 0}
-              label={
-                pickedIds.length === 0
-                  ? 'Select exercises'
-                  : `Add ${pickedIds.length} exercise${pickedIds.length === 1 ? '' : 's'}`
-              }
-              onPress={addPicked}
-              testID="routine-picker-confirm"
-            />
-          </View>
         </View>
       ) : null}
 
@@ -956,24 +877,6 @@ const styles = StyleSheet.create({
     zIndex: 60,
     backgroundColor: Colors.background,
   },
-  pickerSearch: { paddingHorizontal: 16, paddingBottom: 8 },
-  pickerList: { paddingHorizontal: 16, paddingBottom: 16 },
-  pickerFooter: {
-    padding: 12,
-    backgroundColor: Colors.card,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-  },
-  checkCircle: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: Colors.borderMedium,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkSelected: { backgroundColor: Colors.training, borderColor: Colors.training },
   controlLabel: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
@@ -1005,24 +908,5 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.regular,
     fontSize: 13,
     color: Colors.textPrimary,
-  },
-  pickerRow: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  pickerName: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
-    color: Colors.textPrimary,
-  },
-  pickerMeta: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 12,
-    color: Colors.textSecondary,
   },
 });

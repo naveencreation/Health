@@ -1,4 +1,4 @@
-import { TrainingProgram } from '../types/training.types';
+import { EquipmentType, TrainingProgram } from '../types/training.types';
 
 export const PROGRAM_TEMPLATES: TrainingProgram[] = [
   {
@@ -62,7 +62,7 @@ export const PROGRAM_TEMPLATES: TrainingProgram[] = [
   {
     id: 'prog_ppl',
     name: 'Push · Pull · Legs',
-    goal: 'Classic 3-to-6 day hypertrophy split',
+    goal: 'Classic push, pull and legs split to build muscle',
     daysPerWeek: 3,
     level: 'Intermediate',
     equipmentLabel: 'Commercial gym',
@@ -141,3 +141,32 @@ export const PROGRAM_TEMPLATES: TrainingProgram[] = [
     ],
   },
 ];
+
+/** Whether a place has the kit a plan is written for (`equipmentLabel` is its main kit). */
+export function programFitsPlace(
+  program: TrainingProgram,
+  placeEquipment: EquipmentType[]
+): boolean {
+  switch (program.equipmentLabel) {
+    case 'Commercial gym':
+      return placeEquipment.includes('Machine') && placeEquipment.includes('Barbell');
+    case 'Barbell':
+      return placeEquipment.includes('Barbell');
+    case 'Dumbbell':
+      return placeEquipment.includes('Dumbbell');
+    default:
+      return true;
+  }
+}
+
+/** Plans that suit the place first; the original order is kept inside each group. */
+export function sortProgramsForPlace(
+  programs: TrainingProgram[],
+  placeEquipment: EquipmentType[]
+): TrainingProgram[] {
+  const fit = (p: TrainingProgram) => (programFitsPlace(p, placeEquipment) ? 0 : 1);
+  return programs
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => fit(a.p) - fit(b.p) || a.i - b.i)
+    .map(x => x.p);
+}

@@ -265,29 +265,10 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
     ? []
     : [
         {
-          label: 'Repeat workout',
-          icon: 'repeat-outline',
-          onPress: handleRepeatWorkout,
-          testID: 'session-menu-repeat',
-        },
-        {
-          label: 'Rename',
-          icon: 'create-outline',
-          onPress: beginEdit,
-          testID: 'session-menu-rename',
-        },
-        {
           label: 'Copy as text',
           icon: 'copy-outline',
           onPress: copyAsText,
           testID: 'session-menu-copy',
-        },
-        {
-          label: 'Delete workout',
-          icon: 'trash-outline',
-          destructive: true,
-          onPress: () => setConfirmDelete(true),
-          testID: 'session-menu-delete',
         },
       ];
   const exerciseVolumeKg = (ex: SessionExercise) =>
@@ -336,6 +317,8 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
           <View style={styles.metricsRow}>
             <Metric label="EXERCISES" value={String(session.exercises.length)} />
             <Metric label="SETS" value={String(session.completedSets)} />
+          </View>
+          <View style={styles.metricsRow}>
             {session.totalVolumeKg > 0 || cardioSec === 0 ? (
               <Metric label="VOLUME" value={formatVolume(session.totalVolumeKg, weightUnit)} />
             ) : (
@@ -430,22 +413,15 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
           </View>
         ) : null}
 
-        {!editing && session.exercises.length > 0 ? (
-          <Text style={styles.fixHint}>Tap an exercise to fix its sets.</Text>
-        ) : null}
-
         <StaggerIn style={styles.exList}>
           {displayedExercises.map(ex => {
             const def = getCatalogExerciseById(ex.exerciseId, customExercises);
             let workingNo = 0;
             return (
               <View key={ex.uid} style={styles.exCard}>
-                <PressableScale
-                  onPress={editing ? undefined : beginEdit}
-                  disabled={editing}
+                <View
                   style={styles.exHead}
-                  accessibilityRole="button"
-                  accessibilityLabel={editing ? ex.name : `Edit ${ex.name}`}
+                  accessibilityLabel={ex.name}
                   testID={`session-ex-${ex.uid}`}
                 >
                   <ExerciseArt
@@ -471,10 +447,7 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
                       <Text style={styles.prPillText}>PR</Text>
                     </View>
                   ) : null}
-                  {!editing ? (
-                    <Ionicons name="create-outline" size={18} color={Colors.textMuted} />
-                  ) : null}
-                </PressableScale>
+                </View>
                 {ex.sets.map((s, idx) => (
                   <View key={s.id} style={styles.setRow}>
                     <View style={styles.setIdxWrap}>
@@ -584,9 +557,11 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
                               : `BW × ${s.reps ?? 0} reps`
                             : ex.exerciseType === 'assisted'
                               ? `−${kgToDisplay(Math.abs(s.weightKg ?? 0), weightUnit)} ${weightUnit} assisted × ${s.reps ?? 0} reps`
-                              : `${s.weightKg != null ? `${kgToDisplay(s.weightKg, weightUnit)} ${weightUnit}` : 'BW'} × ${
-                                  s.reps ?? s.durationSec ?? 0
-                                } ${s.durationSec && !s.reps ? 'sec' : 'reps'}`}
+                              : s.durationSec && !s.reps
+                                ? formatTimedSet(s)
+                                : `${s.weightKg != null ? `${kgToDisplay(s.weightKg, weightUnit)} ${weightUnit}` : 'BW'} × ${
+                                    s.reps ?? 0
+                                  } reps`}
                       </Text>
                     )}
                   </View>
@@ -842,7 +817,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.warningDark,
   },
-  fixHint: { fontFamily: Fonts.urbanist.medium, fontSize: 12, color: Colors.textSecondary },
   setRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

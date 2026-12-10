@@ -5,7 +5,7 @@ import { Colors } from '@/theme/colors';
 
 // Illustration: unDraw (undraw.co), free licence.
 const GREY = '#d6d6e3';
-const INK = '#090814';
+const INK = Colors.textPrimary;
 const SKIN = '#ed9da0';
 const VIEW_W = 745.96047;
 const VIEW_H = 776.50755;

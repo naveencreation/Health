@@ -26,6 +26,38 @@ describe('buildWorkoutCard', () => {
     }
   });
 
+  it('clamps reps, derives a plausible duration and strips "(N min)" from the title', () => {
+    const exercises = ['a', 'b', 'c', 'd'].map(id => ({
+      exerciseId: `lift-${id}`,
+      name: `Lift ${id}`,
+      sets: 3,
+      reps: '500-900',
+      restSec: 90,
+    }));
+    const card = buildWorkoutCard({ title: 'Upper Push (5 min)', estMinutes: 5, exercises });
+    expect(card?.type).toBe('workout');
+    if (card?.type === 'workout') {
+      expect(card.data.title).toBe('Upper Push');
+      expect(card.data.exercises[0].reps).toBe('50');
+      expect(card.data.estMinutes).toBeGreaterThanOrEqual(20);
+      expect(card.data.estMinutes).toBeLessThanOrEqual(60);
+    }
+    const timed = buildWorkoutCard({
+      exercises: [{ exerciseId: 'plank', name: 'Plank', reps: '9999s' }],
+    });
+    if (timed?.type === 'workout') expect(timed.data.exercises[0].reps).toBe('600s');
+  });
+
+  it('drops a "full body" proposal with fewer than three exercises', () => {
+    expect(
+      buildWorkoutCard({
+        title: 'Full Body Quick Session (35 min)',
+        estMinutes: 35,
+        exercises: [{ exerciseId: 'plank', name: 'Plank', sets: 3, reps: '30-45s' }],
+      })
+    ).toBeNull();
+  });
+
   it('drops empty workout proposals', () => {
     expect(buildWorkoutCard({ title: 'Empty', exercises: [] })).toBeNull();
   });

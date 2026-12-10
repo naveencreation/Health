@@ -12,6 +12,7 @@ import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { SubScreenHeader } from '@/components/profile/ProfileUI';
 import { SheetRow } from '../components/sheets/SheetRow';
 import { ProgramCard } from '../components/ProgramCard';
+import { sortProgramsForPlace } from '../data/programTemplates';
 import { RoutineCard } from '../components/RoutineCard';
 import { useTraining } from '../hooks/useTraining';
 import { useStartWorkout } from '../hooks/useStartWorkout';
@@ -59,12 +60,17 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
     routines,
     programs,
     activeProgram,
+    activeGym,
     customExercises,
     saveRoutine,
     deleteRoutine,
     activateProgram,
   } = useTraining();
   const { start } = useStartWorkout();
+  const sortedPrograms = useMemo(
+    () => (activeGym ? sortProgramsForPlace(programs, activeGym.equipment) : programs),
+    [activeGym, programs]
+  );
 
   const [mode, setMode] = useState<'fixed' | 'rotation'>(
     activeProgram?.scheduleKind === 'rotation' ? 'rotation' : 'fixed'
@@ -187,9 +193,7 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
 
   return (
     <View style={styles.container}>
-      {!hideHeader ? (
-        <SubScreenHeader title="Routines & programs" onBack={onBack} backLabel={backLabel} />
-      ) : null}
+      {!hideHeader ? <SubScreenHeader title="Plans" onBack={onBack} backLabel={backLabel} /> : null}
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {activeProgram ? (
@@ -203,9 +207,9 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
             testID="active-program-banner"
           >
             <View style={{ flex: 1 }}>
-              <Text style={styles.activeBannerEyebrow}>Active program</Text>
+              <Text style={styles.activeBannerEyebrow}>Active plan</Text>
               <Text style={styles.activeBannerTitle}>
-                {activeTemplate?.name ?? 'Custom weekday split'} · Week {activeProgram.weekNumber}
+                {activeTemplate?.name ?? 'Custom weekly plan'} · Week {activeProgram.weekNumber}
               </Text>
               <Text style={styles.activeBannerSub}>
                 {activeProgram.scheduleKind === 'weekdays'
@@ -243,7 +247,7 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
         {!isFirstUse ? (
           <>
             <View style={styles.planHead}>
-              <Text style={styles.eyebrow}>{mode === 'rotation' ? 'Rotation' : 'Weekly plan'}</Text>
+              <Text style={styles.eyebrow}>{mode === 'rotation' ? 'Rotation' : 'This week'}</Text>
               <SegmentedControl
                 value={mode}
                 onChange={v => setMode(v as 'fixed' | 'rotation')}
@@ -450,9 +454,10 @@ export const RoutinesProgramsScreen: React.FC<RoutinesProgramsScreenProps> = ({
         >
           <View style={styles.sheetList}>
             <Text style={styles.planHint}>
-              Classic programmes. Open one to schedule it or save its days as routines.
+              Open a plan to schedule it or save its days as routines. Plans that suit your place
+              come first.
             </Text>
-            {programs.map(prog => (
+            {sortedPrograms.map(prog => (
               <ProgramCard
                 key={prog.id}
                 program={prog}

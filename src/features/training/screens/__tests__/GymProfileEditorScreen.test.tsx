@@ -51,7 +51,7 @@ describe('GymProfileEditorScreen', () => {
     await fireEvent.press(view.getByText('Add machine type'));
     await fireEvent.changeText(view.getByLabelText('Machine type 2'), 'Leg press');
     await fireEvent.changeText(view.getByLabelText('Machine increment 2'), '5');
-    await fireEvent.press(view.getByText('Save Gym Profile'));
+    await fireEvent.press(view.getByText('Save place'));
     expect(mockSave).toHaveBeenCalledWith(
       expect.objectContaining({
         availableBarsKg: [20, 10],
@@ -67,12 +67,12 @@ describe('GymProfileEditorScreen', () => {
   it('prevents saving invalid ranges and duplicate machine types', async () => {
     const view = await render(<GymProfileEditorScreen gymId="gym1" onBack={jest.fn()} />);
     await fireEvent.changeText(view.getByLabelText('Maximum dumbbell weight'), '1');
-    await fireEvent.press(view.getByText('Save Gym Profile'));
+    await fireEvent.press(view.getByText('Save place'));
     expect(mockSave).not.toHaveBeenCalled();
     await fireEvent.changeText(view.getByLabelText('Maximum dumbbell weight'), '30');
     await fireEvent.press(view.getByText('Add machine type'));
     await fireEvent.changeText(view.getByLabelText('Machine type 2'), 'cable station');
-    await fireEvent.press(view.getByText('Save Gym Profile'));
+    await fireEvent.press(view.getByText('Save place'));
     expect(mockSave).not.toHaveBeenCalled();
     expect(view.getByText('Enter unique machine types and positive increments.')).toBeTruthy();
   });
@@ -82,7 +82,7 @@ describe('GymProfileEditorScreen', () => {
     await fireEvent.press(view.getByTestId('gym-bar-20'));
     await fireEvent.press(view.getByTestId('gym-bar-15'));
     expect(view.getByText('Choose at least one available bar.')).toBeTruthy();
-    await fireEvent.press(view.getByText('Save Gym Profile'));
+    await fireEvent.press(view.getByText('Save place'));
     expect(mockSave).not.toHaveBeenCalled();
   });
 
@@ -111,7 +111,7 @@ describe('GymProfileEditorScreen', () => {
     // Select 25 kg as default bar in SegmentedControl
     await fireEvent.press(view.getByRole('tab', { name: '25 kg' }));
 
-    await fireEvent.press(view.getByText('Save Gym Profile'));
+    await fireEvent.press(view.getByText('Save place'));
     expect(mockSave).toHaveBeenCalledWith(
       expect.objectContaining({
         barKg: 25,
@@ -128,7 +128,7 @@ describe('GymProfileEditorScreen', () => {
     expect(view.getAllByText('44.1 lb').length).toBeGreaterThan(0);
     expect(view.getByLabelText('Dumbbell increment').props.value).toBe('4.4');
     await fireEvent.changeText(view.getByLabelText('Minimum dumbbell weight'), '11.02');
-    await fireEvent.press(view.getByText('Save Gym Profile'));
+    await fireEvent.press(view.getByText('Save place'));
     expect(mockSave).toHaveBeenCalledWith(
       expect.objectContaining({ dumbbellMinKg: 5, barKg: 20, availableBarsKg: [20, 15] })
     );
@@ -141,7 +141,7 @@ describe('GymProfileEditorScreen', () => {
     try {
       const view = await render(<GymProfileEditorScreen gymId="gym1" onBack={jest.fn()} />);
       await fireEvent.changeText(view.getByLabelText('Minimum dumbbell weight'), '11.02');
-      await fireEvent.press(view.getByText('Save Gym Profile'));
+      await fireEvent.press(view.getByText('Save place'));
       expect(mockSave).toHaveBeenCalledWith(
         expect.objectContaining({
           dumbbellMinKg: 5,

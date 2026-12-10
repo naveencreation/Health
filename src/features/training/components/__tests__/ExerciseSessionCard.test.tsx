@@ -81,14 +81,14 @@ const renderCard = (p: ExerciseSessionCardProps) =>
   );
 
 describe('ExerciseSessionCard (prototype session layout)', () => {
-  it('shows the name, muscle chip, Swap chip and no LAST/NEXT without history', async () => {
+  it('shows the name, muscle chip, a single ⋯ menu (no Swap chip) and no LAST/NEXT without history', async () => {
     const p = props();
     const view = await renderCard(p);
     expect(view.getByText('Bench Press')).toBeTruthy();
     expect(view.getByText('Chest')).toBeTruthy();
     expect(view.queryByTestId('last-next')).toBeNull();
-    await fireEvent.press(view.getByTestId('exercise-swap-chip'));
-    expect(p.onSwap).toHaveBeenCalled();
+    expect(view.queryByTestId('exercise-swap-chip')).toBeNull();
+    expect(view.getByTestId('exercise-menu-btn')).toBeTruthy();
   });
 
   it('shows LAST and a NEXT target with the reason in plain words', async () => {

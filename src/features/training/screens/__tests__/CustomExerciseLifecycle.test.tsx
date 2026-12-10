@@ -89,7 +89,7 @@ describe('custom exercise lifecycle', () => {
     await fireEvent.press(screen.getByText('Edit exercise'));
     expect(edit).toHaveBeenCalledWith(custom);
     await fireEvent.press(screen.getByLabelText('Exercise options'));
-    await fireEvent.press(screen.getByText('Restore exercise'));
+    await fireEvent.press(screen.getByText('Show exercise'));
     expect(mockSave).toHaveBeenCalledWith(
       expect.objectContaining({ id: custom.id, archived: false })
     );

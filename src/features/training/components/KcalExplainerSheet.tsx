@@ -1,4 +1,5 @@
 import React from 'react';
+import { SWITCH_WEB_THUMB } from './ProfileKit';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -59,6 +60,7 @@ export const KcalExplainerSheet: React.FC<KcalExplainerSheetProps> = ({
             onValueChange={onToggleAddToBudget}
             trackColor={{ false: Colors.border, true: Colors.training }}
             thumbColor={Colors.onPrimary}
+            {...SWITCH_WEB_THUMB}
           />
         </View>
       ) : null}

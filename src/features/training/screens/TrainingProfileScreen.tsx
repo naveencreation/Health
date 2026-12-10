@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useGoals } from '@/context';
 import { BottomSheet } from '@/components/common/BottomSheet';
 import { CountUp, PressableScale } from '@/components/motion';
-import { HeaderIconButton, SubScreenHeader } from '@/components/profile/ProfileUI';
+import { SubScreenHeader } from '@/components/profile/ProfileUI';
 import { Colors } from '@/theme/colors';
 import { ControlRadii } from '@/theme/controls';
 import { Fonts } from '@/theme/typography';
@@ -65,18 +65,7 @@ export const TrainingProfileScreen: React.FC<TrainingProfileScreenProps> = ({
 
   return (
     <View style={styles.container} testID="training-profile-screen">
-      <SubScreenHeader
-        title="Training profile"
-        backLabel={backLabel}
-        onBack={onBack}
-        right={
-          <HeaderIconButton
-            icon="settings-outline"
-            label="Training settings"
-            onPress={() => onOpenRoute('settings')}
-          />
-        }
-      />
+      <SubScreenHeader title="Training profile" backLabel={backLabel} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.idRow}>
           <View style={styles.avatar} accessibilityLabel={`Avatar ${name}`}>
@@ -158,20 +147,20 @@ export const TrainingProfileScreen: React.FC<TrainingProfileScreenProps> = ({
           </>
         ) : null}
 
-        <PfLabel>{`HISTORY ${ym.total ? ym.total : ''}`.trim()}</PfLabel>
+        <PfLabel>{`WORKOUTS IN ${year}`}</PfLabel>
         <View style={styles.year}>
           <View style={styles.yearStats}>
             <View style={styles.stat}>
               <CountUp to={ym.total} style={styles.statNum} />
-              <Text style={styles.statKey}>WORKOUTS</Text>
+              <Text style={styles.statKey}>DONE</Text>
             </View>
             <View style={styles.stat}>
               <Text style={styles.statNum}>{formatVolume(ym.volumeKg, unit)}</Text>
-              <Text style={styles.statKey}>LIFTED</Text>
+              <Text style={styles.statKey}>TOTAL LIFTED</Text>
             </View>
             <View style={styles.stat}>
-              <Text style={styles.statNum}>{`${ym.monthsActive}/12`}</Text>
-              <Text style={styles.statKey}>MONTHS</Text>
+              <Text style={styles.statNum}>{`${ym.monthsActive} of 12`}</Text>
+              <Text style={styles.statKey}>MONTHS ACTIVE</Text>
             </View>
           </View>
           <View

@@ -6,7 +6,6 @@ import { Fonts, Typography } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
 import { BottomSheet } from '@/components/common/BottomSheet';
 import { Button } from '@/components/common/Button';
-import { Chip } from '@/components/common/Chip';
 import { SegmentedControl } from '@/components/common/SegmentedControl';
 import { SubScreenHeader } from '@/components/profile/ProfileUI';
 import { getExerciseCatalog } from '../data/exerciseCatalog';
@@ -30,7 +29,7 @@ export const MuscleHeatmapScreen: React.FC<MuscleHeatmapScreenProps> = ({
   onBrowseMuscle,
   backLabel = 'Back to training',
 }) => {
-  const { sessions, customExercises, settings, updateSettings } = useTraining();
+  const { sessions, customExercises, settings } = useTraining();
   const [windowDays, setWindowDays] = useState<'7' | '30'>('7');
   const [side, setSide] = useState<'front' | 'back'>('front');
   const [inspectedMuscle, setInspectedMuscle] = useState<MuscleVolumeStat | null>(null);
@@ -103,17 +102,6 @@ export const MuscleHeatmapScreen: React.FC<MuscleHeatmapScreenProps> = ({
         </View>
 
         <View style={styles.mapCard}>
-          <View style={styles.sexChipRow}>
-            {(['male', 'female'] as const).map(sex => (
-              <Chip
-                key={sex}
-                label={sex === 'male' ? 'Male' : 'Female'}
-                selected={settings.bodyMapSex === sex}
-                onPress={() => updateSettings({ bodyMapSex: sex })}
-                testID={`heatmap-sex-${sex}`}
-              />
-            ))}
-          </View>
           <BodyMap
             sex={settings.bodyMapSex}
             side={side}
@@ -146,12 +134,15 @@ export const MuscleHeatmapScreen: React.FC<MuscleHeatmapScreenProps> = ({
             <Text style={Typography.headlineSm}>Needs focus ({windowDays}d)</Text>
             <View style={styles.chipRow}>
               {underTrained.map(u => (
-                <Chip
+                <PressableScale
                   key={u.id}
-                  label={`${u.label} (${u.sets}/${u.target})`}
-                  tone="warn"
                   onPress={() => setInspectedMuscle(u)}
-                />
+                  style={styles.focusChip}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${u.label}, ${u.sets} of ${u.target} sets`}
+                >
+                  <Text style={styles.focusChipText}>{`${u.label} (${u.sets}/${u.target})`}</Text>
+                </PressableScale>
               ))}
             </View>
           </View>
@@ -248,7 +239,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  sexChipRow: { alignSelf: 'flex-end', flexDirection: 'row', gap: 8 },
   legendRow: {
     flexDirection: 'row',
     width: '100%',
@@ -278,6 +268,17 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 10,
   },
+  focusChip: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: Colors.warningBorder,
+    backgroundColor: Colors.warningLight,
+    elevation: 0,
+  },
+  focusChipText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.warningDark },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   barsList: { gap: 10 },
   barRow: { gap: 4 },

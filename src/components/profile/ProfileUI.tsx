@@ -26,31 +26,31 @@ export const SubScreenHeader: React.FC<SubScreenHeaderProps> = ({
   title,
   subtitle,
   onBack,
-  backLabel = 'Back to profile',
+  backLabel = 'Back',
   right,
 }) => (
-    // App.tsx already applies the top safe-area inset
-    <View style={styles.header}>
-      <Pressable
-        style={({ pressed }) => [styles.circleBtn, pressed && styles.pressed]}
-        onPress={onBack}
-        accessibilityRole="button"
-        accessibilityLabel={backLabel}
-      >
-        <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
-      </Pressable>
-      <View style={styles.headerText}>
-        <Text style={styles.headerTitle} numberOfLines={1} accessibilityRole="header">
-          {title}
+  // App.tsx already applies the top safe-area inset
+  <View style={styles.header}>
+    <Pressable
+      style={({ pressed }) => [styles.circleBtn, pressed && styles.pressed]}
+      onPress={onBack}
+      accessibilityRole="button"
+      accessibilityLabel={backLabel}
+    >
+      <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
+    </Pressable>
+    <View style={styles.headerText}>
+      <Text style={styles.headerTitle} numberOfLines={1} accessibilityRole="header">
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text style={styles.headerSubtitle} numberOfLines={1}>
+          {subtitle}
         </Text>
-        {subtitle ? (
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        ) : null}
-      </View>
-      {right}
+      ) : null}
     </View>
+    {right}
+  </View>
 );
 
 /** 44 px round icon button used in headers. */
@@ -107,6 +107,8 @@ interface SettingsRowProps {
   accessibilityLabel?: string;
   destructive?: boolean;
   disabled?: boolean;
+  /** Set when the trailing control is a switch: the whole row becomes the toggle target. */
+  switchValue?: boolean;
 }
 
 export const SettingsRow: React.FC<SettingsRowProps> = ({
@@ -120,6 +122,7 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
   accessibilityLabel,
   destructive,
   disabled,
+  switchValue,
 }) => {
   const body = (
     <>
@@ -145,12 +148,19 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
   }
   return (
     <Pressable
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed, disabled && styles.disabled]}
+      style={({ pressed }) => [
+        styles.row,
+        pressed && styles.rowPressed,
+        disabled && styles.disabled,
+      ]}
       onPress={onPress}
       disabled={disabled}
-      accessibilityRole="button"
+      accessibilityRole={switchValue === undefined ? 'button' : 'switch'}
       accessibilityLabel={accessibilityLabel ?? (subtitle ? `${title}, ${subtitle}` : title)}
-      accessibilityState={{ disabled: Boolean(disabled) }}
+      accessibilityState={{
+        disabled: Boolean(disabled),
+        ...(switchValue === undefined ? {} : { checked: switchValue }),
+      }}
     >
       {body}
     </Pressable>
@@ -168,9 +178,22 @@ export const ProfileButton: React.FC<{
   accessibilityLabel?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
-}> = ({ label, onPress, variant = 'secondary', disabled, loading, accessibilityLabel, testID, style }) => {
+}> = ({
+  label,
+  onPress,
+  variant = 'secondary',
+  disabled,
+  loading,
+  accessibilityLabel,
+  testID,
+  style,
+}) => {
   const onFill = variant === 'primary' || variant === 'dark';
-  const textColor = onFill ? Colors.textInverse : variant === 'danger' ? Colors.dangerDark : Colors.textPrimary;
+  const textColor = onFill
+    ? Colors.textInverse
+    : variant === 'danger'
+      ? Colors.dangerDark
+      : Colors.textPrimary;
   return (
     <Pressable
       style={({ pressed }) => [
@@ -192,7 +215,9 @@ export const ProfileButton: React.FC<{
       {loading ? (
         <ActivityIndicator size="small" color={textColor} />
       ) : (
-        <Text style={[styles.buttonText, { color: textColor }]} maxFontSizeMultiplier={1.3}>{label}</Text>
+        <Text style={[styles.buttonText, { color: textColor }]} maxFontSizeMultiplier={1.3}>
+          {label}
+        </Text>
       )}
     </Pressable>
   );
@@ -244,7 +269,12 @@ export const sheetSurface: ViewStyle = {
 };
 
 export const sheetStyles = StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: Colors.overlayScrim, justifyContent: 'flex-end', alignItems: 'center' },
+  scrim: {
+    flex: 1,
+    backgroundColor: Colors.overlayScrim,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
   centeredScrim: {
     flex: 1,
     backgroundColor: Colors.overlayScrim,

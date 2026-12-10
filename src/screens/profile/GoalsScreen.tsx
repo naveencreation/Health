@@ -24,10 +24,20 @@ import {
   type GoalsField,
   type GoalsFormValues,
 } from '@/services/domain/goalsForm';
-import { planFor, toGoalType, isTeen as isTeenAge, type GoalType } from '@/services/domain/plan';
+import {
+  planFor,
+  toGoalType,
+  isTeen as isTeenAge,
+  ACTIVITY_LABELS,
+  type GoalType,
+} from '@/services/domain/plan';
+import type { UserGoals } from '@/types';
 import { displayToKg, kgToDisplay } from '@/utils/units';
 import { latestWeighIn, weighInDiffersFromProfile } from '@/services/domain/weight';
 import { ATWATER, balancedCarbsG, macroKcal } from '@/services/domain/nutritionMath';
+
+type ActivityLevelKey = NonNullable<UserGoals['activityLevel']>;
+const ACTIVITY_OPTIONS = Object.keys(ACTIVITY_LABELS) as ActivityLevelKey[];
 
 interface GoalsScreenProps {
   onBack: () => void;
@@ -54,12 +64,18 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [activePreset, setActivePreset] = useState<GoalType>(() => toGoalType(userGoals.goal));
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [activity, setActivity] = useState<ActivityLevelKey>(
+    userGoals.activityLevel ?? 'moderately_active'
+  );
   const isTeen = isTeenAge(userGoals.age);
   const [teenNotice, setTeenNotice] = useState<string | null>(null);
 
   // Pick up outside changes (sync, weigh-ins) only while there are no unsaved edits
   useEffect(() => {
-    if (!dirty) setForm(toGoalsForm(userGoals, unit));
+    if (!dirty) {
+      setForm(toGoalsForm(userGoals, unit));
+      setActivity(userGoals.activityLevel ?? 'moderately_active');
+    }
   }, [userGoals, unit, dirty]);
 
   const edit = (key: GoalsField) => (text: string) => {
@@ -68,14 +84,15 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
   };
 
   // Presets come from the user's own biometrics, so their macros add up to their budget
-  const presets = useMemo(
-    () => ({
-      lose_weight: planFor(userGoals, 'lose_weight'),
-      maintain: planFor(userGoals, 'maintain'),
-      gain_muscle: planFor(userGoals, 'gain_muscle'),
-    }),
-    [userGoals]
-  );
+  // and follow the activity level picked in this form, not only the saved one
+  const presets = useMemo(() => {
+    const basis = { ...userGoals, activityLevel: activity };
+    return {
+      lose_weight: planFor(basis, 'lose_weight'),
+      maintain: planFor(basis, 'maintain'),
+      gain_muscle: planFor(basis, 'gain_muscle'),
+    };
+  }, [userGoals, activity]);
 
   const { errors, goals: validGoals } = validateGoalsForm(form, {
     unit,
@@ -142,6 +159,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
       ...rest,
       ...(weightChanged && matchesLastWeighIn ? { currentWeightKg: lastWeighIn.kg } : {}),
       goal: activePreset,
+      activityLevel: activity,
     });
     // Any other new weight goes through the weight log so it gets an entry like any weigh-in
     if (weightChanged && !matchesLastWeighIn) {
@@ -193,23 +211,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
         title="My goals"
         subtitle={dirty ? 'Unsaved changes' : 'Calories, macros, activity, body'}
         onBack={handleBack}
-        right={
-          <Pressable
-            style={({ pressed }) => [
-              styles.headerSaveBtn,
-              savedSuccess ? styles.headerSaveBtnSuccess : null,
-              pressed ? styles.btnPressed : null,
-            ]}
-            onPress={handleSave}
-            accessibilityRole="button"
-            accessibilityLabel="Save nutrition and activity goals"
-          >
-            {savedSuccess ? (
-              <Ionicons name="checkmark" size={16} color={Colors.textInverse} />
-            ) : null}
-            <Text style={styles.headerSaveBtnText}>{savedSuccess ? 'Saved' : 'Save'}</Text>
-          </Pressable>
-        }
       />
 
       <ScrollView
@@ -222,7 +223,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
         <Text style={styles.sectionHeader}>Goal</Text>
         {teenNotice && (
           <View style={styles.teenNoticeContainer}>
-            <Ionicons name="information-circle" size={16} color={Colors.water} />
+            <Ionicons name="information-circle" size={16} color={Colors.textSecondary} />
             <Text style={styles.teenNoticeText}>{teenNotice}</Text>
           </View>
         )}
@@ -272,7 +273,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             accessibilityLabel={`Muscle gain preset, ${presets.gain_muscle.dailyCalorieBudget} kilocalories`}
           >
             <View style={[styles.presetIconBox, styles.presetIconMuscle]}>
-              <Ionicons name="barbell" size={16} color={Colors.protein} />
+              <Ionicons name="barbell" size={16} color={Colors.primaryDark} />
             </View>
             <Text style={styles.presetName}>Build muscle</Text>
             <Text style={styles.presetMeta}>
@@ -292,7 +293,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             accessibilityLabel={`Maintenance preset, ${presets.maintain.dailyCalorieBudget} kilocalories`}
           >
             <View style={[styles.presetIconBox, styles.presetIconMaintain]}>
-              <Ionicons name="shield-checkmark" size={16} color={Colors.water} />
+              <Ionicons name="shield-checkmark" size={16} color={Colors.textSlate700} />
             </View>
             <Text style={styles.presetName}>Maintain</Text>
             <Text style={styles.presetMeta}>
@@ -303,8 +304,8 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
 
         <View style={styles.macroSplitCard}>
           <View style={styles.macroSplitTop}>
-            <Text style={styles.macroSplitTitle}>Macro Energy Distribution</Text>
-            <Text style={styles.macroSplitSum}>{computedMacroCals} kcal</Text>
+            <Text style={styles.macroSplitTitle}>Calories from your macros</Text>
+            <Text style={styles.macroSplitSum}>≈ {computedMacroCals.toLocaleString()} kcal</Text>
           </View>
 
           <View style={styles.macroBar}>
@@ -463,7 +464,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
               <Ionicons name="sparkles-outline" size={18} color={Colors.fiber} />
             </View>
             <View style={styles.fieldLabelContainer}>
-              <Text style={styles.fieldLabel}>Dietary Fiber</Text>
+              <Text style={styles.fieldLabel}>Fibre</Text>
               <Text style={styles.fieldSub}>Gut health & fullness</Text>
             </View>
             <TextInput
@@ -476,7 +477,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
               autoComplete="off"
               importantForAutofill="no"
               underlineColorAndroid="transparent"
-              accessibilityLabel="Target dietary fiber in grams"
+              accessibilityLabel="Target fibre in grams"
             />
             <Text style={styles.fieldUnit}>g</Text>
           </View>
@@ -485,6 +486,40 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
 
         <Text style={styles.sectionHeader}>Activity</Text>
         <View style={styles.inputCard}>
+          <View style={styles.activityBlock} accessibilityRole="radiogroup">
+            <Text style={styles.fieldLabel}>Activity level</Text>
+            <Text style={styles.fieldSub}>How active you are on a normal day</Text>
+            <View style={styles.activityOptions}>
+              {ACTIVITY_OPTIONS.map(level => (
+                <Pressable
+                  key={level}
+                  style={[
+                    styles.activityOption,
+                    activity === level ? styles.activityOptionActive : null,
+                  ]}
+                  onPress={() => {
+                    setActivity(level);
+                    setDirty(true);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: activity === level }}
+                  accessibilityLabel={ACTIVITY_LABELS[level]}
+                >
+                  <Text
+                    style={[
+                      styles.activityOptionText,
+                      activity === level ? styles.activityOptionTextActive : null,
+                    ]}
+                  >
+                    {ACTIVITY_LABELS[level]}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+
+          <View style={styles.fieldDivider} />
+
           <View style={styles.fieldRow}>
             <View style={styles.fieldIconContainer}>
               <Ionicons name="water-outline" size={18} color={Colors.water} />
@@ -517,7 +552,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Daily Steps</Text>
-              <Text style={styles.fieldSub}>Movement milestone</Text>
+              <Text style={styles.fieldSub}>Your daily step goal</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -586,7 +621,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Target Goal Weight</Text>
-              <Text style={styles.fieldSub}>Trajectory destination</Text>
+              <Text style={styles.fieldSub}>Where you want to get to</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -612,7 +647,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Height</Text>
-              <Text style={styles.fieldSub}>Clinical stature calculation</Text>
+              <Text style={styles.fieldSub}>Used to work out your calories</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -630,16 +665,20 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
           </View>
           {fieldError('height')}
         </View>
-
+      </ScrollView>
+      <View style={styles.footer}>
         <Pressable
           style={({ pressed }) => [
             styles.saveBtn,
             savedSuccess ? styles.saveBtnSuccess : null,
+            !dirty && !savedSuccess ? styles.saveBtnDisabled : null,
             pressed ? styles.btnPressed : null,
           ]}
           onPress={handleSave}
+          disabled={!dirty && !savedSuccess}
           accessibilityRole="button"
           accessibilityLabel="Save nutrition and activity goals"
+          accessibilityState={{ disabled: !dirty && !savedSuccess }}
         >
           <Ionicons
             name={savedSuccess ? 'checkmark-circle' : 'checkmark'}
@@ -648,7 +687,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
           />
           <Text style={styles.saveBtnText}>{savedSuccess ? 'Goals saved' : 'Save goals'}</Text>
         </Pressable>
-      </ScrollView>
+      </View>
     </KeyboardAvoidingView>
   );
 };
@@ -658,23 +697,26 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  headerSaveBtn: {
-    flexDirection: 'row',
+  activityBlock: { gap: 2, paddingVertical: 4 },
+  activityOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  activityOption: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderCurve: 'continuous',
     alignItems: 'center',
-    gap: 4,
-    height: 44,
-    paddingHorizontal: 18,
-    borderRadius: 22,
-    backgroundColor: Colors.primary,
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceContainer,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
   },
-  headerSaveBtnSuccess: {
-    backgroundColor: Colors.primaryDark,
+  activityOptionActive: { backgroundColor: Colors.burnLight, borderColor: Colors.primary },
+  activityOptionText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 14,
+    color: Colors.textSlate700,
   },
-  headerSaveBtnText: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 15,
-    color: Colors.textInverse,
-  },
+  activityOptionTextActive: { color: Colors.primaryDark },
   btnPressed: {
     opacity: 0.88,
     transform: [{ scale: 0.97 }],
@@ -728,10 +770,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.fatLight,
   },
   presetIconMuscle: {
-    backgroundColor: Colors.proteinLight,
+    backgroundColor: Colors.burnLight,
   },
   presetIconMaintain: {
-    backgroundColor: Colors.waterLight,
+    backgroundColor: Colors.surfaceContainer,
   },
   presetName: {
     fontFamily: Fonts.urbanist.semiBold,
@@ -930,14 +972,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.primary,
     height: 52,
     borderRadius: 10,
     borderCurve: 'continuous',
     gap: 8,
     shadowOpacity: 0,
     elevation: 0,
-    marginTop: 8,
+  },
+  saveBtnDisabled: {
+    opacity: 0.45,
+  },
+  footer: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 16,
+    backgroundColor: Colors.background,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderWhisper,
   },
   saveBtnSuccess: {
     backgroundColor: Colors.primaryDark,
@@ -961,7 +1013,7 @@ const styles = StyleSheet.create({
   teenNoticeContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.waterLight,
+    backgroundColor: Colors.surfaceContainer,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -971,7 +1023,7 @@ const styles = StyleSheet.create({
   teenNoticeText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
-    color: Colors.waterDark,
+    color: Colors.textSecondary,
     flex: 1,
   },
 });

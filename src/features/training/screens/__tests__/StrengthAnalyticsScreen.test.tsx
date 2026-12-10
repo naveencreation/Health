@@ -111,6 +111,24 @@ describe('StrengthAnalyticsScreen', () => {
           },
         ],
       },
+      // Older and empty: only here so there are 3 sessions, which unlocks the muscle banner
+      {
+        id: 'sa_3',
+        date: makeRecentDate(40).date,
+        name: 'Old',
+        startedAt: makeRecentDate(40).iso,
+        endedAt: makeRecentDate(40).iso,
+        durationSec: 600,
+        totalVolumeKg: 0,
+        completedSets: 0,
+        estimatedGrossKcal: 0,
+        estimatedNetKcal: 0,
+        overlapStepsKcal: 0,
+        countedKcal: 0,
+        prCount: 0,
+        updatedAt: makeRecentDate(40).iso,
+        exercises: [],
+      },
     ];
   });
 
@@ -128,7 +146,7 @@ describe('StrengthAnalyticsScreen', () => {
 
     expect(getByTestId('strength-analytics-screen')).toBeTruthy();
     expect(getByText('Total sessions')).toBeTruthy();
-    expect(getAllByText('2').length).toBeGreaterThan(0);
+    expect(getAllByText('3').length).toBeGreaterThan(0);
     expect(getByText('Volume, last 3 months')).toBeTruthy();
     expect(getByText('Sessions per week')).toBeTruthy();
     await fireEvent.press(getByText('1Y'));
@@ -140,8 +158,8 @@ describe('StrengthAnalyticsScreen', () => {
     expect(getByTestId('strength-muscle-distribution')).toBeTruthy();
     expect(getByText('3/12')).toBeTruthy();
 
-    expect(getByText('Under-trained muscles (7d)')).toBeTruthy();
-    await fireEvent.press(getByText('Under-trained muscles (7d)'));
+    expect(getByText('Muscles to train more (7 days)')).toBeTruthy();
+    await fireEvent.press(getByText('Muscles to train more (7 days)'));
     expect(onOpenHeatmap).toHaveBeenCalled();
 
     expect(getByText('Bench Press')).toBeTruthy();

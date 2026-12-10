@@ -1,4 +1,4 @@
-export type FinishHeadlineKey = 'pr' | 'goal' | 'streak' | 'bank';
+export type FinishHeadlineKey = 'first' | 'pr' | 'goal' | 'streak' | 'bank';
 
 export interface FinishHeadline {
   key: FinishHeadlineKey;
@@ -9,15 +9,25 @@ export interface FinishHeadline {
 }
 
 /**
- * The finish headline, first match wins: a new personal record, the weekly goal reached, a streak
+ * The finish headline, first match wins: the first workout ever, a new personal record, the weekly goal reached, a streak
  * of two or more weeks that met the weekly goal, otherwise the default.
  */
 export function pickFinishHeadline(input: {
   prCount: number;
   weeklyGoalReached: boolean;
   streakWeeks: number;
+  /** True when no other workout has ever been logged. */
+  isFirstWorkout?: boolean;
 }): FinishHeadline {
-  const { prCount, weeklyGoalReached, streakWeeks } = input;
+  const { prCount, weeklyGoalReached, streakWeeks, isFirstWorkout } = input;
+  if (isFirstWorkout) {
+    return {
+      key: 'first',
+      pill: null,
+      headline: 'First workout done',
+      body: 'That is the hardest one. Every session from here builds on it.',
+    };
+  }
   if (prCount > 0) {
     return {
       key: 'pr',

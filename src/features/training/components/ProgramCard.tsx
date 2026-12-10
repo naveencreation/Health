@@ -30,19 +30,18 @@ export const ProgramCard: React.FC<ProgramCardProps> = ({ program, isActive, onP
           <Text style={styles.title}>{program.name}</Text>
           {isActive ? (
             <View style={styles.activeBadge}>
-              <Text style={styles.activeBadgeText}>ACTIVE</Text>
+              <Text style={styles.activeBadgeText}>Active</Text>
             </View>
           ) : null}
         </View>
         <Text style={styles.goal}>{program.goal}</Text>
       </View>
-      <Text style={styles.days}>{program.daysPerWeek} days</Text>
       <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
     </View>
 
     <View style={styles.chips}>
-      <Tag text={`${program.daysPerWeek}d/wk`} />
-      <Tag text={`${program.weeks} wks`} />
+      <Tag text={`${program.daysPerWeek} days a week`} />
+      <Tag text={`${program.weeks} weeks`} />
       <Tag text={program.level} />
       <Tag text={program.equipmentLabel} />
     </View>
@@ -77,11 +76,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.trainingLight,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  days: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 12,
-    color: Colors.training,
   },
   row: {
     flexDirection: 'row',

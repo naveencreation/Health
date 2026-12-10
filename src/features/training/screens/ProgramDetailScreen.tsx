@@ -12,6 +12,7 @@ import { toDateString } from '@/utils/dateUtils';
 import { getCatalogExerciseById } from '../data/exerciseCatalog';
 import { useTraining } from '../hooks/useTraining';
 import { useStartWorkout } from '../hooks/useStartWorkout';
+import { OverflowMenu, OverflowAction } from '../components/OverflowMenu';
 import { ExerciseDefinition, Routine, TrainingProgram } from '../types/training.types';
 
 const DAY_LABELS = [
@@ -130,20 +131,26 @@ export const ProgramDetailScreen: React.FC<ProgramDetailScreenProps> = ({
 
   const todayStr = toDateString();
   const prescription = programPrescription(program);
-  const prescriptionText = `${prescription.sets} × ${
+  const repText =
     prescription.repMin === prescription.repMax
-      ? prescription.repMin
-      : `${prescription.repMin}–${prescription.repMax}`
-  }`;
+      ? `${prescription.repMin}`
+      : `${prescription.repMin}–${prescription.repMax}`;
   const dayNames = useMemo(
     () =>
       program.days.map(d => ({
         ...d,
-        resolvedNames: d.exercises.map(
-          id => getCatalogExerciseById(id, customExercises)?.name ?? id
-        ),
+        resolved: d.exercises.map(id => {
+          const def = getCatalogExerciseById(id, customExercises);
+          // Holds and runs are timed, so a rep range would be wrong ("Plank 3 x 8-12").
+          const timed =
+            def?.exerciseType === 'duration' || def?.exerciseType === 'distance_duration';
+          return {
+            name: def?.name ?? id,
+            text: timed ? `${prescription.sets} × 30–60 s` : `${prescription.sets} × ${repText}`,
+          };
+        }),
       })),
-    [customExercises, program.days]
+    [customExercises, program.days, prescription.sets, repText]
   );
 
   const commitActivate = () => {
@@ -175,21 +182,46 @@ export const ProgramDetailScreen: React.FC<ProgramDetailScreenProps> = ({
     );
     setConvertFeedback(
       count > 0
-        ? `Saved ${count} split day${count === 1 ? '' : 's'} into My routines.`
-        : 'All split days are already saved in My routines.'
+        ? `Saved ${count} workout day${count === 1 ? '' : 's'} as routines.`
+        : 'All workout days are already saved as routines.'
     );
   };
 
+  const menuActions: OverflowAction[] = [
+    {
+      label: 'Save days as routines',
+      icon: 'albums-outline',
+      onPress: handleConvertDays,
+      testID: 'convert-program-routines-btn',
+    },
+  ];
+  if (isActive) {
+    menuActions.push({
+      label: 'Deactivate plan',
+      icon: 'close-circle-outline',
+      onPress: () => setDeactivateSheetOpen(true),
+      destructive: true,
+      testID: 'deactivate-program-btn',
+    });
+  }
+
   return (
     <View style={styles.container}>
-      <SubScreenHeader title={program.name} onBack={onBack} backLabel={backLabel} />
+      <SubScreenHeader
+        title={program.name}
+        onBack={onBack}
+        backLabel={backLabel}
+        right={<OverflowMenu label="Plan options" actions={menuActions} />}
+      />
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.summaryCard}>
           <Text style={styles.goalText}>{program.goal}</Text>
           <Text style={styles.metaText}>
             {program.daysPerWeek} days/week · {program.weeks} weeks · {program.level} ·{' '}
-            {program.progressionMode === 'linear' ? 'Linear 5×5' : 'Double progression'}
+            {program.progressionMode === 'linear'
+              ? 'Add weight every workout'
+              : 'Add reps, then add weight'}
           </Text>
         </View>
 
@@ -218,42 +250,24 @@ export const ProgramDetailScreen: React.FC<ProgramDetailScreenProps> = ({
             </View>
           ) : (
             <Text style={styles.hintText}>
-              Moves to the next split day each time you finish a workout, whatever day it is.
+              Moves to the next workout day each time you finish a workout, whatever day it is.
             </Text>
           )}
 
           <View style={styles.actActions}>
             <Button
               variant="training"
-              label={isActive ? 'Save schedule changes' : 'Activate program'}
+              label={isActive ? 'Save schedule changes' : 'Activate plan'}
               onPress={handleActivate}
               testID="activate-program-btn"
             />
             {isActive ? (
-              <View style={styles.secondaryRow}>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    variant="secondary"
-                    label="Skip today"
-                    onPress={() => skipTodayProgramDay(todayStr)}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    variant="danger"
-                    label="Deactivate"
-                    onPress={() => setDeactivateSheetOpen(true)}
-                    testID="deactivate-program-btn"
-                  />
-                </View>
-              </View>
+              <Button
+                variant="secondary"
+                label="Skip today"
+                onPress={() => skipTodayProgramDay(todayStr)}
+              />
             ) : null}
-            <Button
-              variant="trainingTint"
-              label="Save split days as routines"
-              onPress={handleConvertDays}
-              testID="convert-program-routines-btn"
-            />
             {convertFeedback ? (
               <Text style={styles.feedbackText} testID="convert-program-feedback">
                 {convertFeedback}
@@ -262,12 +276,12 @@ export const ProgramDetailScreen: React.FC<ProgramDetailScreenProps> = ({
           </View>
         </View>
 
-        <Text style={styles.sectionTitle}>Split days</Text>
+        <Text style={styles.sectionTitle}>Workout days</Text>
         {dayNames.map((day, idx) => (
           <View key={day.label} style={styles.dayCard}>
             <View style={styles.dayHeader}>
               <Text style={styles.dayTitle}>
-                Day {idx + 1}: {day.label}
+                {/^(day|workout)\b/i.test(day.label) ? day.label : `Day ${idx + 1} · ${day.label}`}
               </Text>
               <Button
                 variant="trainingTint"
@@ -278,12 +292,12 @@ export const ProgramDetailScreen: React.FC<ProgramDetailScreenProps> = ({
               />
             </View>
             <View style={styles.dayExerciseList}>
-              {day.resolvedNames.map((exName, exIdx) => (
+              {day.resolved.map((ex, exIdx) => (
                 <View key={`${day.label}-${exIdx}`} style={styles.dayExerciseRow}>
                   <Text style={styles.dayExercises} numberOfLines={1}>
-                    {exName}
+                    {ex.name}
                   </Text>
-                  <Text style={styles.dayPrescription}>{prescriptionText}</Text>
+                  <Text style={styles.dayPrescription}>{ex.text}</Text>
                 </View>
               ))}
             </View>
@@ -295,18 +309,18 @@ export const ProgramDetailScreen: React.FC<ProgramDetailScreenProps> = ({
         <BottomSheet
           visible
           onClose={() => setSwitchSheetOpen(false)}
-          title="Switch active program?"
+          title="Switch plan?"
           testID="switch-program-sheet"
         >
           <View style={styles.sheetBody}>
             <Text style={styles.hintText}>
               Activating {program.name} will replace {otherActiveProgram.name}. Save{' '}
-              {otherActiveProgram.name}&apos;s split days into editable routines so you don&apos;t
+              {otherActiveProgram.name}&apos;s workout days as editable routines so you don&apos;t
               lose them?
             </Text>
             <Button
               variant="training"
-              label="Save split days as routines and switch"
+              label="Save days as routines and switch"
               onPress={() => {
                 convertProgramDaysToRoutines(
                   otherActiveProgram,
@@ -336,16 +350,16 @@ export const ProgramDetailScreen: React.FC<ProgramDetailScreenProps> = ({
         <BottomSheet
           visible
           onClose={() => setDeactivateSheetOpen(false)}
-          title="Deactivate program?"
+          title="Deactivate plan?"
           testID="deactivate-program-sheet"
         >
           <View style={styles.sheetBody}>
             <Text style={styles.hintText}>
-              Save {program.name}&apos;s split days into editable routines before deactivating?
+              Save {program.name}&apos;s workout days as editable routines before deactivating?
             </Text>
             <Button
               variant="training"
-              label="Save split days as routines and deactivate"
+              label="Save days as routines and deactivate"
               onPress={() => {
                 convertProgramDaysToRoutines(program, routines ?? [], customExercises, saveRoutine);
                 setDeactivateSheetOpen(false);
@@ -422,10 +436,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   actActions: {
-    gap: 8,
-  },
-  secondaryRow: {
-    flexDirection: 'row',
     gap: 8,
   },
   sectionTitle: {

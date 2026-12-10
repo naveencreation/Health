@@ -8,6 +8,12 @@ import { Colors } from '@/theme/colors';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { Fonts } from '@/theme/typography';
 
+/**
+ * react-native-web ignores `thumbColor` when a switch is on and falls back to teal; its own
+ * `activeThumbColor` fixes that. The prop is not in the RN Switch typings, hence the spread.
+ */
+export const SWITCH_WEB_THUMB = { activeThumbColor: Colors.onPrimary };
+
 /** Small building blocks for the Training profile and tools screens (the prototype's pf-kit). */
 
 export const PfLabel: React.FC<{ children: string; right?: React.ReactNode }> = ({

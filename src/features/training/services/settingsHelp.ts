@@ -10,7 +10,7 @@ export interface HelpTopic {
 export const HELP: HelpTopic[] = [
   {
     q: 'How do I make a superset?',
-    a: 'In the routine editor, link two exercises. Tap the link again for a jump set.',
+    a: 'In the routine editor, tap the link between two exercises to pair them. You alternate sets with no rest in between.',
     common: true,
   },
   {
@@ -20,7 +20,7 @@ export const HELP: HelpTopic[] = [
   },
   {
     q: 'How do I rest differently for one exercise?',
-    a: 'Each exercise can have its own rest. Otherwise the rest timer defaults under Training apply.',
+    a: 'Each exercise can have its own rest. Otherwise the rest times under While you train apply.',
     cat: 'training',
     common: true,
   },
@@ -36,7 +36,7 @@ export const HELP: HelpTopic[] = [
   {
     q: 'How do I keep my gym card in the app?',
     a: 'Tools, Gym pass, Add pass. It stays on this phone and nothing is uploaded.',
-    cat: 'home',
+    cat: 'training',
     common: true,
   },
   {
@@ -46,22 +46,22 @@ export const HELP: HelpTopic[] = [
   },
   {
     q: 'What counts as recovery?',
-    a: 'Sauna, cold and breathing are logged apart from your lifting. They never touch your streak, volume or progression. Switch it on under Home and extras.',
-    cat: 'home',
+    a: 'Sauna, cold and breathing are logged apart from your lifting. They never touch your streak, volume or progression. Switch it on under While you train, Extras.',
+    cat: 'training',
   },
   {
     q: 'Why did the weight step change?',
-    a: 'The step follows your unit. Pick another under Training, Weight step.',
+    a: 'The step follows your unit. Pick another under While you train, Weight step.',
     cat: 'training',
   },
   {
     q: 'What is RPE and RIR?',
-    a: 'RPE 10 means nothing left; 8 means two reps spare. RIR counts the reps you had left. Pick one under Training, Effort scale.',
+    a: 'RPE is how hard a set felt on a 6 to 10 scale: 10 means nothing left, 8 means two reps spare. RIR is the number of reps you had left, from 0 to 4. Pick one under While you train, Log effort per set.',
     cat: 'training',
   },
   {
     q: 'How do I add workout calories to my food budget?',
-    a: 'Training, Calories. The change applies from today; past days keep what they counted.',
+    a: 'While you train, Calories. The change applies from today; past days keep what they counted.',
     cat: 'training',
   },
   {

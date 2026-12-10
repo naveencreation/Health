@@ -191,6 +191,7 @@ export interface WeekStats {
   sets: number;
   prs: number;
   volumeKg: number;
+  durationSec: number;
 }
 
 /** Monday (local) of the week holding `date`, as a day key. */
@@ -204,13 +205,14 @@ export function mondayKey(date: Date = new Date()): string {
 export function computeWeekStats(sessions: WorkoutSession[], today: Date = new Date()): WeekStats {
   const start = mondayKey(today);
   const end = addDaysKey(start, 7);
-  const out: WeekStats = { workouts: 0, sets: 0, prs: 0, volumeKg: 0 };
+  const out: WeekStats = { workouts: 0, sets: 0, prs: 0, volumeKg: 0, durationSec: 0 };
   for (const s of sessions) {
     if (s.deleted || s.date < start || s.date >= end) continue;
     out.workouts += 1;
     out.sets += s.completedSets || 0;
     out.prs += s.prCount || 0;
     out.volumeKg += s.totalVolumeKg || 0;
+    out.durationSec += s.durationSec || 0;
   }
   return out;
 }

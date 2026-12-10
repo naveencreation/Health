@@ -212,7 +212,7 @@ function SetRowImpl({
     <Pressable
       onPress={handleMenu}
       style={[styles.kindBadge, { backgroundColor: kind.bg }]}
-      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+      hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel={`Set ${index + 1} options`}
       accessibilityHint="Opens duplicate, set type, rest and delete"
@@ -329,8 +329,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.training,
   },
   kindBadge: {
-    width: 28,
-    height: 28,
+    width: 32,
+    height: 32,
     borderRadius: 8,
     borderCurve: 'continuous',
     alignItems: 'center',

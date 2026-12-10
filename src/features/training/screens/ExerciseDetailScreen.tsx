@@ -42,7 +42,12 @@ import { ExerciseArt } from '../components/ExerciseArt';
 import { BodyMap } from '../components/BodyMap';
 import { OverflowAction, OverflowMenu } from '../components/OverflowMenu';
 import { TrainingLineChart } from '../components/TrainingLineChart';
-import { formatSessionDate, formatTimedSet, formatVolume } from '../services/trainingFormat';
+import {
+  formatRestClock,
+  formatSessionDate,
+  formatTimedSet,
+  formatVolume,
+} from '../services/trainingFormat';
 import { useTraining } from '../hooks/useTraining';
 import {
   ExerciseDefinition,
@@ -62,7 +67,7 @@ const MUSCLE_LABELS = new Map(MUSCLE_METADATA.map(m => [m.id, m.label]));
 
 const PR_KIND_LABELS: Record<PrRecordKind, string> = {
   weight: 'Weight PR',
-  e1rm: 'e1RM PR',
+  e1rm: 'Est. 1RM PR',
   volume: 'Volume PR',
   rep_ladder: 'Rep Ladder PR',
   bw_reps: 'BW Reps PR',
@@ -115,6 +120,15 @@ const Fold: React.FC<FoldProps> = ({ title, open, onToggle, testID, children }) 
   </View>
 );
 
+/** Examples that fit the equipment, so a push-up does not suggest a seat pin. */
+function notePlaceholder(equipment: string): string {
+  if (equipment === 'Machine' || equipment === 'Cable') return 'Seat height, grip, pin position...';
+  if (equipment === 'Barbell' || equipment === 'Dumbbell' || equipment === 'Kettlebell') {
+    return 'Grip width, stance, tempo...';
+  }
+  return 'Hand position, tempo, how it felt...';
+}
+
 export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
   exerciseId,
   hasLiveWorkout = false,
@@ -145,7 +159,9 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyRange, setHistoryRange] = useState<TrendRange>('90D');
   const [historyMore, setHistoryMore] = useState(false);
-  const [howOpen, setHowOpen] = useState(false);
+  // Instructions start open for an exercise the user has never logged
+  const [howOpenOverride, setHowOpenOverride] = useState<boolean | null>(null);
+  const [noteSaved, setNoteSaved] = useState(false);
   const [musclesOpen, setMusclesOpen] = useState(false);
   const [similarOpen, setSimilarOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
@@ -205,12 +221,16 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
       noteTimer.current = null;
     }
     const id = exerciseIdRef.current;
-    if (id) setOverrideRef.current(id, { note: noteValueRef.current });
+    if (id) {
+      setOverrideRef.current(id, { note: noteValueRef.current });
+      setNoteSaved(true);
+    }
     setNoteDraft(null);
   }, []);
 
   const handleNoteChange = (txt: string) => {
     setNoteDraft(txt);
+    setNoteSaved(false);
     noteValueRef.current = txt;
     if (noteTimer.current) clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(flushNote, NOTE_SAVE_MS);
@@ -235,6 +255,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
     [bodyWeightKg, exercise, sessions]
   );
   const historyDesc = useMemo(() => [...stats].reverse(), [stats]);
+  const howOpen = howOpenOverride ?? stats.length === 0;
 
   const records = useMemo(() => {
     if (!exercise) return null;
@@ -453,7 +474,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
       });
     }
     menuActions.push({
-      label: exercise.archived ? 'Restore exercise' : 'Archive exercise',
+      label: exercise.archived ? 'Show exercise' : 'Hide exercise',
       icon: exercise.archived ? 'refresh-outline' : 'archive-outline',
       onPress: () => saveCustomExercise({ ...exercise, archived: !exercise.archived }),
       testID: 'detail-menu-archive',
@@ -500,7 +521,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
       testID="exercise-detail-screen"
     >
       <SubScreenHeader
-        title="Exercise"
+        title={exercise.name}
         onBack={onBack}
         backLabel={backLabel}
         right={
@@ -558,7 +579,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
         {exercise.archived ? (
           <View style={[styles.card, styles.banner]} testID="detail-archived-banner">
             <Text style={[styles.flex1, styles.bannerText]}>
-              Archived. It stays out of lists and suggestions; your history is kept.
+              Hidden. It stays out of lists and suggestions; your history is kept.
             </Text>
           </View>
         ) : null}
@@ -664,7 +685,12 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
             </View>
           ) : null}
 
-          <Fold key="how" title="How to" open={howOpen} onToggle={() => setHowOpen(v => !v)}>
+          <Fold
+            key="how"
+            title="How to"
+            open={howOpen}
+            onToggle={() => setHowOpenOverride(!howOpen)}
+          >
             {exercise.steps.length === 0 ? (
               <Text style={styles.rowSub}>No steps yet.</Text>
             ) : (
@@ -770,11 +796,16 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
               onChangeText={handleNoteChange}
               onBlur={flushNote}
               accessibilityLabel="Personal sticky note"
-              placeholder="Seat pin hole, grip width, pause tempo..."
+              placeholder={notePlaceholder(exercise.equipment)}
               placeholderTextColor={Colors.textMuted}
               style={styles.noteInput}
               multiline
             />
+            {noteSaved ? (
+              <Text style={styles.rowSub} accessibilityLiveRegion="polite">
+                Saved
+              </Text>
+            ) : null}
           </View>
 
           <View key="settings" style={styles.card}>
@@ -789,7 +820,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
                 step={15}
                 min={15}
                 max={600}
-                format={v => `${v} s`}
+                format={formatRestClock}
                 accessibilityLabel="Exercise rest duration"
                 onChange={nextSec => setExerciseOverride(exercise.id, { restSec: nextSec })}
               />
@@ -951,7 +982,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
                     ) : null}
                     {records.bestE1rm > 0 ? (
                       <View style={styles.ladderRow}>
-                        <Text style={[Typography.bodyMd, styles.muted]}>Best e1RM</Text>
+                        <Text style={[Typography.bodyMd, styles.muted]}>Best est. 1RM</Text>
                         <Text style={[Typography.labelBold, styles.tnum]}>
                           {fmtW(records.bestE1rm)}
                         </Text>

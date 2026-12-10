@@ -29,7 +29,7 @@ export const BodyMapExplorerScreen: React.FC<BodyMapExplorerScreenProps> = ({
   onBack,
   onShowExercises,
 }) => {
-  const { customExercises, activeGym, settings, updateSettings, exerciseOverrides } = useTraining();
+  const { customExercises, activeGym, settings, exerciseOverrides } = useTraining();
   const [side, setSide] = useState<'front' | 'back'>('front');
   const [viewMode, setViewMode] = useState<'svg' | 'list'>('svg');
   const [selected, setSelected] = useState<MuscleId[]>([]);
@@ -79,22 +79,6 @@ export const BodyMapExplorerScreen: React.FC<BodyMapExplorerScreenProps> = ({
               ]}
             />
           </View>
-          <Chip
-            label="Male"
-            hitTarget
-            selected={settings.bodyMapSex === 'male'}
-            tone={settings.bodyMapSex === 'male' ? 'training' : 'neutral'}
-            onPress={() => updateSettings({ bodyMapSex: 'male' })}
-            testID="bodymap-sex-male"
-          />
-          <Chip
-            label="Female"
-            hitTarget
-            selected={settings.bodyMapSex === 'female'}
-            tone={settings.bodyMapSex === 'female' ? 'training' : 'neutral'}
-            onPress={() => updateSettings({ bodyMapSex: 'female' })}
-            testID="bodymap-sex-female"
-          />
         </View>
 
         {viewMode === 'svg' ? (
@@ -104,7 +88,7 @@ export const BodyMapExplorerScreen: React.FC<BodyMapExplorerScreenProps> = ({
               side={side}
               mode="select"
               selectedMuscles={selected}
-              height={320}
+              height={400}
               onToggleMuscle={toggleMuscle}
             />
           </View>
@@ -135,7 +119,7 @@ export const BodyMapExplorerScreen: React.FC<BodyMapExplorerScreenProps> = ({
 
         <View style={styles.selectedChips}>
           <Chip
-            label="My gym"
+            label="My place"
             hitTarget
             selected={myGymOnly}
             tone={myGymOnly ? 'training' : 'neutral'}

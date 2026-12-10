@@ -89,7 +89,11 @@ export const StrengthAnalyticsScreen: React.FC<StrengthAnalyticsScreenProps> = (
     () => computeMuscleStats(activeSessions, lookup, 7, nowMs, settings.muscleSetTarget ?? 10),
     [activeSessions, lookup, nowMs, settings.muscleSetTarget]
   );
-  const underTrained = useMemo(() => muscleStats.filter(m => m.underTrained), [muscleStats]);
+  // Only meaningful once there is a few sessions of data
+  const underTrained = useMemo(
+    () => (activeSessions.length >= 3 ? muscleStats.filter(m => m.underTrained) : []),
+    [activeSessions.length, muscleStats]
+  );
   const trainedMuscles = useMemo(
     () =>
       muscleStats
@@ -221,7 +225,7 @@ export const StrengthAnalyticsScreen: React.FC<StrengthAnalyticsScreenProps> = (
               accessibilityRole="button"
             >
               <View style={{ flex: 1 }}>
-                <Text style={styles.balanceTitle}>Under-trained muscles (7d)</Text>
+                <Text style={styles.balanceTitle}>Muscles to train more (7 days)</Text>
                 <Text style={styles.balanceSub}>
                   {underTrained
                     .slice(0, 4)
@@ -234,12 +238,12 @@ export const StrengthAnalyticsScreen: React.FC<StrengthAnalyticsScreenProps> = (
             </PressableScale>
           ) : null}
 
-          <Text style={styles.sectionTitle}>Lift trends and best e1RM</Text>
+          <Text style={styles.sectionTitle}>Lift trends and best est. 1RM</Text>
           {topExercises.length === 0 ? (
             <EmptyState
               icon="trending-up-outline"
               title="No lift history yet"
-              body="Log working sets in any workout to unlock e1RM progression charts."
+              body="Log working sets in any workout to unlock estimated 1RM charts."
             />
           ) : (
             <View style={styles.list}>
@@ -249,7 +253,7 @@ export const StrengthAnalyticsScreen: React.FC<StrengthAnalyticsScreenProps> = (
                   onPress={() => onSelectExerciseProgress(item.id)}
                   style={styles.exRow}
                   accessibilityRole="button"
-                  accessibilityLabel={`${item.name}, best e1RM ${kgToDisplay(item.bestE1rmKg, weightUnit)} ${weightUnit}`}
+                  accessibilityLabel={`${item.name}, best est. 1RM ${kgToDisplay(item.bestE1rmKg, weightUnit)} ${weightUnit}`}
                 >
                   <View style={{ flex: 1 }}>
                     <Text style={styles.exTitle}>{item.name}</Text>
@@ -259,7 +263,7 @@ export const StrengthAnalyticsScreen: React.FC<StrengthAnalyticsScreenProps> = (
                   </View>
                   <View style={styles.e1rmPill}>
                     <Text style={styles.e1rmText}>
-                      e1RM {kgToDisplay(item.bestE1rmKg, weightUnit)} {weightUnit}
+                      Est. 1RM {kgToDisplay(item.bestE1rmKg, weightUnit)} {weightUnit}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />

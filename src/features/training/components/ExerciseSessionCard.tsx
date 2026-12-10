@@ -343,7 +343,6 @@ function ExerciseSessionCardImpl({
   const muscleLabel =
     MUSCLE_METADATA.find(m => m.id === exercise.primaryMuscle)?.label ?? exercise.primaryMuscle;
   const noteShown = showNoteInput;
-  const showNotePrompt = !noteShown && (lastNext?.sessions ?? 0) < 3;
 
   const closeMenuThen = useCallback((fn: () => void) => {
     setMenuOpen(false);
@@ -368,16 +367,6 @@ function ExerciseSessionCardImpl({
         <View style={styles.muscleChip}>
           <Text style={styles.muscleChipText}>{muscleLabel}</Text>
         </View>
-        <PressableScale
-          onPress={onSwap}
-          style={styles.swapChip}
-          accessibilityRole="button"
-          accessibilityLabel={`Swap ${exercise.name}`}
-          testID="exercise-swap-chip"
-        >
-          <Ionicons name="swap-horizontal" size={14} color={Colors.textSecondary} />
-          <Text style={styles.swapChipText}>Swap</Text>
-        </PressableScale>
         <View style={styles.flex} />
         <Pressable
           onPress={() => setMenuOpen(true)}
@@ -402,16 +391,6 @@ function ExerciseSessionCardImpl({
           accessibilityLabel="Exercise note"
           testID="exercise-note-input"
         />
-      ) : showNotePrompt ? (
-        <Pressable
-          onPress={() => setShowNoteInput(true)}
-          style={styles.notePrompt}
-          accessibilityRole="button"
-          accessibilityLabel="Add a pinned note"
-          testID="exercise-note-prompt"
-        >
-          <Text style={styles.notePromptText}>Pinned note: seat, grip, machine…</Text>
-        </Pressable>
       ) : null}
 
       {lastNext ? (
@@ -532,22 +511,17 @@ function ExerciseSessionCardImpl({
             <Ionicons name="add" size={16} color={Colors.textSecondary} />
             <Text style={styles.dashText}>Add set</Text>
           </PressableScale>
-          {showWarmupRamp || hasWarmups ? (
+          {hasWarmups ? (
             <PressableScale
               onPress={() => {
-                if (hasWarmups) {
-                  onRemoveWarmups();
-                } else {
-                  const ramp = calculateWarmupRamp(workingWeightForPlates, activeGym);
-                  onInsertWarmups(ramp.map(r => ({ weightKg: r.weightKg, reps: r.reps })));
-                }
+                onRemoveWarmups();
               }}
               style={styles.dashBtn}
               accessibilityRole="button"
-              accessibilityLabel={hasWarmups ? 'Remove warm-up sets' : 'Add warm-up sets'}
+              accessibilityLabel="Remove warm-up sets"
               testID="warmup-toggle-btn"
             >
-              <Text style={styles.dashText}>{hasWarmups ? 'Remove warm-up' : 'Warm-up'}</Text>
+              <Text style={styles.dashText}>Remove warm-up</Text>
             </PressableScale>
           ) : null}
         </View>
@@ -692,21 +666,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.trainingDark,
   },
-  swapChip: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  swapChipText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
-    color: Colors.textSecondary,
-  },
   moreBtn: {
     width: 44,
     height: 44,
@@ -715,21 +674,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceInset,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  notePrompt: {
-    minHeight: 44,
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: Colors.borderMedium,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    paddingHorizontal: 12,
-  },
-  notePromptText: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 13,
-    color: Colors.textMuted,
   },
   lastNext: {
     gap: 4,

@@ -405,6 +405,23 @@ export function buildPlateDistributionCard(
   return { type: 'plate_distribution', data: cardData };
 }
 
+/** Reps text kept to a sane range: "8-12", "10", "AMRAP" or a hold like "30s" (5-600 s). */
+function sanitizeWorkoutReps(raw: unknown): string {
+  const text = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  if (text.includes('amrap')) return 'AMRAP';
+  const timed = text.match(/^(\d+)\s*(?:s|sec|secs|seconds)$/);
+  if (timed) return `${Math.max(5, Math.min(600, Number(timed[1])))}s`;
+  const nums = (text.match(/\d+/g) ?? []).map(Number).filter(n => n > 0);
+  if (nums.length === 0) return '8-12';
+  const clamp = (n: number) => Math.max(1, Math.min(50, n));
+  const lo = clamp(nums[0]);
+  const hi = nums.length > 1 ? clamp(nums[1]) : lo;
+  if (hi <= lo) return String(lo);
+  return `${lo}-${hi}`;
+}
+
 /**
  * Validates and clamps a model-proposed strength workout card (up to 10 exercises, 1–8 sets, 15–300s rest).
  */
@@ -440,19 +457,35 @@ export function buildWorkoutCard(data: RawAction): RiaCard | null {
       displayName = ref.name.slice(0, 60);
     }
     const sets = Math.max(1, Math.min(8, Math.round(Number(rec.sets) || 3)));
-    const reps = String(rec.reps || '8-12')
-      .trim()
-      .slice(0, 16);
+    const reps = sanitizeWorkoutReps(rec.reps);
     const restSec = Math.max(15, Math.min(300, Math.round(Number(rec.restSec) || 90)));
     exercises.push({ exerciseId, name: displayName, sets, reps, restSec });
   }
 
   if (exercises.length === 0) return null;
 
-  const title = String(data.title || 'Suggested Workout')
-    .trim()
-    .slice(0, 60);
-  const estMinutes = Math.max(10, Math.min(180, Math.round(Number(data.estMinutes) || 40)));
+  // A "full body" session needs at least three exercises; a thinner proposal falls back to text.
+  const rawTitle = String(data.title || 'Suggested Workout').trim();
+  if (/full[\s-]*body/i.test(rawTitle) && exercises.length < 3) return null;
+  // The card shows its own "~N min" chip, so a "(35 min)" in the title would only duplicate it.
+  const title =
+    rawTitle
+      .replace(/\s*\(\s*~?\d+\s*(?:min|mins|minutes)\s*\)\s*$/i, '')
+      .trim()
+      .slice(0, 60) || 'Suggested Workout';
+  // Plausible duration: about 45 s of work per set plus the rest, plus a few minutes of setup.
+  const computedMin = Math.max(
+    10,
+    Math.min(
+      180,
+      Math.round(3 + exercises.reduce((a, e) => a + (e.sets * (45 + e.restSec)) / 60, 0))
+    )
+  );
+  const claimed = Math.round(Number(data.estMinutes) || 0);
+  const estMinutes =
+    claimed >= computedMin * 0.6 && claimed <= computedMin * 1.6
+      ? Math.max(10, Math.min(180, claimed))
+      : computedMin;
 
   return {
     type: 'workout',

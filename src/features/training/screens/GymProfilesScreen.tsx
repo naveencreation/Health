@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,7 +6,6 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
 import { Button } from '@/components/common/Button';
-import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { useGoals } from '@/context';
 import { kgToDisplay, WeightUnit } from '@/utils/units';
 import { SubScreenHeader } from '@/components/profile/ProfileUI';
@@ -26,10 +25,9 @@ export const GymProfilesScreen: React.FC<GymProfilesScreenProps> = ({
   backLabel = 'Back to training settings',
 }) => {
   const { userGoals } = useGoals();
-  const { gymProfiles, activeGym, setActiveGymId, deleteGymProfile } = useTraining();
+  const { gymProfiles, activeGym, setActiveGymId } = useTraining();
   const visible = gymProfiles.filter(g => !g.deleted);
   const weightUnit: WeightUnit = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
   return (
     <View style={styles.container} testID="gym-profiles-screen">
@@ -66,18 +64,15 @@ export const GymProfilesScreen: React.FC<GymProfilesScreenProps> = ({
                       <Text style={styles.title}>{gym.name}</Text>
                       {isActive ? (
                         <View style={styles.activeBadge}>
-                          <Text style={styles.activeBadgeText}>ACTIVE</Text>
-                        </View>
-                      ) : null}
-                      {gym.preset !== 'Custom' ? (
-                        <View style={styles.presetBadge}>
-                          <Text style={styles.presetBadgeText}>{gym.preset}</Text>
+                          <Text style={styles.activeBadgeText}>Active</Text>
                         </View>
                       ) : null}
                     </View>
                     <Text style={styles.meta}>
-                      {gym.equipment.join(' · ')} · Bar {kgToDisplay(gym.barKg, weightUnit)}{' '}
-                      {weightUnit}
+                      {gym.equipment.join(' · ')}
+                      {gym.equipment.includes('Barbell') && gym.barKg > 0
+                        ? ` · Bar ${kgToDisplay(gym.barKg, weightUnit)} ${weightUnit}`
+                        : ''}
                     </Text>
                   </View>
                   <Ionicons
@@ -94,38 +89,14 @@ export const GymProfilesScreen: React.FC<GymProfilesScreenProps> = ({
                     accessibilityRole="button"
                     accessibilityLabel={`Edit ${gym.name}`}
                   >
-                    <Text style={styles.linkText}>Edit Equipment & Plates</Text>
+                    <Text style={styles.linkText}>Edit place</Text>
                   </PressableScale>
-                  {visible.length > 1 ? (
-                    <PressableScale
-                      onPress={() => setPendingDelete({ id: gym.id, name: gym.name })}
-                      style={styles.linkBtn}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Delete ${gym.name}`}
-                    >
-                      <Text style={styles.deleteText}>Delete</Text>
-                    </PressableScale>
-                  ) : null}
                 </View>
               </View>
             );
           })}
         </View>
       </ScrollView>
-
-      <ConfirmationModal
-        visible={pendingDelete !== null}
-        title="Delete this gym?"
-        message={`"${pendingDelete?.name ?? ''}" and its plate and bar setup will be removed.`}
-        confirmText="Delete gym"
-        confirmStyle="destructive"
-        iconName="trash-outline"
-        onCancel={() => setPendingDelete(null)}
-        onConfirm={() => {
-          if (pendingDelete) deleteGymProfile(pendingDelete.id);
-          setPendingDelete(null);
-        }}
-      />
     </View>
   );
 };
@@ -184,17 +155,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: Colors.onPrimary,
   },
-  presetBadge: {
-    backgroundColor: Colors.surfaceContainer,
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  presetBadgeText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 10,
-    color: Colors.textSecondary,
-  },
   meta: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 12,
@@ -214,10 +174,5 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13,
     color: Colors.training,
-  },
-  deleteText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
-    color: Colors.errorDark,
   },
 });

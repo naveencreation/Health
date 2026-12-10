@@ -73,6 +73,31 @@ const LEVEL_RANK: Record<ExerciseLevel, number> = {
   Advanced: 2,
 };
 
+/** Catalogue moves that need a fixed overhead bar (the data tags them as plain Bodyweight). */
+const BAR_DEPENDENT_SLUG = /(^|-)(pull-up|chin-up|hang|hanging|muscle-up|toes-to-bar)(-|$)/;
+
+/** Cardio that needs no machine or pool, so it works in any place. */
+const FREE_CARDIO_SLUGS = new Set(['running', 'walking', 'hiking']);
+
+/** True for catalogue moves that need a pull-up bar. Custom exercises are never tagged. */
+export function needsPullUpBar(ex: Pick<ExerciseDefinition, 'slug' | 'isCustom'>): boolean {
+  return !ex.isCustom && BAR_DEPENDENT_SLUG.test(ex.slug ?? '');
+}
+
+/** A place with no kit at all (bodyweight and, at most, cardio): no bar, no machines. */
+export function isBodyweightOnlyPlace(gymEq: EquipmentType[]): boolean {
+  return gymEq.every(e => e === 'Bodyweight' || e === 'Cardio');
+}
+
+/** Whether an exercise can be done with the equipment a place has ("My place only"). */
+export function fitsPlaceEquipment(ex: ExerciseDefinition, gymEq: EquipmentType[]): boolean {
+  if (ex.equipment === 'Bodyweight') return !(needsPullUpBar(ex) && isBodyweightOnlyPlace(gymEq));
+  if (ex.equipment === 'Cardio') {
+    return ex.isCustom || gymEq.includes('Cardio') || FREE_CARDIO_SLUGS.has(ex.slug);
+  }
+  return gymEq.includes(ex.equipment);
+}
+
 export interface SearchExercisesOptions {
   exercises: ExerciseDefinition[];
   query?: string;
@@ -125,10 +150,7 @@ export function searchExercises(opts: SearchExercisesOptions): ExerciseDefinitio
     }
 
     if (opts.myGymOnly && Array.isArray(gymEq)) {
-      const alwaysAvailable = ex.equipment === 'Bodyweight' || ex.equipment === 'Cardio';
-      if (!alwaysAvailable && !gymEq.includes(ex.equipment)) {
-        continue;
-      }
+      if (!fitsPlaceEquipment(ex, gymEq)) continue;
     }
 
     filtered.push(ex);

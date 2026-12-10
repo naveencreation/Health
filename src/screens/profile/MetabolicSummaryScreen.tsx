@@ -72,20 +72,24 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
               accessible
               accessibilityLabel={`Resting burn, ${plan.bmr} kilocalories a day`}
             >
-              <Text style={styles.statLabel}>Resting burn (BMR)</Text>
+              <Text style={styles.statLabel}>Energy at rest</Text>
               <Text style={styles.statValue}>{plan.bmr.toLocaleString()}</Text>
-              <Text style={styles.statUnit}>kcal / day</Text>
+              <Text style={styles.statUnit}>kcal / day · BMR</Text>
             </View>
             <View
               style={styles.flex1}
               accessible
               accessibilityLabel={`Total burn, ${plan.tdee} kilocalories a day`}
             >
-              <Text style={styles.statLabel}>Total burn (TDEE)</Text>
+              <Text style={styles.statLabel}>Energy per day</Text>
               <Text style={styles.statValue}>{plan.tdee.toLocaleString()}</Text>
-              <Text style={styles.statUnit}>kcal / day</Text>
+              <Text style={styles.statUnit}>kcal / day · TDEE</Text>
             </View>
           </View>
+
+          <Text style={styles.statHelp}>
+            Resting burn is what your body uses at rest; total burn adds your daily activity.
+          </Text>
 
           <View style={styles.budgetBlock}>
             <View style={styles.budgetRow}>
@@ -99,7 +103,7 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
             </View>
             <View style={styles.budgetRow}>
               <Text style={styles.statUnit}>0</Text>
-              <Text style={styles.statUnit}>TDEE {plan.tdee.toLocaleString()}</Text>
+              <Text style={styles.statUnit}>Maintenance {plan.tdee.toLocaleString()}</Text>
             </View>
           </View>
 
@@ -109,7 +113,7 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
                 !budget || dailyGap === 0 ? 'remove' : balance > 0 ? 'trending-down' : 'trending-up'
               }
               size={18}
-              color={Colors.primaryDark}
+              color={Colors.textSlate700}
             />
             <Text style={styles.balanceText}>{balanceText}</Text>
           </View>
@@ -139,7 +143,16 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
           <SettingsRow title="Sex" trailing={<Text style={styles.value}>{sexLabel}</Text>} />
           <SettingsRow
             title="Activity"
-            trailing={<Text style={styles.value}>{activityLabel}</Text>}
+            onPress={onOpenGoals}
+            accessibilityLabel={`Activity, ${activityLabel}. Change in My goals`}
+            trailing={
+              <View style={styles.activityTrail}>
+                <Text style={styles.value}>{activityLabel}</Text>
+                {onOpenGoals ? (
+                  <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                ) : null}
+              </View>
+            }
           />
           <SettingsRow
             title="Formula"
@@ -150,8 +163,7 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
         {onOpenGoals ? <ProfileButton label="Adjust goals" onPress={onOpenGoals} /> : null}
 
         <Text style={styles.note}>
-          Estimates only. Resting burn is what your body uses at complete rest; total burn adds your
-          activity level on top. Real burn varies with sleep, stress and muscle mass.
+          Estimates only. Real burn varies with sleep, stress and muscle mass.
         </Text>
       </ScrollView>
     </View>
@@ -186,6 +198,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fill: { height: 10, borderRadius: 5, backgroundColor: Colors.primary },
+  statHelp: {
+    fontFamily: Fonts.urbanist.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.textSecondary,
+    marginTop: -6,
+  },
+  activityTrail: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   balance: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -193,14 +213,14 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 8,
     borderCurve: 'continuous',
-    backgroundColor: Colors.burnLight,
+    backgroundColor: Colors.surfaceContainer,
   },
   balanceText: {
     flex: 1,
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 14,
     lineHeight: 19,
-    color: Colors.onPrimaryContainer,
+    color: Colors.textPrimary,
   },
   value: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.textPrimary },
   note: {

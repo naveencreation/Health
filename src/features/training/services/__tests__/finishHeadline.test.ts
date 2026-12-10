@@ -26,4 +26,14 @@ describe('pickFinishHeadline', () => {
       headline: 'Another one in the bank',
     });
   });
+
+  it('gives the first-ever workout its own headline', () => {
+    const h = pickFinishHeadline({
+      prCount: 3,
+      weeklyGoalReached: true,
+      streakWeeks: 0,
+      isFirstWorkout: true,
+    });
+    expect(h).toMatchObject({ key: 'first', headline: 'First workout done', pill: null });
+  });
 });

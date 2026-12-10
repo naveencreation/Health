@@ -158,7 +158,11 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
       <View style={profileScreenStyles.root}>
         <SubScreenHeader
           title="Reminders"
-          subtitle="Local notifications on this phone"
+          subtitle={
+            Platform.OS === 'web'
+              ? 'Reminders work in the Nomzo app on your phone'
+              : 'Notifications on this phone'
+          }
           onBack={onBack}
         />
         <View style={styles.center}>
@@ -304,7 +308,11 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
     <View style={profileScreenStyles.root}>
       <SubScreenHeader
         title="Reminders"
-        subtitle="Local notifications on this phone"
+        subtitle={
+          Platform.OS === 'web'
+            ? 'Reminders work in the Nomzo app on your phone'
+            : 'Notifications on this phone'
+        }
         onBack={onBack}
       />
       <ScrollView
@@ -338,6 +346,8 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
             iconBackground={Colors.burnLight}
             title="Meal reminders"
             subtitle="A nudge to log each meal"
+            switchValue={s.meals.enabled}
+            onPress={() => toggle('meals', !s.meals.enabled)}
             trailing={
               <ReminderSwitch
                 value={s.meals.enabled}
@@ -348,8 +358,11 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
           />
           {s.meals.enabled ? (
             <SettingsRow
+              icon="sunny-outline"
               title="Skip breakfast"
               subtitle="No breakfast reminder"
+              switchValue={s.meals.skipsBreakfast}
+              onPress={() => toggleSkipBreakfast(!s.meals.skipsBreakfast)}
               trailing={
                 <ReminderSwitch
                   value={s.meals.skipsBreakfast}
@@ -389,6 +402,8 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
             iconBackground={Colors.waterTrack}
             title="Water"
             subtitle="Every few hours while you're awake"
+            switchValue={s.water.enabled}
+            onPress={() => toggle('water', !s.water.enabled)}
             trailing={
               <ReminderSwitch
                 value={s.water.enabled}
@@ -405,6 +420,8 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
             subtitle={
               quietHint(STEP_TIME, s.steps.enabled) ?? `Daily at ${STEP_TIME} if you're behind`
             }
+            switchValue={s.steps.enabled}
+            onPress={() => toggle('steps', !s.steps.enabled)}
             trailing={
               <ReminderSwitch
                 value={s.steps.enabled}
@@ -418,7 +435,9 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
             iconColor={Colors.weightDark}
             iconBackground={Colors.weightLight}
             title="Morning weigh-in"
-            subtitle={quietHint(weight.time, weight.enabled) ?? 'Same time each day'}
+            subtitle={quietHint(weight.time, weight.enabled) ?? `Every day at ${weight.time}`}
+            switchValue={weight.enabled}
+            onPress={() => toggle('weight', !weight.enabled)}
             trailing={
               <ReminderSwitch
                 value={weight.enabled}
@@ -438,6 +457,8 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
             subtitle={
               quietHint(STREAK_TIME, s.streak.enabled) ?? `At ${STREAK_TIME} if nothing's logged`
             }
+            switchValue={s.streak.enabled}
+            onPress={() => toggle('streak', !s.streak.enabled)}
             trailing={
               <ReminderSwitch
                 value={s.streak.enabled}
@@ -458,6 +479,8 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
               quietHint(workout.time, workout.enabled) ??
               'Scheduled training days when a program is active'
             }
+            switchValue={workout.enabled}
+            onPress={() => toggle('workout', !workout.enabled)}
             trailing={
               <ReminderSwitch
                 value={workout.enabled}

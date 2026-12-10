@@ -11,7 +11,7 @@ import { Colors } from '@/theme/colors';
 import { ControlRadii } from '@/theme/controls';
 import { Fonts } from '@/theme/typography';
 import { formatRestClock } from '../services/trainingFormat';
-import { NumberField, PfGroup, PfLabel, PfRow } from '../components/ProfileKit';
+import { NumberField, PfGroup, PfLabel, PfRow, SWITCH_WEB_THUMB } from '../components/ProfileKit';
 import { useLocalStore } from '../hooks/useLocalStore';
 import { useTraining } from '../hooks/useTraining';
 import { HELP, HelpTopic, normalizeSearch, searchHelp } from '../services/settingsHelp';
@@ -34,7 +34,7 @@ export interface TrainingSettingsScreenProps {
   hideHeader?: boolean;
 }
 
-type CatId = 'general' | 'training' | 'reminders' | 'home' | 'data' | 'support';
+type CatId = 'general' | 'training' | 'reminders' | 'data' | 'support';
 
 interface Row {
   id: string;
@@ -44,13 +44,13 @@ interface Row {
 interface Category {
   id: CatId;
   label: string;
-  group: 'YOUR APP' | 'HOME AND EXTRAS' | 'DATA AND HELP';
+  group: 'YOUR APP' | 'DATA AND HELP';
   icon: keyof typeof Ionicons.glyphMap;
   sections: { title?: string; rows: Row[] }[];
   extra?: React.ReactNode;
 }
 
-const GROUPS: Category['group'][] = ['YOUR APP', 'HOME AND EXTRAS', 'DATA AND HELP'];
+const GROUPS: Category['group'][] = ['YOUR APP', 'DATA AND HELP'];
 
 export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
   onBack,
@@ -99,6 +99,7 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
           onValueChange={set}
           trackColor={{ false: Colors.borderSubtle, true: Colors.training }}
           thumbColor={Colors.onPrimary}
+          {...SWITCH_WEB_THUMB}
           testID={testID}
         />
       </View>
@@ -190,7 +191,7 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
               render: () => (
                 <PfRow
                   label="Weight unit"
-                  hint="Change it in your Calorify profile"
+                  hint="Follows the unit in your Nomzo weight settings"
                   value={isLbs ? 'lb' : 'kg'}
                   testID="training-units-value"
                 />
@@ -235,7 +236,7 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
     },
     {
       id: 'training',
-      label: 'Training',
+      label: 'While you train',
       group: 'YOUR APP',
       icon: 'barbell-outline',
       sections: [
@@ -244,7 +245,7 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
           rows: [
             step(
               'restCompound',
-              'Compound lifts',
+              'Big lifts',
               'Bench, squat, deadlift, rows (default 2:00)',
               settings.defaultRestCompoundSec,
               30,
@@ -255,7 +256,7 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
             ),
             step(
               'restIsolation',
-              'Isolation lifts',
+              'Small lifts',
               'Curls, raises, triceps, calves (default 1:30)',
               settings.defaultRestIsolationSec,
               15,
@@ -298,14 +299,14 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
             seg(
               'effort',
               'Log effort per set',
-              'RPE 10 means nothing left; 8 means two reps spare.',
+              'RPE: how hard a set felt, 6 to 10 (10 = nothing left). RIR: reps you had left, 0 to 4.',
               <SegmentedControl
                 value={settings.rpeMode}
                 onChange={v => updateSettings({ rpeMode: v as 'off' | 'rpe' | 'rir' })}
                 options={[
                   { value: 'off', label: 'Off' },
-                  { value: 'rpe', label: 'RPE (6-10)' },
-                  { value: 'rir', label: 'RIR (0-4)' },
+                  { value: 'rpe', label: 'RPE' },
+                  { value: 'rir', label: 'RIR' },
                 ]}
               />
             ),
@@ -328,8 +329,8 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
             ),
             step(
               'muscleTarget',
-              'Weekly muscle set target',
-              'Working sets per muscle per week (default 10)',
+              'Weekly sets per muscle',
+              'Hard sets for each muscle each week (default 10)',
               settings.muscleSetTarget ?? 10,
               6,
               20,
@@ -376,6 +377,39 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
           ],
         },
         {
+          title: 'EXTRAS',
+          rows: [
+            toggle(
+              'gymPass',
+              'Gym pass',
+              'Show your gym card on your Training profile',
+              prefs.data.showGymPass,
+              v => setPref({ showGymPass: v })
+            ),
+            toggle(
+              'recovery',
+              'Recovery',
+              'Sauna, cold and breathing, kept apart from your lifting',
+              prefs.data.recoveryEnabled,
+              v => setPref({ recoveryEnabled: v }),
+              undefined,
+              'BETA'
+            ),
+            ...(prefs.data.recoveryEnabled
+              ? [
+                  link(
+                    'openRecovery',
+                    'Open Recovery',
+                    undefined,
+                    () => onOpenRoute?.('recovery'),
+                    undefined,
+                    'snow-outline'
+                  ),
+                ]
+              : []),
+          ],
+        },
+        {
           title: 'PLACES',
           rows: [
             link(
@@ -413,46 +447,6 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
               settings.vibrateAtRestEnd,
               v => updateSettings({ vibrateAtRestEnd: v })
             ),
-          ],
-        },
-      ],
-    },
-    {
-      id: 'home',
-      label: 'Home and extras',
-      group: 'HOME AND EXTRAS',
-      icon: 'home-outline',
-      sections: [
-        {
-          rows: [
-            toggle(
-              'gymPass',
-              'Gym pass',
-              'Show your gym card on your Training profile',
-              prefs.data.showGymPass,
-              v => setPref({ showGymPass: v })
-            ),
-            toggle(
-              'recovery',
-              'Recovery',
-              'Sauna, cold and breathing, kept apart from your lifting',
-              prefs.data.recoveryEnabled,
-              v => setPref({ recoveryEnabled: v }),
-              undefined,
-              'BETA'
-            ),
-            ...(prefs.data.recoveryEnabled
-              ? [
-                  link(
-                    'openRecovery',
-                    'Open Recovery',
-                    undefined,
-                    () => onOpenRoute?.('recovery'),
-                    undefined,
-                    'snow-outline'
-                  ),
-                ]
-              : []),
           ],
         },
       ],
@@ -591,9 +585,9 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
 
   const header = hideHeader ? null : (
     <SubScreenHeader
-      title={current ? current.label : 'Settings'}
+      title={current ? current.label : 'Training settings'}
       subtitle={current ? 'Training settings' : undefined}
-      backLabel={current ? 'Back to settings' : backLabel}
+      backLabel={current ? 'Back to training settings' : backLabel}
       onBack={() => (current ? setCat(null) : onBack())}
     />
   );
@@ -701,9 +695,9 @@ export const TrainingSettingsScreen: React.FC<TrainingSettingsScreenProps> = ({
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search settings or ask"
+            placeholder="Search settings or help"
             placeholderTextColor={Colors.textMuted}
-            accessibilityLabel="Search settings or ask"
+            accessibilityLabel="Search settings or help"
             style={styles.search}
             autoCorrect={false}
             testID="settings-search"

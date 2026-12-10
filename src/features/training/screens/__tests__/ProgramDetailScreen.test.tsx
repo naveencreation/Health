@@ -73,12 +73,13 @@ describe('ProgramDetailScreen', () => {
   });
 
   it('converts split days into saved routines on demand', async () => {
-    const { getByTestId } = await render(
+    const { getByTestId, getByLabelText } = await render(
       <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
         <ProgramDetailScreen program={ppl} onBack={jest.fn()} />
       </SafeAreaProvider>
     );
 
+    await fireEvent.press(getByLabelText('Plan options'));
     await fireEvent.press(getByTestId('convert-program-routines-btn'));
     expect(mockSaveRoutine).toHaveBeenCalledTimes(ppl.days.length);
     expect(mockSaveRoutine).toHaveBeenCalledWith(
@@ -131,12 +132,13 @@ describe('ProgramDetailScreen', () => {
       startedAt: '2026-12-01T08:00:00.000Z',
     };
 
-    const { getByTestId } = await render(
+    const { getByTestId, getByLabelText } = await render(
       <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
         <ProgramDetailScreen program={ppl} onBack={jest.fn()} />
       </SafeAreaProvider>
     );
 
+    await fireEvent.press(getByLabelText('Plan options'));
     await fireEvent.press(getByTestId('deactivate-program-btn'));
     expect(getByTestId('deactivate-program-sheet')).toBeTruthy();
 

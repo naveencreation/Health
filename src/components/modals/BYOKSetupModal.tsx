@@ -176,11 +176,14 @@ export const BYOKSetupModal: React.FC<BYOKSetupModalProps> = ({
   };
 
   const typed = apiKeyInput.trim().length > 0;
-  // Connected with nothing typed: the footer offers Disconnect; otherwise it verifies the typed key
-  const showDisconnect = isConnected && !typed;
 
   return (
-    <Modal visible={visible} animationType={reducedMotion ? 'none' : 'slide'} transparent onRequestClose={handleClose}>
+    <Modal
+      visible={visible}
+      animationType={reducedMotion ? 'none' : 'slide'}
+      transparent
+      onRequestClose={handleClose}
+    >
       <View style={sheetStyles.scrim}>
         <Pressable
           style={sheetStyles.backdrop}
@@ -216,8 +219,8 @@ export const BYOKSetupModal: React.FC<BYOKSetupModalProps> = ({
                 <SettingsSection title="Status">
                   <SettingsRow
                     icon="checkmark"
-                    iconColor={Colors.primary}
-                    iconBackground={Colors.primaryLight}
+                    iconColor={Colors.successDark}
+                    iconBackground={Colors.successLight}
                     title="Connected"
                     subtitle={maskedKey ? `Key ${maskedKey}` : 'Key saved on this device'}
                   />
@@ -232,6 +235,15 @@ export const BYOKSetupModal: React.FC<BYOKSetupModalProps> = ({
                         <ActivityIndicator size="small" color={Colors.primary} />
                       ) : undefined
                     }
+                  />
+                  <SettingsRow
+                    icon="close-circle-outline"
+                    iconColor={Colors.dangerDark}
+                    iconBackground={Colors.errorLight}
+                    title="Disconnect key"
+                    subtitle="Nomzo and food photos stop until you connect again"
+                    onPress={handleDisconnect}
+                    destructive
                   />
                 </SettingsSection>
               ) : null}
@@ -329,17 +341,13 @@ export const BYOKSetupModal: React.FC<BYOKSetupModalProps> = ({
                   }}
                 />
               ) : null}
-              {showDisconnect ? (
-                <ProfileButton label="Disconnect key" variant="danger" onPress={handleDisconnect} />
-              ) : (
-                <ProfileButton
-                  label={isConnected ? 'Verify and replace' : 'Verify and connect'}
-                  variant="primary"
-                  onPress={handleValidateAndConnect}
-                  disabled={!typed}
-                  loading={isValidating}
-                />
-              )}
+              <ProfileButton
+                label={isConnected ? 'Verify and replace' : 'Verify and connect'}
+                variant="primary"
+                onPress={handleValidateAndConnect}
+                disabled={!typed}
+                loading={isValidating}
+              />
             </View>
           </View>
         </KeyboardAvoidingView>

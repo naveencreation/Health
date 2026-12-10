@@ -172,6 +172,7 @@ export const WorkoutCompleteScreen: React.FC = () => {
     prCount: prs.length,
     weeklyGoalReached: hitWeeklyGoal,
     streakWeeks,
+    isFirstWorkout: !!session && sessions.every(s => s.id === session.id || s.deleted),
   });
   const [confettiTrigger, setConfettiTrigger] = useState(0);
   const celebratedRef = useRef(false);
@@ -346,14 +347,13 @@ export const WorkoutCompleteScreen: React.FC = () => {
                 <Text style={styles.statUnit}> kcal</Text>
                 <Text style={styles.statTag}> Estimated</Text>
               </View>
-              <Text style={styles.kcalBig}>{session.estimatedNetKcal} kcal estimated net burn</Text>
               <Text style={styles.kcalMeta}>
                 {session.overlapStepsKcal > 0
-                  ? `${session.overlapStepsKcal} kcal deducted for overlapping Health Connect steps · `
+                  ? `${session.overlapStepsKcal} kcal removed because your step count already covers it · `
                   : ''}
                 {settings.addWorkoutKcalToBudget
                   ? `${session.countedKcal} kcal added to daily budget`
-                  : 'Not added to budget (your TDEE multiplier covers regular training)'}
+                  : 'Not added to your daily budget'}
               </Text>
             </View>
 

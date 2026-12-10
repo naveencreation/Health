@@ -167,7 +167,7 @@ describe('ProfileScreen Integration', () => {
   it('opens AchievementCenterScreen from the Achievements row', async () => {
     const { getByRole, findByText } = await render(<ProfileScreen />, { wrapper: OverlayProvider });
 
-    const awardsBtn = getByRole('button', { name: /Achievements, 14 day streak/i });
+    const awardsBtn = getByRole('button', { name: /Achievements, Badges and milestones/i });
     fireEvent.press(awardsBtn);
 
     const achievementsTitle = await findByText('Achievements');

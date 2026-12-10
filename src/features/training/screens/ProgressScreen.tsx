@@ -296,7 +296,7 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
       <ScrollView contentContainerStyle={kit.content}>
         <StaggerIn style={styles.stack}>
           <View style={kit.row}>
-            <Text style={styles.h1}>Progress</Text>
+            {hideHeader ? <Text style={styles.h1}>Progress</Text> : <View style={{ flex: 1 }} />}
             <View style={styles.pill} accessibilityRole="toolbar">
               {has ? (
                 <PressableScale
@@ -321,7 +321,7 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
             </View>
           </View>
 
-          {!has ? setupCard : null}
+          {sessions.length < 3 ? setupCard : null}
 
           <View style={styles.tiles}>
             <ProgressCard style={styles.tile} testID="progress-volume-tile">
@@ -791,7 +791,7 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
             </View>
           </ProgressCard>
 
-          {has ? setupCard : null}
+          {sessions.length >= 3 ? setupCard : null}
         </StaggerIn>
       </ScrollView>
 

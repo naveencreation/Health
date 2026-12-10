@@ -54,8 +54,8 @@ describe('RestDock', () => {
     expect(baseProps.onSkip).toHaveBeenCalled();
   });
 
-  it('shows the session clock and sets done in the side columns', async () => {
-    const { getByText } = await render(
+  it('shows sets done beside the countdown and no elapsed readout', async () => {
+    const { getByText, queryByText } = await render(
       <RestDock
         {...baseProps}
         restEndsAtMs={Date.now() + 84_000}
@@ -64,9 +64,9 @@ describe('RestDock', () => {
         setsTotal={12}
       />
     );
-    expect(getByText('2:05')).toBeTruthy();
+    expect(queryByText('2:05')).toBeNull();
     expect(getByText('2/12')).toBeTruthy();
-    expect(getByText('ELAPSED')).toBeTruthy();
+    expect(queryByText('ELAPSED')).toBeNull();
     expect(getByText('SETS')).toBeTruthy();
   });
 

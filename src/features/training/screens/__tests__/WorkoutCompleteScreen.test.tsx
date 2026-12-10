@@ -144,7 +144,7 @@ describe('WorkoutCompleteScreen', () => {
         value: 101.3,
       },
     ];
-    mockSessions = [];
+    mockSessions = [{ id: 'prev', startedAt: '2020-01-01T00:00:00.000Z' }];
     mockWeeklyGoal = undefined;
     mockConfettiTriggers.length = 0;
     jest.clearAllMocks();
@@ -159,8 +159,7 @@ describe('WorkoutCompleteScreen', () => {
     expect(getByText('WORKOUT LOGGED')).toBeTruthy();
     expect(getByText('1 new record')).toBeTruthy();
     expect(getByText('New personal record')).toBeTruthy();
-    expect(getByText(/205 kcal estimated net burn/)).toBeTruthy();
-    expect(getByText(/25 kcal deducted for overlapping Health Connect steps/)).toBeTruthy();
+    expect(getByText(/25 kcal removed because your step count already covers it/)).toBeTruthy();
     expect(getByText(/Barbell Bench Press/)).toBeTruthy();
     // Tiles use formatters, not raw seconds or clocks
     expect(getByText('45:00')).toBeTruthy();
@@ -179,6 +178,7 @@ describe('WorkoutCompleteScreen', () => {
         </SafeAreaProvider>
       );
 
+    mockSessions = [{ id: 'prev', startedAt: '2020-01-01T00:00:00.000Z' }];
     mockStreakWeeks = 0;
     const plain = await wrap();
     expect(plain.getByText('Another one in the bank')).toBeTruthy();
@@ -191,6 +191,17 @@ describe('WorkoutCompleteScreen', () => {
       streak.getByText('2 weeks in a row hitting your weekly goal. The hard part is not stopping.')
     ).toBeTruthy();
     await streak.unmount();
+  });
+
+  it('celebrates the first-ever workout with its own headline', async () => {
+    mockPrs = [];
+    mockSessions = [];
+    const first = await render(
+      <SafeAreaProvider initialMetrics={TEST_SAFE_METRICS}>
+        <WorkoutCompleteScreen />
+      </SafeAreaProvider>
+    );
+    expect(first.getByText('First workout done')).toBeTruthy();
   });
 
   it('shows today’s protein remaining and opens food logging for today', async () => {

@@ -87,11 +87,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({ onBack, onSignIn, 
 
   return (
     <View style={profileScreenStyles.root}>
-      <SubScreenHeader
-        title="Account & security"
-        subtitle="Sign-in, membership and your data"
-        onBack={onBack}
-      />
+      <SubScreenHeader title="Account" subtitle="Sign-in, backup and your data" onBack={onBack} />
       <ScrollView
         style={profileScreenStyles.scroll}
         contentContainerStyle={profileScreenStyles.content}
@@ -110,10 +106,8 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({ onBack, onSignIn, 
           {!isGuest ? (
             <SettingsRow
               icon="cloud-outline"
-              iconColor={Colors.waterDark}
-              iconBackground={Colors.waterTrack}
               title="Cloud backup"
-              subtitle="Your logs sync to your account when you're online"
+              subtitle="Meals, water, steps, weight and goals sync to your account when you're online"
             />
           ) : null}
           <SettingsRow

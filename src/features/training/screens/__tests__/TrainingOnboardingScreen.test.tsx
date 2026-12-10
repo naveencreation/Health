@@ -84,7 +84,7 @@ describe('TrainingOnboardingScreen', () => {
     expect(getByText('How often will you train?')).toBeTruthy();
     await fireEvent.press(getByTestId('onb-goal-5'));
     expect(mockUpdateSettings).not.toHaveBeenCalled();
-    await fireEvent.press(getByText('Start training'));
+    await fireEvent.press(getByText('Go to Training'));
     expect(mockSetActiveGymId).toHaveBeenCalledWith('gym_home_db');
     expect(mockUpdateSettings).toHaveBeenCalledWith({ weeklyWorkoutGoal: 5 });
     expect(onDone).toHaveBeenCalled();

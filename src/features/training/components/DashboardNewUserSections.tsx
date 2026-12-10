@@ -48,12 +48,12 @@ export const ProgramStarters: React.FC<ProgramStartersProps> = ({
   return (
     <View style={styles.section} testID="dashboard-programs">
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Start with a program</Text>
+        <Text style={styles.sectionTitle}>Start with a plan</Text>
         <PressableScale
           onPress={onSeeAll}
           style={styles.linkBtn}
           accessibilityRole="button"
-          accessibilityLabel="See all programs"
+          accessibilityLabel="See all plans"
         >
           <Text style={styles.linkText}>See all</Text>
         </PressableScale>
@@ -65,7 +65,7 @@ export const ProgramStarters: React.FC<ProgramStartersProps> = ({
           style={styles.programCard}
           size="large"
           accessibilityRole="button"
-          accessibilityLabel={`${program.name} program. Open details`}
+          accessibilityLabel={`${program.name} plan. Open details`}
           testID={`dashboard-program-${program.id}`}
         >
           <View style={styles.flex1}>

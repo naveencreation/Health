@@ -46,7 +46,8 @@ describe('GymProfilesScreen presets', () => {
     ]);
     expect(mockProfiles[0].equipment).toContain('Barbell');
     expect(mockProfiles[1].equipment).toEqual(['Dumbbell', 'Bodyweight']);
-    expect(mockProfiles[2].equipment).toEqual(['Bodyweight', 'Cardio']);
+    expect(mockProfiles[2].equipment).toEqual(['Bodyweight']);
+    expect(mockProfiles[2].barKg).toBe(0);
     expect(mockProfiles[2].availableBarsKg).toEqual([]);
   });
 
@@ -60,30 +61,23 @@ describe('GymProfilesScreen presets', () => {
     expect(view.getByText('Commercial Gym')).toBeTruthy();
     expect(view.getByText('Home · Dumbbells')).toBeTruthy();
     expect(view.getByText('Bodyweight Only')).toBeTruthy();
-    expect(view.getByText('Commercial gym')).toBeTruthy();
-    expect(view.getByText('Home: dumbbells')).toBeTruthy();
-    expect(view.getByText('Bodyweight only')).toBeTruthy();
-    expect(view.getByText('ACTIVE')).toBeTruthy();
+    expect(view.getByText('Active')).toBeTruthy();
 
     await fireEvent.press(view.getByText('Home · Dumbbells'));
     expect(mockSetActiveGymId).toHaveBeenCalledWith('gym_home_db');
 
-    await fireEvent.press(view.getAllByText('Edit Equipment & Plates')[1]);
+    await fireEvent.press(view.getAllByText('Edit place')[1]);
     expect(onEditGym).toHaveBeenCalledWith('gym_home_db');
 
     await fireEvent.press(view.getByTestId('new-gym-btn'));
     expect(onCreateGym).toHaveBeenCalled();
   });
 
-  it('asks for confirmation before deleting a gym and shows the bar in the user unit', async () => {
+  it('shows the bar only for places with a barbell', async () => {
     const view = await render(
       <GymProfilesScreen onBack={jest.fn()} onCreateGym={jest.fn()} onEditGym={jest.fn()} />
     );
-    expect(view.getAllByText(/Bar 20 kg/).length).toBeGreaterThan(0);
-    await fireEvent.press(view.getByLabelText('Delete Commercial Gym'));
-    expect(mockDeleteGymProfile).not.toHaveBeenCalled();
-    expect(view.getByText('Delete this gym?')).toBeTruthy();
-    await fireEvent.press(view.getByText('Delete gym'));
-    expect(mockDeleteGymProfile).toHaveBeenCalledWith('gym_commercial');
+    expect(view.getAllByText(/Bar 20 kg/)).toHaveLength(1);
+    expect(view.queryByLabelText('Delete Commercial Gym')).toBeNull();
   });
 });

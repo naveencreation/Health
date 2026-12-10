@@ -145,12 +145,12 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
       >
         {activeGym ? (
           <View style={styles.activeGymBar}>
-            <Text style={styles.activeGymLabel}>Active gym</Text>
+            <Text style={styles.activeGymLabel}>Place</Text>
             <PressableScale
               onPress={() => setGymPickerOpen(v => !v)}
               style={styles.activeGymPill}
               accessibilityRole="button"
-              accessibilityLabel={`Active gym ${activeGym.name}. Change gym`}
+              accessibilityLabel={`Place: ${activeGym.name}. Change place`}
               testID="start-active-gym-btn"
             >
               <Ionicons name="location-outline" size={16} color={Colors.trainingDark} />
@@ -251,7 +251,24 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
 
             {activeRoutines.length === 0 ? (
               <Text style={styles.emptyHint}>
-                No saved routines yet. Start an empty workout or build one.
+                No saved routines yet. Start an empty workout
+                {onManageRoutines ? (
+                  <>
+                    {' or '}
+                    <Text
+                      style={styles.sectionLink}
+                      accessibilityRole="link"
+                      onPress={() => {
+                        onClose();
+                        onManageRoutines();
+                      }}
+                      testID="start-build-routine-link"
+                    >
+                      build a routine
+                    </Text>
+                  </>
+                ) : null}
+                .
               </Text>
             ) : (
               <View style={styles.routineList}>
@@ -285,7 +302,9 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
           </>
         ) : null}
 
-        <Text style={[styles.sectionEyebrow, styles.fromLabel]}>OR START FROM</Text>
+        {!backdateMode ? (
+          <Text style={[styles.sectionEyebrow, styles.fromLabel]}>OR START FROM</Text>
+        ) : null}
         <View style={styles.actionsStack}>
           {!backdateMode && onPickExercises ? (
             <OptionRow
@@ -323,18 +342,18 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
               testID="start-empty-btn"
             />
           ) : null}
-          <OptionRow
-            icon="time-outline"
-            title={backdateMode ? 'Back to starting now' : 'Log a past workout'}
-            sub={
-              backdateMode
-                ? 'Hide the date and time options'
-                : 'Pick the day, then fill in what you did'
-            }
-            onPress={() => setBackdateMode(v => !v)}
-            testID="log-past-toggle"
-          />
         </View>
+        <PressableScale
+          onPress={() => setBackdateMode(v => !v)}
+          style={styles.pastLink}
+          accessibilityRole="button"
+          accessibilityLabel={backdateMode ? 'Back to starting now' : 'Log a past workout'}
+          testID="log-past-toggle"
+        >
+          <Text style={styles.sectionLink}>
+            {backdateMode ? 'Back to starting now' : 'Log a past workout'}
+          </Text>
+        </PressableScale>
 
         {backdateMode ? (
           <View
@@ -342,7 +361,7 @@ export const StartWorkoutSheet: React.FC<StartWorkoutSheetProps> = ({
             onLayout={() => scrollRef.current?.scrollToEnd({ animated: true })}
             testID="backdate-panel"
           >
-            <Text style={styles.backdateLabel}>Date and start time</Text>
+            <Text style={styles.backdateLabel}>When was it?</Text>
 
             <View style={styles.pickerSection}>
               <View style={styles.quickPresetsRow}>
@@ -562,6 +581,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     color: Colors.textSecondary,
   },
+  pastLink: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 4 },
   fromLabel: { marginTop: 14, marginBottom: 8 },
   optionRow: {
     flexDirection: 'row',
@@ -734,6 +754,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
+    marginBottom: 12,
   },
   activeGymPill: {
     flexDirection: 'row',

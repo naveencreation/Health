@@ -21,6 +21,7 @@ import {
 } from '../types/training.types';
 import { haptics } from '@/utils/haptics';
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
+import { formatRestClock } from '../services/trainingFormat';
 
 const EQUIPMENT_CHOICES: EquipmentType[] = [
   'Dumbbell',
@@ -69,12 +70,15 @@ export const CustomExerciseScreen: React.FC<CustomExerciseScreenProps> = ({
   const [trackingType, setTrackingType] = useState<TrackingType>(
     initialExercise?.exerciseType ?? 'weight_reps'
   );
-  const [primaryMuscle, setPrimaryMuscle] = useState<MuscleId>(
-    initialExercise?.primaryMuscle ?? 'chest'
+  // A new exercise starts with no muscle or equipment picked; saving falls back to a neutral value
+  const [pickedMuscle, setPrimaryMuscle] = useState<MuscleId | null>(
+    initialExercise?.primaryMuscle ?? null
   );
-  const [equipment, setEquipment] = useState<EquipmentType>(
-    initialExercise?.equipment ?? 'Dumbbell'
+  const [pickedEquipment, setEquipment] = useState<EquipmentType | null>(
+    initialExercise?.equipment ?? null
   );
+  const primaryMuscle: MuscleId = pickedMuscle ?? 'chest';
+  const equipment: EquipmentType = pickedEquipment ?? 'Other';
   const [isCompound, setIsCompound] = useState<boolean>(initialExercise?.isCompound ?? true);
   const [stepsText, setStepsText] = useState<string>(initialExercise?.steps?.join('\n') ?? '');
   const [aliasText, setAliasText] = useState<string>(initialExercise?.aliases?.join(', ') ?? '');
@@ -95,8 +99,8 @@ export const CustomExerciseScreen: React.FC<CustomExerciseScreenProps> = ({
     JSON.stringify([
       name,
       trackingType,
-      primaryMuscle,
-      equipment,
+      pickedMuscle,
+      pickedEquipment,
       isCompound,
       stepsText,
       aliasText,
@@ -228,6 +232,7 @@ export const CustomExerciseScreen: React.FC<CustomExerciseScreenProps> = ({
 
         <View style={styles.group}>
           <Text style={styles.label}>Muscle</Text>
+          <Text style={styles.hint}>Body area</Text>
           <View style={styles.chipWrap}>
             {MUSCLE_ZONES.map(z => (
               <Chip
@@ -240,14 +245,15 @@ export const CustomExerciseScreen: React.FC<CustomExerciseScreenProps> = ({
               />
             ))}
           </View>
+          <Text style={styles.hint}>Main muscle</Text>
           <View style={styles.chipWrap}>
             {(MUSCLE_ZONES.find(z => z.id === zoneId) ?? MUSCLE_ZONES[0]).muscles.map(id => (
               <Chip
                 key={id}
                 label={MUSCLE_METADATA.find(m => m.id === id)?.label ?? id}
                 hitTarget
-                selected={primaryMuscle === id}
-                tone={primaryMuscle === id ? 'trainingSolid' : 'neutral'}
+                selected={pickedMuscle === id}
+                tone={pickedMuscle === id ? 'trainingSolid' : 'neutral'}
                 onPress={() => {
                   setPrimaryMuscle(id);
                   setSecondary(prev => prev.filter(m => m !== id));
@@ -260,7 +266,9 @@ export const CustomExerciseScreen: React.FC<CustomExerciseScreenProps> = ({
         <View style={styles.group}>
           <Text style={styles.label}>Equipment</Text>
           <View style={styles.chipWrap}>
-            {(moreEquip || EQUIPMENT_CHOICES.indexOf(equipment) >= EQUIPMENT_SHOWN
+            {(moreEquip ||
+            (pickedEquipment !== null &&
+              EQUIPMENT_CHOICES.indexOf(pickedEquipment) >= EQUIPMENT_SHOWN)
               ? EQUIPMENT_CHOICES
               : EQUIPMENT_CHOICES.slice(0, EQUIPMENT_SHOWN)
             ).map(eq => (
@@ -268,12 +276,14 @@ export const CustomExerciseScreen: React.FC<CustomExerciseScreenProps> = ({
                 key={eq}
                 label={eq}
                 hitTarget
-                selected={equipment === eq}
-                tone={equipment === eq ? 'trainingSolid' : 'neutral'}
+                selected={pickedEquipment === eq}
+                tone={pickedEquipment === eq ? 'trainingSolid' : 'neutral'}
                 onPress={() => setEquipment(eq)}
               />
             ))}
-            {!moreEquip && EQUIPMENT_CHOICES.indexOf(equipment) < EQUIPMENT_SHOWN ? (
+            {!moreEquip &&
+            (pickedEquipment === null ||
+              EQUIPMENT_CHOICES.indexOf(pickedEquipment) < EQUIPMENT_SHOWN) ? (
               <Chip
                 label={`+${EQUIPMENT_CHOICES.length - EQUIPMENT_SHOWN} more`}
                 hitTarget
@@ -284,13 +294,19 @@ export const CustomExerciseScreen: React.FC<CustomExerciseScreenProps> = ({
         </View>
 
         <View style={styles.group}>
-          <Text style={styles.label}>Rest category</Text>
+          <Text style={styles.label}>Rest time</Text>
           <SegmentedControl
             value={isCompound ? 'compound' : 'isolation'}
             onChange={val => setIsCompound(val === 'compound')}
             options={[
-              { label: `Compound (${settings.defaultRestCompoundSec}s)`, value: 'compound' },
-              { label: `Isolation (${settings.defaultRestIsolationSec}s)`, value: 'isolation' },
+              {
+                label: `Big lifts (${formatRestClock(settings.defaultRestCompoundSec)})`,
+                value: 'compound',
+              },
+              {
+                label: `Small lifts (${formatRestClock(settings.defaultRestIsolationSec)})`,
+                value: 'isolation',
+              },
             ]}
           />
         </View>

@@ -104,16 +104,15 @@ describe('SessionDetailScreen', () => {
     expect(view.getByText('10.5 t')).toBeTruthy();
   });
 
-  it('shows the tiles, PR banner and the fix-a-set hint', async () => {
+  it('shows the tiles and PR banner', async () => {
     const view = await render(<SessionDetailScreen sessionId="s1" onBack={jest.fn()} />);
     ['EXERCISES', 'SETS', 'VOLUME', 'TIME'].forEach(l => expect(view.getByText(l)).toBeTruthy());
     expect(view.getByText(/1 personal record in this/)).toBeTruthy();
-    expect(view.getByText('Tap an exercise to fix its sets.')).toBeTruthy();
   });
 
-  it('tapping an exercise opens the set editor', async () => {
+  it('has one edit route: the Edit workout button opens the set editor', async () => {
     const view = await render(<SessionDetailScreen sessionId="s1" onBack={jest.fn()} />);
-    await fireEvent.press(view.getByTestId('session-ex-e1'));
+    await fireEvent.press(view.getByTestId('session-edit-save-btn'));
     expect(view.getByTestId('session-cancel-edit-btn')).toBeTruthy();
   });
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, ScrollView, Pressable, Platform } from 'react-native';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -29,7 +29,7 @@ const TONES: { id: RiaTone; title: string; description: string }[] = [
   {
     id: 'scientific',
     title: 'Nutritional scientist',
-    description: 'Explains the why: glycemic response, micronutrients, recovery.',
+    description: 'Explains the why behind your numbers: nutrients, energy and recovery.',
   },
 ];
 
@@ -45,6 +45,14 @@ export const RiaCoachScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => 
   const [byokVisible, setByokVisible] = useState(false);
   const [status, setStatus] = useState<'loading' | 'connected' | 'missing' | 'error'>('loading');
   const [maskedKey, setMaskedKey] = useState('');
+  const [toneSaved, setToneSaved] = useState<string | null>(null);
+  const toneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (toneTimer.current) clearTimeout(toneTimer.current);
+    },
+    []
+  );
 
   const refreshStatus = useCallback(
     () =>
@@ -97,7 +105,13 @@ export const RiaCoachScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                     i > 0 && styles.toneDivider,
                     pressed && styles.pressed,
                   ]}
-                  onPress={() => updateGoals({ riaTone: t.id })}
+                  onPress={() => {
+                    if (t.id === tone) return;
+                    updateGoals({ riaTone: t.id });
+                    setToneSaved(`Style changed to ${t.title}`);
+                    if (toneTimer.current) clearTimeout(toneTimer.current);
+                    toneTimer.current = setTimeout(() => setToneSaved(null), 2500);
+                  }}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: selected }}
                   accessibilityLabel={`${t.title}. ${t.description}`}
@@ -111,14 +125,19 @@ export const RiaCoachScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => 
               );
             })}
           </View>
+          {toneSaved ? (
+            <Text style={styles.toneSaved} accessibilityLiveRegion="polite">
+              {toneSaved}
+            </Text>
+          ) : null}
         </View>
 
         <SettingsSection
           title="Gemini API key"
           footer={
             Platform.OS === 'web'
-              ? 'On web the key is kept in this browser and sent only to Google. Nomzo needs it for chat, food photos and daily insights.'
-              : 'The key is encrypted on this device and sent only to Google. Nomzo needs it for chat, food photos and daily insights.'
+              ? 'On web the key is kept in this browser and sent only to Google. Nomzo needs it for chat and food photos.'
+              : 'The key is encrypted on this device and sent only to Google. Nomzo needs it for chat and food photos.'
           }
         >
           <View style={styles.keyCard}>
@@ -199,6 +218,13 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginTop: 2,
   },
+  toneSaved: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.successDark,
+    marginHorizontal: 4,
+    marginTop: 8,
+  },
   keyCard: { padding: 16, gap: 14 },
   keyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   geminiTile: {
@@ -208,10 +234,10 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.waterLight,
+    backgroundColor: Colors.surfaceContainer,
   },
   maskedKey: {
-    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
+    fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
     color: Colors.textSecondary,
     marginTop: 2,
@@ -221,7 +247,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 12,
     justifyContent: 'center',
-    backgroundColor: Colors.waterTrack,
+    backgroundColor: Colors.successLight,
   },
-  activePillText: { fontFamily: Fonts.urbanist.bold, fontSize: 12, color: Colors.waterDark },
+  activePillText: { fontFamily: Fonts.urbanist.bold, fontSize: 12, color: Colors.successDark },
 });

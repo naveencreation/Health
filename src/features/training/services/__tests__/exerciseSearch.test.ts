@@ -1,4 +1,6 @@
 import { getExerciseCatalog } from '../../data/exerciseCatalog';
+import { PROGRAM_TEMPLATES, sortProgramsForPlace } from '../../data/programTemplates';
+import type { EquipmentType } from '../../types/training.types';
 import {
   applyExerciseVisibility,
   countExercisesForMuscles,
@@ -122,5 +124,43 @@ describe('countExercisesForMuscles', () => {
       gym: bodyweightGym,
     });
     expect(gymOnly).toBeLessThan(open);
+  });
+});
+
+describe('My place filter for a bodyweight-only place', () => {
+  // Mirrors the Bodyweight Only seed in TrainingContext (asserted in GymProfilesScreen.test)
+  const bodyweight = { equipment: ['Bodyweight'] as EquipmentType[] };
+  const commercial = {
+    equipment: [
+      'Barbell',
+      'Dumbbell',
+      'Cable',
+      'Machine',
+      'Bodyweight',
+      'Cardio',
+    ] as EquipmentType[],
+  };
+  const names = (gym: { equipment: EquipmentType[] }) =>
+    searchExercises({ exercises: getExerciseCatalog(), myGymOnly: true, gym }).map(e => e.slug);
+
+  it('hides cardio machines and bar-dependent moves', () => {
+    const slugs = names(bodyweight);
+    for (const hidden of ['swimming', 'skierg', 'active-hang', 'pull-up', 'chin-up', 'dead-hang']) {
+      expect(slugs).not.toContain(hidden);
+    }
+    expect(slugs).toContain('push-up');
+    expect(slugs).toContain('running');
+  });
+
+  it('keeps bar moves and cardio machines for a full gym', () => {
+    const slugs = names(commercial);
+    expect(slugs).toContain('pull-up');
+    expect(slugs).toContain('skierg');
+  });
+
+  it('sorts ready-made plans that fit the place first', () => {
+    const sorted = sortProgramsForPlace(PROGRAM_TEMPLATES, bodyweight.equipment);
+    expect(sorted[0].equipmentLabel).toBe('Bodyweight');
+    expect(sorted).toHaveLength(PROGRAM_TEMPLATES.length);
   });
 });

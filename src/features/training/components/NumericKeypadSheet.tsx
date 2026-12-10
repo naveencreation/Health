@@ -367,10 +367,10 @@ export const NumericKeypadSheet: React.FC<NumericKeypadSheetProps> = ({
 const styles = StyleSheet.create({
   modeToggle: {
     alignSelf: 'flex-end',
-    minHeight: 32,
+    minHeight: 44,
     paddingHorizontal: 12,
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: 22,
     backgroundColor: Colors.trainingLight,
     marginBottom: 8,
   },

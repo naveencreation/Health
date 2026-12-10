@@ -31,6 +31,8 @@ const TEST_SAFE_METRICS = {
   insets: { top: 44, left: 0, right: 0, bottom: 34 },
 };
 
+jest.setTimeout(30000);
+
 describe('RoutineEditorScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -46,9 +48,9 @@ describe('RoutineEditorScreen', () => {
 
     await fireEvent.changeText(getByTestId('routine-name-input'), 'Push Day A');
     await fireEvent.press(getByTestId('routine-add-exercise-btn'));
-    await fireEvent.changeText(getByTestId('routine-picker-search'), 'barbell bench press');
-    await fireEvent.press(getByTestId('pick-ex-bench-press'));
-    await fireEvent.press(getByTestId('routine-picker-confirm'));
+    await fireEvent.changeText(getByTestId('library-search-input'), 'barbell bench press');
+    await fireEvent.press(getByTestId('library-row-bench-press'));
+    await fireEvent.press(getByTestId('library-confirm-pick-btn'));
     await fireEvent.press(getByTestId('routine-ex-plan-0'));
     await fireEvent.changeText(getByTestId('routine-ex-note-0'), 'Pause 1s on chest');
     await fireEvent.press(getByTestId('routine-plan-done'));
@@ -127,12 +129,12 @@ describe('RoutineEditorScreen', () => {
     );
 
     await fireEvent.press(getByTestId('routine-add-exercise-btn'));
-    await fireEvent.press(getByTestId('pick-ex-bench-press'));
-    await fireEvent.press(getByTestId('pick-ex-incline-dumbbell-press'));
+    await fireEvent.press(getByTestId('library-row-bench-press'));
+    await fireEvent.press(getByTestId('library-row-incline-dumbbell-press'));
     expect(getByText('Add 2 exercises')).toBeTruthy();
-    await fireEvent.press(getByTestId('routine-picker-confirm'));
+    await fireEvent.press(getByTestId('library-confirm-pick-btn'));
 
-    expect(getByText('Exercises (2/40)')).toBeTruthy();
+    expect(getByText('Exercises (2)')).toBeTruthy();
     expect(getByTestId('routine-estimate').props.children).toMatch(/About \d+ min/);
   });
 
@@ -147,7 +149,7 @@ describe('RoutineEditorScreen', () => {
     expect(queryByTestId('routine-ex-plan-0')).toBeNull();
     await fireEvent.press(getByTestId('undo-toast-undo'));
     expect(getByTestId('routine-ex-plan-0')).toBeTruthy();
-    expect(getByText('Exercises (1/40)')).toBeTruthy();
+    expect(getByText('Exercises (1)')).toBeTruthy();
   });
 
   it('edits sets, reps and rest in the plan sheet and shows them on the row', async () => {

@@ -3,7 +3,7 @@ import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { PressableScale, ProgressRing, useReducedMotionPref } from '@/components/motion';
+import { PressableScale, useReducedMotionPref } from '@/components/motion';
 import { Colors } from '@/theme/colors';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
@@ -101,7 +101,7 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
             accessibilityLabel="Back"
             testID="onb-back"
           >
-            <Ionicons name="chevron-back" size={22} color={Colors.textPrimary} />
+            <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
           </PressableScale>
           <View
             style={styles.segs}
@@ -175,16 +175,11 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
             {step === 'goal' ? (
               <View style={styles.center}>
                 <Text style={styles.h1}>How often will you train?</Text>
-                <ProgressRing
-                  progress={goal / 7}
-                  size={170}
-                  strokeWidth={12}
-                  color={Colors.training}
-                  trackColor={Colors.trainingTrack}
-                >
+                <View style={styles.goalCircle}>
                   <Text style={styles.big}>{goal}</Text>
-                  <Text style={styles.p}>days a week</Text>
-                </ProgressRing>
+                  <Text style={styles.p}>{goal === 1 ? 'day a week' : 'days a week'}</Text>
+                </View>
+                <Text style={styles.caption}>Most people start with 2 to 3 days.</Text>
                 <View style={styles.days}>
                   {[1, 2, 3, 4, 5, 6, 7].map(d => (
                     <PressableScale
@@ -210,10 +205,10 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
           onPress={() => (last ? finish(true) : setI(i + 1))}
           style={styles.next}
           accessibilityRole="button"
-          accessibilityLabel={last ? 'Start training' : 'Continue'}
+          accessibilityLabel={last ? 'Go to Training' : 'Continue'}
           testID="onb-next"
         >
-          <Text style={styles.nextText}>{last ? 'Start training' : 'Continue'}</Text>
+          <Text style={styles.nextText}>{last ? 'Go to Training' : 'Continue'}</Text>
           <Ionicons name="arrow-forward" size={18} color={Colors.textInverse} />
         </PressableScale>
       </View>
@@ -249,6 +244,16 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   big: { fontFamily: Fonts.urbanist.extraBold, fontSize: 52, color: Colors.textPrimary },
+  goalCircle: {
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    borderWidth: 2,
+    borderColor: Colors.trainingBorder,
+    backgroundColor: Colors.trainingLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   caption: { fontFamily: Fonts.urbanist.regular, fontSize: 13, color: Colors.textMuted },
   days: { flexDirection: 'row', gap: 6 },
   day: {
@@ -284,7 +289,7 @@ const styles = StyleSheet.create({
     height: ControlHeights.button + 4,
     borderRadius: ControlRadii.button,
     borderCurve: 'continuous',
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.training,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

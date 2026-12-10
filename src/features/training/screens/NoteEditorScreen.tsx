@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SWITCH_WEB_THUMB } from '../components/ProfileKit';
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomSheet } from '@/components/common/BottomSheet';
@@ -190,6 +191,7 @@ export const NoteEditorScreen: React.FC<NoteEditorScreenProps> = ({
                 onValueChange={setPin}
                 trackColor={{ false: Colors.borderSubtle, true: Colors.training }}
                 thumbColor={Colors.onPrimary}
+                {...SWITCH_WEB_THUMB}
               />
             </View>
           ) : null}

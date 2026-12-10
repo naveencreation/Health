@@ -272,7 +272,7 @@ describe('TrainingHubScreen internal navigation', () => {
     expect(hub.queryByTestId('hub-tab-library')).toBeNull();
     expect(hub.getByLabelText('Back to Today')).toBeTruthy();
     await fireEvent.press(hub.getByTestId('dashboard-tile-library'));
-    expect(hub.getByText('Exercise library')).toBeTruthy();
+    expect(hub.getByText('Exercises')).toBeTruthy();
     await fireEvent.press(hub.getByLabelText('Overview'));
     expect(hub.getByTestId('training-dashboard')).toBeTruthy();
     expect(onBack).not.toHaveBeenCalled();
