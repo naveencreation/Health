@@ -32,3 +32,14 @@ Source: `AUDIT.md` + `findings-A/B/C-*.md` (244 findings). Fixed in phases; each
 - **C-69** Remove the duplicate calculators — kept.
 - **B-61** Pro/pricing page — no Pro screen exists.
 - **C-77, C-89 timing** — need a device check.
+
+## Status (2026-12-11)
+Done, committed locally on feature/training-module (not pushed): f4676c6 (phase 1), 6ab9fba (2), 9340b9b (3), 5a75790 (4), 94e854c (code-review fixes).
+Verification: `tsc` clean; jest 288 suites / 1973 tests pass; eslint 0 errors on changed files; web smoke check of Today, weight/BMI tiles, Weight tracker.
+
+Still open (beyond the owner-decision list above):
+- A-13 week starts on a fixed weekday (needs a dateUtils decision), A-48 one shared bottom-sheet, A-71 focus the calorie field, A-76 tab bar on sub-screens (no overlap found in code — device check).
+- B-40 "N of 17 unlocked", B-46 water goal in litres, B-60 last-sync time.
+- C-15 muscle-figure contrast, C-28 carry muscle selection back, C-55 duration in the bubble text, C-76 duplicate name/age/height in the Training profile.
+- C-85 disabled-button style + email hint, C-98 Pace row for maintainers, C-99/C-100 wheel rounding, 44 px rows and tap-to-type age, C-102 first-meal tip buttons.
+- Device checks: C-77, C-89, rest/back timing; full-suite render benchmarks can time out under load (pass alone).
