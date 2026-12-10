@@ -107,7 +107,9 @@ export const RiaPlanChangeCardView: React.FC<RiaPlanChangeCardViewProps> = ({
             onPress={onApply}
             style={ui.mainButton}
           />
-          {onDismiss ? <ProfileButton label="Keep current" onPress={onDismiss} /> : null}
+          {onDismiss ? (
+            <ProfileButton label="Keep current" onPress={onDismiss} style={ui.secondaryButton} />
+          ) : null}
         </View>
       ) : null}
     </CardShell>

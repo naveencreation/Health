@@ -21,6 +21,7 @@ import { RiaPlanChangeCardView } from './RiaPlanChangeCardView';
 import { RiaMacroVisualizerCardView } from './RiaMacroVisualizerCardView';
 import { RiaPlateDistributionCardView } from './RiaPlateDistributionCardView';
 import { RiaWorkoutCardView } from './RiaWorkoutCardView';
+import { CardEmbeddedContext } from './RiaCardUI';
 
 export interface RiaActionCardProps {
   card: RiaCard;
@@ -36,9 +37,17 @@ export interface RiaActionCardProps {
   onApplyPlanChange?: (messageId: string, data: PlanChangeCardData) => void;
   onDismissPlanChange?: (messageId: string, data: PlanChangeCardData) => void;
   testID?: string;
+  /** Render without the card's own frame, for use inside a chat bubble. */
+  embedded?: boolean;
 }
 
-export const RiaActionCard: React.FC<RiaActionCardProps> = ({
+export const RiaActionCard: React.FC<RiaActionCardProps> = ({ embedded = false, ...props }) => (
+  <CardEmbeddedContext.Provider value={embedded}>
+    <CardView {...props} />
+  </CardEmbeddedContext.Provider>
+);
+
+const CardView: React.FC<Omit<RiaActionCardProps, 'embedded'>> = ({
   card,
   messageId,
   onConfirmMeal,

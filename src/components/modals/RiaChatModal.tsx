@@ -102,31 +102,48 @@ const MessageRow = React.memo(function MessageRow({
   minute: number;
 }) {
   const isRia = msg.sender === 'ria';
-  return (
-    <View style={isRia ? styles.riaMessage : styles.userBubble}>
-      {msg.isError ? (
-        <Text accessibilityLiveRegion="polite" style={[styles.messageText, styles.errorMsgText]}>
-          {msg.text}
-        </Text>
-      ) : isRia ? (
-        <>
-          {msg.text ? (
-            <MarkdownText
-              content={msg.text}
-              isUser={false}
-              baseStyle={[styles.messageText, styles.messageTextRia]}
-            />
-          ) : null}
-          {msg.card ? (
-            <View style={styles.cardWrapper}>
-              <RiaActionCard card={msg.card} messageId={msg.id} {...handlers} />
+  if (isRia || msg.isError) {
+    return (
+      <View style={styles.riaRow}>
+        <Image source={RIA_AVATAR} style={styles.riaAvatar} contentFit="contain" />
+        <View style={styles.riaColumn}>
+          {msg.isError ? (
+            <View style={styles.riaBubble}>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.messageText, styles.errorMsgText]}
+              >
+                {msg.text}
+              </Text>
+            </View>
+          ) : msg.text || msg.card ? (
+            // Text and action card share one bubble; a hairline separates them
+            <View style={[styles.riaBubble, msg.card ? styles.riaBubbleWithCard : null]}>
+              {msg.text ? (
+                <MarkdownText
+                  content={msg.text}
+                  isUser={false}
+                  baseStyle={[styles.messageText, styles.messageTextRia]}
+                />
+              ) : null}
+              {msg.card ? (
+                <View style={[styles.cardWrapper, msg.text ? styles.cardWrapperDivided : null]}>
+                  <RiaActionCard card={msg.card} messageId={msg.id} embedded {...handlers} />
+                </View>
+              ) : null}
             </View>
           ) : null}
-        </>
-      ) : (
-        <Text style={[styles.messageText, styles.messageTextUser]}>{msg.text}</Text>
-      )}
-      <Text style={[styles.timestamp, isRia ? null : styles.timestampUser]}>
+          <Text style={[styles.timestamp, styles.timestampRia]}>
+            {formatMessageTime(msg.timestamp)}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.userBubble}>
+      <Text style={[styles.messageText, styles.messageTextUser]}>{msg.text}</Text>
+      <Text style={[styles.timestamp, styles.timestampUser]}>
         {formatMessageTime(msg.timestamp)}
       </Text>
     </View>
@@ -624,19 +641,24 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
                 ))}
 
                 {isStreaming ? (
-                  <View style={styles.riaMessage}>
-                    {streamingText ? (
-                      <MarkdownText
-                        content={stripActionBlock(streamingText) || 'Thinking…'}
-                        isUser={false}
-                        baseStyle={[styles.messageText, styles.messageTextRia]}
-                      />
-                    ) : null}
-                    <View style={styles.streamingIndicatorRow} accessibilityLiveRegion="polite">
-                      <View style={styles.streamingStatusDot} />
-                      <Text style={styles.streamingLabel}>
-                        {streamingText ? 'Nomzo is writing…' : 'Nomzo is thinking…'}
-                      </Text>
+                  <View style={styles.riaRow}>
+                    <Image source={RIA_AVATAR} style={styles.riaAvatar} contentFit="contain" />
+                    <View style={styles.riaColumn}>
+                      {streamingText ? (
+                        <View style={styles.riaBubble}>
+                          <MarkdownText
+                            content={stripActionBlock(streamingText) || 'Thinking…'}
+                            isUser={false}
+                            baseStyle={[styles.messageText, styles.messageTextRia]}
+                          />
+                        </View>
+                      ) : null}
+                      <View style={styles.streamingIndicatorRow} accessibilityLiveRegion="polite">
+                        <View style={styles.streamingStatusDot} />
+                        <Text style={styles.streamingLabel}>
+                          {streamingText ? 'Nomzo is writing…' : 'Nomzo is thinking…'}
+                        </Text>
+                      </View>
                     </View>
                   </View>
                 ) : null}
@@ -1336,10 +1358,36 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textSecondary,
   },
-  // Ria replies read as plain text at full width; only the user's turns are bubbles
-  riaMessage: {
+  // Nomzo's turns: avatar + white bubble on the left, mirroring the user's peach bubble.
+  // An action card shares the bubble (frameless, under a hairline) and widens it to full width.
+  riaRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
     alignSelf: 'stretch',
+    gap: 8,
     paddingRight: 8,
+  },
+  riaAvatar: {
+    width: 28,
+    height: 28,
+    marginTop: 2,
+  },
+  riaColumn: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'flex-start',
+  },
+  riaBubble: {
+    maxWidth: '100%',
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+    borderRadius: 18,
+    borderTopLeftRadius: 4,
+    borderCurve: 'continuous',
+    elevation: 0,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   userBubble: {
     alignSelf: 'flex-end',
@@ -1368,9 +1416,17 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.medium,
     color: '#DC2626',
   },
+  riaBubbleWithCard: {
+    alignSelf: 'stretch',
+  },
   cardWrapper: {
-    marginTop: 10,
     width: '100%',
+  },
+  cardWrapperDivided: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderSubtle,
   },
   timestamp: {
     fontFamily: Fonts.urbanist.regular,
@@ -1378,6 +1434,9 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     marginTop: 4,
     color: Colors.textSecondary,
+  },
+  timestampRia: {
+    marginLeft: 4,
   },
   timestampUser: {
     textAlign: 'right',

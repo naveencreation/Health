@@ -4,7 +4,7 @@
  */
 
 import { ATWATER } from '@/services/domain/nutritionMath';
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { View, Text as RNText, TextProps, StyleSheet, Pressable } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,15 +31,28 @@ const TONES: Record<CardTone, { bg: string; fg: string }> = {
 
 export { slotLabel };
 
+/**
+ * True when the card renders inside a chat bubble. The bubble already draws the white
+ * surface and border, so the shell drops its own frame to avoid a box inside a box.
+ */
+export const CardEmbeddedContext = createContext(false);
+
 export const CardShell: React.FC<{
   children: React.ReactNode;
   testID?: string;
   accessibilityLabel?: string;
-}> = ({ children, testID, accessibilityLabel }) => (
-  <View style={ui.card} testID={testID} accessibilityLabel={accessibilityLabel}>
-    {children}
-  </View>
-);
+}> = ({ children, testID, accessibilityLabel }) => {
+  const embedded = useContext(CardEmbeddedContext);
+  return (
+    <View
+      style={embedded ? ui.cardEmbedded : ui.card}
+      testID={testID}
+      accessibilityLabel={accessibilityLabel}
+    >
+      {children}
+    </View>
+  );
+};
 
 export const CardHeader: React.FC<{
   icon: keyof typeof Ionicons.glyphMap;
@@ -307,6 +320,7 @@ export const ui = StyleSheet.create({
     gap: 12,
     elevation: 0,
   },
+  cardEmbedded: { gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   eyebrow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   icon: {
@@ -362,6 +376,8 @@ export const ui = StyleSheet.create({
   // Wraps so "Not now" drops under the main button on narrow phones instead of squeezing it
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   mainButton: { flexGrow: 1, flexBasis: 160 },
+  // Grows to the full row when it wraps under the main button
+  secondaryButton: { flexGrow: 1 },
   small: {
     minHeight: 36,
     paddingHorizontal: 14,
