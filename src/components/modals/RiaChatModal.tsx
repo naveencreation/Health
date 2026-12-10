@@ -182,9 +182,11 @@ const currentMinute = () => Math.floor(Date.now() / 60_000);
 const ChatKeyboardAvoidingView =
   Platform.OS === 'android' ? ControlledKeyboardAvoidingView : NativeKeyboardAvoidingView;
 
-const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolean) => void }> = ({
-  onComposerFocusChange,
-}) => {
+const RiaChatModalComponent: React.FC<{
+  onComposerFocusChange?: (focused: boolean) => void;
+  /** True while a history or confirm sheet is open, so the app can dim the tab bar too */
+  onSheetOpenChange?: (open: boolean) => void;
+}> = ({ onComposerFocusChange, onSheetOpenChange }) => {
   const reducedMotion = useMotionPreference();
   const selectedTotals = useDailyLog();
   const { userGoals } = useGoals();
@@ -291,6 +293,10 @@ const RiaChatModalComponent: React.FC<{ onComposerFocusChange?: (focused: boolea
   // Android back closes Ria's own sheets first; otherwise App's handler switches to Today
   const hasOpenSheet =
     showConversationHistory || showNewConversationConfirm || conversationActionTarget !== null;
+  useEffect(() => {
+    onSheetOpenChange?.(hasOpenSheet);
+    return () => onSheetOpenChange?.(false);
+  }, [hasOpenSheet, onSheetOpenChange]);
   useBackHandler(hasOpenSheet, () => {
     if (conversationActionTarget) {
       setShowDeleteConversationConfirm(false);
@@ -1681,7 +1687,7 @@ const styles = StyleSheet.create({
   },
   confirmBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(15, 23, 42, 0.28)',
+    backgroundColor: Colors.overlayScrim,
   },
   confirmCard: {
     width: '100%',

@@ -26,7 +26,6 @@ const GREETING_DELAY_MS = 800;
 interface NameInputScreenProps {
   onBack?: () => void;
   onContinue: (name: string) => void;
-  onSkip?: () => void;
   initialName?: string;
   sectionIndex?: number;
   totalSections?: number;
@@ -36,7 +35,6 @@ interface NameInputScreenProps {
 export const NameInputScreen: React.FC<NameInputScreenProps> = ({
   onBack,
   onContinue,
-  onSkip,
   initialName = '',
   sectionIndex = 0,
   totalSections = 4,
@@ -84,10 +82,8 @@ export const NameInputScreen: React.FC<NameInputScreenProps> = ({
     timerRef.current = setTimeout(() => finish(trimmed), GREETING_DELAY_MS);
   };
 
-  const handleSkip = () => {
-    if (onSkip) onSkip();
-    else finish('friend');
-  };
+  // No name: the app greets without one and the account step asks for it.
+  const handleSkip = () => finish('');
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -261,7 +257,7 @@ const styles = StyleSheet.create({
     height: ControlHeights.button + 4,
     borderRadius: ControlRadii.button,
     borderCurve: 'continuous',
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

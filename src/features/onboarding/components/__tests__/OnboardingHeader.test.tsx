@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
-import { OnboardingHeader, ONBOARDING_SECTIONS } from '../OnboardingHeader';
+import { OnboardingHeader } from '../OnboardingHeader';
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',
@@ -30,12 +30,13 @@ describe('OnboardingHeader', () => {
     expect(getByTestId('header-segment-3')).toBeTruthy();
   });
 
-  it('includes human-readable section label in accessibilityLabel', async () => {
-    const { getByTestId } = await render(<OnboardingHeader sectionIndex={0} testID="header" />);
+  it('announces the overall progress as a percentage', async () => {
+    const { getByTestId } = await render(
+      <OnboardingHeader sectionIndex={1} sectionProgress={0.5} testID="header" />
+    );
 
-    const progressBar = getByTestId('header-progress');
-    expect(progressBar.props.accessibilityLabel).toBe(
-      `Section 1 of 4: ${ONBOARDING_SECTIONS[0].label}`
+    expect(getByTestId('header-progress').props.accessibilityLabel).toBe(
+      'Setup progress, 38 percent'
     );
   });
 

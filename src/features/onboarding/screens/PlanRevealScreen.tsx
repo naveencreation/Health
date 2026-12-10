@@ -10,8 +10,14 @@ import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
 import { RiaReplyBubble } from '../components/RiaReplyBubble';
 import { CalculatedHealthPlan } from '@/services/domain/plan';
-import { Struggle } from '../services/onboarding.types';
-import { NBSP, planRiaLine, planGoalLine } from '../services/onboardingCopy';
+import type { GoalIntent, Struggle } from '../services/onboarding.types';
+import {
+  NBSP,
+  PLAN_BASIS,
+  planFraming,
+  planRiaLine,
+  planGoalLine,
+} from '../services/onboardingCopy';
 
 interface PlanRevealScreenProps {
   plan: CalculatedHealthPlan;
@@ -20,6 +26,10 @@ interface PlanRevealScreenProps {
   targetWeightKg?: number;
   weightUnit?: 'kg' | 'lbs';
   weightKg?: number;
+  goalIntent?: GoalIntent;
+  sectionIndex?: number;
+  totalSections?: number;
+  sectionProgress?: number;
   onContinue: () => void;
   onBack?: () => void;
 }
@@ -31,9 +41,14 @@ export const PlanRevealScreen: React.FC<PlanRevealScreenProps> = ({
   targetWeightKg,
   weightUnit = 'kg',
   weightKg,
+  goalIntent,
+  sectionIndex,
+  totalSections,
+  sectionProgress,
   onContinue,
   onBack,
 }) => {
+  const framing = planFraming(goalIntent);
   const displayName = name?.trim();
   const goalLine = planGoalLine(plan, { weightUnit, targetWeightKg, weightKg });
   const kcal = plan.dailyCalorieBudget.toLocaleString('en-US');
@@ -67,9 +82,9 @@ export const PlanRevealScreen: React.FC<PlanRevealScreenProps> = ({
       <View style={styles.phoneFrame}>
         <OnboardingHeader
           onBack={onBack}
-          sectionIndex={3}
-          totalSections={4}
-          sectionProgress={1.0}
+          sectionIndex={sectionIndex}
+          totalSections={totalSections}
+          sectionProgress={sectionProgress}
         />
 
         <ScrollView
@@ -78,7 +93,7 @@ export const PlanRevealScreen: React.FC<PlanRevealScreenProps> = ({
           showsVerticalScrollIndicator={false}
         >
           <Text style={styles.question} accessibilityRole="header" maxFontSizeMultiplier={1.3}>
-            {displayName ? `Your plan, ${displayName}` : 'Your plan'}
+            {displayName ? `${framing.title}, ${displayName}` : framing.title}
           </Text>
 
           {goalLine ? (
@@ -97,16 +112,21 @@ export const PlanRevealScreen: React.FC<PlanRevealScreenProps> = ({
             testID="plan-hero"
           >
             <Text style={styles.heroLabel} maxFontSizeMultiplier={1.3}>
-              DAILY TARGET
+              {framing.heroLabel}
             </Text>
             <View style={styles.heroRow}>
               <Text style={styles.heroNumber} maxFontSizeMultiplier={1.2}>
                 {kcal}
               </Text>
               <Text style={styles.heroUnit} maxFontSizeMultiplier={1.3}>
-                kcal a day
+                {framing.kcalUnit}
               </Text>
             </View>
+            {framing.note ? (
+              <Text style={styles.heroNote} maxFontSizeMultiplier={1.3} testID="plan-estimate-note">
+                {framing.note}
+              </Text>
+            ) : null}
 
             <View style={styles.macroBar}>
               {macros.map(m => (
@@ -181,7 +201,7 @@ export const PlanRevealScreen: React.FC<PlanRevealScreenProps> = ({
           </RiaReplyBubble>
 
           <Text style={styles.finePrint} maxFontSizeMultiplier={1.3}>
-            Mifflin-St Jeor estimate. Not medical advice.
+            {PLAN_BASIS}
           </Text>
         </ScrollView>
 
@@ -193,10 +213,10 @@ export const PlanRevealScreen: React.FC<PlanRevealScreenProps> = ({
               pressed && styles.continueButtonPressed,
             ]}
             accessibilityRole="button"
-            accessibilityLabel="Save my plan"
+            accessibilityLabel={framing.cta}
             testID="btn-plan-continue"
           >
-            <Text style={styles.continueText}>Save my plan</Text>
+            <Text style={styles.continueText}>{framing.cta}</Text>
           </Pressable>
         </View>
       </View>
@@ -238,6 +258,13 @@ const styles = StyleSheet.create({
     lineHeight: 34,
     letterSpacing: -0.8,
     color: Colors.textPrimary,
+  },
+  heroNote: {
+    marginTop: 10,
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.textSecondary,
   },
   goalPill: {
     alignSelf: 'flex-start',
@@ -374,7 +401,7 @@ const styles = StyleSheet.create({
     height: ControlHeights.button + 4,
     borderRadius: ControlRadii.button,
     borderCurve: 'continuous',
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

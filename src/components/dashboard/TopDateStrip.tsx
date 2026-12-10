@@ -1,4 +1,5 @@
 import React, { useMemo, useCallback } from 'react';
+import { effectiveWaterMl } from '@/services/domain/hydration';
 import { allowanceKcal, sumMeals } from '@/services/domain/nutritionMath';
 import { useDailyLog, useGoals } from '@/context';
 import { Colors } from '@/theme/colors';
@@ -42,7 +43,7 @@ export const TopDateStripComponent: React.FC<TopDateStripProps> = ({
     (dateStr: string) => {
       const log = dailyLogs[dateStr];
       const value = isWater
-        ? (log?.waterMl ?? 0)
+        ? effectiveWaterMl(log)
         : isSteps
           ? (log?.steps ?? 0)
           : sumMeals(log?.meals).calories;

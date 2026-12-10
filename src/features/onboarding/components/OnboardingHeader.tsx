@@ -4,20 +4,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 
-export type OnboardingSectionKey = 'about_you' | 'your_goal' | 'your_lifestyle' | 'your_plan';
-
-export interface OnboardingSectionInfo {
-  key: OnboardingSectionKey;
-  label: string;
-}
-
-export const ONBOARDING_SECTIONS: OnboardingSectionInfo[] = [
-  { key: 'about_you', label: 'About you' },
-  { key: 'your_goal', label: 'Your goal' },
-  { key: 'your_lifestyle', label: 'Your lifestyle' },
-  { key: 'your_plan', label: 'Your plan' },
-];
-
 export interface OnboardingHeaderProps {
   onBack?: () => void;
   onSkip?: () => void;
@@ -26,7 +12,7 @@ export interface OnboardingHeaderProps {
   backAccessibilityLabel?: string;
   testID?: string;
   /**
-   * 0-indexed section index (0: About you, 1: Your goal, 2: Your lifestyle, 3: Your plan)
+   * 0-indexed segment of the progress bar; the segments fill one after another.
    */
   sectionIndex?: number;
   /**
@@ -57,10 +43,13 @@ export const OnboardingHeader: React.FC<OnboardingHeaderProps> = ({
   sectionProgress,
   showProgressBar = sectionIndex !== undefined,
 }) => {
-  const activeSection =
-    sectionIndex !== undefined && sectionIndex >= 0 && sectionIndex < ONBOARDING_SECTIONS.length
-      ? ONBOARDING_SECTIONS[sectionIndex]
-      : undefined;
+  // The segments are equal slices of one continuous bar, so announce a percentage, not a section.
+  const overallPct =
+    sectionIndex !== undefined
+      ? Math.round(
+          Math.min(1, Math.max(0, (sectionIndex + (sectionProgress ?? 1)) / totalSections)) * 100
+        )
+      : 0;
 
   return (
     <View style={styles.wrapper} testID={testID}>
@@ -82,11 +71,7 @@ export const OnboardingHeader: React.FC<OnboardingHeaderProps> = ({
           <View
             style={styles.progressContainer}
             accessibilityRole="progressbar"
-            accessibilityLabel={
-              activeSection
-                ? `Section ${sectionIndex + 1} of ${totalSections}: ${activeSection.label}`
-                : `Section ${sectionIndex + 1} of ${totalSections}`
-            }
+            accessibilityLabel={`Setup progress, ${overallPct} percent`}
             testID={`${testID}-progress`}
           >
             {Array.from({ length: totalSections }).map((_, index) => {
@@ -95,7 +80,7 @@ export const OnboardingHeader: React.FC<OnboardingHeaderProps> = ({
               const progressPct = isCompleted
                 ? '100%'
                 : isActive
-                  ? `${Math.max(15, Math.min(100, Math.round((sectionProgress ?? 1) * 100)))}%`
+                  ? `${Math.max(0, Math.min(100, Math.round((sectionProgress ?? 1) * 100)))}%`
                   : '0%';
 
               return (

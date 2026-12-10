@@ -71,10 +71,11 @@ jest.mock('../NameInputScreen', () => {
   const React = require('react');
   const { View, Pressable } = require('react-native');
   return {
-    NameInputScreen: ({ onContinue, onBack }: any) => (
+    NameInputScreen: ({ onContinue, onBack, onSkip }: any) => (
       <View testID="step-name">
         <Pressable testID="btn-name-continue" onPress={() => onContinue('Dev')} />
         <Pressable testID="btn-name-back" onPress={onBack} />
+        <Pressable testID="btn-name-skip" onPress={() => onSkip?.()} />
       </View>
     ),
   };
@@ -84,10 +85,11 @@ jest.mock('../GoalSelectionScreen', () => {
   const React = require('react');
   const { View, Pressable } = require('react-native');
   return {
-    GoalSelectionScreen: ({ onContinue, onBack }: any) => (
+    GoalSelectionScreen: ({ onContinue, onBack, onSkip }: any) => (
       <View testID="step-goal">
         <Pressable testID="btn-goal-continue" onPress={() => onContinue('lose_weight', 'lose')} />
         <Pressable testID="btn-goal-back" onPress={onBack} />
+        <Pressable testID="btn-goal-skip" onPress={onSkip} />
       </View>
     ),
   };
@@ -97,10 +99,11 @@ jest.mock('../StrugglesScreen', () => {
   const React = require('react');
   const { View, Pressable } = require('react-native');
   return {
-    StrugglesScreen: ({ onContinue, onBack }: any) => (
+    StrugglesScreen: ({ onContinue, onBack, onSkip }: any) => (
       <View testID="step-struggles">
         <Pressable testID="btn-struggles-continue" onPress={() => onContinue(['portions'])} />
         <Pressable testID="btn-struggles-back" onPress={onBack} />
+        <Pressable testID="btn-struggles-skip" onPress={onSkip} />
       </View>
     ),
   };
@@ -110,10 +113,11 @@ jest.mock('../AboutYouScreen', () => {
   const React = require('react');
   const { View, Pressable } = require('react-native');
   return {
-    AboutYouScreen: ({ onContinue, onBack }: any) => (
+    AboutYouScreen: ({ onContinue, onBack, onSkip }: any) => (
       <View testID="step-about_you">
         <Pressable testID="btn-about_you-continue" onPress={() => onContinue('female', 28)} />
         <Pressable testID="btn-about_you-back" onPress={onBack} />
+        <Pressable testID="btn-about_you-skip" onPress={onSkip} />
       </View>
     ),
   };
@@ -123,10 +127,11 @@ jest.mock('../HeightSelectionScreen', () => {
   const React = require('react');
   const { View, Pressable } = require('react-native');
   return {
-    HeightSelectionScreen: ({ onContinue, onBack }: any) => (
+    HeightSelectionScreen: ({ onContinue, onBack, onSkip }: any) => (
       <View testID="step-height">
         <Pressable testID="btn-height-continue" onPress={() => onContinue(172, 'cm')} />
         <Pressable testID="btn-height-back" onPress={onBack} />
+        <Pressable testID="btn-height-skip" onPress={onSkip} />
       </View>
     ),
   };
@@ -136,10 +141,11 @@ jest.mock('../WeightSelectionScreen', () => {
   const React = require('react');
   const { View, Pressable } = require('react-native');
   return {
-    WeightSelectionScreen: ({ onContinue, onBack }: any) => (
+    WeightSelectionScreen: ({ onContinue, onBack, onSkip }: any) => (
       <View testID="step-weight">
         <Pressable testID="btn-weight-continue" onPress={() => onContinue(68, 'kg')} />
         <Pressable testID="btn-weight-back" onPress={onBack} />
+        <Pressable testID="btn-weight-skip" onPress={onSkip} />
       </View>
     ),
   };
@@ -149,10 +155,11 @@ jest.mock('../TargetWeightScreen', () => {
   const React = require('react');
   const { View, Pressable } = require('react-native');
   return {
-    TargetWeightScreen: ({ onContinue, onBack }: any) => (
+    TargetWeightScreen: ({ onContinue, onBack, onSkip }: any) => (
       <View testID="step-target_weight">
         <Pressable testID="btn-target_weight-continue" onPress={() => onContinue(62)} />
         <Pressable testID="btn-target_weight-back" onPress={onBack} />
+        <Pressable testID="btn-target_weight-skip" onPress={onSkip} />
       </View>
     ),
   };
@@ -162,10 +169,11 @@ jest.mock('../ActivityLevelScreen', () => {
   const React = require('react');
   const { View, Pressable } = require('react-native');
   return {
-    ActivityLevelScreen: ({ onContinue, onBack }: any) => (
+    ActivityLevelScreen: ({ onContinue, onBack, onSkip }: any) => (
       <View testID="step-activity">
         <Pressable testID="btn-activity-continue" onPress={() => onContinue('moderately_active')} />
         <Pressable testID="btn-activity-back" onPress={onBack} />
+        <Pressable testID="btn-activity-skip" onPress={onSkip} />
       </View>
     ),
   };
@@ -175,10 +183,11 @@ jest.mock('../PaceSelectionScreen', () => {
   const React = require('react');
   const { View, Pressable } = require('react-native');
   return {
-    PaceSelectionScreen: ({ onContinue, onBack }: any) => (
+    PaceSelectionScreen: ({ onContinue, onBack, onSkip }: any) => (
       <View testID="step-pace">
         <Pressable testID="btn-pace-continue" onPress={() => onContinue('steady')} />
         <Pressable testID="btn-pace-back" onPress={onBack} />
+        <Pressable testID="btn-pace-skip" onPress={onSkip} />
       </View>
     ),
   };
@@ -188,7 +197,7 @@ jest.mock('../FoodStyleScreen', () => {
   const React = require('react');
   const { View, Pressable } = require('react-native');
   return {
-    FoodStyleScreen: ({ onContinue, onBack }: any) => (
+    FoodStyleScreen: ({ onContinue, onBack, onSkip }: any) => (
       <View testID="step-food_style">
         <Pressable
           testID="btn-food_style-continue"
@@ -202,6 +211,7 @@ jest.mock('../FoodStyleScreen', () => {
           }
         />
         <Pressable testID="btn-food_style-back" onPress={onBack} />
+        <Pressable testID="btn-food_style-skip" onPress={onSkip} />
       </View>
     ),
   };
@@ -268,7 +278,7 @@ jest.mock('../EarlyAccessScreen', () => {
           testID="btn-paywall-continue"
           onPress={onContinue}
         />
-        <Pressable testID="btn-paywall-back" onPress={onBack} />
+        {onBack ? <Pressable testID="btn-paywall-back" onPress={onBack} /> : null}
       </View>
     ),
   };
@@ -398,36 +408,46 @@ describe('OnboardingWizardScreen', () => {
     expect(savedSettings.meals.skipsBreakfast).toBe(false);
   });
 
-  it('supports skipping paywall and back navigation between paywall and save_plan', async () => {
+  it('offers no way back from Early Access once the account exists', async () => {
     const onComplete = jest.fn();
-    const { getByTestId, findByRole } = await render(
+    const { getByTestId, queryByTestId, findByRole } = await render(
       <OnboardingWizardScreen onComplete={onComplete} initialStep="save_plan" />
     );
 
-    // Save Plan -> Paywall
-    const savePlanCta = await findByRole('button', { name: 'Save Plan Continue' });
-    fireEvent.press(savePlanCta);
-
-    await waitFor(() => {
-      expect(getByTestId('step-paywall')).toBeTruthy();
-    });
-
-    // Paywall back -> Save Plan
-    fireEvent.press(getByTestId('btn-paywall-back'));
-    await waitFor(() => {
-      expect(getByTestId('step-save_plan')).toBeTruthy();
-    });
-
-    // Save Plan -> Paywall again
-    fireEvent.press(getByTestId('btn-save-plan-continue'));
-    await waitFor(() => {
-      expect(getByTestId('step-paywall')).toBeTruthy();
-    });
+    fireEvent.press(await findByRole('button', { name: 'Save Plan Continue' }));
+    await waitFor(() => expect(getByTestId('step-paywall')).toBeTruthy());
+    expect(queryByTestId('btn-paywall-back')).toBeNull();
 
     // Early access -> Reminders
     fireEvent.press(getByTestId('btn-paywall-continue'));
-    const enableBtn = await findByRole('button', { name: 'Reminders enable' });
-    expect(enableBtn).toBeTruthy();
+    expect(await findByRole('button', { name: 'Reminders enable' })).toBeTruthy();
+  });
+
+  it('header Skip advances exactly one step and never leaves onboarding', async () => {
+    const onComplete = jest.fn();
+    const { getByTestId, findByTestId } = await render(
+      <OnboardingWizardScreen onComplete={onComplete} />
+    );
+
+    fireEvent.press(getByTestId('btn-name-continue'));
+    await findByTestId('step-goal');
+    const order = ['goal', 'struggles', 'about_you', 'height', 'weight'];
+    const nextOf = ['struggles', 'about_you', 'height', 'weight', 'target_weight'];
+    for (let i = 0; i < order.length; i++) {
+      fireEvent.press(getByTestId(`btn-${order[i]}-skip`));
+      await findByTestId(`step-${nextOf[i]}`);
+    }
+    fireEvent.press(getByTestId('btn-target_weight-skip'));
+    await findByTestId('step-activity');
+    fireEvent.press(getByTestId('btn-activity-skip'));
+    await findByTestId('step-pace');
+    fireEvent.press(getByTestId('btn-pace-skip'));
+    await findByTestId('step-food_style');
+    fireEvent.press(getByTestId('btn-food_style-skip'));
+    await findByTestId('step-plan');
+
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(mockApplyOnboardingPlan).not.toHaveBeenCalled();
   });
 
   it('applies the plan when Save plan succeeds, before reaching the paywall', async () => {

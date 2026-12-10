@@ -99,6 +99,7 @@ function MainApp() {
 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [isComposerFocused, setIsComposerFocused] = useState(false);
+  const [isRiaSheetOpen, setIsRiaSheetOpen] = useState(false);
   useEffect(() => {
     if (activeTab !== 'ria') setIsComposerFocused(false);
   }, [activeTab]);
@@ -486,7 +487,12 @@ function MainApp() {
               />
             )}
 
-            {activeTab === 'ria' && <RiaChatModal onComposerFocusChange={setIsComposerFocused} />}
+            {activeTab === 'ria' && (
+              <RiaChatModal
+                onComposerFocusChange={setIsComposerFocused}
+                onSheetOpenChange={setIsRiaSheetOpen}
+              />
+            )}
 
             {activeTab === 'analytics' && (
               <AnalyticsScreen
@@ -515,11 +521,17 @@ function MainApp() {
 
           {/* Bottom Navigation: hidden while typing to Ria so the composer sits on the keyboard */}
           {activeTab === 'ria' && (isKeyboardVisible || isComposerFocused) ? null : (
-            <BottomNavBar
-              activeTab={activeTab}
-              onTabChange={handleTabChange}
-              onOpenFoodVision={handleOpenFoodVision}
-            />
+            <View>
+              <BottomNavBar
+                activeTab={activeTab}
+                onTabChange={handleTabChange}
+                onOpenFoodVision={handleOpenFoodVision}
+              />
+              {/* Nomzo's history and confirm sheets dim the tab bar too and swallow its taps */}
+              {activeTab === 'ria' && isRiaSheetOpen ? (
+                <View style={styles.tabBarScrim} accessible={false} />
+              ) : null}
+            </View>
           )}
         </SafeAreaView>
         <FirstMealWalkthrough activeTab={activeTab} onOpenRia={() => handleTabChange('ria')} />
@@ -574,6 +586,10 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  tabBarScrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: Colors.overlayScrim,
+  },
   rootContainer: {
     flex: 1,
     backgroundColor: Colors.background,

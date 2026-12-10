@@ -21,10 +21,17 @@ import { MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { BouncingDotsLoader } from '@/components/common/BouncingDotsLoader';
 import { OnboardingHeader } from '../components/OnboardingHeader';
+import {
+  AuthErrorBanner,
+  EMAIL_INPUT_PROPS,
+  authCatchMessage,
+  passwordInputProps,
+} from '../components/AuthUI';
 import { useAuth } from '@/context';
 import { CalculatedHealthPlan, toGender } from '@/services/domain/plan';
+import type { GoalIntent } from '../services/onboarding.types';
 import { clearOnboardingDraft, type OnboardingDraftFields } from '../services/onboardingDraft';
-import { planGoalLine } from '../services/onboardingCopy';
+import { planFraming, planGoalLine } from '../services/onboardingCopy';
 import { checkNewPassword, isExistingPasswordLongEnough } from '@/services/domain/passwordPolicy';
 import { auth } from '@/services/firebase';
 
@@ -34,8 +41,11 @@ export interface SavePlanScreenProps {
   draft: OnboardingDraftFields;
   targetWeightKg?: number;
   weightUnit?: 'kg' | 'lbs';
+  goalIntent?: GoalIntent;
   onBack: () => void;
   onSuccess: () => void;
+  /** Opens password reset; shown in sign-in mode. */
+  onForgotPassword?: () => void;
   sectionIndex?: number;
   totalSections?: number;
   sectionProgress?: number;
@@ -47,8 +57,10 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
   draft,
   targetWeightKg,
   weightUnit = 'kg',
+  goalIntent,
   onBack,
   onSuccess,
+  onForgotPassword,
   sectionIndex = 3,
   totalSections = 4,
   sectionProgress = 1.0,
@@ -91,6 +103,7 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
     targetWeightKg,
     weightKg: draft.weightKg,
   });
+  const framing = planFraming(goalIntent);
   const kcal = plan.dailyCalorieBudget.toLocaleString('en-US');
 
   useEffect(() => {
@@ -153,10 +166,10 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
           'There’s already an account with this email. Enter its password to sign in.'
         );
       } else {
-        setErrorMessage(res.error);
+        setErrorMessage(res.error || authCatchMessage(undefined, isSignup ? 'register' : 'login'));
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Authentication error.');
+    } catch (err: unknown) {
+      setErrorMessage(authCatchMessage(err, isSignup ? 'register' : 'login'));
     } finally {
       setIsLoading(false);
     }
@@ -177,10 +190,10 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
           await handleAuthSuccess();
         }
       } else {
-        setErrorMessage(res.error || 'Could not continue as guest.');
+        setErrorMessage(res.error || 'Could not continue without an account. Please try again.');
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Guest login error.');
+    } catch (err: unknown) {
+      setErrorMessage(authCatchMessage(err, 'login'));
     } finally {
       setIsLoading(false);
     }
@@ -228,7 +241,7 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
             showsVerticalScrollIndicator={false}
           >
             <Text style={styles.question} accessibilityRole="header" maxFontSizeMultiplier={1.3}>
-              {(isSignup ? 'Save your plan' : 'Welcome back') +
+              {(isSignup ? framing.saveTitle : 'Welcome back') +
                 (displayName ? `, ${displayName}` : '')}
             </Text>
             <Text style={styles.subtitle} maxFontSizeMultiplier={1.3}>
@@ -240,11 +253,11 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
             <View
               style={styles.summaryCard}
               accessible
-              accessibilityLabel={`${kcal} calories a day${goalLine ? `. ${goalLine}` : ''}`}
+              accessibilityLabel={`${kcal} calories a day${framing.isEstimate ? ', as a rough guide' : ''}${goalLine ? `. ${goalLine}` : ''}`}
               testID="plan-summary-card"
             >
               <Text style={styles.summaryKcal} maxFontSizeMultiplier={1.2}>
-                {kcal} <Text style={styles.summaryUnit}>kcal a day</Text>
+                {kcal} <Text style={styles.summaryUnit}>{framing.kcalUnit}</Text>
               </Text>
               {goalLine ? (
                 <View style={styles.goalPill} testID="plan-goal-pill">
@@ -256,13 +269,7 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
               ) : null}
             </View>
 
-            {errorMessage ? (
-              <View style={styles.errorBox} accessibilityRole="alert" testID="alert-error-box">
-                <Text style={styles.errorText} maxFontSizeMultiplier={1.3}>
-                  {errorMessage}
-                </Text>
-              </View>
-            ) : null}
+            {errorMessage ? <AuthErrorBanner message={errorMessage} /> : null}
 
             {isSignup && needsNameField ? (
               <>
@@ -276,6 +283,8 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
                   onFocus={() => setFocusedField('name')}
                   onBlur={() => setFocusedField(null)}
                   autoCapitalize="words"
+                  autoComplete="given-name"
+                  textContentType="givenName"
                   accessibilityLabel="Name"
                   testID="input-user-name"
                 />
@@ -289,9 +298,7 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
               onChangeText={setEmail}
               placeholder="name@example.com"
               placeholderTextColor={Colors.textMuted}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
+              {...EMAIL_INPUT_PROPS}
               onFocus={() => setFocusedField('email')}
               onBlur={() => setFocusedField(null)}
               accessibilityLabel="Email"
@@ -313,7 +320,7 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
                 placeholder={isSignup ? 'Create a password' : 'Your password'}
                 placeholderTextColor={Colors.textMuted}
                 secureTextEntry={!showPassword}
-                autoCapitalize="none"
+                {...passwordInputProps(isSignup ? 'new' : 'current')}
                 onFocus={() => setFocusedField('password')}
                 onBlur={() => setFocusedField(null)}
                 accessibilityLabel="Password"
@@ -342,6 +349,18 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
                 {reqChip(hasMinLength, '8+ characters', 'req-length')}
                 {reqChip(hasNumber, '1 number', 'req-number')}
               </View>
+            ) : onForgotPassword ? (
+              <Pressable
+                onPress={onForgotPassword}
+                style={styles.forgotButton}
+                accessibilityRole="button"
+                accessibilityLabel="Forgot password"
+                testID="btn-save-plan-forgot-password"
+              >
+                <Text style={styles.forgotText} maxFontSizeMultiplier={1.3}>
+                  Forgot password?
+                </Text>
+              </Pressable>
             ) : null}
 
             <View style={styles.privacyRow}>
@@ -532,19 +551,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.primaryDeep,
   },
-  errorBox: {
-    ...cardBase,
-    marginTop: 14,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    backgroundColor: Colors.primaryLight,
-  },
-  errorText: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: Colors.primaryDeep,
-  },
   fieldLabel: {
     marginTop: 14,
     marginBottom: 6,
@@ -575,6 +581,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  forgotButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  forgotText: { fontFamily: Fonts.urbanist.bold, fontSize: 13.5, color: Colors.primaryDeep },
   reqRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   reqChip: {
     flexDirection: 'row',
@@ -614,7 +622,7 @@ const styles = StyleSheet.create({
     height: ControlHeights.button + 4,
     borderRadius: ControlRadii.button,
     borderCurve: 'continuous',
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 0,

@@ -6,19 +6,12 @@
 import { isAdult } from '@/services/domain/plan';
 import type { OnboardingStep, StepContext } from './onboarding.types';
 
-export interface StepProgress {
-  /** 0-indexed section of the header. */
-  section: number;
-  /** Position within the section, 0 to 1. */
-  fraction: number;
-}
-
 export interface StepDef {
   id: OnboardingStep;
   /** Whether back (the header arrow and Android back) leaves this step. */
   canGoBack: boolean;
-  /** Header progress; null where the screen shows none. */
-  progress: StepProgress | null;
+  /** Whether the header shows the progress bar; the amount comes from the projected path. */
+  showsProgress: boolean;
   /**
    * The step a saved draft records on entering this one. Null saves nothing: the user is
    * past the account step, so the draft is gone.
@@ -50,77 +43,77 @@ export const ONBOARDING_STEPS: readonly StepDef[] = [
   {
     id: 'name',
     canGoBack: true,
-    progress: { section: 0, fraction: 0.2 },
+    showsProgress: true,
     draftStep: 'name',
     next: to('goal'),
   },
   {
     id: 'goal',
     canGoBack: true,
-    progress: { section: 0, fraction: 0.4 },
+    showsProgress: true,
     draftStep: 'goal',
     next: to('struggles'),
   },
   {
     id: 'struggles',
     canGoBack: true,
-    progress: { section: 0, fraction: 0.6 },
+    showsProgress: true,
     draftStep: 'struggles',
     next: to('about_you'),
   },
   {
     id: 'about_you',
     canGoBack: true,
-    progress: { section: 0, fraction: 0.8 },
+    showsProgress: true,
     draftStep: 'about_you',
     next: to('height'),
   },
   {
     id: 'height',
     canGoBack: true,
-    progress: { section: 1, fraction: 0.25 },
+    showsProgress: true,
     draftStep: 'height',
     next: to('weight'),
   },
   {
     id: 'weight',
     canGoBack: true,
-    progress: { section: 1, fraction: 0.5 },
+    showsProgress: true,
     draftStep: 'weight',
     next: ctx => (asksTargetAndPace(ctx) ? 'target_weight' : 'activity'),
   },
   {
     id: 'target_weight',
     canGoBack: true,
-    progress: { section: 1, fraction: 0.75 },
+    showsProgress: true,
     draftStep: 'target_weight',
     next: to('activity'),
   },
   {
     id: 'activity',
     canGoBack: true,
-    progress: { section: 1, fraction: 1 },
+    showsProgress: true,
     draftStep: 'activity',
     next: ctx => (asksTargetAndPace(ctx) && !isLeanTarget(ctx) ? 'pace' : 'food_style'),
   },
   {
     id: 'pace',
     canGoBack: true,
-    progress: { section: 2, fraction: 0.5 },
+    showsProgress: true,
     draftStep: 'pace',
     next: to('food_style'),
   },
   {
     id: 'food_style',
     canGoBack: true,
-    progress: { section: 2, fraction: 1 },
+    showsProgress: true,
     draftStep: 'food_style',
     next: to('building_plan'),
   },
   {
     id: 'building_plan',
     canGoBack: false,
-    progress: null,
+    showsProgress: false,
     // Closing the app during the animation resumes at the finished plan.
     draftStep: 'plan',
     transient: true,
@@ -129,28 +122,29 @@ export const ONBOARDING_STEPS: readonly StepDef[] = [
   {
     id: 'plan',
     canGoBack: true,
-    progress: null,
+    showsProgress: true,
     draftStep: 'plan',
     next: to('save_plan'),
   },
   {
     id: 'save_plan',
     canGoBack: true,
-    progress: { section: 3, fraction: 1 },
+    showsProgress: true,
     draftStep: 'save_plan',
     next: to('paywall'),
   },
   {
     id: 'paywall',
-    canGoBack: true,
-    progress: { section: 3, fraction: 1 },
+    // The account exists by now; going back would show "Create account" again.
+    canGoBack: false,
+    showsProgress: true,
     draftStep: null,
     next: to('permissions'),
   },
   {
     id: 'permissions',
     canGoBack: true,
-    progress: { section: 3, fraction: 1 },
+    showsProgress: true,
     draftStep: null,
     next: () => null,
   },
@@ -203,14 +197,42 @@ export interface HeaderProgressProps {
   sectionProgress: number;
 }
 
+/** The steps the answers lead through, in order, without the self-running ones. */
+export const projectedPath = (ctx: StepContext): OnboardingStep[] => {
+  const path: OnboardingStep[] = [];
+  let step: OnboardingStep | null = 'name';
+  while (step) {
+    if (!getStep(step).transient) path.push(step);
+    step = nextStep(step, ctx);
+  }
+  return path;
+};
+
+/**
+ * How far through the projected path `id` is, 0 to 1: steps reached over steps in the path, so
+ * skipped branches shrink the path instead of making the bar jump, and only the last step is 1.
+ * Null where the step is not on the path.
+ */
+export const pathProgress = (id: OnboardingStep, ctx: StepContext): number | null => {
+  const path = projectedPath(ctx);
+  const index = path.indexOf(id);
+  return index < 0 ? null : (index + 1) / path.length;
+};
+
 /** The OnboardingHeader progress props for a step; empty where it shows none. */
-export const headerProgressProps = (id: OnboardingStep): Partial<HeaderProgressProps> => {
-  const { progress } = getStep(id);
-  return progress
-    ? {
-        sectionIndex: progress.section,
-        totalSections: ONBOARDING_SECTION_COUNT,
-        sectionProgress: progress.fraction,
-      }
-    : {};
+export const headerProgressProps = (
+  id: OnboardingStep,
+  ctx: StepContext
+): Partial<HeaderProgressProps> => {
+  if (!getStep(id).showsProgress) return {};
+  const fraction = pathProgress(id, ctx);
+  if (fraction === null) return {};
+  // The header draws equal segments; they fill one after another as one continuous bar.
+  const filled = fraction * ONBOARDING_SECTION_COUNT;
+  const sectionIndex = Math.min(ONBOARDING_SECTION_COUNT - 1, Math.floor(filled - 1e-9));
+  return {
+    sectionIndex,
+    totalSections: ONBOARDING_SECTION_COUNT,
+    sectionProgress: Math.min(1, Math.max(0, filled - sectionIndex)),
+  };
 };

@@ -5,6 +5,8 @@ import {
   historyAfterPush,
   historyTo,
   nextStep,
+  pathProgress,
+  projectedPath,
   toOnboardingStep,
 } from '../onboardingSteps';
 import type { StepContext } from '../onboarding.types';
@@ -68,22 +70,43 @@ describe('onboarding step table', () => {
   });
 
   it('shows header progress only where the screens have it', () => {
-    expect(headerProgressProps('name')).toEqual({
-      sectionIndex: 0,
-      totalSections: 4,
-      sectionProgress: 0.2,
-    });
-    expect(headerProgressProps('pace')).toMatchObject({ sectionIndex: 2, sectionProgress: 0.5 });
-    expect(headerProgressProps('permissions')).toMatchObject({
-      sectionIndex: 3,
-      sectionProgress: 1,
-    });
-    expect(headerProgressProps('building_plan')).toEqual({});
-    expect(headerProgressProps('plan')).toEqual({});
+    expect(headerProgressProps('name', loseWeight)).toMatchObject({ totalSections: 4 });
+    expect(headerProgressProps('building_plan', loseWeight)).toEqual({});
   });
 
-  it('blocks back only during the building animation', () => {
-    expect(ONBOARDING_STEPS.filter(s => !s.canGoBack).map(s => s.id)).toEqual(['building_plan']);
+  it('measures progress as the share of the projected path, ending at 1 only on the last step', () => {
+    const path = projectedPath(loseWeight);
+    expect(path).not.toContain('building_plan');
+    expect(path).toHaveLength(14);
+    expect(pathProgress('name', loseWeight)).toBeCloseTo(1 / 14);
+    expect(pathProgress('permissions', loseWeight)).toBe(1);
+    path.slice(0, -1).forEach(id => expect(pathProgress(id, loseWeight)).toBeLessThan(1));
+    // Never goes backwards along the path
+    const values = path.map(id => pathProgress(id, loseWeight) as number);
+    expect([...values].sort((a, b) => a - b)).toEqual(values);
+  });
+
+  it('shortens the path when branches are skipped instead of jumping', () => {
+    const maintain = { ...loseWeight, goalIntent: 'maintain' as const };
+    expect(projectedPath(maintain)).toHaveLength(12);
+    expect(pathProgress('save_plan', maintain)).toBeLessThan(1);
+    expect(pathProgress('target_weight', maintain)).toBeNull();
+  });
+
+  it('fills the four header segments one after another', () => {
+    const last = headerProgressProps('permissions', loseWeight);
+    expect(last).toEqual({ sectionIndex: 3, totalSections: 4, sectionProgress: 1 });
+    const savePlan = headerProgressProps('save_plan', loseWeight);
+    expect((savePlan.sectionIndex as number) + (savePlan.sectionProgress as number)).toBeLessThan(
+      4
+    );
+  });
+
+  it('blocks back during the building animation and once the account exists', () => {
+    expect(ONBOARDING_STEPS.filter(s => !s.canGoBack).map(s => s.id)).toEqual([
+      'building_plan',
+      'paywall',
+    ]);
   });
 
   it('saves a draft up to the account step and none after it', () => {

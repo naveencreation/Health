@@ -32,19 +32,22 @@ const STRUGGLE_OPTIONS: StruggleOption[] = [
   {
     id: 'home_cooked',
     label: 'Counting home food',
-    reply: "I know dal, roti and sabzi. Snap your plate and I'll estimate it.",
+    reply:
+      "I know dal, roti and sabzi. With your free Gemini key, snap your plate and I'll estimate it.",
     iconName: 'home-outline',
   },
   {
     id: 'portions',
     label: 'Portion sizes',
-    reply: 'No scales needed. A photo is enough for me to estimate portions.',
+    reply:
+      'No scales needed. With your free Gemini key, a photo is enough for me to estimate portions.',
     iconName: 'pie-chart-outline',
   },
   {
     id: 'eating_out',
     label: 'Eating out',
-    reply: "Snap the plate when it arrives and I'll estimate the calories.",
+    reply:
+      "With your free Gemini key, snap the plate when it arrives and I'll estimate the calories.",
     iconName: 'restaurant-outline',
   },
   {
@@ -329,7 +332,7 @@ const styles = StyleSheet.create({
     height: ControlHeights.button + 4,
     borderRadius: ControlRadii.button,
     borderCurve: 'continuous',
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

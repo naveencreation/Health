@@ -91,7 +91,7 @@ describe('NameInputScreen (S2)', () => {
     expect(onContinue).toHaveBeenCalledTimes(1);
   });
 
-  it('skip without onSkip continues as "friend"', async () => {
+  it('skip continues with an empty name', async () => {
     const onContinue = jest.fn();
     const { getByTestId } = await render(<NameInputScreen onContinue={onContinue} />);
 
@@ -99,21 +99,7 @@ describe('NameInputScreen (S2)', () => {
       fireEvent.press(getByTestId('onboarding-header-skip'));
     });
 
-    expect(onContinue).toHaveBeenCalledWith('friend');
-  });
-
-  it('skip with onSkip calls onSkip only', async () => {
-    const onContinue = jest.fn();
-    const onSkip = jest.fn();
-    const { getByTestId } = await render(
-      <NameInputScreen onContinue={onContinue} onSkip={onSkip} />
-    );
-
-    await act(async () => {
-      fireEvent.press(getByTestId('onboarding-header-skip'));
-    });
-
-    expect(onSkip).toHaveBeenCalledTimes(1);
-    expect(onContinue).not.toHaveBeenCalled();
+    expect(onContinue).toHaveBeenCalledTimes(1);
+    expect(onContinue).toHaveBeenCalledWith('');
   });
 });

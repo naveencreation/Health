@@ -16,6 +16,11 @@ import { Fonts } from '@/theme/typography';
 import { useAuth } from '@/context';
 import { BouncingDotsLoader } from '@/components/common/BouncingDotsLoader';
 import { OnboardingHeader } from '@/features/onboarding/components/OnboardingHeader';
+import {
+  AuthErrorBanner,
+  EMAIL_INPUT_PROPS,
+  authCatchMessage,
+} from '@/features/onboarding/components/AuthUI';
 
 interface ForgotPasswordScreenProps {
   onBack: () => void;
@@ -47,14 +52,19 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
     }
     setErrorMessage(null);
 
-    const res = await sendPasswordReset(trimmedEmail);
-    if (res.success) {
-      setIsSent(true);
-    } else {
-      setErrorMessage(res.error ?? null);
+    try {
+      const res = await sendPasswordReset(trimmedEmail);
+      if (res.success) {
+        setIsSent(true);
+      } else {
+        setErrorMessage(res.error || authCatchMessage(undefined, 'reset'));
+      }
+    } catch (err: unknown) {
+      setErrorMessage(authCatchMessage(err, 'reset'));
+    } finally {
+      setLoading(false);
+      setResending(false);
     }
-    setLoading(false);
-    setResending(false);
   };
 
   return (
@@ -84,7 +94,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   <View style={styles.iconCircle}>
                     <Ionicons name="key-outline" size={26} color={Colors.primary} />
                   </View>
-                  <Text style={styles.titleText}>Forgot Password</Text>
+                  <Text style={styles.titleText}>Forgot password</Text>
                   <Text style={styles.subtitleText}>
                     {
                       "Enter your registered email address and we'll send you a secure link to reset your password."
@@ -92,15 +102,10 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   </Text>
                 </View>
 
-                {errorMessage ? (
-                  <View style={styles.errorAlert}>
-                    <Ionicons name="alert-circle" size={18} color={Colors.dangerDark} />
-                    <Text style={styles.errorAlertText}>{errorMessage}</Text>
-                  </View>
-                ) : null}
+                {errorMessage ? <AuthErrorBanner message={errorMessage} /> : null}
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>EMAIL ADDRESS</Text>
+                  <Text style={styles.inputLabel}>Email address</Text>
                   <View style={styles.inputWrapper}>
                     <Ionicons
                       name="mail-outline"
@@ -117,9 +122,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                         setEmail(t);
                         if (errorMessage) setErrorMessage(null);
                       }}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      keyboardType="email-address"
+                      {...EMAIL_INPUT_PROPS}
                       returnKeyType="done"
                       onSubmitEditing={() => handleSendResetEmail(false)}
                       testID="input-forgot-email"
@@ -138,13 +141,13 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   disabled={loading}
                   testID="btn-forgot-send-link"
                   accessibilityRole="button"
-                  accessibilityLabel="Send Password Reset Link"
+                  accessibilityLabel="Send password reset link"
                 >
                   {loading ? (
                     <BouncingDotsLoader color={Colors.onPrimary} size={6} gap={5} />
                   ) : (
                     <View style={styles.btnContentRow}>
-                      <Text style={styles.submitButtonText}>Send Reset Link</Text>
+                      <Text style={styles.submitButtonText}>Send reset link</Text>
                       <Ionicons name="paper-plane-outline" size={18} color={Colors.onPrimary} />
                     </View>
                   )}
@@ -158,17 +161,17 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   accessibilityLabel="Remember your password? Sign in"
                 >
                   <Text style={styles.textLinkMuted}>Remember your password? </Text>
-                  <Text style={styles.textLinkPrimary}>Sign In</Text>
+                  <Text style={styles.textLinkPrimary}>Sign in</Text>
                 </Pressable>
               </View>
             ) : (
               /* Confirmation Link Sent State */
               <View style={styles.confirmationContainer}>
                 <View style={[styles.iconCircle, styles.successCircle]}>
-                  <Ionicons name="mail-unread-outline" size={32} color={Colors.fiber} />
+                  <Ionicons name="mail-unread-outline" size={32} color={Colors.successDark} />
                 </View>
 
-                <Text style={styles.titleText}>Check Your Email</Text>
+                <Text style={styles.titleText}>Check your email</Text>
                 <Text style={styles.confirmationDescription}>
                   {"We've sent a password reset link to:"}
                 </Text>
@@ -180,12 +183,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   here to log in.
                 </Text>
 
-                {errorMessage ? (
-                  <View style={styles.errorAlert}>
-                    <Ionicons name="alert-circle" size={18} color={Colors.dangerDark} />
-                    <Text style={styles.errorAlertText}>{errorMessage}</Text>
-                  </View>
-                ) : null}
+                {errorMessage ? <AuthErrorBanner message={errorMessage} /> : null}
 
                 <Pressable
                   style={({ pressed }) => [
@@ -195,10 +193,10 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   onPress={onSuccess}
                   testID="btn-forgot-back-to-signin"
                   accessibilityRole="button"
-                  accessibilityLabel="Back to Sign In"
+                  accessibilityLabel="Back to sign in"
                 >
                   <View style={styles.btnContentRow}>
-                    <Text style={styles.submitButtonText}>Back to Sign In</Text>
+                    <Text style={styles.submitButtonText}>Back to sign in</Text>
                     <Ionicons name="arrow-forward" size={18} color={Colors.onPrimary} />
                   </View>
                 </Pressable>
@@ -212,14 +210,14 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   onPress={() => handleSendResetEmail(true)}
                   disabled={resending}
                   accessibilityRole="button"
-                  accessibilityLabel="Resend Email Link"
+                  accessibilityLabel="Resend email link"
                 >
                   {resending ? (
                     <BouncingDotsLoader color={Colors.primary} size={6} gap={5} />
                   ) : (
                     <View style={styles.btnContentRow}>
                       <Ionicons name="refresh-outline" size={18} color={Colors.primary} />
-                      <Text style={styles.secondaryButtonText}>Resend Email Link</Text>
+                      <Text style={styles.secondaryButtonText}>Resend email link</Text>
                     </View>
                   )}
                 </Pressable>
@@ -232,7 +230,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   accessibilityLabel="Use a different email address"
                 >
                   <Text style={styles.textLinkMuted}>Wrong email address? </Text>
-                  <Text style={styles.textLinkPrimary}>Change Email</Text>
+                  <Text style={styles.textLinkPrimary}>Change email</Text>
                 </Pressable>
               </View>
             )}
@@ -284,8 +282,8 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   successCircle: {
-    backgroundColor: Colors.proteinLight,
-    borderColor: Colors.fiberBorder,
+    backgroundColor: Colors.successLight,
+    borderColor: Colors.successLight,
     alignSelf: 'center',
     marginBottom: 16,
   },
@@ -336,34 +334,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: Colors.textPrimary,
   },
-  errorAlert: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.errorLight,
-    borderWidth: 1,
-    borderColor: Colors.dangerLight,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    gap: 10,
-    marginBottom: 18,
-    width: '100%',
-  },
-  errorAlertText: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 13,
-    color: Colors.dangerDark,
-    flex: 1,
-  },
   inputGroup: {
     marginBottom: 16,
   },
   inputLabel: {
     fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 11,
+    fontSize: 13,
     color: Colors.textSecondary,
-    letterSpacing: 0.6,
     marginBottom: 8,
   },
   inputWrapper: {
@@ -444,7 +421,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 8,
+    minHeight: 44,
   },
   textLinkMuted: {
     fontFamily: Fonts.urbanist.regular,

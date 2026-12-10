@@ -7,6 +7,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { RadialGauge } from '@/components/common/RadialGauge';
+import { Colors } from '@/theme/colors';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
@@ -54,6 +55,7 @@ export const StepGaugeVisualizer = forwardRef<StepGaugeVisualizerRef, StepGaugeV
       <RadialGauge
         value={currentSteps}
         max={maxSteps}
+        trackColor={Colors.stepsTrack}
         gradient={{ id: 'stepProgressGrad', from: activeColor, to: GRADIENT_END_COLOR }}
         readout={{
           value: currentSteps.toLocaleString(),

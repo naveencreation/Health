@@ -13,7 +13,8 @@ import { OnboardingHeader } from '../components/OnboardingHeader';
 export interface EarlyAccessScreenProps {
   name?: string;
   onContinue: () => void;
-  onBack: () => void;
+  /** Absent once the account exists: going back would offer "Create account" again. */
+  onBack?: () => void;
   sectionIndex?: number;
   totalSections?: number;
   sectionProgress?: number;
@@ -230,7 +231,7 @@ const styles = StyleSheet.create({
     height: ControlHeights.button + 4,
     borderRadius: ControlRadii.button,
     borderCurve: 'continuous',
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 0,

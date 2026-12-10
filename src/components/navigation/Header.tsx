@@ -11,6 +11,7 @@ import { UserAvatar } from '@/components/common/UserAvatar';
 import { FULL_DAY_NAMES, SHORT_MONTHS, parseDateString } from '@/utils/dateUtils';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { fmtInt } from '@/utils/format';
+import { useNotificationFeed } from '@/components/modals/notificationFeed';
 
 interface HeaderProps {
   onSearchPress?: () => void;
@@ -37,6 +38,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
   const { isPro, isEarlyAccess } = usePro();
   const { todayStr, selectedDate, remainingCalories } = useDailyLog();
   const reducedMotion = useMotionPreference();
+  const { unreadCount } = useNotificationFeed();
 
   const isViewingToday = selectedDate === todayStr;
 
@@ -213,9 +215,12 @@ const HeaderComponent: React.FC<HeaderProps> = ({
             onPress={onNotificationsPress}
             hitSlop={HIT_SLOP_8}
             accessibilityRole="button"
-            accessibilityLabel="Notifications"
+            accessibilityLabel={
+              unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
+            }
           >
             <Ionicons name="notifications-outline" size={18} color={Colors.iconNavy} />
+            {unreadCount > 0 ? <View style={styles.unreadDot} /> : null}
           </Pressable>
         </View>
       </View>
@@ -420,6 +425,17 @@ const styles = StyleSheet.create({
     position: 'relative',
     elevation: 0,
     shadowOpacity: 0,
+  },
+  unreadDot: {
+    position: 'absolute',
+    top: 7,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.danger,
+    borderWidth: 1.5,
+    borderColor: Colors.card,
   },
   circleButtonPressed: {
     opacity: 0.88,

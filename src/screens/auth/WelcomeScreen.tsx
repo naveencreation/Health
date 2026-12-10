@@ -207,10 +207,6 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           onBackToWelcome={() => {
             popMode();
           }}
-          onSkip={() => {
-            onOnboardingEnd?.();
-            onLoginSuccess?.();
-          }}
           initialBiometrics={WIZARD_START_BIOMETRICS}
         />
       );
@@ -536,7 +532,7 @@ const styles = StyleSheet.create({
   primaryButton: {
     flexDirection: 'row',
     gap: 8,
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.primary,
     height: ControlHeights.button + 4,
     borderRadius: ControlRadii.button,
     borderCurve: 'continuous',

@@ -153,7 +153,8 @@ export const FirstMealWalkthrough: React.FC<Props> = ({ activeTab, onOpenRia }) 
               {name ? `Snap your first meal, ${name}` : 'Snap your first meal'}
             </Text>
             <Text style={styles.body}>
-              Nomzo reads the photo and fills in calories and protein. You check it, then log.
+              With your free Gemini key, Nomzo reads the photo and fills in calories and protein.
+              You check it, then log.
             </Text>
             <ProfileButton
               label="Try it now"

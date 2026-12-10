@@ -24,9 +24,16 @@ import { useAuth, useDailyLog } from '@/context';
 import { ProfileButton, sheetStyles, sheetSurface } from '@/components/profile/ProfileUI';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { countGuestLoggedDays } from '@/utils/guestData';
+import { mapAuthError } from '@/context/authAdapter';
 import { hasPasswordInput, MISSING_CREDENTIALS_MESSAGE } from '@/services/domain/passwordPolicy';
 import { BouncingDotsLoader } from '@/components/common/BouncingDotsLoader';
 import { OnboardingHeader } from '@/features/onboarding/components/OnboardingHeader';
+import {
+  AuthErrorBanner,
+  EMAIL_INPUT_PROPS,
+  authCatchMessage,
+  passwordInputProps,
+} from '@/features/onboarding/components/AuthUI';
 
 interface SignInScreenProps {
   onBack: () => void;
@@ -104,10 +111,10 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
       if (res.success) {
         if (onSuccess) onSuccess();
       } else {
-        setErrorMessage(res.error || 'Login failed. Please check your credentials.');
+        setErrorMessage(res.error || mapAuthError(res.code, 'login'));
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Login error occurred.');
+    } catch (err: unknown) {
+      setErrorMessage(authCatchMessage(err, 'login'));
     } finally {
       setLoading(false);
     }
@@ -131,18 +138,13 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.titleSection}>
-              <Text style={styles.titleText}>Welcome Back</Text>
+              <Text style={styles.titleText}>Welcome back</Text>
               <Text style={styles.subtitleText}>
                 Pick up right where you left off with your daily nutrition.
               </Text>
             </View>
 
-            {errorMessage ? (
-              <View style={styles.errorAlert}>
-                <Ionicons name="alert-circle" size={18} color="#DC2626" />
-                <Text style={styles.errorAlertText}>{errorMessage}</Text>
-              </View>
-            ) : null}
+            {errorMessage ? <AuthErrorBanner message={errorMessage} /> : null}
 
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Email</Text>
@@ -155,24 +157,20 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
                 <Ionicons
                   name="mail-outline"
                   size={20}
-                  color={focusedField === 'email' ? Colors.primary : '#94A3B8'}
+                  color={focusedField === 'email' ? Colors.primary : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
                   style={styles.textInput}
                   placeholder="name@example.com"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={Colors.textMuted}
                   value={email}
                   onChangeText={text => {
                     setEmail(text);
                     if (errorMessage) setErrorMessage(null);
                   }}
-                  autoCapitalize="none"
-                  autoCorrect={false}
+                  {...EMAIL_INPUT_PROPS}
                   spellCheck={false}
-                  keyboardType="email-address"
-                  autoComplete={Platform.OS === 'android' ? 'off' : 'email'}
-                  textContentType={Platform.OS === 'ios' ? 'emailAddress' : undefined}
                   returnKeyType="next"
                   onFocus={() => setFocusedField('email')}
                   onBlur={() => setFocusedField(null)}
@@ -183,12 +181,14 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
                 {email.length > 0 ? (
                   <Pressable
                     onPress={() => setEmail('')}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    style={({ pressed }) => [pressed ? styles.pressedSubtle : null]}
+                    style={({ pressed }) => [
+                      styles.iconTarget,
+                      pressed ? styles.pressedSubtle : null,
+                    ]}
                     accessibilityRole="button"
                     accessibilityLabel="Clear email"
                   >
-                    <Ionicons name="close-circle" size={18} color="#CBD5E1" />
+                    <Ionicons name="close-circle" size={18} color={Colors.textLight} />
                   </Pressable>
                 ) : null}
               </View>
@@ -200,13 +200,15 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
                 {onForgotPassword ? (
                   <Pressable
                     onPress={onForgotPassword}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    style={({ pressed }) => [pressed ? styles.pressedSubtle : null]}
+                    style={({ pressed }) => [
+                      styles.textTarget,
+                      pressed ? styles.pressedSubtle : null,
+                    ]}
                     testID="btn-signin-forgot-password"
                     accessibilityRole="button"
-                    accessibilityLabel="Forgot Password"
+                    accessibilityLabel="Forgot password"
                   >
-                    <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
+                    <Text style={styles.forgotPasswordText}>Forgot password?</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -219,7 +221,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
                 <Ionicons
                   name="lock-closed-outline"
                   size={20}
-                  color={focusedField === 'password' ? Colors.primary : '#94A3B8'}
+                  color={focusedField === 'password' ? Colors.primary : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -229,18 +231,15 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
                     Platform.OS === 'android' && !showPassword ? styles.androidPasswordInput : null,
                   ]}
                   placeholder="Enter your password"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={Colors.textMuted}
                   secureTextEntry={!showPassword}
                   value={password}
                   onChangeText={text => {
                     setPassword(text);
                     if (errorMessage) setErrorMessage(null);
                   }}
-                  autoCapitalize="none"
-                  autoCorrect={false}
+                  {...passwordInputProps('current')}
                   spellCheck={false}
-                  autoComplete={Platform.OS === 'android' ? 'off' : 'password'}
-                  textContentType={Platform.OS === 'ios' ? 'password' : undefined}
                   returnKeyType="done"
                   onFocus={() => setFocusedField('password')}
                   onBlur={() => setFocusedField(null)}
@@ -250,8 +249,10 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
                 />
                 <Pressable
                   onPress={() => setShowPassword(!showPassword)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  style={({ pressed }) => [pressed ? styles.pressedSubtle : null]}
+                  style={({ pressed }) => [
+                    styles.iconTarget,
+                    pressed ? styles.pressedSubtle : null,
+                  ]}
                   testID="btn-signin-toggle-password"
                   accessibilityRole="button"
                   accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
@@ -259,7 +260,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
                   <Ionicons
                     name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                     size={20}
-                    color={focusedField === 'password' ? Colors.primary : '#94A3B8'}
+                    color={focusedField === 'password' ? Colors.primary : Colors.textMuted}
                   />
                 </Pressable>
               </View>
@@ -275,12 +276,12 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               disabled={loading}
               testID="btn-signin-submit"
               accessibilityRole="button"
-              accessibilityLabel="Sign In"
+              accessibilityLabel="Sign in"
             >
               {loading ? (
-                <BouncingDotsLoader color="#FFFFFF" size={6} gap={5} />
+                <BouncingDotsLoader color={Colors.textInverse} size={6} gap={5} />
               ) : (
-                <Text style={styles.submitButtonText}>Sign In</Text>
+                <Text style={styles.submitButtonText}>Sign in</Text>
               )}
             </Pressable>
 
@@ -289,13 +290,15 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
                 <Text style={styles.footerText}>{"Don't have an account? "}</Text>
                 <Pressable
                   onPress={onSwitchToRegister}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  style={({ pressed }) => [pressed ? styles.pressedSubtle : null]}
+                  style={({ pressed }) => [
+                    styles.textTarget,
+                    pressed ? styles.pressedSubtle : null,
+                  ]}
                   testID="btn-signin-switch-register"
                   accessibilityRole="button"
-                  accessibilityLabel="Create Account"
+                  accessibilityLabel="Create account"
                 >
-                  <Text style={styles.footerLinkText}>Create Account</Text>
+                  <Text style={styles.footerLinkText}>Create account</Text>
                 </Pressable>
               </View>
             ) : null}
@@ -391,14 +394,14 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
   },
   phoneFrame: {
     flex: 1,
     maxWidth: 440,
     width: '100%',
     alignSelf: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'android' ? 12 : 8,
     paddingBottom: 24,
@@ -421,34 +424,26 @@ const styles = StyleSheet.create({
   titleText: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 26,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.5,
     marginBottom: 6,
   },
   subtitleText: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 14,
-    color: '#64748B',
+    color: Colors.textSecondary,
     lineHeight: 22,
   },
-  errorAlert: {
-    flexDirection: 'row',
+  iconTarget: {
+    width: 44,
+    height: 44,
+    marginRight: -10,
     alignItems: 'center',
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    gap: 10,
-    marginBottom: 20,
+    justifyContent: 'center',
   },
-  errorAlertText: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 13,
-    color: '#B91C1C',
-    flex: 1,
+  textTarget: {
+    minHeight: 44,
+    justifyContent: 'center',
   },
   inputGroup: {
     marginBottom: 20,
@@ -457,12 +452,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 2,
   },
   inputLabel: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
-    color: '#334155',
+    color: Colors.textSlate700,
     marginBottom: 6,
   },
   forgotPasswordText: {
@@ -483,7 +478,7 @@ const styles = StyleSheet.create({
   },
   inputWrapperFocused: {
     borderColor: Colors.primary,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
   },
   inputIcon: {
     marginRight: 12,
@@ -492,7 +487,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: Fonts.urbanist.regular,
     fontSize: 15,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     paddingVertical: Platform.OS === 'android' ? 6 : 0,
     ...(Platform.OS === 'web'
       ? ({
@@ -526,7 +521,7 @@ const styles = StyleSheet.create({
   submitButtonText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 16,
-    color: '#FFFFFF',
+    color: Colors.card,
     letterSpacing: 0.2,
   },
   footerRow: {
@@ -538,7 +533,7 @@ const styles = StyleSheet.create({
   footerText: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 14,
-    color: '#64748B',
+    color: Colors.textSecondary,
   },
   footerLinkText: {
     fontFamily: Fonts.urbanist.semiBold,

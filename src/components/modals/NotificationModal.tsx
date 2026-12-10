@@ -1,29 +1,12 @@
-import React, { useState, useMemo } from 'react';
-import { resolveGoals } from '@/services/domain/goals';
+import React from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useGoals, useAuth, useDailyLog } from '@/context';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
-import { fmtInt } from '@/utils/format';
 import { useOptionalOverlay } from '@/navigation/OverlayContext';
-import type { ActiveModal } from '@/navigation/types';
-
-interface NotificationItem {
-  id: string;
-  type: 'streak' | 'water' | 'calorie' | 'step';
-  title: string;
-  description: string;
-  timeAgo: string;
-  isUnread: boolean;
-  accentColor: string;
-  tintColor: string;
-  iconName: keyof typeof Ionicons.glyphMap;
-  /** Where tapping the card goes; null closes the sheet. Same targets as a tapped reminder. */
-  target: ActiveModal | null;
-}
+import { useNotificationFeed, type NotificationItem } from './notificationFeed';
 
 interface NotificationModalProps {
   visible: boolean;
@@ -34,146 +17,7 @@ const NotificationModalComponent: React.FC<NotificationModalProps> = ({ visible,
   const reducedMotion = useMotionPreference();
   const insets = useSafeAreaInsets();
   const overlay = useOptionalOverlay();
-  const { userGoals } = useGoals();
-  const { currentUser } = useAuth();
-  const { currentLog, remainingCalories } = useDailyLog();
-
-  const firstName = (currentUser?.name || userGoals.name || 'there').split(' ')[0];
-
-  const dynamicNotifications = useMemo((): NotificationItem[] => {
-    const notifs: NotificationItem[] = [];
-
-    // Streak notification: only show if user has a meaningful streak
-    const streak = userGoals.streakDays || 0;
-    if (streak >= 3) {
-      notifs.push({
-        id: 'n_streak',
-        type: 'streak',
-        title: `${streak}-day streak`,
-        description: `Outstanding discipline, ${firstName}! You have logged your meals for ${streak} days straight. Keep going!`,
-        timeAgo: 'Today',
-        isUnread: true,
-        accentColor: Colors.warningDark,
-        tintColor: Colors.warningLight,
-        iconName: 'flame',
-        target: { type: 'foodLog' },
-      });
-    }
-
-    const waterMl = currentLog.waterMl || 0;
-    const waterGoal = resolveGoals(userGoals).waterGoalMl;
-    if (waterMl < waterGoal) {
-      const pct = Math.round((waterMl / waterGoal) * 100);
-      notifs.push({
-        id: 'n_water',
-        type: 'water',
-        title: 'Hydration check-in',
-        description: `You're at ${fmtInt(waterMl)} mL of your ${fmtInt(waterGoal)} mL target (${pct}%). Tap to log a drink.`,
-        timeAgo: 'Now',
-        isUnread: waterMl === 0,
-        accentColor: Colors.water,
-        tintColor: Colors.waterLight,
-        iconName: 'water',
-        target: { type: 'waterTracker' },
-      });
-    } else {
-      notifs.push({
-        id: 'n_water_done',
-        type: 'water',
-        title: 'Hydration goal hit',
-        description: `Amazing, ${firstName}! You've reached your ${fmtInt(waterGoal)} mL water goal for today.`,
-        timeAgo: 'Today',
-        isUnread: false,
-        accentColor: Colors.water,
-        tintColor: Colors.waterLight,
-        iconName: 'water',
-        target: { type: 'waterTracker' },
-      });
-    }
-
-    const budget = resolveGoals(userGoals).dailyCalorieBudget;
-    if (remainingCalories > 0 && remainingCalories < budget) {
-      notifs.push({
-        id: 'n_cals',
-        type: 'calorie',
-        title: 'Calorie budget update',
-        description: `${fmtInt(remainingCalories)} kcal left today, out of your ${fmtInt(budget)} kcal budget. Tap to log a meal.`,
-        timeAgo: 'Today',
-        isUnread: false,
-        accentColor: Colors.primary,
-        tintColor: Colors.primaryLight,
-        iconName: 'pie-chart',
-        target: { type: 'foodLog' },
-      });
-    } else if (remainingCalories <= 0) {
-      notifs.push({
-        id: 'n_cals_over',
-        type: 'calorie',
-        title: 'Calorie budget reached',
-        description: `You've hit your ${fmtInt(budget)} kcal budget for today. Light snacks like fruits or salads are a safe choice now.`,
-        timeAgo: 'Today',
-        isUnread: true,
-        accentColor: Colors.primary,
-        tintColor: Colors.primaryLight,
-        iconName: 'pie-chart',
-        target: null,
-      });
-    }
-
-    const steps = currentLog.steps || 0;
-    const stepGoal = resolveGoals(userGoals).stepGoal;
-    if (steps > 0 && steps < stepGoal) {
-      const stepsLeft = stepGoal - steps;
-      notifs.push({
-        id: 'n_steps',
-        type: 'step',
-        title: 'Step goal progress',
-        description: `You've reached ${fmtInt(steps)} steps today. Just ${fmtInt(stepsLeft)} more to hit your ${fmtInt(stepGoal)} step goal!`,
-        timeAgo: 'Today',
-        isUnread: false,
-        accentColor: Colors.steps,
-        tintColor: Colors.stepsLight,
-        iconName: 'footsteps',
-        target: { type: 'stepTracker' },
-      });
-    } else if (steps >= stepGoal) {
-      notifs.push({
-        id: 'n_steps_done',
-        type: 'step',
-        title: 'Step goal achieved',
-        description: `Incredible, ${firstName}! You've hit ${fmtInt(steps)} steps today, so your ${fmtInt(stepGoal)} step goal is done.`,
-        timeAgo: 'Today',
-        isUnread: true,
-        accentColor: Colors.steps,
-        tintColor: Colors.stepsLight,
-        iconName: 'footsteps',
-        target: { type: 'stepTracker' },
-      });
-    }
-
-    return notifs;
-  }, [firstName, userGoals, currentLog, remainingCalories]);
-
-  // The list is derived from live data on every render; only what the user dismissed or read is
-  // remembered (by id), so new items still appear after the data changes.
-  const [readIds, setReadIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [clearedIds, setClearedIds] = useState<ReadonlySet<string>>(() => new Set());
-
-  const notifications = useMemo(
-    () =>
-      dynamicNotifications
-        .filter(n => !clearedIds.has(n.id))
-        .map(n => (readIds.has(n.id) ? { ...n, isUnread: false } : n)),
-    [dynamicNotifications, readIds, clearedIds]
-  );
-
-  const markAllAsRead = () => {
-    setReadIds(new Set(dynamicNotifications.map(n => n.id)));
-  };
-
-  const clearAll = () => {
-    setClearedIds(new Set(dynamicNotifications.map(n => n.id)));
-  };
+  const { notifications, markAllAsRead, clearAll } = useNotificationFeed();
 
   const openItem = (item: NotificationItem) => {
     if (item.target && overlay) overlay.openModal(item.target);

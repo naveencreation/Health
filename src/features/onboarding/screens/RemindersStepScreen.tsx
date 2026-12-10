@@ -154,7 +154,8 @@ export const RemindersStepScreen: React.FC<RemindersStepScreenProps> = ({
               : 'Want a nudge at meal times?'}
           </Text>
           <Text style={styles.subtitle} maxFontSizeMultiplier={1.3}>
-            Each reminder opens the camera, so logging is one photo.
+            Each meal reminder opens photo logging, which needs your free Gemini key. You can search
+            foods too.
           </Text>
 
           <View style={styles.card}>
@@ -191,7 +192,7 @@ export const RemindersStepScreen: React.FC<RemindersStepScreenProps> = ({
           </View>
 
           <Text style={styles.fine} maxFontSizeMultiplier={1.3}>
-            {`Quiet from ${to12h(quietHours.start, false)} to ${to12h(quietHours.end, false)}. Change any of these in Profile → Reminders.`}
+            {`These are starting times. Change any of them later in Profile → Reminders. Quiet from ${to12h(quietHours.start, false)} to ${to12h(quietHours.end, false)}.`}
           </Text>
         </ScrollView>
 
@@ -314,7 +315,7 @@ const styles = StyleSheet.create({
     height: ControlHeights.button + 4,
     borderRadius: ControlRadii.button,
     borderCurve: 'continuous',
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 0,

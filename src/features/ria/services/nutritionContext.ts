@@ -1,3 +1,4 @@
+import { effectiveWaterMl } from '@/services/domain/hydration';
 import type { DailyLog, UserGoals } from '@/types';
 import { DEFAULT_RIA_TONE } from '@/services/ai/types/ai.types';
 import type { MetabolicInsight, UserNutritionContext } from '@/services/ai/types/ai.types';
@@ -40,7 +41,7 @@ export function buildNutritionContext({
     targetFat: goals.targetFat,
     consumedFat: totals.fat,
     targetWaterMl: goals.waterGoalMl,
-    consumedWaterMl: currentLog.waterMl,
+    consumedWaterMl: effectiveWaterMl(currentLog),
     stepGoal: goals.stepGoal,
     currentSteps: currentLog.steps,
     currentWeightKg: goals.currentWeightKg,

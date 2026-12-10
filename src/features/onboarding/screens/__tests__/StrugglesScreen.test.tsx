@@ -49,7 +49,9 @@ describe('StrugglesScreen (S4)', () => {
 
     expect(getByTestId('struggles-ria-reply')).toBeTruthy();
     expect(
-      getByText('No scales needed. A photo is enough for me to estimate portions.')
+      getByText(
+        'No scales needed. With your free Gemini key, a photo is enough for me to estimate portions.'
+      )
     ).toBeTruthy();
     expect(getByText('1 of 3 picked')).toBeTruthy();
 

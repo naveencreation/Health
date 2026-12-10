@@ -235,14 +235,9 @@ export const WorkoutHistoryScreen: React.FC<WorkoutHistoryScreenProps> = ({
                     <Ionicons
                       name={delta >= 0 ? 'arrow-up' : 'arrow-down'}
                       size={11}
-                      color={delta >= 0 ? Colors.successDark : Colors.errorDark}
+                      color={Colors.trainingDark}
                     />
-                    <Text
-                      style={[
-                        styles.deltaText,
-                        { color: delta >= 0 ? Colors.successDark : Colors.errorDark },
-                      ]}
-                    >
+                    <Text style={[styles.deltaText, { color: Colors.trainingDark }]}>
                       {Math.abs(delta)}
                     </Text>
                   </View>

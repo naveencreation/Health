@@ -46,11 +46,11 @@ import type { OnboardingStep } from '../services/onboarding.types';
 import { ACTIVITY_TITLES } from '../services/onboardingCopy';
 import { NotificationService, NotificationScheduler } from '@/services/notifications';
 import { useAuth } from '@/context';
+import { Colors } from '@/theme/colors';
 
 export interface OnboardingWizardScreenProps {
   onComplete: (data: OnboardingCompleteData) => void | Promise<void>;
   onBackToWelcome?: () => void;
-  onSkip?: () => void;
   initialBiometrics?: InitialBiometrics;
   initialStep?: OnboardingStep;
 }
@@ -58,7 +58,6 @@ export interface OnboardingWizardScreenProps {
 export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
   onComplete,
   onBackToWelcome,
-  onSkip,
   initialBiometrics,
   initialStep = 'name',
 }) => {
@@ -110,16 +109,23 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
   );
 
   /** Records the answers `from` collected and moves to the step that follows. */
-  const submit = (from: OnboardingStep, patch: Partial<OnboardingAnswers> = {}) => {
+  const submit = (
+    from: OnboardingStep,
+    patch: Partial<OnboardingAnswers> = {},
+    markAnswered = true
+  ) => {
     const next = { ...answers, ...patch };
     const to = nextStep(from, toStepContext(next));
     if (!to) return;
     setAnswers(next);
-    setAnswered(prev => new Set(prev).add(from));
+    if (markAnswered) setAnswered(prev => new Set(prev).add(from));
     setStepHistory(prev => historyAfterPush(prev, to));
     const draftStep = getStep(to).draftStep;
     if (draftStep) saveOnboardingDraft(buildDraft(draftStep, next));
   };
+
+  /** Header "Skip": moves on with this step's defaults; it never leaves onboarding. */
+  const skip = (from: OnboardingStep) => submit(from, {}, false);
 
   const saveMealReminders = async () => {
     const { mealTimes, skipsBreakfast } = answers;
@@ -190,7 +196,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
     await onComplete(completeData);
   };
 
-  const progress = headerProgressProps(currentStep);
+  const progress = headerProgressProps(currentStep, toStepContext(answers));
   const isAnswered = (step: OnboardingStep) => answered.has(step);
 
   const views: Record<OnboardingStep, () => React.ReactElement> = {
@@ -208,7 +214,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
         initialIntent={isAnswered('goal') ? answers.goalIntent : undefined}
         onBack={goBack}
         onContinue={(goal, goalIntent) => submit('goal', { goal, goalIntent })}
-        onSkip={onSkip}
+        onSkip={() => skip('goal')}
         {...progress}
       />
     ),
@@ -217,7 +223,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
         initialStruggles={answers.struggles}
         onBack={goBack}
         onContinue={struggles => submit('struggles', { struggles })}
-        onSkip={onSkip}
+        onSkip={() => skip('struggles')}
         {...progress}
       />
     ),
@@ -227,7 +233,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
         initialAge={answers.age}
         onBack={goBack}
         onContinue={(sex, age) => submit('about_you', { sex, age })}
-        onSkip={onSkip}
+        onSkip={() => skip('about_you')}
         {...progress}
       />
     ),
@@ -237,7 +243,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
         initialUnit={answers.heightUnit}
         onBack={goBack}
         onContinue={(heightCm, heightUnit) => submit('height', { heightCm, heightUnit })}
-        onSkip={onSkip}
+        onSkip={() => skip('height')}
         {...progress}
       />
     ),
@@ -249,7 +255,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
         initialUnit={answers.weightUnit}
         onBack={goBack}
         onContinue={(weightKg, weightUnit) => submit('weight', { weightKg, weightUnit })}
-        onSkip={onSkip}
+        onSkip={() => skip('weight')}
         {...progress}
       />
     ),
@@ -262,7 +268,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
         weightUnit={answers.weightUnit}
         onBack={goBack}
         onContinue={targetWeightKg => submit('target_weight', { targetWeightKg })}
-        onSkip={onSkip}
+        onSkip={() => skip('target_weight')}
         {...progress}
       />
     ),
@@ -271,7 +277,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
         initialActivityLevel={isAnswered('activity') ? answers.activityLevel : undefined}
         onBack={goBack}
         onContinue={activityLevel => submit('activity', { activityLevel })}
-        onSkip={onSkip}
+        onSkip={() => skip('activity')}
         {...progress}
       />
     ),
@@ -282,7 +288,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
         weightUnit={answers.weightUnit}
         onBack={goBack}
         onContinue={pace => submit('pace', { pace })}
-        onSkip={onSkip}
+        onSkip={() => skip('pace')}
         {...progress}
       />
     ),
@@ -294,7 +300,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
         initialSnacks={answers.snacks}
         onBack={goBack}
         onContinue={data => submit('food_style', data)}
-        onSkip={onSkip}
+        onSkip={() => skip('food_style')}
         {...progress}
       />
     ),
@@ -317,8 +323,10 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
         targetWeightKg={answers.targetWeightKg}
         weightUnit={answers.weightUnit}
         weightKg={answers.weightKg}
+        goalIntent={answers.goalIntent}
         onBack={goBack}
         onContinue={() => submit('plan')}
+        {...progress}
       />
     ),
     save_plan: () => (
@@ -328,6 +336,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
         draft={buildDraft('save_plan', answers)}
         targetWeightKg={answers.targetWeightKg}
         weightUnit={answers.weightUnit}
+        goalIntent={answers.goalIntent}
         onBack={goBack}
         onSuccess={handleSavePlanSuccess}
         {...progress}
@@ -335,12 +344,7 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
     ),
     // The step id stays 'paywall' so drafts saved before the rename still resume
     paywall: () => (
-      <EarlyAccessScreen
-        name={answers.name}
-        onContinue={() => submit('paywall')}
-        onBack={goBack}
-        {...progress}
-      />
+      <EarlyAccessScreen name={answers.name} onContinue={() => submit('paywall')} {...progress} />
     ),
     permissions: () => (
       <RemindersStepScreen
@@ -365,7 +369,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 480,
     alignSelf: 'center',
-    backgroundColor: '#FAF9F6',
+    backgroundColor: Colors.background,
   },
 });
 

@@ -7,6 +7,8 @@ import { Button } from '@/components/common/Button';
 import { SubScreenHeader } from '@/components/profile/ProfileUI';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { useAuth, useDailyLog } from '@/context';
+import { latestWeighIn } from '@/services/domain/weight';
 import { kgToDisplay } from '@/utils/units';
 import { useProgressData } from '../hooks/useProgressData';
 import { latestRows, lengthUnitFor } from '../services/measurementFormat';
@@ -77,10 +79,15 @@ export interface ProgressScreenProps {
   onStartWorkout?: () => void;
 }
 
-type MapMode = 'week' | '30d' | 'recovery' | 'untrained';
-const MAP_OPTIONS: { value: MapMode; label: string }[] = [
+type MapRange = 'week' | '30d';
+type MapView = 'volume' | 'recovery' | 'untrained';
+type MapMode = MapRange | 'recovery' | 'untrained';
+const RANGE_OPTIONS: { value: MapRange; label: string }[] = [
   { value: 'week', label: 'Week' },
   { value: '30d', label: '30D' },
+];
+const VIEW_OPTIONS: { value: MapView; label: string }[] = [
+  { value: 'volume', label: 'Volume' },
   { value: 'recovery', label: 'Recovery' },
   { value: 'untrained', label: 'Untrained' },
 ];
@@ -102,7 +109,9 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
   const d = useProgressData();
   const { sessions, lookup, todayKey, unit, unitLabel, settings, store } = d;
   const [nowMs] = useState(() => Date.now());
-  const [mode, setMode] = useState<MapMode>('week');
+  const [range, setRange] = useState<MapRange>('week');
+  const [view, setView] = useState<MapView>('volume');
+  const mode: MapMode = view === 'volume' ? range : view;
   const [sel, setSel] = useState<MuscleId | null>(null);
   const [setsOpen, setSetsOpen] = useState(false);
   const [radarSel, setRadarSel] = useState<number | null>(null);
@@ -127,7 +136,9 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
   const vPrev = volumeInWindow(sessions, addDaysKey(todayKey, -30), 30);
   const volPct = vPrev > 0 && v30 > 0 ? Math.round((v30 / vPrev - 1) * 100) : null;
   const spark = useMemo(() => volumeSpark(sessions, todayKey), [sessions, todayKey]);
-  const latestWeight = d.weighIns[d.weighIns.length - 1];
+  const { dailyLogs } = useDailyLog();
+  const { currentUser } = useAuth();
+  const latestWeight = useMemo(() => latestWeighIn(dailyLogs), [dailyLogs]);
 
   // Muscle map
   const mapStart = mode === '30d' ? addDaysKey(todayKey, -29) : weekStartKey(todayKey);
@@ -207,6 +218,8 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
     () => radarFromSets(setsByMuscle(sessions, lookup, addDaysKey(todayKey, -29), todayKey)),
     [sessions, lookup, todayKey]
   );
+  // Same threshold as radarSummary: below it there is no balance to draw yet
+  const radarHasData = radar.reduce((n, a) => n + a.sets, 0) >= 12;
   const weekBars = useMemo(() => weekSetBars(sessions, todayKey), [sessions, todayKey]);
   const weekSets = weekBars.reduce((n, b) => n + b.sets, 0);
 
@@ -245,7 +258,7 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
     { label: 'Log your first workout', done: has, onPress: onStartWorkout },
     {
       label: 'Write down your body weight',
-      done: d.weighIns.length > 0,
+      done: latestWeight !== null,
       onPress: () => onOpen('bodyweight'),
     },
     {
@@ -263,7 +276,10 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
   const setupCard = setupOpen ? (
     <ProgressCard testID="progress-setup">
       <Text style={kit.headline}>Fill these in and the rest of the page fills itself</Text>
-      <Hint>Every number here comes from what you log. Nothing is sent anywhere.</Hint>
+      <Hint>
+        Every number here comes from what you log.{' '}
+        {currentUser && !currentUser.isGuest ? 'Saved to your account.' : 'Saved on this phone.'}
+      </Hint>
       {setup.map(s => (
         <PressableScale
           key={s.label}
@@ -439,13 +455,25 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
 
           <ProgressCard testID="progress-muscle-map">
             <ChipRow
-              options={MAP_OPTIONS}
-              value={mode}
+              options={VIEW_OPTIONS}
+              value={view}
               onChange={v => {
-                setMode(v as MapMode);
+                setView(v as MapView);
                 setSel(null);
               }}
+              testID="map-view-control"
             />
+            {view === 'volume' ? (
+              <ChipRow
+                options={RANGE_OPTIONS}
+                value={range}
+                onChange={v => {
+                  setRange(v as MapRange);
+                  setSel(null);
+                }}
+                testID="map-range-control"
+              />
+            ) : null}
             <View style={kit.row}>
               <Eyebrow>Muscle map</Eyebrow>
               {mode === 'week' || mode === '30d' ? (
@@ -538,18 +566,22 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
               <ProgressCard testID="progress-radar">
                 <Eyebrow>Last 30 days</Eyebrow>
                 <Hint>See which areas need more work</Hint>
-                <View style={{ alignItems: 'center' }}>
-                  <RadarChart
-                    axes={radar}
-                    selected={radarSel}
-                    onSelect={i => setRadarSel(radarSel === i ? null : i)}
-                    accessibilityLabel={`Sets per muscle group over 30 days: ${radar.map(a => `${a.label} ${a.sets}`).join(', ')}`}
-                  />
-                </View>
-                {radarSel !== null ? (
-                  <Text style={styles.readout}>
-                    {radar[radarSel].label}: {radar[radarSel].sets} sets
-                  </Text>
+                {radarHasData ? (
+                  <>
+                    <View style={{ alignItems: 'center' }}>
+                      <RadarChart
+                        axes={radar}
+                        selected={radarSel}
+                        onSelect={i => setRadarSel(radarSel === i ? null : i)}
+                        accessibilityLabel={`Sets per muscle group over 30 days: ${radar.map(a => `${a.label} ${a.sets}`).join(', ')}`}
+                      />
+                    </View>
+                    {radarSel !== null ? (
+                      <Text style={styles.readout}>
+                        {radar[radarSel].label}: {radar[radarSel].sets} sets
+                      </Text>
+                    ) : null}
+                  </>
                 ) : null}
                 <Text style={styles.caption}>{radarSummary(radar)}</Text>
               </ProgressCard>
@@ -776,7 +808,7 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
 
           <ProgressCard
             onPress={() => onOpen('strengthAnalytics')}
-            accessibilityLabel="Volume and frequency"
+            accessibilityLabel="Strength progress"
             testID="progress-strength-analytics"
           >
             <View style={kit.rowBtn}>
@@ -784,7 +816,7 @@ export const ProgressScreen: React.FC<ProgressScreenProps> = ({
                 <Ionicons name="bar-chart-outline" size={20} color={Colors.training} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={kit.rowTitle}>Volume and frequency</Text>
+                <Text style={kit.rowTitle}>Strength progress</Text>
                 <Text style={kit.rowSub}>Weekly and monthly charts, lift trends</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />

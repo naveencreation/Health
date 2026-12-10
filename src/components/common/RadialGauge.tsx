@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable, StyleProp, ViewStyle } from 'react-n
 import Svg, { Circle, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
 import Animated, { useSharedValue, useAnimatedProps, withSpring } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
+import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 
@@ -53,6 +54,8 @@ export interface RadialGaugeProps {
   readout: RadialGaugeReadout;
   center: RadialGaugeCenter;
   onPressGoal?: () => void;
+  /** Colour of the unfilled arc (defaults to the neutral inset surface) */
+  trackColor?: string;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -64,6 +67,7 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
   readout,
   center,
   onPressGoal,
+  trackColor = Colors.surfaceInset,
   style,
 }) => {
   const targetProgress = Math.min(1, Math.max(0, value / Math.max(1, max)));
@@ -129,7 +133,7 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
           cx={CX}
           cy={CY}
           r={RADIUS}
-          stroke="#EEF2F6"
+          stroke={trackColor}
           strokeWidth={STROKE_WIDTH}
           strokeDasharray={`${TOTAL_ARC_LENGTH} ${CIRCUMFERENCE}`}
           strokeDashoffset={0}
@@ -197,9 +201,10 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
           style={({ pressed }) => [styles.goalSubtitleRow, pressed && styles.goalSubtitlePressed]}
           onPress={onPressGoal}
           disabled={!onPressGoal}
-          hitSlop={{ top: 8, bottom: 8, left: 14, right: 14 }}
+          hitSlop={{ top: 12, bottom: 12, left: 14, right: 14 }}
           accessibilityRole={onPressGoal ? 'button' : 'text'}
           accessibilityLabel={readout.goalAccessibilityLabel}
+          accessibilityHint={onPressGoal ? 'Opens your goals' : undefined}
         >
           <Text
             style={[

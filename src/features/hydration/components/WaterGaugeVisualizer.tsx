@@ -7,6 +7,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { RadialGauge } from '@/components/common/RadialGauge';
+import { Colors } from '@/theme/colors';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { fmtInt } from '@/utils/format';
@@ -57,6 +58,7 @@ export const WaterGaugeVisualizer = forwardRef<WaterGaugeVisualizerRef, WaterGau
       <RadialGauge
         value={currentWater}
         max={maxWater}
+        trackColor={Colors.waterTrack}
         gradient={{ id: 'gaugeProgressGrad', from: activeColor, to: GRADIENT_END_COLOR }}
         readout={{
           value: fmtInt(currentWater),

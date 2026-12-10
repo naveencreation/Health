@@ -1,4 +1,5 @@
 import { DailyLog, UserGoals } from '@/types';
+import { effectiveWaterMl } from '@/services/domain/hydration';
 import { sumMeals } from '@/services/domain/nutritionMath';
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
 import { toDateString } from '@/utils/dateUtils';
@@ -128,7 +129,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
       const target = userGoals.waterGoalMl || BIOMETRIC_DEFAULTS.waterGoalMl;
       const allLogs = Object.values(dailyLogs);
       if (currentLog) allLogs.push(currentLog);
-      const metGoal = allLogs.some(l => (l.waterMl || 0) >= target);
+      const metGoal = allLogs.some(l => effectiveWaterMl(l) >= target);
       return {
         isUnlocked: metGoal,
         currentProgress: metGoal ? 1 : 0,
@@ -148,7 +149,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
       const target = userGoals.waterGoalMl || BIOMETRIC_DEFAULTS.waterGoalMl;
       const allLogs = Object.values(dailyLogs);
       if (currentLog && !dailyLogs[currentLog.date]) allLogs.push(currentLog);
-      const daysMet = allLogs.filter(l => (l.waterMl || 0) >= target).length;
+      const daysMet = allLogs.filter(l => effectiveWaterMl(l) >= target).length;
       return {
         isUnlocked: daysMet >= 3,
         currentProgress: Math.min(3, daysMet),

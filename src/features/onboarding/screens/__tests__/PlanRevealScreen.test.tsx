@@ -48,6 +48,27 @@ describe('PlanRevealScreen', () => {
     expect(b.getByText('Your plan')).toBeTruthy();
   });
 
+  it('frames the plan as a starting estimate for "understand what I eat"', async () => {
+    const a = await render(
+      <PlanRevealScreen
+        plan={maintainPlan}
+        name="Asha"
+        goalIntent="understand"
+        onContinue={jest.fn()}
+      />
+    );
+    expect(a.getByText('Your starting estimate, Asha')).toBeTruthy();
+    expect(a.getByTestId('plan-estimate-note')).toBeTruthy();
+    expect(a.queryByText('DAILY TARGET')).toBeNull();
+    expect(a.getByLabelText('Save my setup')).toBeTruthy();
+    await a.unmount();
+    const b = await render(
+      <PlanRevealScreen plan={maintainPlan} goalIntent="lose" onContinue={jest.fn()} />
+    );
+    expect(b.getByText('DAILY TARGET')).toBeTruthy();
+    expect(b.queryByTestId('plan-estimate-note')).toBeNull();
+  });
+
   it('builds the goal line for each case', () => {
     const o = { weightUnit: 'kg' as const, targetWeightKg: 65, weightKg: 70 };
     expect(planGoalLine(mockPlan, o)).toBe('65 kg by 28 Nov 2026');

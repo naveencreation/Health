@@ -28,7 +28,7 @@ const SAMPLE_FRACTION = SAMPLE_KCAL / SAMPLE_BUDGET;
 const NBSP = '\u00A0';
 
 export const DEMO_A11Y_LABEL =
-  'Demo: take a photo of your meal, Nomzo estimates the calories, you check them, and it’s added to your day.';
+  'Demo: with your free Gemini key, take a photo of your meal, Nomzo estimates the calories, you check them, and it’s added to your day.';
 
 const CAPTIONS = ['Snap your plate', 'Nomzo reads it', 'Check the numbers', 'It’s on your day'];
 

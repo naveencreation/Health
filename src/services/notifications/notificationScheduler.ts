@@ -1,4 +1,5 @@
 import { MealType, DailyLog, UserGoals } from '@/types';
+import { effectiveWaterMl } from '@/services/domain/hydration';
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
 import { NotificationSettings, NotificationSettingsUpdate } from './types';
 import { applySettingsUpdate } from './settingsNormalizer';
@@ -35,7 +36,7 @@ export const buildSyncOptions = (
 ): SyncSchedulesOptions => ({
   streakDays: goals.streakDays || 0,
   loggedMealSlots: log?.meals?.map(m => m.mealType) || [],
-  currentWaterMl: log?.waterMl || 0,
+  currentWaterMl: effectiveWaterMl(log),
   targetWaterMl: goals.waterGoalMl || BIOMETRIC_DEFAULTS.waterGoalMl,
   lastWaterLoggedAt: log?.waterEntries?.length
     ? Math.max(...log.waterEntries.map(e => new Date(e.loggedAt).getTime()))

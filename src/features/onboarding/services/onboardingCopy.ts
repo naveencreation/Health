@@ -8,7 +8,7 @@ import {
 } from '@/services/domain/plan';
 import { mealTarget } from '@/services/domain/meals';
 import { kgFactor } from '@/utils/units';
-import type { FoodStyle, Struggle } from './onboarding.types';
+import type { FoodStyle, GoalIntent, Struggle } from './onboarding.types';
 
 export const ACTIVITY_TITLES: Record<ActivityLevel, string> = {
   sedentary: 'Mostly sitting',
@@ -112,3 +112,47 @@ export const riaTargetMessage = (goal: GoalType, currentKg: number, targetKg: nu
     ? 'A realistic goal. Even 5% can make a real difference to how you feel.'
     : 'A big goal, and you can get there. We’ll take it a week at a time.';
 };
+
+/** How the plan screens word the calorie number; "understand" opted out of targets. */
+export interface PlanFraming {
+  isEstimate: boolean;
+  /** Plan screen heading, before the name. */
+  title: string;
+  /** Small caps label above the calorie number. */
+  heroLabel: string;
+  /** A line under the hero that sets expectations; null when the plan stands as a target. */
+  note: string | null;
+  /** Plan screen button. */
+  cta: string;
+  /** Save plan heading, before the name. */
+  saveTitle: string;
+  /** Unit text after the calorie number. */
+  kcalUnit: string;
+}
+
+export function planFraming(intent: GoalIntent | undefined): PlanFraming {
+  if (intent === 'understand') {
+    return {
+      isEstimate: true,
+      title: 'Your starting estimate',
+      heroLabel: 'ROUGH DAILY GUIDE',
+      note: 'You chose insights over targets, so treat these numbers as a reference only. Nomzo won’t hold you to them.',
+      cta: 'Save my setup',
+      saveTitle: 'Save your setup',
+      kcalUnit: 'kcal a day, as a guide',
+    };
+  }
+  return {
+    isEstimate: false,
+    title: 'Your plan',
+    heroLabel: 'DAILY TARGET',
+    note: null,
+    cta: 'Save my plan',
+    saveTitle: 'Save your plan',
+    kcalUnit: 'kcal a day',
+  };
+}
+
+/** Plain-language basis of the plan, for the fine print. */
+export const PLAN_BASIS =
+  'An estimate from your age, height, weight and activity. Not medical advice.';

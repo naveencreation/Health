@@ -142,7 +142,11 @@ describe('splitWaterByDay', () => {
 });
 
 describe('alcohol and the water goal', () => {
-  const { effectiveWaterMl, countsTowardWater, getHydrationFactor } = require('../beverages');
+  const {
+    effectiveWaterMl,
+    countsTowardWater,
+    getHydrationFactor,
+  } = require('@/services/domain/hydration');
 
   it('counts alcohol for 0 and every other drink fully', () => {
     ['beer', 'wine', 'liquor'].forEach(id => {
