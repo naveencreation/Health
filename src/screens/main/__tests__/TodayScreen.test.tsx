@@ -114,14 +114,22 @@ describe('TodayScreen', () => {
     expect(mockOpenModal).toHaveBeenCalledWith({ type: 'foodLog', initialMeal: 'lunch' });
   });
 
+  it('opens a logged food from the selected day', async () => {
+    const screen = await render(<TodayScreen />);
+    await fireEvent.press(screen.getByLabelText('View Poha details'));
+    expect(mockOpenModal).toHaveBeenCalledWith({ type: 'foodDetail', itemId: 'm1', date: '2026-11-09' });
+  });
+
   it('opens each tracker from its metric tile', async () => {
     const screen = await render(<TodayScreen />);
     await fireEvent.press(screen.getByTestId('today-tile-water'));
     await fireEvent.press(screen.getByTestId('today-tile-weight'));
+    await fireEvent.press(screen.getByTestId('today-tile-bmi'));
     await fireEvent.press(screen.getByTestId('today-tile-steps'));
 
     expect(mockOpenModal).toHaveBeenCalledWith({ type: 'waterTracker' });
     expect(mockOpenModal).toHaveBeenCalledWith({ type: 'weightTracker' });
+    expect(mockOpenModal).toHaveBeenCalledWith({ type: 'bmi' });
     expect(mockOpenModal).toHaveBeenCalledWith({ type: 'stepTracker' });
   });
 });

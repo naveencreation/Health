@@ -4,10 +4,7 @@ import {
   Text,
   StyleSheet,
   Pressable,
-  Modal,
   TextInput,
-  KeyboardAvoidingView,
-  Platform,
   StyleProp,
   ViewStyle,
 } from 'react-native';
@@ -23,6 +20,7 @@ import { useMovement } from '../hooks/useMovement';
 import { useOptionalOverlay } from '@/navigation/OverlayContext';
 import { WorkoutActivity } from '@/types';
 import { fmtInt, formatTime12h } from '@/utils/format';
+import { BottomSheet } from '@/components/common/BottomSheet';
 import { useUndoToast } from '@/hooks/useUndoToast';
 
 const QUICK_WORKOUTS = [
@@ -37,6 +35,8 @@ const QUICK_WORKOUTS = [
 ];
 
 const HIT_SLOP_8 = { top: 8, bottom: 8, left: 8, right: 8 };
+const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
+const STEPPER_HIT_SLOP = { top: 4, bottom: 4 };
 
 const getWorkoutIcon = (name: string): string => {
   const lower = name.toLowerCase();
@@ -243,43 +243,53 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
     <View style={[styles.card, style]} testID={testID}>
       <View style={styles.topRow}>
         <Pressable
-          style={({ pressed }) => [styles.leftColumn, pressed && styles.leftColumnPressed]}
+          style={({ pressed }) => [styles.titleRow, pressed && styles.leftColumnPressed]}
           onPress={onPressHeader || handleOpenAddWorkoutModal}
           accessibilityRole="button"
           accessibilityLabel="Open Movement details"
           hitSlop={HIT_SLOP_8}
         >
-          <View style={styles.titleRow}>
-            <View style={styles.iconBadge}>
-              <Ionicons name="footsteps-outline" size={IconSizes.compact} color={Colors.steps} />
-            </View>
-            <Text style={styles.title}>Movement</Text>
-            <Ionicons
-              name={ActionIcons.chevronRight}
-              size={IconSizes.compact}
-              color="#94A3B8"
-              style={styles.titleChevron}
-            />
+          <View style={styles.iconBadge}>
+            <Ionicons name="footsteps-outline" size={IconSizes.compact} color={Colors.steps} />
           </View>
-
-          <View style={styles.mainStatRow}>
-            <Text style={styles.mainStatText}>{fmtInt(steps)}</Text>
-            <Text style={styles.unitText}>steps</Text>
-          </View>
-          <Text style={styles.subStatText}>
-            / {stepGoal.toLocaleString()} steps • ~{distanceKm} km • ~{stepBurnKcal} kcal
-          </Text>
+          <Text style={styles.title}>Movement</Text>
+          <Ionicons
+            name={ActionIcons.chevronRight}
+            size={IconSizes.compact}
+            color={Colors.textMuted}
+            style={styles.titleChevron}
+          />
         </Pressable>
 
         <Pressable
-          style={({ pressed }) => [styles.workoutButton, pressed && styles.workoutButtonPressed]}
+          style={({ pressed }) => [styles.workoutChip, pressed && styles.workoutChipPressed]}
           onPress={handleOpenAddWorkoutModal}
           accessibilityRole="button"
           accessibilityLabel="Log workout"
+          hitSlop={CHIP_HIT_SLOP}
         >
-          <Ionicons name="barbell-outline" size={IconSizes.compact} color={Colors.steps} />
-          <Text style={styles.workoutButtonText}>+ Workout</Text>
+          <Ionicons name="add" size={14} color={Colors.steps} />
+          <Text style={styles.workoutChipText}>Workout</Text>
         </Pressable>
+      </View>
+
+      <View style={styles.heroRow}>
+        <View
+          style={styles.heroLeft}
+          accessible
+          accessibilityLabel={`${fmtInt(steps)} of ${fmtInt(stepGoal)} steps, ${actualStepPercent}% of daily goal`}
+        >
+          <Text style={styles.mainStatText}>{fmtInt(steps)}</Text>
+          <Text style={styles.goalText}>/ {fmtInt(stepGoal)} steps</Text>
+        </View>
+        {isGoalReached ? (
+          <View style={styles.goalReachedBadge}>
+            <Ionicons name="sparkles" size={12} color={Colors.stepsDark} />
+            <Text style={styles.goalReachedText}>Goal Smashed! ({actualStepPercent}%)</Text>
+          </View>
+        ) : (
+          <Text style={styles.percentText}>{actualStepPercent}%</Text>
+        )}
       </View>
 
       <View style={styles.progressTrack}>
@@ -293,18 +303,18 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
       </View>
 
       <View style={styles.footerRow}>
-        {isGoalReached ? (
-          <View style={styles.goalReachedBadge}>
-            <Ionicons name="sparkles" size={IconSizes.compact} color="#D97706" />
-            <Text style={styles.goalReachedText}>Goal Smashed! ({actualStepPercent}%)</Text>
+        <View style={styles.statsRow}>
+          <View style={styles.statItem}>
+            <Ionicons name="navigate-outline" size={13} color={Colors.textMuted} />
+            <Text style={styles.statText}>{distanceKm} km</Text>
           </View>
-        ) : (
-          <Text style={styles.percentText}>
-            {actualStepPercent}% <Text style={styles.percentSubText}>of daily goal</Text>
-          </Text>
-        )}
+          <View style={styles.statItem}>
+            <Ionicons name="flame-outline" size={13} color={Colors.textMuted} />
+            <Text style={styles.statText}>{fmtInt(stepBurnKcal)} kcal</Text>
+          </View>
+        </View>
 
-        <View style={styles.stepperActionRow}>
+        <View style={styles.stepper}>
           <Pressable
             style={({ pressed }) => [
               styles.stepMinusBtn,
@@ -315,25 +325,24 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
             disabled={manualSteps <= 0}
             accessibilityRole="button"
             accessibilityLabel="Decrease steps by 1,000"
+            hitSlop={STEPPER_HIT_SLOP}
           >
             <Ionicons
               name={ActionIcons.minus}
-              size={IconSizes.compact}
+              size={16}
               color={manualSteps <= 0 ? Colors.textMuted : Colors.steps}
             />
-            <Text style={[styles.stepAddBtnText, manualSteps <= 0 && styles.stepMinusTextDisabled]}>
-              1k
-            </Text>
           </Pressable>
-
+          <View style={styles.stepperDivider} />
           <Pressable
             style={({ pressed }) => [styles.stepAddBtn, pressed && styles.stepperPressed]}
             onPress={handlePlusSteps}
             accessibilityRole="button"
             accessibilityLabel="Add 1,000 steps"
+            hitSlop={STEPPER_HIT_SLOP}
           >
-            <Ionicons name={ActionIcons.plus} size={IconSizes.compact} color={Colors.steps} />
-            <Text style={styles.stepAddBtnText}>1k steps</Text>
+            <Ionicons name={ActionIcons.plus} size={14} color={Colors.steps} />
+            <Text style={styles.stepAddBtnText}>1k</Text>
           </Pressable>
         </View>
       </View>
@@ -429,7 +438,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
                     pressed && styles.activityRemovePressed,
                   ]}
                 >
-                  <Ionicons name="close-circle" size={18} color="#94A3B8" />
+                  <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
                 </Pressable>
               </View>
             );
@@ -437,108 +446,106 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
         </View>
       )}
 
-      <Modal
+      <BottomSheet
         visible={workoutModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setWorkoutModalVisible(false)}
+        onClose={() => setWorkoutModalVisible(false)}
+        title={editingActivityId ? 'Edit workout' : 'Log workout'}
+        testID="workout-sheet"
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalOverlay}
-        >
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalHeaderTitleGroup}>
-                <Ionicons name="barbell-outline" size={20} color={Colors.steps} />
-                <Text style={styles.modalTitle}>
-                  {editingActivityId ? 'Edit Activity' : 'Log Activity / Workout'}
+        <Text style={styles.sheetHint}>
+          {editingActivityId ? 'Pick a preset to fill the form' : 'Tap one to log it instantly'}
+        </Text>
+        <View style={styles.presetGrid}>
+          {QUICK_WORKOUTS.map(item => (
+            <Pressable
+              key={item.name}
+              style={({ pressed }) => [styles.presetItem, pressed && styles.presetItemPressed]}
+              onPress={() => handleSelectQuickWorkout(item)}
+              accessibilityRole="button"
+              accessibilityLabel={`${editingActivityId ? 'Select' : 'Log'} ${item.name} workout`}
+            >
+              <View style={styles.presetIcon}>
+                <Ionicons name={item.icon} size={18} color={Colors.steps} />
+              </View>
+              <View style={styles.presetText}>
+                <Text style={styles.presetName} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text style={styles.presetMeta}>
+                  {item.mins} min · {item.cals} kcal
                 </Text>
               </View>
-              <Pressable
-                onPress={() => setWorkoutModalVisible(false)}
-                hitSlop={HIT_SLOP_8}
-                accessibilityRole="button"
-                accessibilityLabel="Close workout modal"
-                style={({ pressed }) => [pressed && styles.stepperPressed]}
-              >
-                <Ionicons name={ActionIcons.close} size={IconSizes.standard} color="#0F172A" />
-              </Pressable>
-            </View>
-
-            <Text style={styles.modalSubtitle}>Quick select an exercise:</Text>
-            <View style={styles.quickGrid}>
-              {QUICK_WORKOUTS.map((item, idx) => (
-                <Pressable
-                  key={idx}
-                  style={({ pressed }) => [styles.quickCard, pressed && styles.quickCardPressed]}
-                  onPress={() => handleSelectQuickWorkout(item)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${editingActivityId ? 'Select' : 'Log'} ${item.name} workout`}
-                >
-                  <Ionicons name={item.icon} size={20} color={Colors.steps} />
-                  <Text style={styles.quickName} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                  <Text style={styles.quickMeta}>
-                    {item.mins}m • {item.cals} kcal
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
-            <Text style={styles.modalSubtitleMt14}>Or custom activity details:</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., Badminton, Swimming, HIIT"
-              value={customName}
-              onChangeText={setCustomName}
-              placeholderTextColor="#94A3B8"
-            />
-
-            <View style={styles.rowInputs}>
-              <View style={styles.flex1}>
-                <Text style={styles.inputLabel}>Duration (mins)</Text>
-                <TextInput
-                  style={styles.input}
-                  keyboardType="numeric"
-                  value={customDuration}
-                  onChangeText={handleDurationChange}
-                  placeholder="30"
-                  placeholderTextColor="#94A3B8"
-                />
-              </View>
-              <View style={styles.flex1}>
-                <Text style={styles.inputLabel}>Calories Burned</Text>
-                <TextInput
-                  style={styles.input}
-                  keyboardType="numeric"
-                  value={customCalories}
-                  onChangeText={setCustomCalories}
-                  placeholder="150"
-                  placeholderTextColor="#94A3B8"
-                />
-              </View>
-            </View>
-
-            {workoutError ? (
-              <Text accessibilityLiveRegion="polite" style={{ color: Colors.danger, marginTop: 8 }}>
-                {workoutError}
-              </Text>
-            ) : null}
-            <Pressable
-              style={({ pressed }) => [styles.saveWorkoutBtn, pressed && styles.saveBtnPressed]}
-              onPress={handleSaveWorkout}
-              accessibilityRole="button"
-              accessibilityLabel="Save custom workout"
-            >
-              <Text style={styles.saveWorkoutBtnText}>
-                {editingActivityId ? 'Update Workout' : 'Save Workout'}
-              </Text>
             </Pressable>
+          ))}
+        </View>
+
+        <View style={styles.dividerRow}>
+          <View style={styles.dividerLine} />
+          <Text style={styles.dividerText}>or add your own</Text>
+          <View style={styles.dividerLine} />
+        </View>
+
+        <Text style={styles.fieldLabel}>Activity</Text>
+        <View style={styles.inputWrap}>
+          <TextInput
+            style={styles.inputText}
+            placeholder="e.g. Badminton, Swimming, HIIT"
+            value={customName}
+            onChangeText={setCustomName}
+            placeholderTextColor={Colors.textMuted}
+            accessibilityLabel="Workout name"
+          />
+        </View>
+
+        <View style={styles.rowInputs}>
+          <View style={styles.flex1}>
+            <Text style={styles.fieldLabel}>Duration</Text>
+            <View style={styles.inputWrap}>
+              <TextInput
+                style={styles.inputText}
+                keyboardType="numeric"
+                value={customDuration}
+                onChangeText={handleDurationChange}
+                placeholder="30"
+                placeholderTextColor={Colors.textMuted}
+                accessibilityLabel="Duration in minutes"
+              />
+              <Text style={styles.inputSuffix}>min</Text>
+            </View>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          <View style={styles.flex1}>
+            <Text style={styles.fieldLabel}>Calories</Text>
+            <View style={styles.inputWrap}>
+              <TextInput
+                style={styles.inputText}
+                keyboardType="numeric"
+                value={customCalories}
+                onChangeText={setCustomCalories}
+                placeholder="150"
+                placeholderTextColor={Colors.textMuted}
+                accessibilityLabel="Calories burned"
+              />
+              <Text style={styles.inputSuffix}>kcal</Text>
+            </View>
+          </View>
+        </View>
+
+        {workoutError ? (
+          <Text accessibilityLiveRegion="polite" style={styles.errorText}>
+            {workoutError}
+          </Text>
+        ) : null}
+        <Pressable
+          style={({ pressed }) => [styles.saveWorkoutBtn, pressed && styles.saveBtnPressed]}
+          onPress={handleSaveWorkout}
+          accessibilityRole="button"
+          accessibilityLabel="Save custom workout"
+        >
+          <Text style={styles.saveWorkoutBtnText}>
+            {editingActivityId ? 'Save changes' : 'Log workout'}
+          </Text>
+        </Pressable>
+      </BottomSheet>
     </View>
   );
 };
@@ -563,10 +570,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  leftColumn: {
-    flex: 1,
-    justifyContent: 'center',
-  },
   leftColumnPressed: {
     opacity: 0.94,
   },
@@ -574,7 +577,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 6,
   },
   iconBadge: {
     width: 26,
@@ -594,64 +596,77 @@ const styles = StyleSheet.create({
   titleChevron: {
     marginLeft: 1,
   },
-  mainStatRow: {
+  workoutChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 32,
+    paddingHorizontal: 4,
+    gap: 4,
+  },
+  workoutChipPressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.985 }],
+  },
+  workoutChipText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.steps,
+  },
+  heroRow: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  heroLeft: {
     flexDirection: 'row',
     alignItems: 'baseline',
   },
   mainStatText: {
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 32,
+    fontSize: 34,
     lineHeight: 38,
+    letterSpacing: -0.8,
     color: Colors.textPrimary,
-    letterSpacing: -0.6,
   },
-  unitText: {
+  goalText: {
     fontFamily: Fonts.urbanist.medium,
-    fontSize: 13,
+    fontSize: 14,
     color: Colors.textSecondary,
-    marginLeft: 4,
-    lineHeight: 18,
+    marginLeft: 6,
   },
-  subStatText: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginTop: 2,
-    lineHeight: 18,
+  percentText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 18,
+    color: Colors.steps,
   },
-  workoutButton: {
+  goalReachedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.stepsLight,
-    borderWidth: 1,
-    borderColor: Colors.stepsBorder,
-    paddingHorizontal: 12,
-    minHeight: 44,
-    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
     borderCurve: 'continuous',
     gap: 4,
   },
-  workoutButtonPressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.985 }],
-  },
-  workoutButtonText: {
-    fontFamily: Fonts.urbanist.semiBold,
+  goalReachedText: {
+    fontFamily: Fonts.urbanist.bold,
     fontSize: 12,
-    color: Colors.steps,
+    color: Colors.stepsDark,
   },
   progressTrack: {
-    height: 12,
-    borderRadius: 6,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: Colors.stepsTrack,
     overflow: 'hidden',
-    marginTop: 14,
+    marginTop: 10,
     width: '100%',
   },
   progressFill: {
     height: '100%',
     backgroundColor: Colors.steps,
-    borderRadius: 6,
+    borderRadius: 4,
   },
   progressFillCelebration: {
     backgroundColor: Colors.steps,
@@ -660,74 +675,58 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 10,
+    marginTop: 12,
   },
-  percentText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
-    color: Colors.steps,
+  statsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
   },
-  percentSubText: {
-    fontFamily: Fonts.urbanist.regular,
+  statItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  statText: {
+    fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  goalReachedBadge: {
+  stepper: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.carbsLight,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    height: 36,
+    borderRadius: 10,
     borderCurve: 'continuous',
-    gap: 4,
+    overflow: 'hidden',
+    backgroundColor: Colors.stepsLight,
   },
-  goalReachedText: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 12,
-    color: Colors.carbsDark,
-  },
-  stepperActionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  stepperDivider: {
+    width: 1,
+    marginVertical: 8,
+    backgroundColor: Colors.stepsBorder,
   },
   stepperPressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.985 }],
+    opacity: 0.75,
   },
   stepperDisabled: {
-    borderColor: Colors.borderInset,
     opacity: 0.45,
   },
   stepMinusBtn: {
-    flexDirection: 'row',
-    gap: 3,
-    minWidth: 44,
-    height: 44,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.stepsBorder,
+    width: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepAddBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.stepsLight,
-    borderWidth: 1,
-    borderColor: Colors.stepsBorder,
-    height: 44,
+    justifyContent: 'center',
     paddingHorizontal: 12,
-    borderRadius: 10,
-    borderCurve: 'continuous',
     gap: 3,
   },
-  stepMinusTextDisabled: {
-    color: Colors.textMuted,
+  stepAddBtnText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 13,
+    color: Colors.steps,
   },
   undoRow: {
     flexDirection: 'row',
@@ -753,11 +752,6 @@ const styles = StyleSheet.create({
   undoBtnText: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 13,
-    color: Colors.steps,
-  },
-  stepAddBtnText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 11,
     color: Colors.steps,
   },
   activitiesSection: {
@@ -841,118 +835,123 @@ const styles = StyleSheet.create({
     opacity: 0.88,
     transform: [{ scale: 0.985 }],
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: Colors.overlayScrim,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: 420,
-    backgroundColor: Colors.card,
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    padding: 20,
-    shadowColor: Colors.shadowColor,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.14,
-    shadowRadius: 24,
-    elevation: 8,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  modalHeaderTitleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  modalTitle: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 17,
-    color: Colors.textPrimary,
-  },
-  modalSubtitle: {
+  sheetHint: {
     fontFamily: Fonts.urbanist.medium,
-    fontSize: 12,
+    fontSize: 13,
     color: Colors.textSecondary,
-    marginBottom: 8,
+    marginBottom: 12,
   },
-  modalSubtitleMt14: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginBottom: 8,
-    marginTop: 14,
-  },
-  quickGrid: {
+  presetGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    columnGap: 8,
+    rowGap: 2,
   },
-  quickCard: {
-    width: '48%',
-    backgroundColor: Colors.background,
-    padding: 10,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.borderInset,
-  },
-  quickCardPressed: {
-    opacity: 0.92,
-    transform: [{ scale: 0.97 }],
-  },
-  quickName: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 12,
-    color: Colors.inverseSurface,
-    marginTop: 4,
-  },
-  quickMeta: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 10,
-    color: Colors.textSecondary,
-  },
-  input: {
-    backgroundColor: Colors.background,
-    borderWidth: 1,
-    borderColor: Colors.borderInset,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 13,
-    color: Colors.textPrimary,
-    marginTop: 4,
-  },
-  rowInputs: {
+  presetItem: {
+    width: '48.8%',
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
-    marginTop: 8,
+    minHeight: 56,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderCurve: 'continuous',
   },
-  flex1: {
+  presetItemPressed: {
+    backgroundColor: Colors.surfaceLow,
+    transform: [{ scale: 0.98 }],
+  },
+  presetIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.stepsLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  presetText: {
     flex: 1,
   },
-  inputLabel: {
+  presetName: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.textPrimary,
+  },
+  presetMeta: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 11,
     color: Colors.textSecondary,
   },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginVertical: 18,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: Colors.borderInset,
+  },
+  dividerText: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
+  fieldLabel: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginBottom: 6,
+  },
+  inputWrap: {
+    height: 48,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.surfaceLow,
+    borderWidth: 1,
+    borderColor: Colors.borderInset,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  inputText: {
+    flex: 1,
+    padding: 0,
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 15,
+    color: Colors.textPrimary,
+  },
+  inputSuffix: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 13,
+    color: Colors.textMuted,
+    marginLeft: 6,
+  },
+  rowInputs: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
+  flex1: {
+    flex: 1,
+  },
+  errorText: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 13,
+    color: Colors.danger,
+    marginTop: 10,
+  },
   saveWorkoutBtn: {
+    height: 52,
     backgroundColor: Colors.steps,
     borderRadius: 10,
     borderCurve: 'continuous',
-    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 16,
+    marginTop: 20,
+    marginBottom: 4,
   },
   saveBtnPressed: {
     opacity: 0.88,
@@ -961,7 +960,7 @@ const styles = StyleSheet.create({
   saveWorkoutBtnText: {
     fontFamily: Fonts.urbanist.bold,
     color: Colors.textInverse,
-    fontSize: 14,
+    fontSize: 16,
   },
 });
 

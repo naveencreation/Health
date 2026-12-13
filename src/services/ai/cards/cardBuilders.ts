@@ -1,7 +1,7 @@
 /**
  * The builders behind the card registry: each takes the model's raw action JSON and returns a
- * validated, clamped card (or null to drop it). Clamps and safety floors here may get stricter,
- * never looser.
+ * validated card (or null to drop it). Quantity limits depend on the measurement unit so
+ * a value cannot be silently changed while its nutrition totals remain unchanged.
  */
 
 import { DailyLog, UserGoals } from '@/types';
@@ -54,10 +54,14 @@ export function buildMealCard(
     if (!item || !item.name) continue;
 
     const name = String(item.name).trim().slice(0, 80);
-    const qty = Math.max(0.1, Math.min(20, Number(item.qty) || 1));
     const unit = String(item.unit || 'portion')
       .trim()
       .slice(0, 30);
+    const qty = item.qty == null ? 1 : Number(item.qty);
+    const isSmallMetricUnit = /^(ml|millilit(?:er|re)s?|g|grams?|grammes?)$/i.test(unit);
+    const maxQty = isSmallMetricUnit ? 5000 : 20;
+    // Reject implausible quantities rather than changing them independently of calories.
+    if (!Number.isFinite(qty) || qty <= 0 || qty > maxQty) return null;
 
     let carbs = Math.max(0, Math.min(300, Math.round(Number(item.carbs) || 0)));
     let protein = Math.max(0, Math.min(200, Math.round(Number(item.protein) || 0)));

@@ -47,7 +47,7 @@ export const RIA_CARD_SPECS: readonly RiaCardSpec[] = [
   "assumption": "Optional note"
 }`,
     promptNote:
-      "  Each item's kcal, protein, carbs and fat are totals for its qty (e.g. 2 roti = 240 kcal), not per unit.",
+      "  Preserve the user's stated quantity and unit (e.g. 400 ml uses qty 400 and unit ml). Each item's kcal, protein, carbs and fat are totals for its qty (e.g. 2 roti = 240 kcal), not per unit.",
     build: buildMealCard,
   },
   {

@@ -136,6 +136,20 @@ describe('splitWaterByDay', () => {
     expect(res).toEqual({ waterMl: 500, otherMl: 400 });
   });
 
+  it('excludes alcohol from the split while preserving older untracked water', () => {
+    const [result] = splitWaterByDay([
+      day({
+        waterMl: 1600,
+        waterEntries: [
+          { id: '1', amountMl: 500, beverageType: 'water', loggedAt: '09:00' },
+          { id: '2', amountMl: 300, beverageType: 'tea', loggedAt: '10:00' },
+          { id: '3', amountMl: 500, beverageType: 'beer', loggedAt: '11:00' },
+        ],
+      }),
+    ]);
+    expect(result).toEqual({ waterMl: 800, otherMl: 300 });
+  });
+
   it('is null without entries', () => {
     expect(splitWaterByDay([day({ waterMl: 500 }), day()])).toEqual([null, null]);
   });

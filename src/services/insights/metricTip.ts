@@ -17,9 +17,6 @@ export interface MetricTipInput {
   partialToday?: boolean;
 }
 
-/** One glass of water, mL: the size of a gap a single extra glass can close. */
-export const GLASS_ML = 250;
-
 /** One warm, honest sentence for the Nomzo tip card, or null when there is nothing to say. */
 export function buildMetricTip(input: MetricTipInput): string | null {
   const { metric, avg, goal } = input;
@@ -48,26 +45,21 @@ export function buildMetricTip(input: MetricTipInput): string | null {
     if (metric === 'steps') {
       return `${Math.round(avg).toLocaleString()} steps so far today. Your goal is ${Math.round(goal).toLocaleString()}.`;
     }
-    return `You have had ${fmtLitres(avg)} L so far today, with ${fmtLitres(goal)} L to aim for.`;
+    return `You have logged ${fmtLitres(avg)} L so far today, with ${fmtLitres(goal)} L to aim for.`;
   }
   if (metric === 'calories') {
     if (meetsGoal(avg, goal, 'band')) {
-      return `You are averaging ${Math.round(avg).toLocaleString()} kcal a day, right in your zone.`;
+      return `Your logged average is ${Math.round(avg).toLocaleString()} kcal, in your zone. Missing meals can change this picture.`;
     }
-    return `You are averaging ${Math.round(avg).toLocaleString()} kcal a day, about ${Math.round(Math.abs(diff)).toLocaleString()} ${diff > 0 ? 'above' : 'below'} your goal.`;
+    return `Your logged average is ${Math.round(avg).toLocaleString()} kcal, about ${Math.round(Math.abs(diff)).toLocaleString()} ${diff > 0 ? 'above' : 'below'} your goal. Missing meals can change this picture.`;
   }
   if (metric === 'water') {
     if (diff >= 0) {
-      return `You are averaging ${fmtLitres(avg)} L a day, at or above your ${fmtLitres(goal)} L goal.`;
+      return `Your logged days average ${fmtLitres(avg)} L, at or above your ${fmtLitres(goal)} L goal.`;
     }
-    const gap = goal - avg;
-    const gapText =
-      gap <= GLASS_ML
-        ? 'A glass more each day'
-        : `About ${Math.ceil(gap / GLASS_ML)} glasses (${fmtLitres(gap)} L) more a day`;
-    return `You are averaging ${fmtLitres(avg)} L a day. ${gapText} would reach your ${fmtLitres(goal)} L goal.`;
+    return `Your logged days average ${fmtLitres(avg)} L, ${fmtLitres(goal - avg)} L below your ${fmtLitres(goal)} L goal. Missing drinks can change this picture.`;
   }
   return diff >= 0
-    ? `You are averaging ${Math.round(avg).toLocaleString()} steps a day, past your ${Math.round(goal).toLocaleString()} goal.`
-    : `You are averaging ${Math.round(avg).toLocaleString()} steps a day. A short extra walk would close the gap to ${Math.round(goal).toLocaleString()}.`;
+    ? `Your logged days average ${Math.round(avg).toLocaleString()} steps, past your ${Math.round(goal).toLocaleString()} goal.`
+    : `Your logged days average ${Math.round(avg).toLocaleString()} steps. A short extra walk would close the gap to ${Math.round(goal).toLocaleString()}.`;
 }

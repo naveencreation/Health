@@ -4,15 +4,33 @@ import { MetricSeries } from '@/services/insights/metricSeries.types';
 import { METRICS, formatBucketValue } from '@/services/insights/metricRegistry';
 import { PeriodDay, ReportTimeframe } from '@/services/insights/periodRange';
 import {
-  StackedMacroChart,
+  CalorieBarChart,
   GoalBarChart,
-  WaterAreaChart,
   TrendLineChart,
   TooltipSpec,
 } from './InsightCharts';
 import { fmtInt, fmtK, fmtLitres } from '@/utils/format';
 
 const MONTH_AXIS_DAYS = [1, 8, 15, 22, 29];
+
+/** Macro energy is estimated from recorded grams; it must not be rescaled to the logged total. */
+export function buildCalorieMacroTooltip(
+  title: string,
+  total: number,
+  macros: { protein: number; carbs: number; fat: number } | null
+): TooltipSpec | null {
+  if (!macros || macros.protein + macros.carbs + macros.fat <= 0) return null;
+  return {
+    title,
+    rows: [
+      { label: 'Protein', value: `${fmtInt(macros.protein)} kcal`, color: Colors.protein },
+      { label: 'Carbs', value: `${fmtInt(macros.carbs)} kcal`, color: Colors.carbs },
+      { label: 'Fat', value: `${fmtInt(macros.fat)} kcal`, color: Colors.fat },
+    ],
+    total: `${fmtInt(total)} kcal`,
+    totalLabel: 'Logged',
+  };
+}
 
 export interface InsightMetricChartProps {
   series: MetricSeries;
@@ -40,7 +58,7 @@ export const InsightMetricChart: React.FC<InsightMetricChartProps> = ({
     isMonth && !MONTH_AXIS_DAYS.includes(d.dayNum) ? '' : d.tooltipLabel
   );
   const a11yLabels = days.map(
-    (d, i) => `${d.dayName}, ${formatBucketValue(metric, values[i], unit)}`
+    (d, i) => `${d.dayName}, ${i >= series.elapsed ? 'Upcoming' : formatBucketValue(metric, values[i], unit)}`
   );
   const nums = values.map(v => v ?? 0);
   const goalValue = goal ?? 0;
@@ -83,6 +101,7 @@ export const InsightMetricChart: React.FC<InsightMetricChartProps> = ({
         {...common}
         tooltip={isWeek ? undefined : single}
         values={values}
+        showProjection={false}
         variant={isWeek ? 'week' : 'month'}
         goal={
           target !== undefined
@@ -96,27 +115,14 @@ export const InsightMetricChart: React.FC<InsightMetricChartProps> = ({
   if (isWeek && series.metric === 'calories') {
     const macros = series.macroKcal;
     return (
-      <StackedMacroChart
+      <CalorieBarChart
         {...common}
         totals={nums}
-        macroKcal={nums.map((_, i) => macros[i] ?? null)}
         goal={goalValue}
         tooltip={i => {
           const total = nums[i];
           if (!(total > 0)) return single(i);
-          const m = macros[i];
-          const sum = m ? m.protein + m.carbs + m.fat : 0;
-          if (!m || sum <= 0) return single(i);
-          const part = (k: number) => `${fmtInt((k / sum) * total)} kcal`;
-          return {
-            title: days[i].tooltipTitle,
-            rows: [
-              { label: 'Protein', value: part(m.protein), color: Colors.protein },
-              { label: 'Carbs', value: part(m.carbs), color: Colors.carbs },
-              { label: 'Fat', value: part(m.fat), color: Colors.fat },
-            ],
-            total: `${fmtInt(total)} kcal`,
-          };
+          return buildCalorieMacroTooltip(days[i].tooltipTitle, total, macros[i] ?? null) ?? single(i);
         }}
       />
     );
@@ -125,8 +131,10 @@ export const InsightMetricChart: React.FC<InsightMetricChartProps> = ({
   if (isWeek && series.metric === 'water') {
     const split = series.waterSplit;
     return (
-      <WaterAreaChart
+      <GoalBarChart
         {...common}
+        color={Colors.water}
+        variant="week"
         values={nums}
         goal={goalValue}
         goalLabel={`GOAL ${fmtLitres(goalValue, 2)} L`}

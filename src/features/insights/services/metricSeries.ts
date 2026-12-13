@@ -1,3 +1,4 @@
+import { getHydrationFactor } from '@/services/domain/hydration';
 import { resolveGoals } from '@/services/domain/goals';
 import { ATWATER } from '@/services/domain/nutritionMath';
 import { computeCalorieDays, computeMacroRatioDays } from '@/features/nutrition/services';
@@ -10,6 +11,7 @@ import {
   PeriodRange,
   comparisonPhrase,
   completedBucketCount,
+  bucketDatesOf,
 } from '@/services/insights/periodRange';
 import { buildAlignedChange, PeriodChange } from '@/services/insights/metricTrend';
 import { findLastWeighIn } from '@/services/insights/lastWeighIn';
@@ -45,9 +47,8 @@ function buildCalorieSeries(
     excludeToday: isDaily(days),
   });
   const macroDays = computeMacroRatioDays(days, userGoals, dailyLogs);
-  const macroLogged = macroDays.filter(
-    d => (d.proteinGrams ?? 0) + (d.carbsGrams ?? 0) + (d.fatGrams ?? 0) > 0
-  );
+  const countedCalDates = new Set(calDays.filter(d => d.calories > 0 && (!isDaily(days) || summary?.partialToday || d.dateStr !== todayStr)).map(d => d.dateStr));
+  const macroLogged = macroDays.filter(d => countedCalDates.has(d.dateStr));
   const avgG = (k: 'proteinGrams' | 'carbsGrams' | 'fatGrams') =>
     macroLogged.length
       ? Math.round(macroLogged.reduce((t, d) => t + (d[k] ?? 0), 0) / macroLogged.length)
@@ -107,7 +108,7 @@ function buildWaterSeries(
 ): WaterSeries {
   const { dailyLogs, userGoals, todayStr } = ctx;
   const goal = resolveGoals(userGoals).waterGoalMl;
-  const { waterCompletionDays, drinkTypesBreakdown, totalDrinkVolume } = computeHydrationAnalytics(
+  const { waterCompletionDays, drinkTypesBreakdown } = computeHydrationAnalytics(
     days,
     dailyLogs,
     goal
@@ -120,7 +121,12 @@ function buildWaterSeries(
     GOAL_RULE.water,
     { excludeToday: isDaily(days) }
   );
-  const top = drinkTypesBreakdown.find(d => d.amountMl > 0);
+  const countedDrinks = drinkTypesBreakdown
+    .map(d => ({ ...d, countedMl: d.amountMl * getHydrationFactor(d.id) }))
+    .filter(d => d.countedMl > 0)
+    .sort((a, b) => b.countedMl - a.countedMl);
+  const totalMl = Math.round(countedDrinks.reduce((sum, d) => sum + d.countedMl, 0));
+  const top = countedDrinks[0];
   return {
     metric: 'water',
     values,
@@ -130,8 +136,8 @@ function buildWaterSeries(
     elapsed,
     waterSplit: splitWaterByDay(days),
     water: {
-      totalMl: totalDrinkVolume,
-      topDrink: top ? { name: top.name, pct: top.pct } : null,
+      totalMl,
+      topDrink: top ? { name: top.name, pct: Math.round(top.countedMl / totalMl * 100) } : null,
     },
   };
 }
@@ -152,7 +158,12 @@ function buildWeightSeries(
     unit
   );
   const values = weightTrendDays.map(d => d.displayWeight);
-  const loggedCount = values.filter(v => v !== null).length;
+  const dates = new Set(days.flatMap(bucketDatesOf));
+  const loggedCount = [...dates].filter(date => {
+    const day = days.find(d => d.dateStr === date && 'log' in d);
+    const weight = (day?.log ?? dailyLogs[date])?.weightKg;
+    return typeof weight === 'number' && Number.isFinite(weight) && weight > 0;
+  }).length;
   // The last weigh-in on or before the end of the viewed period, so a past week does not
   // show a weight logged after it
   const lastDay = days[days.length - 1];

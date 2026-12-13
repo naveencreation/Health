@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, View, Text, ScrollView } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, View, Text, ScrollView, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -14,6 +14,7 @@ import {
   profileScreenStyles,
 } from '@/components/profile/ProfileUI';
 import { kgFactor, kgToDisplay } from '@/utils/units';
+import { CalorieTargetPreview } from './CalorieTargetPreview';
 
 interface MetabolicSummaryScreenProps {
   onBack: () => void;
@@ -25,6 +26,8 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
   onOpenGoals,
 }) => {
   const { userGoals } = useGoals();
+  const [showCalculation, setShowCalculation] = useState(false);
+  const [draggingPreview, setDraggingPreview] = useState(false);
 
   // Same formula and activity level as the onboarding plan
   const plan = planFor(userGoals);
@@ -45,78 +48,56 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
   const activityLabel = userGoals.activityLevel
     ? ACTIVITY_LABELS[userGoals.activityLevel]
     : 'Moderately active (assumed)';
-  const budgetShare = plan.tdee > 0 ? Math.min(1, budget / plan.tdee) : 0;
 
   const balanceText = !budget
-    ? 'Set a calorie budget in your goals to see your daily balance.'
+    ? 'Set a daily calorie target in My goals.'
     : dailyGap === 0
-      ? 'Your budget matches your burn, so your weight should hold steady.'
-      : `${dailyGap.toLocaleString()} kcal ${balance > 0 ? 'deficit' : 'surplus'} a day · about ${weeklyChange.toFixed(1)} ${unit} a week`;
+      ? 'Your target matches your estimated maintenance.'
+      : balance > 0
+        ? `Your target is ${dailyGap.toLocaleString()} kcal below your estimated daily burn, which may support weight loss over time.`
+        : `Your target is ${dailyGap.toLocaleString()} kcal above your estimated daily burn, which may support weight gain over time.`;
 
   return (
     <View style={profileScreenStyles.root}>
       <SubScreenHeader
         title="Metabolic summary"
-        subtitle="How your budget was worked out"
+        subtitle="Understand your daily calorie target"
         onBack={onBack}
       />
       <ScrollView
         style={profileScreenStyles.scroll}
         contentContainerStyle={profileScreenStyles.content}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={!draggingPreview}
       >
         <View style={[profileCard, styles.card]}>
-          <View style={styles.stats}>
-            <View
-              style={styles.flex1}
-              accessible
-              accessibilityLabel={`Resting burn, ${plan.bmr} kilocalories a day`}
-            >
-              <Text style={styles.statLabel}>Energy at rest</Text>
-              <Text style={styles.statValue}>{plan.bmr.toLocaleString()}</Text>
-              <Text style={styles.statUnit}>kcal / day · BMR</Text>
-            </View>
-            <View
-              style={styles.flex1}
-              accessible
-              accessibilityLabel={`Total burn, ${plan.tdee} kilocalories a day`}
-            >
-              <Text style={styles.statLabel}>Energy per day</Text>
-              <Text style={styles.statValue}>{plan.tdee.toLocaleString()}</Text>
-              <Text style={styles.statUnit}>kcal / day · TDEE</Text>
-            </View>
+          <Text style={styles.summaryTitle}>Your calorie plan</Text>
+          <Text style={styles.summaryIntro}>To maintain your weight, you may need</Text>
+          <View style={styles.summaryValueRow}>
+            <Text style={styles.summaryValue}>{plan.tdee.toLocaleString()}</Text>
+            <Text style={styles.summaryUnit}>kcal / day</Text>
           </View>
 
-          <Text style={styles.statHelp}>
-            Resting burn is what your body uses at rest; total burn adds your daily activity.
-          </Text>
-
-          <View style={styles.budgetBlock}>
-            <View style={styles.budgetRow}>
-              <Text style={styles.budgetLabel}>Your budget</Text>
-              <Text style={styles.budgetValue}>
-                {budget ? `${budget.toLocaleString()} kcal` : 'Not set'}
-              </Text>
+          <View style={styles.divider} />
+          <Text style={styles.summaryIntro}>Your daily calorie target</Text>
+          {budget ? (
+            <View style={styles.summaryValueRow}>
+              <Text style={[styles.summaryValue, styles.targetValue]}>{budget.toLocaleString()}</Text>
+              <Text style={styles.summaryUnit}>kcal / day</Text>
             </View>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${Math.round(budgetShare * 100)}%` }]} />
-            </View>
-            <View style={styles.budgetRow}>
-              <Text style={styles.statUnit}>0</Text>
-              <Text style={styles.statUnit}>Maintenance {plan.tdee.toLocaleString()}</Text>
-            </View>
-          </View>
+          ) : <Text style={styles.summaryCaption}>Not set</Text>}
 
           <View style={styles.balance} accessible accessibilityLabel={balanceText}>
             <Ionicons
-              name={
-                !budget || dailyGap === 0 ? 'remove' : balance > 0 ? 'trending-down' : 'trending-up'
-              }
+              name={!budget || dailyGap === 0 ? 'remove' : balance > 0 ? 'trending-down' : 'trending-up'}
               size={18}
               color={Colors.textSlate700}
             />
             <Text style={styles.balanceText}>{balanceText}</Text>
           </View>
+          {budget && dailyGap > 0 ? (
+            <Text style={styles.estimateNote}>Rough estimate: about {weeklyChange.toFixed(1)} {unit} {balance > 0 ? 'lost' : 'gained'} per week. Actual results vary.</Text>
+          ) : null}
         </View>
 
         <SettingsSection title="Based on">
@@ -162,6 +143,28 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
 
         {onOpenGoals ? <ProfileButton label="Adjust goals" onPress={onOpenGoals} /> : null}
 
+        <View style={styles.calculationSection}>
+          <Text style={styles.faqHeading} accessibilityRole="header">FAQ</Text>
+          <Pressable
+            style={styles.calculationToggle}
+            onPress={() => setShowCalculation(open => !open)}
+            accessibilityRole="button"
+            accessibilityLabel="How is this calculated?"
+            accessibilityState={{ expanded: showCalculation }}
+          >
+            <Text style={styles.calculationTitle}>How is this calculated?</Text>
+            <Ionicons name={showCalculation ? 'chevron-up' : 'chevron-down'} size={20} color={Colors.textSecondary} />
+          </Pressable>
+          {showCalculation ? (
+            <View style={styles.calculationDetails}>
+              <CalorieTargetPreview maintenance={plan.tdee} savedTarget={budget} gender={userGoals.gender} age={userGoals.age} unit={unit} onDraggingChange={setDraggingPreview} />
+              <Text style={styles.calculationText}>Your body uses an estimated {plan.bmr.toLocaleString()} kcal per day at rest. This is called your resting energy, or BMR.</Text>
+              <Text style={styles.calculationText}>We use the Mifflin-St Jeor formula and your profile details to estimate resting energy, then account for your activity to estimate maintenance.</Text>
+              <Text style={styles.calculationText}>Your daily target is compared with that estimate. Actual energy needs can vary.</Text>
+            </View>
+          ) : null}
+        </View>
+
         <Text style={styles.note}>
           Estimates only. Real burn varies with sleep, stress and muscle mass.
         </Text>
@@ -171,40 +174,22 @@ export const MetabolicSummaryScreen: React.FC<MetabolicSummaryScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
-  flex1: { flex: 1 },
-  card: { padding: 16, gap: 16 },
-  stats: { flexDirection: 'row', gap: 12 },
-  statLabel: { fontFamily: Fonts.urbanist.regular, fontSize: 13, color: Colors.textSecondary },
-  statValue: {
-    fontFamily: Fonts.urbanist.extraBold,
-    fontSize: 26,
-    color: Colors.textPrimary,
-    marginTop: 2,
-  },
-  statUnit: { fontFamily: Fonts.urbanist.regular, fontSize: 12, color: Colors.textSecondary },
-  budgetBlock: {
-    gap: 8,
-    borderTopWidth: 1,
-    borderTopColor: Colors.borderWhisper,
-    paddingTop: 14,
-  },
-  budgetRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  budgetLabel: { fontFamily: Fonts.urbanist.regular, fontSize: 14, color: Colors.textSecondary },
-  budgetValue: { fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.primaryDark },
-  track: {
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: Colors.surfaceContainer,
-    overflow: 'hidden',
-  },
-  fill: { height: 10, borderRadius: 5, backgroundColor: Colors.primary },
-  statHelp: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: Colors.textSecondary,
-    marginTop: -6,
-  },
+  card: { padding: 20, gap: 8 },
+  summaryTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 18, color: Colors.textPrimary, marginBottom: 6 },
+  summaryIntro: { fontFamily: Fonts.urbanist.medium, fontSize: 14, lineHeight: 20, color: Colors.textSecondary },
+  summaryValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  summaryValue: { fontFamily: Fonts.urbanist.extraBold, fontSize: 30, color: Colors.textPrimary },
+  targetValue: { color: Colors.primaryDark },
+  summaryUnit: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.textSecondary },
+  summaryCaption: { fontFamily: Fonts.urbanist.medium, fontSize: 13, color: Colors.textSecondary },
+  divider: { height: 1, backgroundColor: Colors.borderWhisper, marginVertical: 8 },
+  estimateNote: { fontFamily: Fonts.urbanist.regular, fontSize: 12, lineHeight: 17, color: Colors.textSecondary },
+  calculationSection: { marginHorizontal: 4, marginTop: 16 },
+  faqHeading: { fontFamily: Fonts.urbanist.bold, fontSize: 16, color: Colors.textPrimary, marginBottom: 4 },
+  calculationToggle: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  calculationTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.textPrimary },
+  calculationDetails: { gap: 10, paddingBottom: 8 },
+  calculationText: { fontFamily: Fonts.urbanist.regular, fontSize: 13, lineHeight: 19, color: Colors.textSecondary },
   activityTrail: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   balance: {
     flexDirection: 'row',

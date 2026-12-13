@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -22,7 +21,6 @@ export interface InsightHeroCardProps {
   mood?: 'cheer' | 'none';
 }
 
-const CARD_H = 188;
 const MASCOT_ENTRANCE_MS = 420;
 
 /** Coral gradient verdict card with the mascot leaning in from the corner. */
@@ -53,23 +51,6 @@ export const InsightHeroCard: React.FC<InsightHeroCardProps> = ({
       accessibilityRole="summary"
       accessibilityLabel={`${headline.replace('\n', ', ')}. ${body}`}
     >
-      <Svg
-        style={StyleSheet.absoluteFill}
-        viewBox="0 0 372 188"
-        preserveAspectRatio="xMidYMid slice"
-      >
-        <Defs>
-          <LinearGradient id="insightHeroGradient" x1="0" y1="0" x2="0.55" y2="1">
-            <Stop offset="0" stopColor={Colors.heroGradientStart} />
-            <Stop offset="0.55" stopColor={Colors.primary} />
-            <Stop offset="1" stopColor={Colors.heroGradientEnd} />
-          </LinearGradient>
-        </Defs>
-        <Rect x={0} y={0} width={372} height={188} fill="url(#insightHeroGradient)" />
-        <Circle cx={300} cy={40} r={90} fill={Colors.card} opacity={0.08} />
-        <Path d="M0 170 Q90 150 190 166 T372 156 V188 H0Z" fill={Colors.card} opacity={0.14} />
-      </Svg>
-
       <View style={mood === 'cheer' ? styles.textColumn : undefined}>
         <Text style={styles.eyebrow}>{eyebrow}</Text>
         <Text style={styles.headline}>{headline}</Text>
@@ -87,51 +68,50 @@ export const InsightHeroCard: React.FC<InsightHeroCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    height: CARD_H,
-    borderRadius: 10,
+    minHeight: 132,
+    borderRadius: 16,
     borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
     overflow: 'hidden',
     elevation: 0,
-    paddingTop: 20,
+    paddingVertical: 18,
     paddingHorizontal: 20,
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
   },
   textColumn: {
-    maxWidth: '55%',
+    maxWidth: '68%',
   },
   eyebrow: {
     fontFamily: Fonts.urbanist.extraBold,
     fontSize: 12,
     letterSpacing: 0.72,
-    color: Colors.textInverse,
-    opacity: 0.85,
+    color: Colors.primaryDeep,
   },
   headline: {
     marginTop: 8,
     fontFamily: Fonts.urbanist.extraBold,
-    fontSize: 30,
-    lineHeight: 32,
+    fontSize: 25,
+    lineHeight: 30,
     letterSpacing: -0.4,
-    color: Colors.textInverse,
+    color: Colors.textPrimary,
   },
   body: {
-    marginTop: 12,
+    marginTop: 8,
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 14,
     lineHeight: 19,
-    color: Colors.textInverse,
+    color: Colors.textSlate700,
   },
   mascotWrap: {
     position: 'absolute',
     right: -14,
     bottom: -10,
-    width: 150,
-    height: 150,
+    width: 110,
+    height: 110,
   },
   mascot: {
-    width: 150,
-    height: 150,
+    width: 110,
+    height: 110,
   },
 });

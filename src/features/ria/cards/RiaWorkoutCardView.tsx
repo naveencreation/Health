@@ -84,11 +84,11 @@ export const RiaWorkoutCardView: React.FC<RiaWorkoutCardViewProps> = ({
       <View style={styles.list}>
         {data.exercises.slice(0, 6).map((ex, i) => (
           <View key={`${ex.exerciseId}-${i}`} style={styles.row}>
-            <Text style={styles.exName} numberOfLines={1}>
+            <Text style={styles.exName}>
               {ex.name}
             </Text>
             <Text style={styles.exMeta}>
-              {ex.sets}×{ex.reps} · {ex.restSec}s
+              {ex.sets} {ex.sets === 1 ? 'set' : 'sets'} × {ex.reps}{/s$/i.test(String(ex.reps).trim()) ? '' : ' reps'} · {ex.restSec} sec rest
             </Text>
           </View>
         ))}
@@ -98,6 +98,7 @@ export const RiaWorkoutCardView: React.FC<RiaWorkoutCardViewProps> = ({
         <View style={styles.actionCol}>
           <Button
             variant="primary"
+            style={{ backgroundColor: Colors.primaryDeep }}
             size="sm"
             label={isStarted ? 'Opened' : 'Start now'}
             onPress={handleStart}
@@ -131,29 +132,27 @@ const styles = StyleSheet.create({
   },
   durationText: {
     fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 12,
+    fontSize: 13,
     color: Colors.trainingDark,
   },
   list: {
-    marginTop: 10,
-    gap: 6,
+    marginTop: 12,
+    gap: 10,
   },
   row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
+    gap: 2,
   },
   exName: {
-    flex: 1,
     fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
+    fontSize: 14,
+    lineHeight: 20,
     color: Colors.textPrimary,
   },
   exMeta: {
     fontFamily: Fonts.urbanist.medium,
-    fontSize: 12,
-    color: Colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.textSlate600,
     fontVariant: ['tabular-nums'],
   },
   actions: {

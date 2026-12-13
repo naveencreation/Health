@@ -21,6 +21,10 @@ describe('weekendPattern', () => {
   const week = (vals: number[]) =>
     vals.map((value, i) => ({ dateStr: `2026-11-${String(16 + i).padStart(2, '0')}`, value }));
 
+  it('does not infer a weekend pattern from only two logged days', () => {
+    expect(weekendPattern(week([8000, 0, 0, 0, 0, 4000, 0]))).toBeNull();
+  });
+
   it('flags weekends under 70% of weekdays', () => {
     const p = weekendPattern(week([8000, 8000, 8000, 8000, 8000, 4000, 4000]));
     expect(p).toEqual({ weekdayAvg: 8000, weekendAvg: 4000 });

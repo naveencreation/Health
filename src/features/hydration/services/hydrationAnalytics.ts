@@ -1,4 +1,5 @@
 import { DailyLog } from '@/types';
+import { getHydrationFactor } from '@/services/domain/hydration';
 import { effectiveWaterMl, getBeverageConfig } from './beverages';
 import { PeriodDay, bucketDatesOf, reportAxisOf } from '@/services/insights/periodRange';
 
@@ -58,12 +59,16 @@ export function splitWaterByDay(days: PeriodDay[]): (WaterSplit | null)[] {
     if (!log || !entries || entries.length === 0) return null;
     let plain = 0;
     let other = 0;
+    let covered = 0;
     entries.forEach(e => {
-      if (!e.beverageType || e.beverageType === 'water') plain += e.amountMl || 0;
-      else other += e.amountMl || 0;
+      const amount = e.amountMl || 0;
+      covered += amount;
+      const counted = amount * getHydrationFactor(e.beverageType);
+      if (!e.beverageType || e.beverageType === 'water') plain += counted;
+      else other += counted;
     });
-    plain += untrackedWaterMl(log, plain + other);
-    return { waterMl: plain, otherMl: other };
+    plain += untrackedWaterMl(log, covered);
+    return { waterMl: Math.round(plain), otherMl: Math.round(other) };
   });
 }
 

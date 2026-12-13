@@ -13,6 +13,8 @@ export interface StepSessionSummaryProps {
   loggedAt?: string;
   /** Estimated breakdown of the daily total: the steps get a "~" */
   estimated?: boolean;
+  /** Show the time on the detail line (default true); it stays in the accessibility label */
+  showTime?: boolean;
 }
 
 /** One step session in words: "161 steps" over "8:10 AM · 11 min · 6 kcal · 0.1 km". */
@@ -23,23 +25,23 @@ export const StepSessionSummary: React.FC<StepSessionSummaryProps> = ({
   distanceKm,
   loggedAt,
   estimated = false,
+  showTime = true,
 }) => {
   const time = loggedAt ? formatTime12h(loggedAt) : '';
-  const detail = [
-    time,
+  const metrics = [
     `${fmtInt(durationMinutes)} min`,
     `${fmtInt(caloriesBurned)} kcal`,
     `${distanceKm.toFixed(1)} km`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ];
+  const fullDetail = [time, ...metrics].filter(Boolean).join(' · ');
+  const detail = showTime ? fullDetail : metrics.join(' · ');
 
   return (
     <View style={styles.wrap}>
       <View
         style={styles.stepsRow}
         accessible
-        accessibilityLabel={`${fmtInt(steps)} steps${estimated ? ' (estimated breakdown)' : ''}, ${detail}`}
+        accessibilityLabel={`${fmtInt(steps)} steps${estimated ? ' (estimated breakdown)' : ''}, ${fullDetail}`}
       >
         <Text style={styles.stepsValue} numberOfLines={1}>
           {estimated ? '~' : ''}

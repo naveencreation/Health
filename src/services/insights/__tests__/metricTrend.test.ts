@@ -65,6 +65,12 @@ const weight = (over: Partial<WeightSeries['weight']>): WeightSeries => ({
   },
 });
 
+describe('equal period comparison wording', () => {
+  it('avoids repeating same for aligned periods', () => {
+    expect(buildPeriodChange('steps', 5000, 5000, 'the same days last week')?.text).toBe('Unchanged vs the same days last week');
+  });
+});
+
 describe('buildOverviewTrend', () => {
   it('has nothing to say without data', () => {
     expect(buildOverviewTrend({ ...calories(0, 0), summary: null }, null, true)).toEqual({
@@ -128,7 +134,7 @@ describe('buildOverviewTrend', () => {
     it('falls back to goal days over logged days without a comparison', () => {
       const o = buildOverviewTrend(steps(10000), null, true);
       expect(o.trend?.text).toBe('4 of 7 logged days at goal');
-      expect(o.note).toBe('40.0 km walked · 2,240 kcal burned');
+      expect(o.note).toBe('Estimated 40.0 km walked · 2,240 kcal burned');
     });
   });
 
@@ -188,6 +194,11 @@ describe('buildOverviewTrend', () => {
       );
     });
 
+    it('describes historical weight changes using the selected period', () => {
+      expect(buildOverviewTrend(weight({ netChangeKg: null }), null, false).trend?.text).toBe('1 weigh-in in the selected week');
+      expect(buildOverviewTrend(weight({ netChangeKg: 0.04 }), null, false).trend?.text).toBe('Holding steady in the selected week');
+    });
+
     it('says when the goal weight is reached', () => {
       expect(buildOverviewTrend(weight({ currentKg: 75 }), null, true).note).toBe(
         'You are at your goal weight'
@@ -239,3 +250,4 @@ describe('buildAlignedChange', () => {
     );
   });
 });
+

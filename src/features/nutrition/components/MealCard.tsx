@@ -28,6 +28,7 @@ interface MealCardProps {
   iconFallback: string;
   items: LoggedMealItem[];
   onAddPress: (mealType: MealType) => void;
+  onOpenFood?: (itemId: string) => void;
 }
 
 const HIT_SLOP_8 = { top: 8, bottom: 8, left: 8, right: 8 };
@@ -42,6 +43,7 @@ const MealCardComponent: React.FC<MealCardProps> = ({
   iconFallback,
   items,
   onAddPress,
+  onOpenFood,
 }) => {
   const { removeMealItem, updateMealQuantity } = useNutrition();
   const [pendingDelete, setPendingDelete] = useState<LoggedMealItem | null>(null);
@@ -70,6 +72,7 @@ const MealCardComponent: React.FC<MealCardProps> = ({
   useEffect(() => {
     expandAnim.value = 1;
     setIsExpanded(true);
+    if (items.length === 0) setContentHeight(0);
   }, [items.length === 0]);
 
   const chevronAnimatedStyle = useAnimatedStyle(() => {
@@ -79,16 +82,11 @@ const MealCardComponent: React.FC<MealCardProps> = ({
     };
   });
 
-  const collapseContainerStyle = useAnimatedStyle(() => {
-    const isMeasured = contentHeight > 0;
-    const targetH = isMeasured ? contentHeight : 600;
-    return {
-      overflow: 'hidden',
-      height: isMeasured ? interpolate(expandAnim.value, [0, 1], [0, targetH]) : undefined,
-      maxHeight: !isMeasured ? interpolate(expandAnim.value, [0, 1], [0, 600]) : undefined,
-      opacity: interpolate(expandAnim.value, [0, 0.2, 1], [0, 0.5, 1]),
-    };
-  });
+  const collapseContainerStyle = useAnimatedStyle(() => ({
+    overflow: 'hidden',
+    height: interpolate(expandAnim.value, [0, 1], [0, contentHeight]),
+    opacity: interpolate(expandAnim.value, [0, 0.2, 1], [0, 0.5, 1]),
+  }));
 
   const contentInnerStyle = useAnimatedStyle(() => ({
     opacity: interpolate(expandAnim.value, [0, 0.35, 1], [0, 0.6, 1]),
@@ -215,14 +213,14 @@ const MealCardComponent: React.FC<MealCardProps> = ({
               const isLast = index === items.length - 1;
               return (
                 <View key={item.id} style={[styles.foodRow, !isLast ? styles.foodRowBorder : null]}>
-                  <View style={styles.foodTopLine}>
+                  <Pressable style={styles.foodTopLine} onPress={() => onOpenFood?.(item.id)} disabled={!onOpenFood} accessibilityRole="button" accessibilityLabel={`View ${item.name} details`}>
                     <Text style={styles.foodName} numberOfLines={2}>
                       {item.name}
                     </Text>
                     <Text style={styles.foodCalories}>
                       {fmtInt(item.calories)} <Text style={styles.foodCaloriesUnit}>kcal</Text>
                     </Text>
-                  </View>
+                  </Pressable>
 
                   <View style={styles.foodBottomLine}>
                     <Text style={styles.foodServing} numberOfLines={1}>
@@ -500,13 +498,15 @@ const styles = StyleSheet.create({
     opacity: 0.35,
   },
   itemsContainer: {
-    marginTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: Colors.surfaceInset,
-    paddingTop: 4,
+    position: 'relative',
   },
-  // Bottom padding is part of the measured height so the macro strip is never clipped
+  // Measure at natural height, independently of the animated clipping container.
   itemsInner: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingTop: 16,
     paddingBottom: 4,
   },
   foodRow: {

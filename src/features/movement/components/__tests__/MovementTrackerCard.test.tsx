@@ -27,6 +27,7 @@ let mockOverlayEnabled = false;
 
 jest.mock('@/navigation/OverlayContext', () => ({
   useOptionalOverlay: () => (mockOverlayEnabled ? { openModal: mockOpenModal } : null),
+  useBackHandler: jest.fn(),
 }));
 
 jest.mock('@/context', () => ({
@@ -49,6 +50,10 @@ jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',
 }));
 
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(),
   ImpactFeedbackStyle: {
@@ -65,11 +70,17 @@ jest.mock('react-native-reanimated', () => {
     default: {
       View: ReactNative.View,
     },
-    useSharedValue: (value: number) => ({ value }),
+    useSharedValue: (value: number) => ({
+      value,
+      set(v: number) {
+        this.value = v;
+      },
+    }),
     useAnimatedStyle: (factory: () => unknown) => factory(),
     withTiming: (value: number) => value,
     Easing: {
       out: () => () => {},
+      in: () => () => {},
       cubic: () => {},
     },
   };
@@ -83,14 +94,15 @@ describe('MovementTrackerCard', () => {
   });
 
   test('renders title, step count, target goal, distance in km, burn estimate, and progress percentage', async () => {
-    const { getByText } = await render(<MovementTrackerCard />);
+    const { getByText, getByLabelText } = await render(<MovementTrackerCard />);
 
     expect(getByText('Movement')).toBeTruthy();
     expect(getByText('6,420')).toBeTruthy();
-    expect(getByText('steps')).toBeTruthy();
-    expect(getByText('/ 10,000 steps • ~4.9 km • ~257 kcal')).toBeTruthy();
-    expect(getByText(/64%/)).toBeTruthy();
-    expect(getByText(/of daily goal/)).toBeTruthy();
+    expect(getByText('/ 10,000 steps')).toBeTruthy();
+    expect(getByText('64%')).toBeTruthy();
+    expect(getByText('4.9 km')).toBeTruthy();
+    expect(getByText('257 kcal')).toBeTruthy();
+    expect(getByLabelText('6,420 of 10,000 steps, 64% of daily goal')).toBeTruthy();
   });
 
   test('renders Goal Smashed celebration badge when steps >= stepGoal', async () => {
@@ -169,17 +181,17 @@ describe('MovementTrackerCard', () => {
   });
 
   test('opens workout modal and logs quick workout', async () => {
-    const { getByLabelText, getByText } = await render(<MovementTrackerCard />);
+    const { getByLabelText, getAllByText, getByText } = await render(<MovementTrackerCard />);
 
     // Tap + Workout button
     const workoutBtn = getByLabelText('Log workout');
     fireEvent.press(workoutBtn);
 
     await waitFor(() => {
-      expect(getByText('Log Activity / Workout')).toBeTruthy();
+      expect(getAllByText('Log workout').length).toBeGreaterThan(0);
     });
 
-    expect(getByText('Quick select an exercise:')).toBeTruthy();
+    expect(getByText('Tap one to log it instantly')).toBeTruthy();
 
     // Select Gym / Weights preset
     const gymBtn = getByLabelText('Log Gym / Weights workout');
@@ -195,11 +207,11 @@ describe('MovementTrackerCard', () => {
     fireEvent.press(editChip);
 
     await waitFor(() => {
-      expect(getByText('Edit Activity')).toBeTruthy();
+      expect(getByText('Edit workout')).toBeTruthy();
     });
 
     const updateBtn = getByLabelText('Save custom workout');
-    expect(getByText('Update Workout')).toBeTruthy();
+    expect(getByText('Save changes')).toBeTruthy();
     fireEvent.press(updateBtn);
 
     expect(mockUpdateWorkout).toHaveBeenCalledWith('act-1', {

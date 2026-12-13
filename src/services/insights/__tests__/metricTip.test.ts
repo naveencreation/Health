@@ -37,7 +37,7 @@ describe('buildMetricTip', () => {
 
   it('describes calories in and out of the zone', () => {
     expect(buildMetricTip({ metric: 'calories', avg: 2100, goal: 2200 })).toContain(
-      'right in your zone'
+      'in your zone'
     );
     expect(buildMetricTip({ metric: 'calories', avg: 1500, goal: 2200 })).toContain('700 below');
   });
@@ -55,18 +55,11 @@ describe('buildMetricTip', () => {
     ).toBeNull();
   });
 
-  describe('water gap', () => {
-    it('says "a glass more" only when the gap is one glass or less', () => {
-      const tip = buildMetricTip({ metric: 'water', avg: 2300, goal: 2500 })!;
-      expect(tip).toContain('A glass more each day');
-      expect(buildMetricTip({ metric: 'water', avg: 2250, goal: 2500 })).toContain('A glass more');
-    });
-
-    it('spells out the gap in glasses and litres when it is bigger', () => {
-      const tip = buildMetricTip({ metric: 'water', avg: 300, goal: 3300 })!;
-      expect(tip).toContain('About 12 glasses (3 L) more a day');
-      expect(tip).not.toContain('A glass more');
-    });
+  it('describes the water gap in litres without assuming a cup size', () => {
+    const tip = buildMetricTip({ metric: 'water', avg: 300, goal: 3300 })!;
+    expect(tip).toContain('3 L below');
+    expect(tip).not.toContain('glass');
+    expect(tip).toContain('Missing drinks');
   });
 
   it('does not judge an unfinished day against the goal', () => {

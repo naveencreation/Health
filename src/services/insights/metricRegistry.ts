@@ -2,7 +2,6 @@ import { Colors } from '@/theme/colors';
 import { fmtCompact, fmtInt, fmtLitres } from '@/utils/format';
 import type { InsightMetric, MetricSeries } from './metricSeries.types';
 import type { GoalRule, SeriesSummary } from './seriesSummary';
-import { WEEKLY_WEIGH_INS_TARGET } from './weekBalance';
 
 /**
  * How each goal metric counts a day as met: calories sit in a band around the goal, steps and
@@ -55,7 +54,7 @@ export const METRICS: Readonly<Record<InsightMetric, MetricInfo>> = {
       message: 'No steps this week',
       hint: 'Add steps from Today, or sync them from Health Connect.',
     },
-    noValueLabel: 'No steps',
+    noValueLabel: 'No steps logged',
     goalRule: GOAL_RULE.steps,
     risingIsGood: true,
     formatValue: v => `${fmtInt(v)} steps`,
@@ -69,7 +68,7 @@ export const METRICS: Readonly<Record<InsightMetric, MetricInfo>> = {
       message: 'No drinks logged this week',
       hint: 'Log water from Today to see your hydration trend.',
     },
-    noValueLabel: 'No drinks',
+    noValueLabel: 'No drinks logged',
     goalRule: GOAL_RULE.water,
     risingIsGood: true,
     formatValue: v => `${fmtLitres(v, 2)} L`,
@@ -143,7 +142,7 @@ const goalTiles = (
 
 /** The three tiles above a metric's chart in its detail screen. Every numeric tile carries a unit. */
 export function buildDetailTiles(series: MetricSeries, ctx: DetailContext): DetailTile[] {
-  const { avg, bucket, logged } = ctx;
+  const { avg, bucket } = ctx;
   const s = series.summary;
   const avgLabel = s?.partialToday ? 'So far today' : 'Average';
   switch (series.metric) {
@@ -177,7 +176,7 @@ export function buildDetailTiles(series: MetricSeries, ctx: DetailContext): Deta
       ];
     case 'weight': {
       const { netChangeKg, unitFactor, unit, loggedCount, targetKg, currentKg } = series.weight;
-      const latest = logged.length ? logged[logged.length - 1] : null;
+      const latest = loggedCount > 0 && currentKg !== null ? currentKg * unitFactor : null;
       let tone: DetailTile['tone'];
       if (
         netChangeKg !== null &&
@@ -206,7 +205,7 @@ export function buildDetailTiles(series: MetricSeries, ctx: DetailContext): Deta
         {
           label: 'Weigh-ins',
           value: String(loggedCount),
-          unit: ctx.timeframe === 'weekly' ? `of ${WEEKLY_WEIGH_INS_TARGET} a week` : 'logged',
+          unit: 'logged',
         },
       ];
     }
@@ -224,7 +223,7 @@ export function buildTotalLine(series: MetricSeries, scope: string, ctx: DetailC
     case 'steps':
       return `${fmtCompact(series.movement.totalSteps, STEP_TOTAL_COMPACT_FROM)} steps ${scope}`;
     case 'water':
-      return `${fmtLitres(series.water.totalMl, 1)} L total ${scope}`;
+      return `${fmtLitres(series.water.totalMl, 1)} L counted toward your goal ${scope}`;
     case 'weight':
       return `${series.weight.loggedCount} weigh-ins ${scope}`;
   }

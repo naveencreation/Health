@@ -5,7 +5,9 @@ import {
   Text,
   Modal,
   Pressable,
-  ScrollView,
+  FlatList,
+  Platform,
+  GestureResponderEvent,
   LayoutAnimation,
   useWindowDimensions,
 } from 'react-native';
@@ -15,16 +17,21 @@ import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { DailyLog, StepLogEntry } from '@/types';
 
-const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
 import { StepReportScreen } from '../screens/StepReportScreen';
-import { isDeletableStepEntry, stepHistoryDays } from '../services/stepHistory';
+import {
+  isDeletableStepEntry,
+  stepHistoryDays,
+  unitemisedSteps,
+  StepDayGroup,
+} from '../services/stepHistory';
 import { EmptyShoesOutlineSvg } from './StepOutlineIcons';
-import { StepSessionSummary } from './StepSessionSummary';
+import { StepHistoryDaySection } from './StepHistoryDaySection';
 import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
-import { formatDayHeader } from '@/utils/format';
 import { toDateString } from '@/utils/dateUtils';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
+
+const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 
 export interface StepHistoryModalProps {
   visible: boolean;
@@ -35,6 +42,8 @@ export interface StepHistoryModalProps {
 }
 
 const NO_LOGS: Record<string, DailyLog> = {};
+
+const keyExtractor = (d: StepDayGroup) => d.dateStr;
 
 const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> = ({
   dateStr: propDateStr,
@@ -84,7 +93,7 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
     [reducedMotion]
   );
 
-  const handleOpenPopover = useCallback((entry: StepLogEntry, date: string, event: any) => {
+  const handleOpenPopover = useCallback((entry: StepLogEntry, date: string, event: GestureResponderEvent) => {
     const pageY = event.nativeEvent.pageY || 200;
     const pageX = event.nativeEvent.pageX || 300;
     setPopoverState({
@@ -111,6 +120,32 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
 
   const activeDays = useMemo(() => stepHistoryDays(dailyLogs, anchorDate), [dailyLogs, anchorDate]);
 
+  // Per-day numbers computed once so each memoized section receives primitives, not the logs map
+  const dayNumbers = useMemo(() => {
+    const map: Record<string, { daySteps: number; unlistedSteps: number }> = {};
+    for (const day of activeDays) {
+      map[day.dateStr] = {
+        daySteps: dailyLogs[day.dateStr]?.steps || day.totalSteps,
+        unlistedSteps: unitemisedSteps(dailyLogs[day.dateStr]),
+      };
+    }
+    return map;
+  }, [activeDays, dailyLogs]);
+
+  const renderDay = useCallback(
+    ({ item }: { item: StepDayGroup }) => (
+      <StepHistoryDaySection
+        day={item}
+        daySteps={dayNumbers[item.dateStr].daySteps}
+        unlistedSteps={dayNumbers[item.dateStr].unlistedSteps}
+        isExpanded={expandedDates[item.dateStr] === true}
+        onToggle={toggleDateExpanded}
+        onOpenMenu={handleOpenPopover}
+      />
+    ),
+    [dayNumbers, expandedDates, toggleDateExpanded, handleOpenPopover]
+  );
+
   return (
     <Modal
       visible={true}
@@ -136,7 +171,7 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
 
             <View style={styles.headerTitleContainer}>
               <Text style={styles.screenTitle} numberOfLines={1}>
-                Step Counter History
+                Step history
               </Text>
             </View>
 
@@ -153,12 +188,19 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
             </View>
           </View>
 
-          <ScrollView
+          <FlatList
             style={styles.scrollArea}
             contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 36 }]}
             showsVerticalScrollIndicator={false}
-          >
-            {activeDays.length === 0 ? (
+            data={activeDays}
+            keyExtractor={keyExtractor}
+            renderItem={renderDay}
+            extraData={expandedDates}
+            initialNumToRender={4}
+            maxToRenderPerBatch={4}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
+            ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <EmptyShoesOutlineSvg size={90} color={Colors.textLight} />
                 <Text style={styles.emptyTitle}>No step records recorded</Text>
@@ -166,131 +208,8 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
                   Walking sessions logged through Health Connect or manually will appear here.
                 </Text>
               </View>
-            ) : (
-              activeDays.map(dayGroup => {
-                const {
-                  dateStr,
-                  entries,
-                  totalSteps: dayTotalSteps,
-                  totalTime: dayTotalTime,
-                  totalCalories: dayTotalCalories,
-                  totalDistance: dayTotalDistance,
-                } = dayGroup;
-
-                const hasMoreThan5 = entries.length > 5;
-                const isExpanded = expandedDates[dateStr] === true;
-                const visibleEntries = hasMoreThan5 && !isExpanded ? entries.slice(0, 5) : entries;
-
-                return (
-                  <View key={dateStr} style={styles.daySection}>
-                    <View style={styles.dateHeaderRow}>
-                      <Text style={styles.dateHeaderText}>
-                        {formatDayHeader(dateStr, { weekday: true })}
-                      </Text>
-                      <View style={styles.dateHeaderHairline} />
-                    </View>
-
-                    <View style={styles.dayCard}>
-                      {entries.length === 0 ? (
-                        <View style={styles.dayEmptyRow}>
-                          <Text style={styles.dayEmptyText}>No step sessions for this date</Text>
-                        </View>
-                      ) : (
-                        <>
-                          {entries.some(entry => entry.source === 'synthetic') ? (
-                            <Text style={styles.estimateNote} accessibilityRole="text">
-                              ~ marks an estimated breakdown of the daily total, not recorded
-                              sessions.
-                            </Text>
-                          ) : null}
-                          {visibleEntries.map((entry, index) => {
-                            const isLastInList = index === visibleEntries.length - 1;
-
-                            return (
-                              <View
-                                key={entry.id || `session_${index}`}
-                                style={[
-                                  styles.sessionRow,
-                                  (!isLastInList || hasMoreThan5) && styles.rowBorderBottom,
-                                ]}
-                              >
-                                <StepSessionSummary
-                                  steps={entry.steps}
-                                  durationMinutes={entry.durationMinutes}
-                                  caloriesBurned={entry.caloriesBurned}
-                                  distanceKm={entry.distanceKm}
-                                  loggedAt={entry.loggedAt}
-                                  estimated={entry.source === 'synthetic'}
-                                />
-
-                                <Pressable
-                                  style={({ pressed }) => [
-                                    styles.kebabBtn,
-                                    pressed && styles.btnPressed,
-                                  ]}
-                                  onPress={e => handleOpenPopover(entry, dateStr, e)}
-                                  accessibilityRole="button"
-                                  accessibilityLabel="More options"
-                                >
-                                  <Ionicons
-                                    name="ellipsis-vertical"
-                                    size={18}
-                                    color={Colors.textPrimary}
-                                  />
-                                </Pressable>
-                              </View>
-                            );
-                          })}
-
-                          {hasMoreThan5 && (
-                            <Pressable
-                              style={({ pressed }) => [
-                                styles.expandToggleBtn,
-                                pressed && styles.btnPressed,
-                              ]}
-                              onPress={() => toggleDateExpanded(dateStr)}
-                              accessibilityRole="button"
-                              accessibilityLabel={
-                                isExpanded
-                                  ? 'Show less sessions'
-                                  : `Show ${entries.length - 5} more sessions`
-                              }
-                            >
-                              <Text style={styles.expandToggleText}>
-                                {isExpanded
-                                  ? 'Show less'
-                                  : `+ Show ${entries.length - 5} more sessions`}
-                              </Text>
-                              <Ionicons
-                                name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                                size={14}
-                                color={Colors.textSecondary}
-                              />
-                            </Pressable>
-                          )}
-                        </>
-                      )}
-
-                      <View style={styles.totalDividerRow}>
-                        <Text style={styles.totalLabel}>Total</Text>
-                        <View style={styles.totalHairline} />
-                      </View>
-
-                      <View style={styles.totalRow}>
-                        <StepSessionSummary
-                          steps={dayTotalSteps}
-                          durationMinutes={dayTotalTime}
-                          caloriesBurned={dayTotalCalories}
-                          distanceKm={dayTotalDistance}
-                        />
-                        <View style={styles.kebabPlaceholder} />
-                      </View>
-                    </View>
-                  </View>
-                );
-              })
-            )}
-          </ScrollView>
+            }
+          />
 
           <EntryActionPopover
             look={ENTRY_POPOVER_LOOKS.step}
@@ -395,146 +314,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 8,
-  },
-  daySection: {
-    marginBottom: 24,
-  },
-  dateHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-    paddingHorizontal: 4,
-  },
-  dateHeaderText: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginRight: 12,
-  },
-  dateHeaderHairline: {
-    flex: 1,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: Colors.borderSubtle,
-  },
-  dayCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.borderWhisper,
-    shadowOpacity: 0,
-    elevation: 0,
-    overflow: 'hidden',
-  },
-  estimateNote: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 12,
-    lineHeight: 17,
-    color: Colors.textSecondary,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-  },
-  sessionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-    minHeight: 48,
-  },
-  rowBorderBottom: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderWhisper,
-  },
-  col: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  iconCell: {
-    width: 22,
-    height: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  colSteps: {
-    flex: 1.35,
-  },
-  colTime: {
-    flex: 1.0,
-  },
-  colCalories: {
-    flex: 1.0,
-  },
-  colDistance: {
-    flex: 1.0,
-  },
-  valueText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 15,
-    color: Colors.textPrimary,
-    letterSpacing: -0.2,
-  },
-  kebabBtn: {
-    width: 44,
-    height: 44,
-    marginRight: -12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  kebabPlaceholder: {
-    width: 32,
-  },
-  expandToggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    backgroundColor: Colors.surfaceLow,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.borderWhisper,
-    gap: 6,
-  },
-  expandToggleText: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 13,
-    color: Colors.textSecondary,
-  },
-  totalDividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 4,
-  },
-  totalLabel: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 13,
-    color: Colors.textMuted,
-    marginRight: 10,
-  },
-  totalHairline: {
-    flex: 1,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: Colors.borderSubtle,
-  },
-  totalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    minHeight: 46,
-  },
-  dayEmptyRow: {
-    paddingVertical: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dayEmptyText: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 13,
-    color: Colors.textMuted,
   },
   emptyContainer: {
     alignItems: 'center',

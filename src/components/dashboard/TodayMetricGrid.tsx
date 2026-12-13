@@ -17,6 +17,7 @@ interface TodayMetricGridProps {
   trainingCard?: React.ReactNode;
   onOpenWater?: () => void;
   onOpenWeight?: () => void;
+  onOpenBmi?: () => void;
   onOpenSteps?: () => void;
   onEditGoal?: () => void;
 }
@@ -111,6 +112,7 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
   trainingCard,
   onOpenWater,
   onOpenWeight,
+  onOpenBmi,
   onOpenSteps,
   onEditGoal,
 }) => {
@@ -225,10 +227,10 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
           value={hasHeight ? bmi.toFixed(1) : '—'}
           context={hasHeight ? bmiCategory.name : 'Add your height'}
           bar={<BmiBar bmi={bmi} />}
-          onPress={hasHeight ? onOpenWeight : (onEditGoal ?? onOpenWeight)}
+          onPress={hasHeight ? (onOpenBmi ?? onOpenWeight) : (onEditGoal ?? onOpenWeight)}
           a11yLabel={
             hasHeight
-              ? `BMI ${bmi.toFixed(1)}, ${bmiCategory.name}. Opens BMI details in the weight tracker`
+              ? `BMI ${bmi.toFixed(1)}, ${bmiCategory.name}. Opens BMI details`
               : 'BMI, add your height to see it. Opens goals'
           }
         />

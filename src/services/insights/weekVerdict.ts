@@ -3,6 +3,7 @@ import { SeriesSummary } from './seriesSummary';
 export interface WeekVerdictInput {
   /** Calorie summary in 'band' mode (null when no meals are logged this week) */
   calorie: SeriesSummary | null;
+  currentWeek?: boolean;
 }
 
 export interface WeekVerdict {
@@ -31,13 +32,13 @@ const pluralDays = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
  * The short, warm sentence at the top of Insights, always about calories. Counts logged days
  * only: an unlogged day is "not logged", not "missed". No medical claims.
  */
-export function buildWeekVerdict({ calorie }: WeekVerdictInput): WeekVerdict {
-  const eyebrow = 'THIS WEEK';
+export function buildWeekVerdict({ calorie, currentWeek = true }: WeekVerdictInput): WeekVerdict {
+  const eyebrow = currentWeek ? 'THIS WEEK' : 'SELECTED WEEK';
   if (!calorie) {
     return {
       eyebrow,
-      headline: 'Your week starts here',
-      body: "Log a meal and I'll track your zone.",
+      headline: currentWeek ? 'Your week starts here' : 'No meals logged',
+      body: currentWeek ? "Log a meal and I'll track your zone." : 'Choose another week to see your calorie trends.',
       mood: 'none',
     };
   }
@@ -46,14 +47,14 @@ export function buildWeekVerdict({ calorie }: WeekVerdictInput): WeekVerdict {
   if (partialToday || logged * 2 < completeBuckets) {
     return {
       eyebrow,
-      headline: `${pluralDays(logged)} logged`,
-      body: 'Log a few more days and I will show how often you land in your zone.',
+      headline: partialToday ? 'Today in progress' : `${logged} completed ${logged === 1 ? 'day' : 'days'} logged`,
+      body: currentWeek ? 'Log a few more days and I will show how often you land in your zone.' : 'There is not enough logged data to summarize this week.',
       mood: 'none',
     };
   }
   const headline = `In your zone\n${hits} of ${pluralDays(logged)}`;
   if (hits === logged) {
-    return { eyebrow, headline, body: 'Every logged day on target!', mood: 'cheer' };
+    return { eyebrow, headline, body: 'Every completed logged day on target!', mood: 'cheer' };
   }
   if (hits * 2 >= logged) {
     return { eyebrow, headline, body: 'Nice rhythm! Keep it going.', mood: 'cheer' };
@@ -61,7 +62,7 @@ export function buildWeekVerdict({ calorie }: WeekVerdictInput): WeekVerdict {
   return {
     eyebrow,
     headline,
-    body: 'Small steps count. Tomorrow is a fresh start.',
+    body: 'Based on logged meals. Missing meals can change this picture.',
     mood: 'none',
   };
 }

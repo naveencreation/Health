@@ -20,10 +20,11 @@ const SECTION_ORDER: MealType[] = MEALS.map(m => m.id);
 
 interface MealSectionProps {
   onAddFood: (mealType: MealType) => void;
+  onOpenFood?: (itemId: string, date: string) => void;
   title?: string;
 }
 
-const MealSectionComponent: React.FC<MealSectionProps> = ({ onAddFood, title = 'Daily Meals' }) => {
+const MealSectionComponent: React.FC<MealSectionProps> = ({ onAddFood, onOpenFood, title = 'Daily Meals' }) => {
   const { mealsByType, calorieBudget, caloriesBurned, date } = useNutrition();
   // Split the same allowance the hero card uses: budget + burned
   const allowance = allowanceKcal(calorieBudget, caloriesBurned);
@@ -44,6 +45,7 @@ const MealSectionComponent: React.FC<MealSectionProps> = ({ onAddFood, title = '
             iconFallback={meal.emoji}
             items={mealsByType[id]}
             onAddPress={onAddFood}
+            onOpenFood={onOpenFood ? itemId => onOpenFood(itemId, date) : undefined}
           />
         );
       })}
@@ -56,7 +58,8 @@ export const MealSection = React.memo(MealSectionComponent);
 const styles = StyleSheet.create({
   container: {
     marginTop: 0,
-    marginBottom: 12,
+    // The final meal card contributes 16, making the section gap 24 in total.
+    marginBottom: 8,
   },
   sectionTitle: {
     fontFamily: Fonts.urbanist.bold,

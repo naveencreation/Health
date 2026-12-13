@@ -6,7 +6,7 @@ import { Colors } from '@/theme/colors';
 import { StepLogEntry, DailyLog } from '@/types';
 import { isDeletableStepEntry, stepRowsForDay, unitemisedSteps } from '../services/stepHistory';
 import { EmptyShoesOutlineSvg } from './StepOutlineIcons';
-import { StepSessionSummary } from './StepSessionSummary';
+import { StepTimelineRow } from './StepTimelineRow';
 import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
 import { StepHistoryModal } from './StepHistoryModal';
 import { fmtInt, formatDayHeader } from '@/utils/format';
@@ -45,6 +45,7 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
   const extraSteps = unitemisedSteps(dailyLogs[dateStr]);
   const previewEntries = displayEntries.slice(0, 4);
   const hasEntries = displayEntries.length > 0;
+  const totalSteps = dailyLogs[dateStr]?.steps ?? 0;
 
   const handleOpenMenu = (entry: StepLogEntry, event?: any) => {
     const y = event?.nativeEvent?.pageY || 320;
@@ -79,12 +80,19 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
           accessibilityRole="button"
           accessibilityLabel="View all step history"
         >
-          <Text style={styles.viewAllText}>View All</Text>
-          <Ionicons name="arrow-forward" size={15} color={Colors.steps} />
+          <Text style={styles.viewAllText}>View all</Text>
+          <Ionicons name="chevron-forward" size={14} color={Colors.steps} />
         </Pressable>
       </View>
 
-      <Text style={styles.dateSubtitle}>{formatDayHeader(dateStr, { weekday: true })}</Text>
+      <Text style={styles.dateSubtitle}>
+        {formatDayHeader(dateStr, { weekday: true })}
+        {hasEntries
+          ? ` · ${fmtInt(totalSteps)} steps · ${displayEntries.length} ${
+              displayEntries.length === 1 ? 'session' : 'sessions'
+            }`
+          : ''}
+      </Text>
 
       <View style={styles.cardContainer}>
         {!hasEntries ? (
@@ -102,34 +110,22 @@ export const StepHistoryCard: React.FC<StepHistoryCardProps> = ({
                 ~ marks an estimated breakdown of the daily total, not recorded sessions.
               </Text>
             ) : null}
-            {previewEntries.map((entry, index) => {
-              const isLast = index === previewEntries.length - 1;
-
-              return (
-                <View
-                  key={entry.id || `step_row_${index}`}
-                  style={[styles.row, !isLast && styles.rowBorderBottom]}
-                >
-                  <StepSessionSummary
-                    steps={entry.steps}
-                    durationMinutes={entry.durationMinutes}
-                    caloriesBurned={entry.caloriesBurned}
-                    distanceKm={entry.distanceKm}
-                    loggedAt={entry.loggedAt}
-                    estimated={entry.source === 'synthetic'}
-                  />
-
-                  <Pressable
-                    style={({ pressed }) => [styles.kebabBtn, pressed && styles.btnPressed]}
-                    onPress={e => handleOpenMenu(entry, e)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Options for step entry"
-                  >
-                    <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
-                  </Pressable>
-                </View>
-              );
-            })}
+            {previewEntries.map((entry, index) => (
+              <StepTimelineRow
+                key={entry.id || `step_row_${index}`}
+                entry={entry}
+                position={
+                  previewEntries.length === 1
+                    ? 'single'
+                    : index === 0
+                      ? 'first'
+                      : index === previewEntries.length - 1
+                        ? 'last'
+                        : 'middle'
+                }
+                onPressMenu={e => handleOpenMenu(entry, e)}
+              />
+            ))}
             {extraSteps > 0 ? (
               <Text style={styles.estimateNote} accessibilityRole="text">
                 The day&apos;s total also includes {fmtInt(extraSteps)} steps not listed here.
@@ -180,7 +176,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 18,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.3,
   },
   viewAllBtn: {
@@ -202,21 +198,20 @@ const styles = StyleSheet.create({
   dateSubtitle: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
-    color: '#94A3B8',
+    color: Colors.textMuted,
     marginBottom: 10,
   },
   cardContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
-    shadowOpacity: 0,
+    borderColor: Colors.borderWhisper,
     elevation: 0,
     overflow: 'hidden',
   },
   listArea: {
-    paddingVertical: 4,
+    paddingVertical: 6,
   },
   estimateNote: {
     fontFamily: Fonts.urbanist.medium,
@@ -225,54 +220,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     paddingHorizontal: 16,
     paddingTop: 10,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    minHeight: 48,
-  },
-  rowBorderBottom: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(15, 23, 42, 0.07)',
-  },
-  col: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  iconCell: {
-    width: 22,
-    height: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  colSteps: {
-    flex: 1.35,
-  },
-  colTime: {
-    flex: 1.0,
-  },
-  colCalories: {
-    flex: 1.0,
-  },
-  colDistance: {
-    flex: 1.0,
-  },
-  valueText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 15,
-    color: '#0F172A',
-    letterSpacing: -0.2,
-  },
-  kebabBtn: {
-    width: 44,
-    height: 44,
-    marginRight: -12,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   emptyContainer: {
     alignItems: 'center',
@@ -283,13 +230,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 15,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     marginTop: 12,
   },
   emptySubtitle: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 12,
-    color: '#64748B',
+    color: Colors.textSecondary,
     textAlign: 'center',
     marginTop: 4,
     lineHeight: 18,

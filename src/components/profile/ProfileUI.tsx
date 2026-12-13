@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleProp,
   ViewStyle,
+  TextStyle,
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -62,6 +63,7 @@ export const HeaderIconButton: React.FC<{
   <Pressable
     style={({ pressed }) => [styles.circleBtn, pressed && styles.pressed]}
     onPress={onPress}
+    hitSlop={2}
     accessibilityRole="button"
     accessibilityLabel={label}
   >
@@ -178,6 +180,9 @@ export const ProfileButton: React.FC<{
   accessibilityLabel?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
+  maxFontSizeMultiplier?: number;
+  disabledStyle?: StyleProp<ViewStyle>;
+  disabledTextColor?: string;
 }> = ({
   label,
   onPress,
@@ -187,6 +192,9 @@ export const ProfileButton: React.FC<{
   accessibilityLabel,
   testID,
   style,
+  maxFontSizeMultiplier = 1.3,
+  disabledStyle,
+  disabledTextColor,
 }) => {
   const onFill = variant === 'primary' || variant === 'dark';
   const textColor = onFill
@@ -204,6 +212,7 @@ export const ProfileButton: React.FC<{
         pressed && styles.pressed,
         (disabled || loading) && styles.disabled,
         style,
+        disabled && !loading && disabledStyle,
       ]}
       onPress={onPress}
       testID={testID}
@@ -215,7 +224,7 @@ export const ProfileButton: React.FC<{
       {loading ? (
         <ActivityIndicator size="small" color={textColor} />
       ) : (
-        <Text style={[styles.buttonText, { color: textColor }]} maxFontSizeMultiplier={1.3}>
+        <Text style={[styles.buttonText, { color: disabled && disabledTextColor ? disabledTextColor : textColor }]} maxFontSizeMultiplier={maxFontSizeMultiplier}>
           {label}
         </Text>
       )}
@@ -229,13 +238,15 @@ export const SheetHeader: React.FC<{
   subtitle?: string;
   onClose: () => void;
   closeLabel?: string;
-}> = ({ title, subtitle, onClose, closeLabel = 'Close' }) => (
+  allowTitleWrap?: boolean;
+  subtitleStyle?: StyleProp<TextStyle>;
+}> = ({ title, subtitle, onClose, closeLabel = 'Close', allowTitleWrap = false, subtitleStyle }) => (
   <View style={styles.sheetHeader}>
     <View style={styles.headerText}>
-      <Text style={styles.headerTitle} numberOfLines={1} accessibilityRole="header">
+      <Text style={styles.headerTitle} numberOfLines={allowTitleWrap ? undefined : 1} accessibilityRole="header">
         {title}
       </Text>
-      {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
+      {subtitle ? <Text style={[styles.headerSubtitle, subtitleStyle]}>{subtitle}</Text> : null}
     </View>
     <HeaderIconButton icon="close" label={closeLabel} onPress={onClose} />
   </View>

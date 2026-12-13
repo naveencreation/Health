@@ -31,7 +31,7 @@ describe('buildWeekVerdict', () => {
   it('scores logged days only and cheers a perfect run', () => {
     const v = buildWeekVerdict({ calorie: summary(3, 3) });
     expect(v.headline).toBe('In your zone\n3 of 3 days');
-    expect(v.body).toBe('Every logged day on target!');
+    expect(v.body).toBe('Every completed logged day on target!');
     expect(v.mood).toBe('cheer');
   });
 
@@ -44,13 +44,13 @@ describe('buildWeekVerdict', () => {
   it('stays gentle and hides the mascot on a poor result', () => {
     const v = buildWeekVerdict({ calorie: summary(0, 4) });
     expect(v.headline).toBe('In your zone\n0 of 4 days');
-    expect(v.body).toBe('Small steps count. Tomorrow is a fresh start.');
+    expect(v.body).toBe('Based on logged meals. Missing meals can change this picture.');
     expect(v.mood).toBe('none');
   });
 
   it('asks for logging instead of a score when under half of the days are logged', () => {
     const v = buildWeekVerdict({ calorie: summary(0, 1, { completeBuckets: 4 }) });
-    expect(v.headline).toBe('1 day logged');
+    expect(v.headline).toBe('1 completed day logged');
     expect(v.mood).toBe('none');
     expect(v.headline).not.toMatch(/zone/);
   });
@@ -59,6 +59,11 @@ describe('buildWeekVerdict', () => {
     const v = buildWeekVerdict({
       calorie: summary(0, 1, { partialToday: true, completeBuckets: 0 }),
     });
-    expect(v.headline).toBe('1 day logged');
+    expect(v.headline).toBe('Today in progress');
+  });
+
+  it('does not tell users to add more days to a historical week', () => {
+    const v = buildWeekVerdict({ calorie: summary(0, 1, { completeBuckets: 7 }), currentWeek: false });
+    expect(v.body).toBe('There is not enough logged data to summarize this week.');
   });
 });

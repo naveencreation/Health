@@ -375,7 +375,7 @@ export const ui = StyleSheet.create({
   divider: { height: 1, backgroundColor: Colors.borderWhisper },
   // Wraps so "Not now" drops under the main button on narrow phones instead of squeezing it
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  mainButton: { flexGrow: 1, flexBasis: 160 },
+  mainButton: { flexGrow: 1, flexBasis: 160, backgroundColor: Colors.primaryDeep, borderColor: Colors.primaryDeep },
   // Grows to the full row when it wraps under the main button
   secondaryButton: { flexGrow: 1 },
   small: {
@@ -388,7 +388,7 @@ export const ui = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
   },
-  smallPrimary: { backgroundColor: Colors.primary },
+  smallPrimary: { backgroundColor: Colors.primaryDeep },
   smallSecondary: {
     backgroundColor: Colors.card,
     borderWidth: 1,

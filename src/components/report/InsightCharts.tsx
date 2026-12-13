@@ -8,7 +8,6 @@ import React, { useEffect, useId, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, LayoutChangeEvent } from 'react-native';
 import Svg, {
   Circle,
-  ClipPath,
   Defs,
   G,
   Line,
@@ -53,6 +52,7 @@ export interface TooltipSpec {
   rows: TooltipRow[];
   /** Adds a divider and a bold Total row */
   total?: string;
+  totalLabel?: string;
 }
 
 export interface ChartTooltipCardProps extends TooltipSpec {
@@ -66,6 +66,7 @@ export const ChartTooltipCard: React.FC<ChartTooltipCardProps> = ({
   title,
   rows,
   total,
+  totalLabel = 'Total',
   plotWidth,
   anchorX,
 }) => {
@@ -141,7 +142,7 @@ export const ChartTooltipCard: React.FC<ChartTooltipCardProps> = ({
             fontFamily={Fonts.urbanist.extraBold}
             fill={Colors.textPrimary}
           >
-            Total
+            {totalLabel}
           </SvgText>
           <SvgText
             x={w - 10}
@@ -346,28 +347,18 @@ interface SharedChartProps {
   entranceKey: string;
 }
 
-// StackedMacroChart (calories, week): protein / carbs / fat kcal per day
-export interface StackedMacroChartProps extends SharedChartProps {
+// Calorie bars show the logged total, independently of estimated macro energy.
+export interface CalorieBarChartProps extends SharedChartProps {
   /** Total kcal per slot; 0 = nothing logged / future */
   totals: number[];
-  /** Macro kcal per slot; null draws a single primary bar */
-  macroKcal: ({ protein: number; carbs: number; fat: number } | null)[];
   goal: number;
 }
 
-const MACRO_ORDER: { key: 'protein' | 'carbs' | 'fat'; color: string; label: string }[] = [
-  { key: 'protein', color: Colors.protein, label: 'Protein' },
-  { key: 'carbs', color: Colors.carbs, label: 'Carbs' },
-  { key: 'fat', color: Colors.fat, label: 'Fat' },
-];
-
-export const StackedMacroChart: React.FC<StackedMacroChartProps> = ({
+export const CalorieBarChart: React.FC<CalorieBarChartProps> = ({
   totals,
-  macroKcal,
   goal,
   ...shared
 }) => {
-  const uid = cleanId(useId());
   return (
     <View>
       <ChartFrame
@@ -421,44 +412,9 @@ export const StackedMacroChart: React.FC<StackedMacroChartProps> = ({
                       />
                     );
                   }
-                  const m = macroKcal[i];
-                  const sum = m ? m.protein + m.carbs + m.fat : 0;
-                  const clipId = `clip${uid}${i}`;
-                  let acc = 0;
                   return (
                     <G key={i}>
-                      <Defs>
-                        <ClipPath id={clipId}>
-                          <Rect x={x} y={y(t)} width={bw} height={BOT - y(t)} rx={6} />
-                        </ClipPath>
-                      </Defs>
-                      <G clipPath={`url(#${clipId})`} opacity={i === sel ? 1 : 0.55}>
-                        {m && sum > 0 ? (
-                          MACRO_ORDER.map(seg => {
-                            const v = (m[seg.key] / sum) * t;
-                            const top = y(acc + v);
-                            acc += v;
-                            return (
-                              <Rect
-                                key={seg.key}
-                                x={x}
-                                y={top}
-                                width={bw}
-                                height={y(acc - v) - top}
-                                fill={seg.color}
-                              />
-                            );
-                          })
-                        ) : (
-                          <Rect
-                            x={x}
-                            y={y(t)}
-                            width={bw}
-                            height={BOT - y(t)}
-                            fill={Colors.primary}
-                          />
-                        )}
-                      </G>
+                      <Rect x={x} y={y(t)} width={bw} height={BOT - y(t)} rx={6} fill={Colors.primary} opacity={i === sel ? 1 : 0.55} />
                       {i === sel ? (
                         <Rect
                           x={x - 3}
@@ -480,14 +436,6 @@ export const StackedMacroChart: React.FC<StackedMacroChartProps> = ({
           };
         }}
       />
-      <View style={styles.legend}>
-        {MACRO_ORDER.map(m => (
-          <View key={m.key} style={styles.legendItem}>
-            <View style={[styles.legendSwatch, { backgroundColor: m.color }]} />
-            <Text style={styles.legendText}>{m.label}</Text>
-          </View>
-        ))}
-      </View>
     </View>
   );
 };
@@ -752,12 +700,14 @@ export interface TrendLineChartProps extends SharedChartProps {
   /** Target weight, drawn only when it falls inside the chart's range */
   goal?: { value: number; label: string } | null;
   variant?: 'week' | 'month';
+  showProjection?: boolean;
 }
 
 export const TrendLineChart: React.FC<TrendLineChartProps> = ({
   values,
   goal = null,
   variant = 'week',
+  showProjection = true,
   ...shared
 }) => {
   const color = Colors.weight;
@@ -772,7 +722,7 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
         const xAt = (i: number) => slotW * (i + 0.5);
         const logged = values.filter((v): v is number => v !== null);
         if (logged.length === 0) return { data: null };
-        const projection = trendProjection(values);
+        const projection = showProjection ? trendProjection(values) : null;
         const all = projection !== null ? [...logged, projection] : logged;
         const lo = Math.min(...all);
         const hi = Math.max(...all);

@@ -85,7 +85,7 @@ function stepTrend(series: MetricSeries, change: PeriodChange | null): OverviewT
       });
   return {
     trend,
-    note: `${series.movement.distanceKm.toFixed(1)} km walked · ${fmtInt(series.movement.burnedKcal)} kcal burned`,
+    note: `Estimated ${series.movement.distanceKm.toFixed(1)} km walked · ${fmtInt(series.movement.burnedKcal)} kcal burned`,
   };
 }
 
@@ -110,22 +110,23 @@ function waterTrend(series: MetricSeries, isCurrentPeriod: boolean): OverviewTre
   };
 }
 
-function weightTrend(series: MetricSeries): OverviewTrend {
+function weightTrend(series: MetricSeries, isCurrentPeriod: boolean): OverviewTrend {
   if (series.metric !== 'weight' || !series.hasData) return NO_TREND;
   const { unit, unitFactor, netChangeKg: net, currentKg, targetKg } = series.weight;
   const toUnit = (kg: number) => (kg * unitFactor).toFixed(1);
+  const period = isCurrentPeriod ? 'this week' : 'in the selected week';
 
   let trend: TrendLine;
   if (net === null) {
-    trend = { text: '1 weigh-in this week', tone: 'neutral' };
+    trend = { text: `1 weigh-in ${period}`, tone: 'neutral' };
   } else if (Math.abs(net) < STEADY_WEIGHT_KG) {
-    trend = { text: 'Holding steady this week', tone: 'neutral' };
+    trend = { text: `Holding steady ${period}`, tone: 'neutral' };
   } else {
     // Moving toward the target is the good direction, whichever way that points
     const wantsLoss = targetKg !== undefined && currentKg !== null ? targetKg < currentKg : null;
     const toward = wantsLoss === null ? null : wantsLoss ? net < 0 : net > 0;
     trend = {
-      text: `${net < 0 ? 'Down' : 'Up'} ${toUnit(Math.abs(net))} ${unit} this week`,
+      text: `${net < 0 ? 'Down' : 'Up'} ${toUnit(Math.abs(net))} ${unit} ${period}`,
       tone: toward === null ? 'neutral' : toward ? 'good' : 'bad',
       icon: net < 0 ? 'trending-down' : 'trending-up',
     };
@@ -158,7 +159,7 @@ export function buildOverviewTrend(
     case 'water':
       return waterTrend(series, isCurrentPeriod);
     case 'weight':
-      return weightTrend(series);
+      return weightTrend(series, isCurrentPeriod);
   }
 }
 
@@ -179,7 +180,7 @@ export function buildPeriodChange(
   const change = avg !== null ? percentChange(avg, prevAvg) : null;
   if (change === null) return null;
   if (change === 0)
-    return { text: `Same as ${comparisonLabel}`, direction: 'same', tone: 'neutral' };
+    return { text: comparisonLabel.startsWith('the same ') ? `Unchanged vs ${comparisonLabel}` : `Same as ${comparisonLabel}`, direction: 'same', tone: 'neutral' };
   return {
     text: `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)}% vs ${comparisonLabel}`,
     direction: change > 0 ? 'up' : 'down',

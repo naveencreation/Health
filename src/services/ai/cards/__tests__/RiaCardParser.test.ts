@@ -1,10 +1,34 @@
 import { RiaCardParser } from '../RiaCardParser';
 import { DailyLog, UserGoals } from '@/types';
+import { mealCardItemToFoodItem } from '@/features/ria/services/cardFoodItems';
 
 describe('RiaCardParser (Deterministic Gates & Spec-Driven UI)', () => {
   const baseNow = 1700000000000;
 
   describe('propose_meal_log', () => {
+    it('preserves a 400 ml quantity and its total nutrition through the logged food conversion', () => {
+      const raw = '```ria_action\n' + JSON.stringify({
+        type: 'propose_meal_log', slot: 'snack',
+        items: [{ name: 'Badam milk', qty: 400, unit: 'ml', kcal: 320, protein: 8, carbs: 32, fat: 18 }],
+      }) + '\n```';
+      const result = RiaCardParser.parseMessage(raw, undefined, undefined, baseNow);
+      expect(result.card?.type).toBe('meal');
+      if (result.card?.type !== 'meal') throw new Error('Expected a meal card');
+      expect(result.card.data.items[0]).toMatchObject({ qty: 400, unit: 'ml', kcal: 320 });
+      expect(mealCardItemToFoodItem(result.card.data.items[0])).toMatchObject({ servingUnit: '400 ml', calories: 320 });
+    });
+
+    it('rejects implausible quantities instead of changing the amount while keeping nutrition totals', () => {
+      for (const [qty, unit] of [[5001, 'ml'], [21, 'servings'], [0, 'g']] as const) {
+        const raw = '```ria_action\n' + JSON.stringify({
+          type: 'propose_meal_log', slot: 'snack',
+          items: [{ name: 'Food', qty, unit, kcal: 320, protein: 8, carbs: 32, fat: 18 }],
+        }) + '\n```';
+        const result = RiaCardParser.parseMessage(raw, undefined, undefined, baseNow);
+        expect(result.card).toBeUndefined();
+        expect(result.cleanText).toContain('details need checking');
+      }
+    });
     it('parses a valid propose_meal_log action block and strips it from clean text', () => {
       const raw = `I've prepared your lunch log with 2 idlis and sambar.
 

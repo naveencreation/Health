@@ -38,6 +38,7 @@ jest.mock('@/features/movement/hooks/useMovement', () => ({
 const handlers = () => ({
   onOpenWater: jest.fn(),
   onOpenWeight: jest.fn(),
+  onOpenBmi: jest.fn(),
   onOpenSteps: jest.fn(),
   onEditGoal: jest.fn(),
 });
@@ -63,7 +64,8 @@ describe('TodayMetricGrid', () => {
     await fireEvent.press(getByTestId('today-tile-bmi'));
     await fireEvent.press(getByTestId('today-tile-steps'));
     expect(h.onOpenWater).toHaveBeenCalledTimes(1);
-    expect(h.onOpenWeight).toHaveBeenCalledTimes(2);
+    expect(h.onOpenWeight).toHaveBeenCalledTimes(1);
+    expect(h.onOpenBmi).toHaveBeenCalledTimes(1);
     expect(h.onOpenSteps).toHaveBeenCalledTimes(1);
     expect(h.onEditGoal).not.toHaveBeenCalled();
   });

@@ -2,17 +2,14 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Modal, StyleProp, ViewStyle } from 'react-native';
 import Svg, { Path, Rect, G } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
-import { IconSizes, ActionIcons } from '@/theme/icons';
 import { useHydration } from '../hooks/useHydration';
 import { WaterLogEntry } from '@/types';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { getBeverageName, getBeverageBg, countsTowardWater } from '../services/beverages';
 import { waterRowsForDay } from '../services/waterHistory';
-import { renderBeverageIconElement } from './beverageIcons';
+import { WaterTimelineRow, timelinePosition } from './WaterTimelineRow';
 import { WaterEntryEditSheet } from './WaterEntryEditSheet';
-import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
-import { formatTime12h, fmtInt } from '@/utils/format';
+import { fmtInt } from '@/utils/format';
 
 const EmptyClipboardIllustration: React.FC<{ title: string }> = ({ title }) => (
   <View style={styles.emptyContainer}>
@@ -81,40 +78,14 @@ export const WaterHistoryCard: React.FC<WaterHistoryCardProps> = ({ onViewAll, s
     [waterEntries, totalWaterMl, date]
   );
 
-  const [actionMenu, setActionMenu] = useState<{
-    entry: WaterLogEntry;
-    positionY: number;
-    positionX?: number;
-  } | null>(null);
-
   const [editingEntry, setEditingEntry] = useState<WaterLogEntry | null>(null);
 
   const [entryToDelete, setEntryToDelete] = useState<WaterLogEntry | null>(null);
-
-  const handleOpenActionMenu = (entry: WaterLogEntry, event?: any) => {
-    const y = event?.nativeEvent?.pageY || 350;
-    const x = event?.nativeEvent?.pageX;
-    setActionMenu({ entry, positionY: y, positionX: x });
-  };
-
-  const handleStartEdit = () => {
-    if (!actionMenu) return;
-    const entryToEdit = actionMenu.entry;
-    setActionMenu(null);
-    setEditingEntry(entryToEdit);
-  };
 
   const handleSaveEdit = (amountMl: number, beverageType: string) => {
     if (!editingEntry) return;
     updateWaterEntry(editingEntry.id, { amountMl, beverageType }, date);
     setEditingEntry(null);
-  };
-
-  const handlePromptDelete = () => {
-    if (!actionMenu) return;
-    const toDelete = actionMenu.entry;
-    setActionMenu(null);
-    setEntryToDelete(toDelete);
   };
 
   const handleConfirmDelete = () => {
@@ -125,18 +96,12 @@ export const WaterHistoryCard: React.FC<WaterHistoryCardProps> = ({ onViewAll, s
 
   const previewEntries = displayEntries.slice(0, 3);
   const hasEntries = displayEntries.length > 0;
+  const hasMore = displayEntries.length > 3;
 
   return (
-    <View style={[styles.card, style]}>
+    <View style={[styles.wrapper, style]}>
       <View style={styles.headerRow}>
-        <View style={styles.headerLeftRow}>
-          <Text style={styles.headerTitle}>History</Text>
-          {displayEntries.length > 0 && (
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>{displayEntries.length}</Text>
-            </View>
-          )}
-        </View>
+        <Text style={styles.headerTitle}>History</Text>
 
         <Pressable
           style={({ pressed }) => [styles.viewAllBtn, pressed && styles.btnPressed]}
@@ -145,78 +110,48 @@ export const WaterHistoryCard: React.FC<WaterHistoryCardProps> = ({ onViewAll, s
           accessibilityRole="button"
           accessibilityLabel="View all water history logs"
         >
-          <Text style={styles.viewAllText}>View All</Text>
-          <Ionicons name={ActionIcons.arrowForward} size={IconSizes.compact} color={Colors.water} />
+          <Text style={styles.viewAllText}>View all</Text>
+          <Ionicons name="chevron-forward" size={14} color={Colors.water} />
         </Pressable>
       </View>
-      <View style={styles.headerDivider} />
-      {!hasEntries ? (
-        <EmptyClipboardIllustration title="No water logged this day" />
-      ) : (
-        <View style={styles.listContainer}>
-          {previewEntries.map((entry, index) => {
-            const isFirst = index === 0;
-            return (
-              <View
+
+      {hasEntries ? (
+        <Text style={styles.subtitle}>
+          {`${fmtInt(totalWaterMl)} mL · ${displayEntries.length} ${
+            displayEntries.length === 1 ? 'drink' : 'drinks'
+          }`}
+        </Text>
+      ) : null}
+
+      <View style={styles.cardContainer}>
+        {!hasEntries ? (
+          <EmptyClipboardIllustration title="No water logged this day" />
+        ) : (
+          <View style={styles.listArea}>
+            {previewEntries.map((entry, index) => (
+              <WaterTimelineRow
                 key={entry.id || `entry_${index}`}
-                style={[styles.historyRow, !isFirst && styles.rowBorderTop]}
+                entry={entry}
+                position={timelinePosition(index, previewEntries.length, hasMore)}
+                onPressEdit={() => setEditingEntry(entry)}
+                onPressDelete={() => setEntryToDelete(entry)}
+              />
+            ))}
+
+            {hasMore ? (
+              <Pressable
+                style={({ pressed }) => [styles.showAllBtn, pressed && styles.btnPressed]}
+                onPress={onViewAll}
+                accessibilityRole="button"
+                accessibilityLabel={`View all ${displayEntries.length} water logs`}
               >
-                <View
-                  style={[
-                    styles.beverageIconBox,
-                    { backgroundColor: getBeverageBg(entry.beverageType) },
-                  ]}
-                >
-                  {renderBeverageIconElement(entry.beverageType, 18)}
-                </View>
-
-                <View style={styles.beverageInfo}>
-                  <Text style={styles.beverageName}>{getBeverageName(entry.beverageType)}</Text>
-                  <Text style={styles.beverageTime}>
-                    {formatTime12h(entry.loggedAt ?? new Date(), '08:00 AM')}
-                    {countsTowardWater(entry.beverageType) ? '' : " · Doesn't count toward water"}
-                  </Text>
-                </View>
-
-                <Text style={styles.beverageAmount}>{fmtInt(entry.amountMl)} mL</Text>
-
-                <Pressable
-                  style={({ pressed }) => [styles.menuTriggerBtn, pressed && styles.btnPressed]}
-                  onPress={e => handleOpenActionMenu(entry, e)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Options for ${entry.amountMl} mL entry`}
-                >
-                  <Ionicons name="ellipsis-vertical" size={16} color={Colors.textSecondary} />
-                </Pressable>
-              </View>
-            );
-          })}
-
-          {displayEntries.length > 3 && (
-            <Pressable
-              style={({ pressed }) => [styles.moreFooterBtn, pressed && styles.btnPressed]}
-              onPress={onViewAll}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel={`View all ${displayEntries.length} water logs`}
-            >
-              <Text style={styles.moreFooterText}>
-                +{displayEntries.length - 3} more{' '}
-                {displayEntries.length - 3 === 1 ? 'record' : 'records'}
-              </Text>
-            </Pressable>
-          )}
-        </View>
-      )}
-      <EntryActionPopover
-        look={ENTRY_POPOVER_LOOKS.water}
-        visible={!!actionMenu}
-        positionY={actionMenu?.positionY || 350}
-        positionX={actionMenu?.positionX}
-        onEdit={handleStartEdit}
-        onDelete={handlePromptDelete}
-        onClose={() => setActionMenu(null)}
-      />
+                <Text style={styles.showAllText}>{`Show all ${displayEntries.length}`}</Text>
+                <Ionicons name="chevron-forward" size={14} color={Colors.water} />
+              </Pressable>
+            ) : null}
+          </View>
+        )}
+      </View>
       <WaterEntryEditSheet
         entry={editingEntry}
         variant="card"
@@ -269,41 +204,19 @@ export const WaterHistoryCard: React.FC<WaterHistoryCardProps> = ({ onViewAll, s
 };
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: Colors.card,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    padding: 20,
+  wrapper: {
     marginHorizontal: 16,
-    borderWidth: 1,
-    borderColor: Colors.borderWhisper,
-    shadowOpacity: 0,
-    elevation: 0,
+    marginTop: 10,
   },
   headerRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  headerLeftRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  countBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    backgroundColor: Colors.waterTrack,
-  },
-  countBadgeText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 11,
-    color: Colors.water,
+    marginBottom: 6,
   },
   headerTitle: {
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 17,
+    fontSize: 18,
     color: Colors.textPrimary,
     letterSpacing: -0.3,
   },
@@ -319,11 +232,35 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.water,
   },
-  headerDivider: {
-    height: 1,
-    backgroundColor: Colors.surfaceInset,
-    marginTop: 12,
-    marginBottom: 6,
+  subtitle: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 13,
+    color: Colors.textMuted,
+    marginBottom: 10,
+  },
+  cardContainer: {
+    backgroundColor: Colors.card,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: Colors.borderWhisper,
+    elevation: 0,
+    overflow: 'hidden',
+  },
+  listArea: {
+    paddingVertical: 6,
+  },
+  showAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 44,
+    paddingLeft: 122,
+  },
+  showAllText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 13,
+    color: Colors.water,
   },
   emptyContainer: {
     alignItems: 'center',
@@ -336,69 +273,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textMuted,
     marginTop: 8,
-  },
-  listContainer: {
-    marginTop: 2,
-  },
-  historyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  rowBorderTop: {
-    borderTopWidth: 1,
-    borderTopColor: Colors.surfaceLow,
-  },
-  beverageIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  beverageInfo: {
-    flex: 1,
-  },
-  beverageName: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
-    color: Colors.textPrimary,
-  },
-  beverageTime: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 12,
-    color: Colors.textMuted,
-    marginTop: 1,
-  },
-  beverageAmount: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 14,
-    color: Colors.textPrimary,
-    marginRight: 8,
-  },
-  menuTriggerBtn: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: -10,
-  },
-  moreFooterBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    marginTop: 4,
-    borderTopWidth: 1,
-    borderTopColor: Colors.surfaceLow,
-    gap: 4,
-  },
-  moreFooterText: {
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 12,
-    color: Colors.textSecondary,
   },
   modalOverlay: {
     flex: 1,
@@ -419,88 +293,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 20,
     elevation: 10,
-  },
-  actionSheetHeader: {
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  actionEntryIconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
-  actionSheetTitle: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 17,
-    color: Colors.textPrimary,
-    textAlign: 'center',
-    marginBottom: 2,
-  },
-  actionSheetSubtitle: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 13,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-  },
-  actionMenuRowsContainer: {
-    backgroundColor: Colors.surfaceLow,
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    paddingVertical: 2,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: Colors.surfaceInset,
-  },
-  actionMenuRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-  },
-  actionMenuDivider: {
-    height: 1,
-    backgroundColor: Colors.surfaceInset,
-    marginHorizontal: 12,
-  },
-  editActionIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.waterTrack,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  deleteActionIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.dangerLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  actionMenuTextContainer: {
-    flex: 1,
-  },
-  actionMenuPrimaryText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
-    color: Colors.textPrimary,
-  },
-  deleteActionPrimaryText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
-    color: Colors.danger,
-  },
-  actionMenuSecondaryText: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 11,
-    color: Colors.textMuted,
-    marginTop: 1,
   },
   deleteConfirmHeader: {
     alignItems: 'center',

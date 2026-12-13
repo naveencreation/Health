@@ -8,7 +8,7 @@ import { ActionIcons } from '@/theme/icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { HeroWeightCard } from '../components/HeroWeightCard';
-import { BmiSection } from '../components/BmiSection';
+import { BmiSummaryRow } from '../components/BmiSummaryRow';
 import { WeightHistoryCard } from '../components/WeightHistoryCard';
 import type { WeightHistoryRow } from '../services/weightHistory';
 import { useUndoToast } from '@/hooks/useUndoToast';
@@ -19,6 +19,7 @@ import { useSubScreenStack } from '@/navigation/useSubScreenStack';
 import { useBackHandler } from '@/navigation/OverlayContext';
 import { WeightHistoryScreen } from './WeightHistoryScreen';
 import { WeightReportScreen } from './WeightReportScreen';
+import { BmiScreen } from './BmiScreen';
 import { useDailyLog, useGoals } from '@/context';
 import { kgToDisplay } from '@/utils/units';
 
@@ -40,8 +41,8 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
   const [isSettingsModalVisible, setIsSettingsModalVisible] = useState(false);
   const [editingItem, setEditingItem] = useState<WeightHistoryRow | null>(null);
 
-  // History and report slide over the tracker; back (hardware too) closes the top one first
-  const subScreens = useSubScreenStack<'history' | 'report'>();
+  // History, report and BMI slide over the tracker; back (hardware too) closes the top one first
+  const subScreens = useSubScreenStack<'history' | 'report' | 'bmi'>();
 
   const undo = useUndoToast<{ entry: WeightHistoryRow }>();
   const undoToast = undo.toast;
@@ -133,7 +134,7 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
           }}
         />
 
-        <BmiSection />
+        <BmiSummaryRow onPress={() => subScreens.open('bmi')} />
 
         <WeightHistoryCard
           onEditEntry={handleEditEntry}
@@ -164,6 +165,17 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
           zIndex={300}
         >
           <WeightReportScreen onBack={subScreens.close} />
+        </SlideInSubScreen>
+      )}
+
+      {subScreens.isOpen('bmi') && (
+        <SlideInSubScreen
+          isClosing={subScreens.closing === 'bmi'}
+          onClosed={() => subScreens.handleClosed('bmi')}
+          screenWidth={Math.min(screenWidth, 480)}
+          zIndex={200}
+        >
+          <BmiScreen onBack={subScreens.close} />
         </SlideInSubScreen>
       )}
 

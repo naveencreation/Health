@@ -39,7 +39,7 @@ export function weekendPattern(
     const dow = parseDateString(dateStr).getDay();
     (dow === 0 || dow === 6 ? weekend : weekday).push(value);
   });
-  if (weekday.length === 0 || weekend.length === 0) return null;
+  if (weekday.length < 3 || weekend.length < 2) return null;
   const avg = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
   const weekdayAvg = avg(weekday);
   const weekendAvg = avg(weekend);

@@ -1,6 +1,14 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { useBackHandler } from '@/navigation/OverlayContext';
-import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
+import {
+  StyleSheet,
+  View,
+  Text,
+  Pressable,
+  FlatList,
+  Platform,
+  GestureResponderEvent,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
@@ -13,13 +21,21 @@ import { Fonts } from '@/theme/typography';
 import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
 import { useUndoToast } from '@/hooks/useUndoToast';
 import {
-  groupWeightRowsByDate,
+  groupWeightRowsByMonth,
+  formatMonthKey,
+  type WeightMonthGroup,
   weightHistoryRows,
   type WeightHistoryRow,
 } from '../services/weightHistory';
 import { LogWeightModal } from '../modals/LogWeightModal';
 import { kgToDisplay } from '@/utils/units';
-import { formatDayHeader, formatTime12h, fmtSignedDelta } from '@/utils/format';
+import { WeightHistoryMonthSection } from '../components/WeightHistoryMonthSection';
+
+interface MonthItem extends WeightMonthGroup {
+  label: string;
+}
+
+const keyExtractor = (m: MonthItem) => m.monthKey;
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 
@@ -105,21 +121,38 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
     return true;
   });
 
-  const dateGroups = useMemo(
+  const monthGroups: MonthItem[] = useMemo(
     () =>
-      groupWeightRowsByDate(weightHistoryRows(dailyLogs, userGoals.startWeightKg)).map(group => ({
+      groupWeightRowsByMonth(weightHistoryRows(dailyLogs, userGoals.startWeightKg)).map(group => ({
         ...group,
-        headerTitle: formatDayHeader(group.dateStr),
+        label: formatMonthKey(group.monthKey),
       })),
     [dailyLogs, userGoals.startWeightKg]
   );
 
-  const handleOpenMenu = (entry: WeightHistoryRow, event: any) => {
-    // Open just below the kebab so the menu never covers the change badge
-    const y = (event?.nativeEvent?.pageY || 300) + 26;
+  const handleOpenMenu = useCallback((entry: WeightHistoryRow, event: GestureResponderEvent) => {
+    const y = event?.nativeEvent?.pageY || 300;
     const x = event?.nativeEvent?.pageX;
     setActiveMenu({ entry, positionY: y, positionX: x });
-  };
+  }, []);
+
+  const handleEdit = useCallback((entry: WeightHistoryRow) => setEditingEntry(entry), []);
+
+  const renderMonth = useCallback(
+    ({ item }: { item: MonthItem }) => (
+      <WeightHistoryMonthSection
+        monthKey={item.monthKey}
+        monthLabel={item.label}
+        unit={unit}
+        latestKg={item.latestKg}
+        changeKg={item.changeKg}
+        entries={item.entries}
+        onEdit={handleEdit}
+        onOpenMenu={handleOpenMenu}
+      />
+    ),
+    [unit, handleEdit, handleOpenMenu]
+  );
 
   const handleDelete = () => {
     if (!activeMenu) return;
@@ -141,12 +174,6 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
     undo.dismiss();
   };
 
-  const handleStartEdit = () => {
-    if (!activeMenu) return;
-    setEditingEntry(activeMenu.entry);
-    setActiveMenu(null);
-  };
-
   return (
     <View style={[styles.rootContainer, { paddingTop: 6 }]}>
       <View style={styles.headerContainer}>
@@ -165,7 +192,7 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
 
           <View style={styles.headerTitleContainer}>
             <Text style={styles.headerTitle} numberOfLines={1}>
-              Weight History
+              Weight history
             </Text>
           </View>
 
@@ -197,115 +224,27 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
         </View>
       </View>
 
-      <ScrollView
+      <FlatList
         style={styles.scrollArea}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 24 }]}
         showsVerticalScrollIndicator={false}
-      >
-        {dateGroups.length === 0 ? (
+        data={monthGroups}
+        keyExtractor={keyExtractor}
+        renderItem={renderMonth}
+        ListEmptyComponent={
           <EmptyWeightHistoryIllustration onAdd={() => setIsAddModalVisible(true)} />
-        ) : (
-          dateGroups.map(group => (
-            <View key={`group_${group.dateStr}`} style={styles.groupSection}>
-              <Text style={styles.groupHeaderTitle}>{group.headerTitle}</Text>
-
-              <View style={styles.groupCard}>
-                {group.entries.map((entry, idx) => {
-                  const isFirst = idx === 0;
-                  const displayWeight = toDisplay(entry.weightKg).toFixed(1);
-                  const isZero = Math.abs(entry.deltaKg) < 0.05;
-                  const isGain = !isZero && entry.deltaKg > 0;
-                  const timeString = formatTime12h(entry.loggedAt);
-
-                  return (
-                    <View
-                      key={entry.id || `entry_${group.dateStr}_${idx}`}
-                      style={[styles.entryRow, !isFirst && styles.rowBorderTop]}
-                    >
-                      <View style={styles.scaleIconBox}>
-                        <Ionicons
-                          name="scale-outline"
-                          size={IconSizes.standard}
-                          color={Colors.weight}
-                        />
-                      </View>
-
-                      <View style={styles.infoCol}>
-                        <View style={styles.weightRow}>
-                          <Text style={styles.weightText}>
-                            {displayWeight} {unit}
-                          </Text>
-                          {timeString ? <Text style={styles.timeText}>• {timeString}</Text> : null}
-                        </View>
-                        {entry.note ? (
-                          <View style={styles.tagPill}>
-                            <Text style={styles.tagPillText} numberOfLines={1}>
-                              {entry.note}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
-
-                      {entry.isFirstEver ? (
-                        <Text style={styles.firstWeighInText}>First weigh-in</Text>
-                      ) : (
-                        <View style={styles.deltaBadge}>
-                          <View
-                            style={[
-                              styles.deltaIconCircle,
-                              isGain && styles.deltaIconCircleGain,
-                              isZero && styles.deltaIconCircleZero,
-                            ]}
-                          >
-                            <Ionicons
-                              name={isZero ? 'remove' : isGain ? 'chevron-up' : 'chevron-down'}
-                              size={11}
-                              color={Colors.onPrimary}
-                            />
-                          </View>
-                          <Text
-                            style={[
-                              styles.deltaText,
-                              isGain && styles.deltaTextGain,
-                              isZero && styles.deltaTextZero,
-                            ]}
-                          >
-                            {fmtSignedDelta(toDisplay(entry.deltaKg), unit)}
-                          </Text>
-                        </View>
-                      )}
-
-                      <Pressable
-                        style={({ pressed }) => [
-                          styles.menuTriggerBtn,
-                          pressed && styles.btnPressed,
-                        ]}
-                        onPress={e => handleOpenMenu(entry, e)}
-                        hitSlop={HIT_SLOP_10}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Options for ${displayWeight} ${unit} entry`}
-                      >
-                        <Ionicons
-                          name={ActionIcons.moreVertical}
-                          size={IconSizes.secondary}
-                          color={Colors.textSecondary}
-                        />
-                      </Pressable>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-          ))
-        )}
-      </ScrollView>
+        }
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
+      />
 
       <EntryActionPopover
         look={ENTRY_POPOVER_LOOKS.weight}
         visible={!!activeMenu}
         positionY={activeMenu?.positionY || 300}
         positionX={activeMenu?.positionX}
-        onEdit={handleStartEdit}
         onDelete={handleDelete}
         onClose={() => setActiveMenu(null)}
       />
@@ -433,122 +372,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingTop: 8,
-  },
-  groupSection: {
-    marginBottom: 16,
-  },
-  groupHeaderTitle: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
-    color: Colors.textMuted,
-    paddingHorizontal: 20,
-    marginBottom: 8,
-  },
-  groupCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    marginHorizontal: 16,
-    paddingHorizontal: 18,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: Colors.borderWhisper,
-    elevation: 0,
-    shadowOpacity: 0,
-  },
-  entryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  rowBorderTop: {
-    borderTopWidth: 1,
-    borderTopColor: Colors.surfaceLow,
-  },
-  scaleIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    backgroundColor: Colors.weightLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  infoCol: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  weightRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-  },
-  weightText: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 16,
-    color: Colors.textPrimary,
-    letterSpacing: -0.3,
-  },
-  timeText: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 12,
-    color: Colors.textMuted,
-  },
-  tagPill: {
-    alignSelf: 'flex-start',
-    backgroundColor: Colors.surfaceInset,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-    marginTop: 4,
-  },
-  tagPillText: {
-    fontSize: 11,
-    fontFamily: Fonts.urbanist.medium,
-    color: Colors.textSlate600,
-  },
-  firstWeighInText: {
-    fontSize: 12,
-    fontFamily: Fonts.urbanist.medium,
-    color: Colors.textSecondary,
-    marginRight: 4,
-  },
-  deltaBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginRight: 4,
-  },
-  deltaIconCircle: {
-    width: 17,
-    height: 17,
-    borderRadius: 8.5,
-    backgroundColor: Colors.weightLoss,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deltaIconCircleGain: {
-    backgroundColor: Colors.weight,
-  },
-  deltaIconCircleZero: {
-    backgroundColor: Colors.textMuted,
-  },
-  deltaText: {
-    fontSize: 13,
-    fontFamily: Fonts.urbanist.semiBold,
-    color: Colors.weightLoss,
-  },
-  deltaTextGain: {
-    color: Colors.weight,
-  },
-  deltaTextZero: {
-    color: Colors.textSecondary,
-  },
-  menuTriggerBtn: {
-    padding: 6,
-    marginLeft: 4,
+    paddingTop: 12,
+    paddingHorizontal: 16,
   },
   emptyContainer: {
     alignItems: 'center',

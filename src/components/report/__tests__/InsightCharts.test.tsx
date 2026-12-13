@@ -2,7 +2,7 @@ import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
 
 import {
-  StackedMacroChart,
+  CalorieBarChart,
   GoalBarChart,
   WaterAreaChart,
   TrendLineChart,
@@ -11,6 +11,7 @@ import {
 } from '../InsightCharts';
 import { RadarChart } from '../RadarChart';
 import { MacroDonut } from '../MacroDonut';
+import { buildCalorieMacroTooltip } from '../InsightMetricChart';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 
@@ -59,20 +60,11 @@ describe('Insight charts', () => {
     expect(screen.getByLabelText('day 2').props.accessibilityState.selected).toBe(true);
   });
 
-  it('draws the stacked calorie chart with zone, legend and a macro tooltip', async () => {
+  it('draws logged calorie bars with the target zone and selected-day tooltip', async () => {
     const screen = await render(
-      <StackedMacroChart
+      <CalorieBarChart
         {...shared(7)}
         totals={[1790, 2110, 1820, 1690, 1240, 0, 0]}
-        macroKcal={[
-          { protein: 400, carbs: 900, fat: 500 },
-          null,
-          { protein: 473, carbs: 837, fat: 510 },
-          null,
-          null,
-          null,
-          null,
-        ]}
         goal={1850}
       />
     );
@@ -80,9 +72,15 @@ describe('Insight charts', () => {
     expect(drawn(screen, 'YOUR ZONE')).toBe(true);
     expect(drawn(screen, 'Wed, 18 Nov')).toBe(true);
     expect(drawn(screen, 'Total')).toBe(true);
-    expect(screen.getByText('Protein')).toBeTruthy();
-    expect(screen.getByText('Carbs')).toBeTruthy();
-    expect(screen.getByText('Fat')).toBeTruthy();
+    expect(screen.queryByText('Protein')).toBeNull();
+  });
+
+  it('does not rescale estimated macro energy to match a different logged total', () => {
+    const tooltip = buildCalorieMacroTooltip('Monday', 920, { protein: 80, carbs: 160, fat: 90 });
+    expect(tooltip?.rows.map(row => row.value)).toEqual(['80 kcal', '160 kcal', '90 kcal']);
+    expect(tooltip?.total).toBe('920 kcal');
+    expect(tooltip?.totalLabel).toBe('Logged');
+    expect(buildCalorieMacroTooltip('Monday', 920, null)).toBeNull();
   });
 
   it('labels step bars and the goal line', async () => {

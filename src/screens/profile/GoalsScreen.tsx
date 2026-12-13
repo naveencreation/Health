@@ -38,6 +38,12 @@ import { ATWATER, balancedCarbsG, macroKcal } from '@/services/domain/nutritionM
 
 type ActivityLevelKey = NonNullable<UserGoals['activityLevel']>;
 const ACTIVITY_OPTIONS = Object.keys(ACTIVITY_LABELS) as ActivityLevelKey[];
+const ACTIVITY_DESCRIPTIONS: Record<ActivityLevelKey, string> = {
+  sedentary: 'Mostly sitting, with little exercise.',
+  lightly_active: 'Some movement or light exercise.',
+  moderately_active: 'Regular movement or exercise.',
+  very_active: 'Lots of movement or frequent intense exercise.',
+};
 
 interface GoalsScreenProps {
   onBack: () => void;
@@ -251,7 +257,10 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.sectionHeader}>Goal</Text>
+        <View style={styles.goalHeading}>
+          <Text style={[styles.sectionHeader, styles.goalTitle]}>Choose your goal</Text>
+          <Text style={styles.goalHint}>We’ll suggest calorie and nutrition targets.</Text>
+        </View>
         {teenNotice && (
           <View style={styles.teenNoticeContainer}>
             <Ionicons name="information-circle" size={16} color={Colors.textSecondary} />
@@ -275,6 +284,8 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
                 : `Fat loss preset, ${presets.lose_weight.dailyCalorieBudget} kilocalories`
             }
           >
+            {activePreset === 'lose_weight' && <Ionicons name="checkmark-circle" size={16} color={Colors.primaryDark} style={styles.presetCheck} />}
+            <View style={styles.presetHeading}>
             <View style={[styles.presetIconBox, styles.presetIconFatLoss]}>
               <Ionicons
                 name={isTeen ? 'lock-closed' : 'flame'}
@@ -285,6 +296,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             <Text style={[styles.presetName, isTeen ? styles.presetTextDisabled : null]}>
               Lose weight
             </Text>
+            </View>
             <Text style={styles.presetMeta}>
               {isTeen
                 ? 'Locked'
@@ -303,10 +315,13 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             accessibilityState={{ checked: activePreset === 'gain_muscle' }}
             accessibilityLabel={`Muscle gain preset, ${presets.gain_muscle.dailyCalorieBudget} kilocalories`}
           >
+            {activePreset === 'gain_muscle' && <Ionicons name="checkmark-circle" size={16} color={Colors.primaryDark} style={styles.presetCheck} />}
+            <View style={styles.presetHeading}>
             <View style={[styles.presetIconBox, styles.presetIconMuscle]}>
               <Ionicons name="barbell" size={16} color={Colors.primaryDark} />
             </View>
             <Text style={styles.presetName}>Build muscle</Text>
+            </View>
             <Text style={styles.presetMeta}>
               {`${presets.gain_muscle.dailyCalorieBudget.toLocaleString()} kcal`}
             </Text>
@@ -323,10 +338,13 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             accessibilityState={{ checked: activePreset === 'maintain' }}
             accessibilityLabel={`Maintenance preset, ${presets.maintain.dailyCalorieBudget} kilocalories`}
           >
+            {activePreset === 'maintain' && <Ionicons name="checkmark-circle" size={16} color={Colors.primaryDark} style={styles.presetCheck} />}
+            <View style={styles.presetHeading}>
             <View style={[styles.presetIconBox, styles.presetIconMaintain]}>
               <Ionicons name="shield-checkmark" size={16} color={Colors.textSlate700} />
             </View>
             <Text style={styles.presetName}>Maintain</Text>
+            </View>
             <Text style={styles.presetMeta}>
               {`${presets.maintain.dailyCalorieBudget.toLocaleString()} kcal`}
             </Text>
@@ -384,15 +402,17 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
           ) : null}
         </View>
 
-        <Text style={styles.sectionHeader}>Daily nutrition</Text>
+        <View style={styles.goalHeading}>
+          <Text style={[styles.sectionHeader, styles.goalTitle]}>Daily nutrition</Text>
+          <Text style={styles.goalHint}>Your nutrition targets for each day.</Text>
+        </View>
         <View style={styles.inputCard}>
           <View style={styles.fieldRow}>
             <View style={styles.fieldIconContainer}>
               <Ionicons name="flame-outline" size={18} color={Colors.primary} />
             </View>
             <View style={styles.fieldLabelContainer}>
-              <Text style={styles.fieldLabel}>Daily Calorie Budget</Text>
-              <Text style={styles.fieldSub}>Baseline daily target</Text>
+              <Text style={styles.fieldLabel}>Daily calories</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -418,7 +438,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Protein</Text>
-              <Text style={styles.fieldSub}>4 kcal / gram</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -444,7 +463,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Carbohydrates</Text>
-              <Text style={styles.fieldSub}>4 kcal / gram</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -469,8 +487,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
               <Ionicons name="leaf-outline" size={18} color={Colors.fat} />
             </View>
             <View style={styles.fieldLabelContainer}>
-              <Text style={styles.fieldLabel}>Dietary Fat</Text>
-              <Text style={styles.fieldSub}>9 kcal / gram</Text>
+              <Text style={styles.fieldLabel}>Fat</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -496,7 +513,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Fibre</Text>
-              <Text style={styles.fieldSub}>Gut health & fullness</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -515,11 +531,11 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
           {fieldError('fiber')}
         </View>
 
-        <Text style={styles.sectionHeader}>Activity</Text>
+        <Text style={[styles.sectionHeader, styles.sectionBreak]}>Activity</Text>
         <View style={styles.inputCard}>
           <View style={styles.activityBlock} accessibilityRole="radiogroup">
             <Text style={styles.fieldLabel}>Activity level</Text>
-            <Text style={styles.fieldSub}>How active you are on a normal day</Text>
+            <Text style={styles.fieldSub}>Helps estimate your suggested calories.</Text>
             <View style={styles.activityOptions}>
               {ACTIVITY_OPTIONS.map(level => (
                 <Pressable
@@ -544,6 +560,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
                 </Pressable>
               ))}
             </View>
+            <Text style={styles.activityDescription}>{ACTIVITY_DESCRIPTIONS[activity]}</Text>
             {activityHint ? (
               <Text style={styles.fieldSub}>
                 Your calorie budget didn&apos;t change. Tap a plan above to update it.
@@ -559,7 +576,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Water Intake</Text>
-              <Text style={styles.fieldSub}>Daily hydration target</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -585,7 +601,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Daily Steps</Text>
-              <Text style={styles.fieldSub}>Your daily step goal</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -604,7 +619,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
           {fieldError('steps')}
         </View>
 
-        <Text style={styles.sectionHeader}>Body</Text>
+        <Text style={[styles.sectionHeader, styles.sectionBreak]}>Body</Text>
         <View style={styles.inputCard}>
           <View style={styles.fieldRow}>
             <View style={styles.fieldIconContainer}>
@@ -612,7 +627,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Current Weight</Text>
-              <Text style={styles.fieldSub}>Your plan&apos;s weight, used for calories</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -654,7 +668,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Target Goal Weight</Text>
-              <Text style={styles.fieldSub}>Where you want to get to</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -680,7 +693,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Height</Text>
-              <Text style={styles.fieldSub}>Used to work out your calories</Text>
             </View>
             <TextInput
               style={styles.fieldInput}
@@ -734,7 +746,9 @@ const styles = StyleSheet.create({
   activityOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   activityOption: {
     minHeight: 44,
-    paddingHorizontal: 14,
+    flexBasis: '48%',
+    flexGrow: 1,
+    paddingHorizontal: 8,
     borderRadius: 10,
     borderCurve: 'continuous',
     alignItems: 'center',
@@ -750,6 +764,7 @@ const styles = StyleSheet.create({
     color: Colors.textSlate700,
   },
   activityOptionTextActive: { color: Colors.primaryDark },
+  activityDescription: { fontFamily: Fonts.urbanist.medium, fontSize: 13, color: Colors.textSecondary, marginTop: 8 },
   btnPressed: {
     opacity: 0.88,
     transform: [{ scale: 0.97 }],
@@ -764,6 +779,10 @@ const styles = StyleSheet.create({
     paddingBottom: 48,
     gap: 16,
   },
+  sectionBreak: { marginTop: 12 },
+  goalHeading: { gap: 4 },
+  goalTitle: { marginBottom: 0 },
+  goalHint: { paddingHorizontal: 4, fontFamily: Fonts.urbanist.regular, fontSize: 13, color: Colors.textSecondary },
   sectionHeader: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13,
@@ -780,24 +799,28 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
-    padding: 12,
+    minHeight: 76,
+    paddingHorizontal: 5,
+    paddingVertical: 12,
+    justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
     borderColor: Colors.borderWhisper,
     shadowOpacity: 0,
     elevation: 0,
   },
+  presetCheck: { position: 'absolute', top: 5, right: 5 },
+  presetHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, width: '100%' },
   presetCardActive: {
     borderColor: Colors.primary,
     backgroundColor: Colors.primaryLight,
   },
   presetIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 20,
+    height: 22,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6,
   },
   presetIconFatLoss: {
     backgroundColor: Colors.fatLight,
@@ -810,8 +833,10 @@ const styles = StyleSheet.create({
   },
   presetName: {
     fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
+    fontSize: 12,
     color: Colors.textPrimary,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   presetMeta: {
     fontFamily: Fonts.urbanist.medium,
@@ -820,14 +845,8 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   macroSplitCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    padding: 16,
-    borderWidth: 1,
-    borderColor: Colors.borderWhisper,
-    shadowOpacity: 0,
-    elevation: 0,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
     gap: 12,
   },
   macroSplitTop: {
@@ -957,7 +976,8 @@ const styles = StyleSheet.create({
   weighInHint: {
     minHeight: 44,
     justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingLeft: 46,
+    marginTop: -8,
   },
   weighInHintText: {
     fontFamily: Fonts.urbanist.medium,

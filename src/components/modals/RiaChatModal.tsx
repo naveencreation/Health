@@ -9,6 +9,7 @@ import {
   Keyboard,
   KeyboardAvoidingView as NativeKeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { KeyboardAvoidingView as ControlledKeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -191,6 +192,8 @@ const RiaChatModalComponent: React.FC<{
   onSheetOpenChange?: (open: boolean) => void;
 }> = ({ onComposerFocusChange, onSheetOpenChange }) => {
   const reducedMotion = useMotionPreference();
+  const { height: windowHeight, fontScale = 1 } = useWindowDimensions();
+  const compactWelcome = windowHeight < 800;
   const selectedTotals = useDailyLog();
   const { userGoals } = useGoals();
   const chat = useRiaChat();
@@ -289,6 +292,7 @@ const RiaChatModalComponent: React.FC<{
   const overlay = useOptionalOverlay();
   const activeOverlay = overlay?.activeModal ?? null;
   const onOpenBYOKSetup = useCallback(() => overlay?.openModal({ type: 'byokSetup' }), [overlay]);
+  const onOpenKeyInstructions = useCallback(() => overlay?.openModal({ type: 'byokSetup', initialView: 'instructions' }), [overlay]);
   useEffect(() => {
     if (activeOverlay === null) refreshKeyStatus();
   }, [activeOverlay, refreshKeyStatus]);
@@ -424,7 +428,7 @@ const RiaChatModalComponent: React.FC<{
             <Pressable
               accessibilityRole="button"
               onPress={refreshKeyStatus}
-              style={styles.primaryBtn}
+              style={[styles.primaryBtn, styles.setupPrimaryBtn]}
               accessibilityLabel="Try again"
             >
               <Text style={styles.primaryBtnText}>Try again</Text>
@@ -447,18 +451,22 @@ const RiaChatModalComponent: React.FC<{
     return (
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={styles.connectContent}
+        contentContainerStyle={[styles.connectContent, compactWelcome && styles.connectContentCompact]}
         showsVerticalScrollIndicator={false}
       >
-        <Image source={RIA_AVATAR} style={styles.connectAvatar} contentFit="contain" />
-        <Text style={styles.connectTitle} accessibilityRole="header" maxFontSizeMultiplier={1.3}>
-          Meet Nomzo, your health coach
-        </Text>
-        <Text style={styles.connectBody}>
-          Nomzo knows your goals and what you ate today, so its answers fit your day.
-        </Text>
+        <View style={styles.welcomeHero}>
+          <View style={[styles.welcomeAvatarWrap, compactWelcome && styles.welcomeAvatarWrapCompact]}>
+            <Image source={RIA_AVATAR} style={[styles.welcomeAvatar, compactWelcome && styles.welcomeAvatarCompact]} contentFit="contain" />
+          </View>
+          <Text style={styles.connectTitle} accessibilityRole="header">
+            Meet Nomzo
+          </Text>
+          <Text style={[styles.connectBody, styles.welcomeBody]}>
+            A little help with food, guided by your goals and your day.
+          </Text>
+        </View>
 
-        <View style={styles.featureList}>
+        <View style={[styles.featureList, compactWelcome && styles.featureListCompact]}>
           {RIA_FEATURES.map(feature => (
             <View key={feature.title} style={styles.featureRow}>
               <View style={styles.featureIcon}>
@@ -472,25 +480,34 @@ const RiaChatModalComponent: React.FC<{
           ))}
         </View>
 
-        <View style={styles.connectSpacer} />
-        <View style={styles.connectCard}>
-          <Text style={styles.connectCardTitle}>Connect Gemini to start</Text>
-          <Text style={styles.connectCardBody}>
-            Nomzo runs on Google Gemini with your own API key. It&apos;s free and needs a Google
-            account. Setup takes about a minute.
-          </Text>
+        <View style={[styles.connectSpacer, compactWelcome && styles.connectSpacerCompact]} />
+        <View style={[styles.connectCard, compactWelcome && styles.connectCardCompact]}>
+          <View style={styles.connectCardHeading}>
+            <View style={styles.connectSparkle}><Ionicons name="sparkles-outline" size={19} color={Colors.primaryDark} /></View>
+            <View style={styles.connectCardCopy}>
+              <Text style={styles.connectCardTitle}>Set up your AI connection</Text>
+              <Text style={styles.connectCardBody}>A key is a private code from Google that connects Nomzo to Gemini. Create or paste one in the next step.</Text>
+            </View>
+          </View>
           <Pressable
-            style={({ pressed }) => [styles.primaryBtn, pressed ? styles.primaryBtnPressed : null]}
+            style={({ pressed }) => [styles.primaryBtn, styles.setupPrimaryBtn, pressed ? styles.primaryBtnPressed : null]}
             onPress={onOpenBYOKSetup}
             accessibilityRole="button"
-            accessibilityLabel="Connect Gemini"
+            accessibilityLabel="Set up Gemini"
+            accessibilityHint="Opens a screen to create or paste your Gemini API key"
           >
-            <Text style={styles.primaryBtnText}>Connect Gemini</Text>
+            <Text style={styles.primaryBtnText}>Set up Gemini</Text>
           </Pressable>
           <View style={styles.keyNote}>
             <Ionicons name="lock-closed-outline" size={14} color={Colors.textSecondary} />
-            <Text style={styles.keyNoteText}>Your key is stored only on this device.</Text>
+            <Text style={styles.keyNoteText}>
+              {Platform.OS === 'web' ? 'Your key stays in this browser and connects to Google.' : 'Your key is stored securely on this device and connects to Google.'}
+            </Text>
           </View>
+          <Pressable onPress={onOpenKeyInstructions} accessibilityRole="button" accessibilityLabel="Learn how to get a Gemini API key" accessibilityHint="Opens step-by-step instructions" style={styles.keyHelp}>
+            <Text style={styles.keyHelpText}>How to get a key</Text>
+            <Ionicons name="arrow-forward" size={15} color={Colors.primaryDeep} />
+          </Pressable>
         </View>
       </ScrollView>
     );
@@ -545,12 +562,12 @@ const RiaChatModalComponent: React.FC<{
           >
             <Ionicons name="today-outline" size={16} color={Colors.textSecondary} />
             <Text style={styles.todayStripLabel}>Today</Text>
-            <Text style={styles.todayStripText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+            <Text style={styles.todayStripText}>
               <Text style={styles.todayStripValue}>{caloriesLeft}</Text> kcal{' '}
               {isOver ? 'over' : 'left'}
             </Text>
             <View style={styles.todayStripDivider} />
-            <Text style={styles.todayStripText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+            <Text style={styles.todayStripText}>
               Protein <Text style={styles.todayStripValue}>{Math.round(totalProtein)}</Text>/
               {proteinTarget} g
             </Text>
@@ -560,6 +577,7 @@ const RiaChatModalComponent: React.FC<{
         <View style={styles.timelineShell}>
           <ScrollView
             ref={scrollViewRef}
+            testID="nomzo-timeline"
             style={styles.flex}
             contentContainerStyle={isNewChat ? styles.newChatContent : styles.chatContent}
             showsVerticalScrollIndicator={false}
@@ -747,7 +765,7 @@ const RiaChatModalComponent: React.FC<{
         ) : null}
 
         {/* Follow-up suggestions (the new-chat view has its own starters) */}
-        {!isNewChat && !isStreaming && inputQuery.length === 0 ? (
+        {!isNewChat && !isStreaming && inputQuery.length === 0 && !isInputFocused && !showScrollToLatest ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -777,16 +795,16 @@ const RiaChatModalComponent: React.FC<{
             style={[styles.composerSurface, isInputFocused ? styles.composerSurfaceFocused : null]}
           >
             <TextInput
-              style={styles.textInput}
+              style={[styles.textInput, { maxHeight: Math.min(200, 120 * fontScale) }]}
               placeholder="Ask Nomzo or log a meal"
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={Colors.textSlate600}
               value={inputQuery}
               onChangeText={setInputQuery}
               onSubmitEditing={() => handleSendMessage()}
               submitBehavior="submit"
               returnKeyType="send"
               multiline
-              maxFontSizeMultiplier={1.3}
+              maxFontSizeMultiplier={0}
               selectionColor={Colors.primary}
               cursorColor={Colors.primaryDeep}
               textAlignVertical="center"
@@ -968,7 +986,6 @@ const RiaChatModalComponent: React.FC<{
                         event.stopPropagation();
                         setConversationActionTarget(conversation);
                       }}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       accessibilityRole="button"
                       accessibilityLabel={`Manage conversation ${conversation.title}`}
                     >
@@ -1088,18 +1105,25 @@ const styles = StyleSheet.create({
     paddingTop: 28,
     paddingBottom: 20,
   },
+  connectContentCompact: { paddingTop: 14, paddingBottom: 12 },
   connectAvatar: {
     width: 64,
     height: 64,
     marginBottom: 16,
   },
+  welcomeHero: { alignItems: 'center', paddingTop: 4 },
+  welcomeAvatarWrap: { width: 88, height: 88, borderRadius: 44, backgroundColor: Colors.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
+  welcomeAvatar: { width: 66, height: 66 },
+  welcomeAvatarWrapCompact: { width: 66, height: 66, borderRadius: 33, marginBottom: 10 },
+  welcomeAvatarCompact: { width: 50, height: 50 },
   connectTitle: {
     fontFamily: Fonts.urbanist.extraBold,
     fontSize: 30,
     lineHeight: 36,
     letterSpacing: -0.7,
     color: Colors.textPrimary,
-    marginBottom: 10,
+    marginBottom: 8,
+    textAlign: 'center',
   },
   connectBody: {
     fontFamily: Fonts.urbanist.medium,
@@ -1107,10 +1131,12 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: Colors.textSlate600,
   },
+  welcomeBody: { textAlign: 'center', maxWidth: 320 },
   featureList: {
-    marginTop: 24,
-    gap: 18,
+    marginTop: 28,
+    gap: 16,
   },
+  featureListCompact: { marginTop: 16, gap: 10 },
   featureRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -1121,9 +1147,7 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 10,
     borderCurve: 'continuous',
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
+    backgroundColor: Colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1141,22 +1165,27 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.medium,
     fontSize: 14,
     lineHeight: 20,
-    color: Colors.textSecondary,
+    color: Colors.textSlate600,
   },
   // Pushes the connect card to the bottom on tall screens, keeps a gap on short ones
   connectSpacer: {
     flexGrow: 1,
     minHeight: 28,
   },
+  connectSpacerCompact: { minHeight: 12 },
+  connectCardCompact: { padding: 14, gap: 9 },
   connectCard: {
     backgroundColor: Colors.card,
-    borderRadius: 10,
+    borderRadius: 16,
     borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
-    padding: 16,
-    gap: 12,
+    padding: 18,
+    gap: 14,
   },
+  connectCardHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  connectSparkle: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primaryLight },
+  connectCardCopy: { flex: 1, gap: 2 },
   connectCardTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 17,
@@ -1177,6 +1206,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  setupPrimaryBtn: { backgroundColor: Colors.primaryDeep },
+  keyHelp: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  keyHelpText: { fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.primaryDeep },
   primaryBtnPressed: {
     opacity: 0.9,
     transform: [{ scale: 0.985 }],
@@ -1192,9 +1224,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   keyNoteText: {
+    flex: 1,
     fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
-    color: Colors.textSecondary,
+    lineHeight: 19,
+    color: Colors.textSlate600,
   },
   header: {
     flexDirection: 'row',
@@ -1226,9 +1260,9 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   headerActionBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderCurve: 'continuous',
     backgroundColor: Colors.card,
     borderWidth: 1,
@@ -1243,17 +1277,18 @@ const styles = StyleSheet.create({
   },
   todayStripLabel: {
     fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 12,
-    color: Colors.textSecondary,
+    fontSize: 13,
+    color: Colors.textSlate600,
   },
   todayStrip: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 10,
     marginHorizontal: 16,
     marginBottom: 4,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 7,
     backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
@@ -1364,7 +1399,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   seeAllBtn: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
     paddingLeft: 12,
   },
@@ -1501,7 +1536,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     borderRadius: 10,
     borderCurve: 'continuous',
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.primaryDeep,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 0,
@@ -1525,10 +1560,10 @@ const styles = StyleSheet.create({
   },
   timestamp: {
     fontFamily: Fonts.urbanist.regular,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 17,
     marginTop: 4,
-    color: Colors.textSecondary,
+    color: Colors.textSlate600,
   },
   timestampRia: {
     marginLeft: 4,
@@ -1558,9 +1593,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 12,
     bottom: 16,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderCurve: 'continuous',
     backgroundColor: Colors.card,
     borderWidth: 1,
@@ -1581,7 +1616,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 36,
+    minHeight: 48,
     paddingHorizontal: 14,
     backgroundColor: Colors.card,
     borderWidth: 1,
@@ -1605,7 +1640,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   quickChip: {
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: 14,
     justifyContent: 'center',
     backgroundColor: Colors.card,
@@ -1651,7 +1686,6 @@ const styles = StyleSheet.create({
   textInput: {
     flex: 1,
     minHeight: 44,
-    maxHeight: 120,
     paddingHorizontal: 0,
     paddingVertical: Platform.OS === 'ios' ? 12 : 10,
     fontFamily: Fonts.urbanist.medium,
@@ -1667,9 +1701,9 @@ const styles = StyleSheet.create({
       : {}),
   },
   sendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderCurve: 'continuous',
     backgroundColor: Colors.surfaceContainer,
     alignItems: 'center',
@@ -1732,7 +1766,7 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   confirmCancel: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 11,
   },
@@ -1742,12 +1776,12 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   confirmPrimary: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 14,
     borderRadius: 10,
     borderCurve: 'continuous',
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.primaryDeep,
   },
   confirmPrimaryText: {
     fontFamily: Fonts.urbanist.semiBold,
@@ -1794,7 +1828,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   historyTab: {
-    minHeight: 30,
+    minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 11,
     borderRadius: 15,
@@ -1814,7 +1848,7 @@ const styles = StyleSheet.create({
   historySearchField: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 38,
+    minHeight: 48,
     marginTop: 8,
     paddingHorizontal: 10,
     gap: 7,
@@ -1826,7 +1860,7 @@ const styles = StyleSheet.create({
   },
   historySearchInput: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 48,
     paddingVertical: 0,
     fontFamily: Fonts.urbanist.regular,
     fontSize: 12,
@@ -1834,9 +1868,9 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
   },
   historyClose: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderCurve: 'continuous',
     backgroundColor: Colors.surfaceLow,
     alignItems: 'center',
@@ -1888,9 +1922,9 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
   },
   historyItemMenu: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1945,7 +1979,7 @@ const styles = StyleSheet.create({
   historyActionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 42,
+    minHeight: 48,
     gap: 10,
     paddingHorizontal: 4,
   },
@@ -1967,7 +2001,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   historyDeleteButton: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 14,
     borderRadius: 10,
@@ -1976,7 +2010,7 @@ const styles = StyleSheet.create({
   },
   historyActionCancel: {
     alignItems: 'center',
-    minHeight: 38,
+    minHeight: 48,
     justifyContent: 'center',
     marginTop: 4,
     borderTopWidth: 1,

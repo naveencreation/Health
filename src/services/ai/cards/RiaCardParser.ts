@@ -48,6 +48,10 @@ export class RiaCardParser {
     const actionType = String(raw.type || raw.action || '').toLowerCase();
     const card = findCardSpec(actionType)?.build(raw, { currentLog, userGoals, now });
 
+    if (actionType === 'propose_meal_log' && !card) {
+      return { cleanText: "I couldn't prepare this meal because the details need checking. Please send the food and quantity again." };
+    }
+
     return { cleanText, card: card || undefined };
   }
 }

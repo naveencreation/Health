@@ -3,13 +3,15 @@ import type { TrainingHubRoute } from '@/types/training';
 
 export type ActiveModal =
   | { type: 'foodLog'; initialMeal?: MealType; prefillBarcode?: string }
+  | { type: 'foodDetail'; itemId: string; date: string }
   | { type: 'foodVision'; initialMeal?: MealType }
   | { type: 'barcodeScanner'; initialMeal?: MealType }
-  | { type: 'byokSetup' }
+  | { type: 'byokSetup'; initialView?: 'instructions' }
   | { type: 'notifications' }
   | { type: 'avatarPicker' }
   | { type: 'waterTracker' }
   | { type: 'weightTracker' }
+  | { type: 'bmi' }
   | { type: 'stepTracker' }
   | { type: 'goals' }
   | { type: 'trainingHub'; initialScreen?: TrainingHubRoute; sessionId?: string };
@@ -20,9 +22,11 @@ export type ActiveModalType = ActiveModal['type'];
 export const SLIDE_IN_MODALS: readonly ActiveModalType[] = [
   'waterTracker',
   'weightTracker',
+  'bmi',
   'stepTracker',
   'goals',
   'trainingHub',
+  'foodDetail',
 ];
 
 export interface OverlayContextValue {

@@ -55,7 +55,12 @@ const TodayScreenComponent: React.FC<TodayScreenProps> = ({
   const handleEditGoal = useCallback(() => openModal({ type: 'goals' }), [openModal]);
   const handleOpenWater = useCallback(() => openModal({ type: 'waterTracker' }), [openModal]);
   const handleOpenWeight = useCallback(() => openModal({ type: 'weightTracker' }), [openModal]);
+  const handleOpenBmi = useCallback(() => openModal({ type: 'bmi' }), [openModal]);
   const handleOpenSteps = useCallback(() => openModal({ type: 'stepTracker' }), [openModal]);
+  const handleOpenFood = useCallback(
+    (itemId: string, date: string) => openModal({ type: 'foodDetail', itemId, date }),
+    [openModal]
+  );
 
   // Scroll tracking for in-place morphing header
   const scrollY = useSharedValue(0);
@@ -112,12 +117,13 @@ const TodayScreenComponent: React.FC<TodayScreenProps> = ({
 
         <HeroCalorieCard onEditGoal={handleEditGoal} />
 
-        <MealSection onAddFood={openFoodLog} />
+        <MealSection onAddFood={openFoodLog} onOpenFood={handleOpenFood} />
 
         <TodayMetricGrid
           trainingCard={<TrainingTodayCard flush />}
           onOpenWater={handleOpenWater}
           onOpenWeight={handleOpenWeight}
+          onOpenBmi={handleOpenBmi}
           onOpenSteps={handleOpenSteps}
           onEditGoal={handleEditGoal}
         />

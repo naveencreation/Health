@@ -516,11 +516,11 @@ function MainApp() {
           </View>
 
           <ActiveWorkoutPill
-            hidden={activeModal?.type === 'foodVision' || activeModal?.type === 'barcodeScanner'}
+            hidden={activeModal?.type === 'foodVision' || activeModal?.type === 'barcodeScanner' || activeModal?.type === 'foodDetail'}
           />
 
           {/* Bottom Navigation: hidden while typing to Ria so the composer sits on the keyboard */}
-          {activeTab === 'ria' && (isKeyboardVisible || isComposerFocused) ? null : (
+          {activeModal?.type === 'foodDetail' || (activeTab === 'ria' && (isKeyboardVisible || isComposerFocused)) ? null : (
             <View>
               <BottomNavBar
                 activeTab={activeTab}

@@ -106,7 +106,7 @@ const ScanningPhoto: React.FC<{ uri: string; scanning: boolean; dimmed?: boolean
 
   return (
     <View style={styles.photoFrame} onLayout={e => setHeight(e.nativeEvent.layout.height)}>
-      <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" testID="analysis-photo" />
       {dimmed ? <View style={styles.photoDim} /> : null}
       {scanning ? <Animated.View style={[styles.scanLine, lineStyle]} /> : null}
     </View>
@@ -220,8 +220,7 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
 
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
+        allowsEditing: false,
         quality: 0.6,
         base64: Platform.OS === 'web',
       });
@@ -247,8 +246,7 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
 
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
+        allowsEditing: false,
         quality: 0.6,
         base64: Platform.OS === 'web',
       });

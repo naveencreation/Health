@@ -26,9 +26,10 @@ const arc = (a0: number, a1: number) => {
 };
 
 /** Donut of calorie share by macro, with the average kcal in the centre and progress rows. */
-export const MacroDonut: React.FC<{ macros: MacroSlice[]; avgKcal: number }> = ({
+export const MacroDonut: React.FC<{ macros: MacroSlice[]; avgKcal: number; partialToday?: boolean }> = ({
   macros,
   avgKcal,
+  partialToday = false,
 }) => {
   const kcals = macros.map(m => m.grams * m.kcalPerG);
   const total = kcals.reduce((a, b) => a + b, 0);
@@ -49,7 +50,7 @@ export const MacroDonut: React.FC<{ macros: MacroSlice[]; avgKcal: number }> = (
       <View
         accessible
         accessibilityRole="image"
-        accessibilityLabel={`Average ${avgKcal} kilocalories per day`}
+        accessibilityLabel={partialToday ? `${avgKcal} kilocalories logged so far today` : `Average ${avgKcal} kilocalories per completed logged day`}
       >
         <Svg width={SIZE} height={SIZE}>
           {total <= 0 || only ? (
@@ -79,9 +80,9 @@ export const MacroDonut: React.FC<{ macros: MacroSlice[]; avgKcal: number }> = (
             textAnchor="middle"
             fontSize={10.5}
             fontFamily={Fonts.urbanist.bold}
-            fill={Colors.textMuted}
+            fill={Colors.textSlate600}
           >
-            kcal / day
+            {partialToday ? 'kcal today' : 'kcal / day'}
           </SvgText>
         </Svg>
       </View>
@@ -160,7 +161,7 @@ const styles = StyleSheet.create({
   },
   target: {
     fontFamily: Fonts.urbanist.semiBold,
-    color: Colors.textMuted,
+    color: Colors.textSlate600,
   },
   track: {
     height: 5,

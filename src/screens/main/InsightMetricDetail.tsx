@@ -13,7 +13,7 @@ import { buildMetricComparison, buildMetricSeries } from '@/features/insights';
 import type { InsightMetric } from '@/services/insights/metricSeries.types';
 import { averageOfLogged } from '@/services/insights/metricInsights';
 import { buildMetricTip } from '@/services/insights/metricTip';
-import { METRICS, buildDetailTiles, buildTotalLine } from '@/services/insights/metricRegistry';
+import { METRICS, buildDetailTiles, buildTotalLine, formatBucketValue } from '@/services/insights/metricRegistry';
 import { InsightMetricChart } from '@/components/report/InsightMetricChart';
 import { StatTiles } from '@/components/report/InsightCharts';
 
@@ -22,6 +22,7 @@ const MASCOT = require('../../../assets/ria_avatar.webp');
 export interface InsightMetricDetailProps {
   metric: InsightMetric;
   onClose: () => void;
+  initialWeekOffset?: number;
 }
 
 const TIMEFRAMES: { id: ReportTimeframe; label: string }[] = [
@@ -40,14 +41,15 @@ const TIP_TINT: Record<InsightMetric, { bg: string; border: string }> = {
   weight: { bg: Colors.weightLight, border: Colors.weightBorder },
 };
 
-export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric, onClose }) => {
+export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric, onClose, initialWeekOffset = 0 }) => {
   const insets = useSafeAreaInsets();
   const { dailyLogs, todayStr } = useDailyLog();
   const { userGoals } = useGoals();
   const { isTimeframeLocked, guardTimeframe, paywallVisible, closePaywall } = useProGate();
 
   const [timeframe, setTimeframe] = useState<ReportTimeframe>('weekly');
-  const [periodOffset, setPeriodOffset] = useState(0);
+  const [periodOffset, setPeriodOffset] = useState(initialWeekOffset);
+  const [showCalculation, setShowCalculation] = useState(false);
 
   const range = useMemo(
     () => buildPeriodRange(timeframe, periodOffset, todayStr, dailyLogs),
@@ -120,7 +122,7 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
     goal: series.goal,
     dayValues: isYear
       ? undefined
-      : range.days.map((d, i) => ({ dateStr: d.dateStr, value: series.values[i] ?? 0 })),
+      : range.days.map((d, i) => ({ dateStr: d.dateStr, value: series.values[i] ?? 0 })).filter(d => d.dateStr < todayStr),
     weightUnit: unit,
     partialToday,
     weightToGoal:
@@ -135,6 +137,9 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
       : isYear
         ? `Showing monthly average ${METRICS[metric].noun} for the year`
         : `Showing daily ${METRICS[metric].noun} for the ${timeframe === 'weekly' ? 'week' : 'month'}`;
+  const basis = series.summary && !partialToday && !isYear
+    ? `Averages and goal days use ${series.summary.logged} completed logged ${series.summary.logged === 1 ? 'day' : 'days'}${range.days.some(day => day.dateStr === todayStr) ? '; today is shown separately' : ''}.`
+    : partialToday ? 'Today is still in progress.' : null;
 
   return (
     <View style={styles.root}>
@@ -220,15 +225,24 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
           </View>
 
           <StatTiles stats={tiles} />
+          {metric !== 'weight' && series.hasData ? (
+            <View style={styles.calorieContext}>
+              <Ionicons name="information-circle-outline" size={16} color={Colors.textSlate600} />
+              <Text style={styles.calorieContextText}>
+                {partialToday ? 'Today is still in progress' : isYear ? 'Based on logged months' : `Based on ${series.summary?.logged ?? 0} completed logged ${series.summary?.logged === 1 ? 'day' : 'days'}`}
+              </Text>
+            </View>
+          ) : basis ? <Text style={styles.basisText}>{basis}</Text> : null}
 
           <View style={styles.chartWrap}>
+            {metric === 'calories' && series.hasData ? <Text style={styles.chartHeading}>{isYear ? 'Monthly calories' : 'Daily calories'}</Text> : null}
             {series.hasData ? (
               <InsightMetricChart
                 series={series}
                 days={range.days}
                 timeframe={timeframe}
                 selectedIndex={selectedIndex}
-                onSelect={handleSelect}
+                onSelect={timeframe === 'monthly' ? undefined : handleSelect}
                 entranceKey={`${timeframe}-${periodOffset}-${metric}`}
               />
             ) : (
@@ -239,8 +253,29 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
             )}
           </View>
 
+          {timeframe !== 'monthly' && selectedIndex !== null ? <Text style={styles.selectionResult} accessibilityLiveRegion="polite">{range.days[selectedIndex].tooltipTitle}: {range.days[selectedIndex].dateStr > todayStr ? 'Upcoming' : formatBucketValue(metric, series.values[selectedIndex], unit)}</Text> : null}
+          {metric === 'calories' && timeframe === 'weekly' && series.hasData ? <Text style={styles.macroNote}>Bars show logged calories. Macro calories are estimates from logged grams and may differ from the total.</Text> : null}
+
+          {metric === 'water' && series.hasData ? <Text style={styles.macroNote}>Only drinks that count toward your goal are shown. Days without logs are not zero.</Text> : null}
+
+          {metric === 'weight' && isYear && series.hasData ? <Text style={styles.macroNote}>Each point is the monthly average. Latest is your most recent weigh-in.</Text> : null}
+
+          {timeframe === 'monthly' && series.hasData ? (
+            <View style={styles.dayPicker}>
+              <Text style={styles.dayPickerLabel}>Select a day</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayPickerList}>
+                {range.days.map((day, index) => (
+                  <Pressable key={day.dateStr} style={[styles.dayButton, selectedIndex === index && styles.dayButtonSelected]} onPress={() => handleSelect(index)} accessibilityRole="button" accessibilityState={{ selected: selectedIndex === index }} accessibilityLabel={`${day.dayName}, ${day.dateStr > todayStr ? 'Upcoming' : formatBucketValue(metric, series.values[index], unit)}`}>
+                    <Text style={styles.dayButtonText}>{day.dayNum}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              {selectedIndex !== null ? <Text style={styles.dayResult} accessibilityLiveRegion="polite">{range.days[selectedIndex].tooltipTitle}: {range.days[selectedIndex].dateStr > todayStr ? 'Upcoming' : formatBucketValue(metric, series.values[selectedIndex], unit)}</Text> : null}
+            </View>
+          ) : null}
+
           <View style={styles.footer}>
-            {change ? (
+            {change && (metric !== 'calories' || (series.summary && series.summary.logged >= 3 && series.summary.logged * 2 >= series.summary.completeBuckets)) ? (
               <View style={styles.trendRow}>
                 <Text style={styles.trendText}>{change.text}</Text>
                 {change.direction !== 'same' ? (
@@ -254,6 +289,27 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
             ) : null}
             <Text style={styles.note}>{totalLine}</Text>
           </View>
+          {metric === 'calories' && series.hasData ? (
+            <View style={styles.calculation}>
+              <Text style={styles.calculationCaveat}>Logged calories may not include every meal.</Text>
+              <Pressable
+                onPress={() => setShowCalculation(value => !value)}
+                style={styles.calculationButton}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showCalculation }}
+                accessibilityLabel="How calorie insights are calculated"
+              >
+                <Text style={styles.calculationButtonText}>How this is calculated</Text>
+                <Ionicons name={showCalculation ? 'chevron-up' : 'chevron-down'} size={17} color={Colors.primaryDeep} />
+              </Pressable>
+              {showCalculation ? (
+                <View style={styles.calculationDetails}>
+                  {basis ? <Text style={styles.calculationDetailText}>{basis}</Text> : null}
+                  <Text style={styles.calculationDetailText}>Your zone is within 10% of your calorie goal.</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
         </View>
 
         {tip ? (
@@ -281,6 +337,25 @@ export const InsightMetricDetail: React.FC<InsightMetricDetailProps> = ({ metric
 };
 
 const styles = StyleSheet.create({
+  basisText: { fontFamily: Fonts.urbanist.medium, fontSize: 13, lineHeight: 19, color: Colors.textSlate600, paddingHorizontal: 16, paddingTop: 10 },
+  calorieContext: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingTop: 12 },
+  calorieContextText: { flex: 1, fontFamily: Fonts.urbanist.medium, fontSize: 13, lineHeight: 19, color: Colors.textSlate600 },
+  chartHeading: { fontFamily: Fonts.urbanist.bold, fontSize: 14, lineHeight: 20, color: Colors.textPrimary, marginBottom: 2 },
+  calculation: { marginHorizontal: 16, paddingTop: 12, paddingBottom: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.borderSubtle },
+  calculationCaveat: { fontFamily: Fonts.urbanist.medium, fontSize: 13, lineHeight: 19, color: Colors.textSlate600 },
+  calculationButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  calculationButtonText: { flex: 1, fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.primaryDeep },
+  calculationDetails: { gap: 6, paddingBottom: 10 },
+  calculationDetailText: { fontFamily: Fonts.urbanist.medium, fontSize: 13, lineHeight: 19, color: Colors.textSlate600 },
+  selectionResult: { fontFamily: Fonts.urbanist.medium, fontSize: 14, lineHeight: 20, color: Colors.textSlate600, paddingHorizontal: 16, paddingBottom: 8 },
+  macroNote: { fontFamily: Fonts.urbanist.medium, fontSize: 13, lineHeight: 19, color: Colors.textSlate600, paddingHorizontal: 16, paddingTop: 6 },
+  dayPicker: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
+  dayPickerLabel: { fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.textPrimary },
+  dayPickerList: { gap: 8 },
+  dayButton: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: Colors.surfaceContainer },
+  dayButtonSelected: { backgroundColor: Colors.primaryLight, borderWidth: 1, borderColor: Colors.primaryDeep },
+  dayButtonText: { fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.textPrimary },
+  dayResult: { fontFamily: Fonts.urbanist.medium, fontSize: 14, lineHeight: 20, color: Colors.textSlate600 },
   root: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -330,7 +405,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    minHeight: 36,
+    minHeight: 48,
     borderRadius: 10,
     borderCurve: 'continuous',
     borderWidth: 1,
@@ -351,7 +426,7 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 10,
+    borderRadius: 16,
     borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
@@ -390,8 +465,8 @@ const styles = StyleSheet.create({
     marginRight: -10,
   },
   chevronBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },

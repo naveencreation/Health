@@ -34,6 +34,7 @@ export interface MetricCardProps {
   detailsLabel?: string;
   /** Children draw their own horizontal padding (the donut) */
   bleed?: boolean;
+  compact?: boolean;
   children?: React.ReactNode;
 }
 
@@ -51,6 +52,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   onDetails,
   detailsLabel,
   bleed,
+  compact,
   children,
 }) => (
   <View style={styles.card}>
@@ -97,7 +99,6 @@ export const MetricCard: React.FC<MetricCardProps> = ({
             accessibilityLabel={empty.action.label}
             style={[
               styles.emptyAction,
-              empty.action.color ? { backgroundColor: empty.action.color } : null,
             ]}
           >
             <Text style={styles.emptyActionText}>{empty.action.label}</Text>
@@ -106,7 +107,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       </View>
     ) : (
       <>
-        <View style={bleed ? undefined : styles.body}>{children}</View>
+        {!compact ? <View style={bleed ? undefined : styles.body}>{children}</View> : null}
         {trend || note ? (
           <View style={styles.footer}>
             {trend ? (
@@ -138,7 +139,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 10,
+    borderRadius: 16,
     borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
@@ -169,7 +170,7 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   detailsBtn: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
     flexDirection: 'row',
     alignItems: 'center',
@@ -200,7 +201,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13,
-    color: Colors.textSecondary,
+    color: Colors.textSlate600,
   },
   body: {
     paddingTop: 4,
@@ -230,7 +231,7 @@ const styles = StyleSheet.create({
   empty: {
     margin: 16,
     marginTop: 18,
-    minHeight: 120,
+    minHeight: 100,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
@@ -246,12 +247,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   emptyAction: {
-    minHeight: 44,
+    minHeight: 48,
     marginTop: 6,
     paddingHorizontal: 20,
     borderRadius: 10,
     borderCurve: 'continuous',
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.primaryDeep,
     alignItems: 'center',
     justifyContent: 'center',
   },

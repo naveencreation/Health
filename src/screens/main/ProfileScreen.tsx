@@ -35,7 +35,6 @@ import { computeBmi, getBmiCategory } from '@/services/domain/bmi';
 import {
   latestWeighIn,
   startWeightKg as resolveStartWeightKg,
-  weighInDiffersFromProfile,
 } from '@/services/domain/weight';
 
 export type ProfileSubView =
@@ -144,12 +143,22 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
   const weightKg = lastWeighIn?.kg ?? userGoals.currentWeightKg;
   const targetKg = userGoals.targetWeightKg || weightKg;
   const startKg = resolveStartWeightKg(dailyLogs, userGoals) || weightKg;
-  const planWeightDiffers = weighInDiffersFromProfile(lastWeighIn, userGoals.currentWeightKg);
   const totalChange = Math.abs(targetKg - startKg);
   const doneChange = Math.min(totalChange, Math.max(0, Math.abs(weightKg - startKg)));
   // Moving away from the target (gaining on a loss plan) counts as no progress
   const movingRight = Math.sign(targetKg - startKg) === Math.sign(weightKg - startKg);
   const progress = totalChange > 0 && movingRight ? doneChange / totalChange : 0;
+  const hasWeightGoal = userGoals.targetWeightKg > 0;
+  const goalReached = hasWeightGoal && (targetKg < startKg
+    ? weightKg <= targetKg
+    : targetKg > startKg
+      ? weightKg >= targetKg
+      : Math.abs(weightKg - targetKg) < 0.05);
+  const weightGoalMessage = !hasWeightGoal
+    ? 'Set a weight goal in My goals'
+    : goalReached
+      ? 'You reached your weight goal'
+      : `${fmtW(Math.abs(weightKg - targetKg))} ${unit} away from your goal`;
 
   // BMI only when a height is on file (no invented 175 cm)
   const heightCm = userGoals.heightCm;
@@ -192,7 +201,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
         onScrollEndDrag={handleScrollEnd}
         {...baseA11y}
       >
-        <View style={[profileCard, styles.identity]}>
+        <View style={styles.identity}>
           <Pressable
             style={({ pressed }) => [styles.avatarBtn, pressed && styles.pressed]}
             onPress={() => openModal({ type: 'avatarPicker' })}
@@ -261,19 +270,8 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
             <View style={styles.track}>
               <View style={[styles.fill, { width: `${Math.round(progress * 100)}%` }]} />
             </View>
-            {planWeightDiffers && lastWeighIn ? (
-              <Text style={[styles.planMeta, styles.mt6]}>
-                Plan uses {fmtW(userGoals.currentWeightKg)} {unit}. Last weigh-in{' '}
-                {fmtW(lastWeighIn.kg)} {unit} · Update in My goals
-              </Text>
-            ) : null}
-            {totalChange > 0 ? (
-              <Text style={[styles.planMeta, styles.mt6]}>
-                {progress >= 1
-                  ? 'Goal reached'
-                  : `${fmtW(movingRight ? doneChange : 0)} of ${fmtW(totalChange)} ${unit} done`}
-              </Text>
-            ) : null}
+            <Text style={[styles.planMeta, styles.mt6]}>{weightGoalMessage}</Text>
+
           </View>
           <View style={styles.statRow}>
             <View style={styles.stat}>
@@ -419,7 +417,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 120, gap: 24 },
   flex1: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.88 },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4, paddingVertical: 8 },
   avatarBtn: { width: 64, height: 64, borderRadius: 32 },
   cameraBadge: {
     position: 'absolute',

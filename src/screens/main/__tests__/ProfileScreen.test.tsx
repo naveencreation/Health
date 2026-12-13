@@ -164,7 +164,7 @@ describe('ProfileScreen Integration', () => {
     expect(getByRole('button', { name: 'Manage Pro Subscription' })).toBeTruthy();
   });
 
-  it('points to My goals, not a dead link, when the last weigh-in differs from the plan weight', async () => {
+  it('shows the remaining distance using the latest weigh-in', async () => {
     const { useDailyLog } = require('@/context');
     (useDailyLog as jest.Mock).mockReturnValue({
       dailyLogs: { '2026-01-02': { date: '2026-01-02', meals: [], activities: [], weightKg: 72 } },
@@ -173,7 +173,8 @@ describe('ProfileScreen Integration', () => {
     const { getByText, queryByText } = await render(<ProfileScreen />, {
       wrapper: OverlayProvider,
     });
-    expect(getByText(/· Update in My goals/)).toBeTruthy();
+    expect(getByText('2.0 kg away from your goal')).toBeTruthy();
+    expect(queryByText(/Plan based on/)).toBeNull();
     expect(queryByText(/Use this/)).toBeNull();
     (useDailyLog as jest.Mock).mockReturnValue({
       dailyLogs: {},

@@ -69,7 +69,7 @@ describe('StepHistoryModal', () => {
       />
     );
 
-    expect(getByText('Step Counter History')).toBeTruthy();
+    expect(getByText('Step history')).toBeTruthy();
     expect(getByLabelText('Back')).toBeTruthy();
     expect(getByLabelText('View Step Report')).toBeTruthy();
   });
@@ -120,10 +120,11 @@ describe('StepHistoryModal', () => {
     expect(getByText('800')).toBeTruthy();
 
     // No expand button rendered
-    expect(queryByText(/\+ Show .* more sessions/)).toBeNull();
+    expect(queryByText(/^Show .* more$/)).toBeNull();
 
-    // Total label & total value visible
-    expect(getByText('Total')).toBeTruthy();
+    // Day total in the header and the meta line
+    expect(getByText(/2,600/)).toBeTruthy();
+    expect(getByText(/4 sessions · 32 min · 130 kcal · 2\.2 km/)).toBeTruthy();
   });
 
   test('collapses to 5 entries and expands when toggle is pressed when entries > 5', async () => {
@@ -144,8 +145,8 @@ describe('StepHistoryModal', () => {
     // 6th entry (1,000 steps) should be hidden initially
     expect(queryByText('1,000')).toBeNull();
 
-    // Toggle button should say "+ Show 3 more sessions"
-    const toggleBtn = getByText('+ Show 3 more sessions');
+    // Toggle button should say "Show 3 more"
+    const toggleBtn = getByText('Show 3 more');
     expect(toggleBtn).toBeTruthy();
 
     // Click expand
@@ -159,8 +160,24 @@ describe('StepHistoryModal', () => {
       expect(getByText('Show less')).toBeTruthy();
     });
 
-    // Total section still visible
-    expect(getByText('Total')).toBeTruthy();
+    // Day total still in the header
+    expect(getByText(/6,800/)).toBeTruthy();
+  });
+
+  test('header day total uses the log steps when it differs from the entry sum', async () => {
+    const { getByText, queryByText } = await render(
+      <StepHistoryModal
+        visible={true}
+        dateStr="2024-12-22"
+        dailyLogs={logsFor(createMockEntries(2), 5000)}
+        onClose={jest.fn()}
+      />
+    );
+
+    // Entries sum to 1,100 but the day total is 5,000
+    expect(getByText(/5,000/)).toBeTruthy();
+    expect(queryByText(/1,100/)).toBeNull();
+    expect(getByText(/not listed here/)).toBeTruthy();
   });
 
   test('tapping kebab menu opens Delete popover and deleting asks the owner to remove it', async () => {
@@ -177,7 +194,7 @@ describe('StepHistoryModal', () => {
       />
     );
 
-    const kebabButtons = getAllByLabelText('More options');
+    const kebabButtons = getAllByLabelText('Delete step session');
     expect(kebabButtons.length).toBe(2);
 
     // Tap the first kebab button
@@ -211,6 +228,26 @@ describe('StepHistoryModal', () => {
     );
 
     // 3,000 steps are split into four sessions
-    expect(getAllByLabelText('More options')).toHaveLength(4);
+    expect(getAllByLabelText('Delete step session')).toHaveLength(4);
+  });
+  test('virtualizes the day list instead of mounting every day', async () => {
+    const logs: Record<string, any> = {};
+    for (let d = 1; d <= 20; d++) {
+      const date = `2024-12-${String(d).padStart(2, '0')}`;
+      logs[date] = {
+        date,
+        meals: [],
+        waterMl: 0,
+        activities: [],
+        steps: 1000,
+        stepEntries: createMockEntries(2),
+      };
+    }
+    const { getAllByText } = await render(
+      <StepHistoryModal visible dateStr="2024-12-20" dailyLogs={logs} onClose={jest.fn()} />
+    );
+    const headers = getAllByText(/ steps$/);
+    expect(headers.length).toBeGreaterThan(0);
+    expect(headers.length).toBeLessThan(20);
   });
 });

@@ -3,6 +3,11 @@ import { render, act, fireEvent, waitFor } from '@testing-library/react-native';
 import { OverlayProvider, useOverlay } from '../OverlayContext';
 import { OverlayHost } from '../OverlayHost';
 
+jest.mock('@/features/nutrition/screens/FoodDetailScreen', () => {
+  const { Text } = require('react-native');
+  return { FoodDetailScreen: ({ itemId, date }: any) => <Text testID="screen-food-detail">{itemId}:{date}</Text> };
+});
+
 // Mock HealthContext
 jest.mock('@/context', () => ({
   useGoals: () => ({
@@ -70,6 +75,11 @@ jest.mock('@/screens', () => {
     WeightTrackerScreen: () => <Text testID="screen-weight-tracker">WeightTrackerScreen</Text>,
     StepTrackerScreen: () => <Text testID="screen-step-tracker">StepTrackerScreen</Text>,
   };
+});
+
+jest.mock('@/features/weight', () => {
+  const { Text } = require('react-native');
+  return { BmiScreen: () => <Text testID="screen-bmi">BmiScreen</Text> };
 });
 
 jest.mock('@/screens/profile', () => {
@@ -242,6 +252,21 @@ describe('OverlayHost', () => {
     });
 
     expect(getByTestId('screen-water-tracker')).toBeTruthy();
+  });
+
+  it('renders the BMI screen when bmi is opened', async () => {
+    let overlayContext: any;
+    const { getByTestId } = await render(
+      <OverlayProvider>
+        <HostWrapper onTrigger={ctx => (overlayContext = ctx)} />
+      </OverlayProvider>
+    );
+
+    await act(async () => {
+      overlayContext.openModal({ type: 'bmi' });
+    });
+
+    expect(getByTestId('screen-bmi')).toBeTruthy();
   });
 
   it('forwards initialScreen when opening trainingHub modal', async () => {

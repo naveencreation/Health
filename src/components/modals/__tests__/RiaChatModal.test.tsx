@@ -6,6 +6,7 @@ import type { ChatMessage, ConversationRecord } from '@/services/ai/types/ai.typ
 
 const TS = '2026-11-11T09:00:00.000Z';
 
+const mockOpenOverlay = jest.fn();
 const mockSetSelectedDate = jest.fn();
 const mockAddMealItem = jest.fn(() => ({ id: 'meal_entry_1' }));
 const mockAddWater = jest.fn();
@@ -36,7 +37,7 @@ jest.mock('@/context', () => ({
 
 jest.mock('@/navigation/OverlayContext', () => ({
   ...jest.requireActual('@/navigation/OverlayContext'),
-  useOptionalOverlay: () => null,
+  useOptionalOverlay: () => ({ activeModal: null, openModal: mockOpenOverlay }),
 }));
 
 jest.mock('@/services/ai', () => ({
@@ -180,6 +181,18 @@ describe('RiaChatModal (Nomzo tab)', () => {
     ]);
   });
 
+  it('explains key setup and opens it from both welcome actions', async () => {
+    mockAI.isKeyConfigured.mockResolvedValue(false);
+    const screen = await render(<RiaChatModal />);
+    const setup = await screen.findByLabelText('Set up Gemini');
+    expect(screen.getByText(/A key is a private code from Google/)).toBeTruthy();
+    await fireEvent.press(setup);
+    await fireEvent.press(screen.getByLabelText('Learn how to get a Gemini API key'));
+    expect(mockOpenOverlay).toHaveBeenCalledTimes(2);
+    expect(mockOpenOverlay).toHaveBeenNthCalledWith(1, { type: 'byokSetup' });
+    expect(mockOpenOverlay).toHaveBeenNthCalledWith(2, { type: 'byokSetup', initialView: 'instructions' });
+  });
+
   it('reports composer focus so navigation can make room for the keyboard', async () => {
     const onComposerFocusChange = jest.fn();
     const screen = await render(<RiaChatModal onComposerFocusChange={onComposerFocusChange} />);
@@ -188,6 +201,36 @@ describe('RiaChatModal (Nomzo tab)', () => {
     expect(onComposerFocusChange).toHaveBeenLastCalledWith(true);
     await fireEvent(input, 'blur');
     expect(onComposerFocusChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('gives the conversation more room while typing and reading earlier messages', async () => {
+    const screen = await render(<RiaChatModal />);
+    const input = await screen.findByLabelText('Message Nomzo');
+    await screen.findByTestId('log-meal');
+    expect(screen.getAllByLabelText(/^Ask Nomzo:/).length).toBeGreaterThan(0);
+    await fireEvent(input, 'focus');
+    expect(screen.queryAllByLabelText(/^Ask Nomzo:/)).toHaveLength(0);
+    await fireEvent(input, 'blur');
+    expect(screen.getAllByLabelText(/^Ask Nomzo:/).length).toBeGreaterThan(0);
+    await fireEvent.scroll(screen.getByTestId('nomzo-timeline'), {
+      nativeEvent: { contentOffset: { x: 0, y: 0 }, contentSize: { width: 300, height: 2000 }, layoutMeasurement: { width: 300, height: 500 } },
+    });
+    expect(screen.getByLabelText('Scroll to latest message')).toBeTruthy();
+    expect(screen.queryAllByLabelText(/^Ask Nomzo:/)).toHaveLength(0);
+  });
+
+  it('keeps older and newer messages accessible in a long conversation', async () => {
+    const longChat: ChatMessage[] = Array.from({ length: 200 }, (_, index) => ({
+      id: `long-${index}`, sender: index % 2 ? 'ria' : 'user', text: `Message ${index}`, timestamp: TS,
+    }));
+    mockAI.loadChatHistory.mockResolvedValue(longChat);
+    const screen = await render(<RiaChatModal />);
+    expect(await screen.findByText('Message 0')).toBeTruthy();
+    expect(screen.getByText('Message 199')).toBeTruthy();
+    await fireEvent.scroll(screen.getByTestId('nomzo-timeline'), {
+      nativeEvent: { contentOffset: { x: 0, y: 0 }, contentSize: { width: 300, height: 10000 }, layoutMeasurement: { width: 300, height: 500 } },
+    });
+    expect(screen.getByLabelText('Scroll to latest message')).toBeTruthy();
   });
 
   it('preserves the selected date while Nomzo uses today', async () => {

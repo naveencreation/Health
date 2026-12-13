@@ -67,6 +67,42 @@ const ctx = (userGoals: UserGoals = goals): MetricSeriesContext => ({
 const range = buildPeriodRange('weekly', 0, TODAY, logs);
 
 describe('buildMetricSeries', () => {
+  it('counts only eligible drinks in the total, split and top drink', () => {
+    const datedLogs = { '2026-11-02': log('2026-11-02', {
+      waterMl: 1300,
+      waterEntries: [
+        { id: 'a', amountMl: 500, beverageType: 'water', loggedAt: '09:00' },
+        { id: 'b', amountMl: 300, beverageType: 'tea', loggedAt: '10:00' },
+        { id: 'c', amountMl: 500, beverageType: 'beer', loggedAt: '11:00' },
+      ],
+    }) };
+    const week = buildPeriodRange('weekly', 0, TODAY, datedLogs);
+    const series = buildMetricSeries('water', week.days, { ...ctx(), dailyLogs: datedLogs });
+    expect(series.values[0]).toBe(800);
+    expect(series.waterSplit[0]).toEqual({ waterMl: 500, otherMl: 300 });
+    expect(series.water).toEqual({ totalMl: 800, topDrink: { name: 'Water', pct: 63 } });
+  });
+
+  it('counts individual annual weigh-ins while plotting monthly averages', () => {
+    const datedLogs = {
+      '2026-11-02': log('2026-11-02', { weightKg: 80 }),
+      '2026-11-03': log('2026-11-03', { weightKg: 78 }),
+    };
+    const year = buildPeriodRange('yearly', 0, TODAY, datedLogs);
+    const series = buildMetricSeries('weight', year.days, { ...ctx(), dailyLogs: datedLogs });
+    expect(series.values[10]).toBe(79);
+    expect(series.weight.loggedCount).toBe(2);
+    expect(series.weight.currentKg).toBe(78);
+  });
+
+  it('uses the same completed logged days for calories and macros', () => {
+    const withToday = { ...logs, [TODAY]: log(TODAY, { meals: [meal(300, 5, 20, 8)] }) };
+    const s = buildMetricSeries('calories', range.days, { ...ctx(), dailyLogs: withToday });
+    expect(s.summary?.avg).toBe(1200);
+    expect(s.summary?.logged).toBe(2);
+    expect(s.macroAvg.protein).toBe(55);
+  });
+
   it('builds the calorie series with a zone summary and macro split', () => {
     const s = buildMetricSeries('calories', range.days, ctx());
     expect(s.metric).toBe('calories');

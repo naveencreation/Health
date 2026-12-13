@@ -97,7 +97,7 @@ describe('metric registry', () => {
     expect(formatBucketValue('water', 1500)).toBe('1.5 L');
     expect(formatBucketValue('weight', 79.64, 'lbs')).toBe('79.6 lbs');
     expect(formatBucketValue('calories', 0)).toBe('No meals');
-    expect(formatBucketValue('water', null)).toBe('No drinks');
+    expect(formatBucketValue('water', null)).toBe('No drinks logged');
     expect(formatBucketValue('weight', null)).toBe('No weigh-in');
   });
 });
@@ -134,6 +134,11 @@ describe('detail tiles and footer', () => {
     expect(tiles[2]).toEqual({ label: 'Weigh-ins', value: '2', unit: 'logged' });
   });
 
+  it('shows the latest weigh-in rather than the last monthly average', () => {
+    const tiles = buildDetailTiles(weight, { avg: 79.9, bucket: 'month', logged: [79.9] });
+    expect(tiles[0].value).toBe('79.6');
+  });
+
   it('tints a gain away from the goal and reads weigh-ins against the weekly target', () => {
     const gain: WeightSeries = {
       ...weight,
@@ -146,7 +151,7 @@ describe('detail tiles and footer', () => {
       timeframe: 'weekly',
     });
     expect(tiles[1]).toMatchObject({ value: '+6.0', tone: 'bad' });
-    expect(tiles[2].unit).toBe('of 3 a week');
+    expect(tiles[2].unit).toBe('logged');
   });
 
   it('puts a unit on every numeric calorie and step tile', () => {

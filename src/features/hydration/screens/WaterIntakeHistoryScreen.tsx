@@ -1,82 +1,42 @@
-import React, { useState, useMemo } from 'react';
-import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
+import React, { useState, useMemo, useCallback } from 'react';
+import {
+  StyleSheet,
+  View,
+  Text,
+  Pressable,
+  FlatList,
+  Platform,
+  GestureResponderEvent,
+} from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { Ionicons } from '@expo/vector-icons';
 import { IconSizes, ActionIcons } from '@/theme/icons';
-import Svg, { Path, Rect, G } from 'react-native-svg';
 import { useDailyLog } from '@/context';
 import { WaterLogEntry } from '@/types';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import {
-  getBeverageName,
-  getBeverageBg,
-  countsTowardWater,
-  effectiveWaterMl,
-} from '../services/beverages';
+import { getBeverageName, effectiveWaterMl } from '../services/beverages';
 import { waterHistoryGroups } from '../services/waterHistory';
-import { renderBeverageIconElement } from '../components/beverageIcons';
+import { WaterHistoryDaySection } from '../components/WaterHistoryDaySection';
 import { WaterEntryEditSheet } from '../components/WaterEntryEditSheet';
 import { EntryActionPopover, ENTRY_POPOVER_LOOKS } from '@/components/common/EntryActionPopover';
 import { useUndoToast } from '@/hooks/useUndoToast';
-import { parseDateString } from '@/utils/dateUtils';
-import { fmtInt, fmtShortDate, formatTime12h } from '@/utils/format';
+import { formatDayHeader } from '@/utils/format';
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** "Today, Dec 13, 2026": the same day header as the step history */
+const dayLabel = (dateStr: string): string => formatDayHeader(dateStr, { weekday: true });
 
-/** "Wed, 2 Dec · 300 mL": the day and the water that counted toward its goal. */
-const dayHeader = (dateStr: string, countedMl: number): string => {
-  const d = parseDateString(dateStr);
-  const day = isNaN(d.getTime()) ? dateStr : `${WEEKDAYS[d.getDay()]}, ${fmtShortDate(dateStr)}`;
-  return `${day} · ${fmtInt(countedMl)} mL`;
-};
+interface DayItem {
+  dateStr: string;
+  entries: WaterLogEntry[];
+  label: string;
+  countedMl: number;
+}
+
+const keyExtractor = (d: DayItem) => d.dateStr;
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
-
-const EmptyClipboardIllustration: React.FC = () => (
-  <View style={styles.emptyContainer}>
-    <Svg width={90} height={75} viewBox="0 0 100 85" fill="none">
-      <G transform="rotate(-9 35 42)">
-        <Rect
-          x="12"
-          y="14"
-          width="46"
-          height="58"
-          rx="6"
-          fill="#FFFFFF"
-          stroke="#E2E8F0"
-          strokeWidth="1.5"
-        />
-        <Rect x="25" y="8" width="20" height="9" rx="2" fill="#0284C7" />
-      </G>
-      <G>
-        <Rect
-          x="38"
-          y="16"
-          width="48"
-          height="62"
-          rx="6"
-          fill="#FFFFFF"
-          stroke="#E2E8F0"
-          strokeWidth="1.5"
-        />
-        <Rect x="48" y="36" width="28" height="3" rx="1.5" fill="#E2E8F0" />
-        <Rect x="48" y="45" width="22" height="3" rx="1.5" fill="#E2E8F0" />
-        <Rect x="48" y="54" width="16" height="3" rx="1.5" fill="#E2E8F0" />
-        <Rect x="52" y="10" width="20" height="9" rx="2.5" fill="#0284C7" />
-        <Path
-          d="M 57 10 L 57 6 C 57 4.8 58.5 3.8 62 3.8 C 65.5 3.8 67 4.8 67 6 L 67 10"
-          stroke="#38BDF8"
-          strokeWidth={1.6}
-          fill="none"
-          strokeLinecap="round"
-        />
-      </G>
-    </Svg>
-    <Text style={styles.emptyTitle}>No records logged</Text>
-  </View>
-);
 
 export interface WaterIntakeHistoryScreenProps {
   onBack: () => void;
@@ -105,20 +65,42 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
     date: string;
   } | null>(null);
 
-  const dateGroups = useMemo(
+  const dateGroups: DayItem[] = useMemo(
     () =>
       waterHistoryGroups(dailyLogs, selectedDate).map(group => ({
         ...group,
-        headerTitle: dayHeader(group.dateStr, effectiveWaterMl(dailyLogs[group.dateStr])),
+        label: dayLabel(group.dateStr),
+        countedMl: effectiveWaterMl(dailyLogs[group.dateStr]),
       })),
     [dailyLogs, selectedDate]
   );
 
-  const handleOpenMenu = (entry: WaterLogEntry, date: string, event: any) => {
-    const y = event?.nativeEvent?.pageY || 300;
-    const x = event?.nativeEvent?.pageX;
-    setActiveMenu({ entry, date, positionY: y, positionX: x });
-  };
+  const handleOpenMenu = useCallback(
+    (entry: WaterLogEntry, date: string, event: GestureResponderEvent) => {
+      const y = event?.nativeEvent?.pageY || 300;
+      const x = event?.nativeEvent?.pageX;
+      setActiveMenu({ entry, date, positionY: y, positionX: x });
+    },
+    []
+  );
+
+  const handleEdit = useCallback((entry: WaterLogEntry, date: string) => {
+    setEditingEntry({ entry, date });
+  }, []);
+
+  const renderDay = useCallback(
+    ({ item }: { item: DayItem }) => (
+      <WaterHistoryDaySection
+        dateStr={item.dateStr}
+        dayLabel={item.label}
+        totalMl={item.countedMl}
+        entries={item.entries}
+        onEdit={handleEdit}
+        onOpenMenu={handleOpenMenu}
+      />
+    ),
+    [handleEdit, handleOpenMenu]
+  );
 
   const handleDelete = () => {
     if (!activeMenu) return;
@@ -142,20 +124,10 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
     undo.dismiss();
   };
 
-  const handleStartEdit = () => {
-    if (!activeMenu) return;
-    setEditingEntry({ entry: activeMenu.entry, date: activeMenu.date });
-    setActiveMenu(null);
-  };
-
   const handleSaveEdit = (amountMl: number, beverageType: string) => {
     if (!editingEntry) return;
     updateWaterEntry(editingEntry.entry.id, { amountMl, beverageType }, editingEntry.date);
     setEditingEntry(null);
-  };
-
-  const renderBeverageIcon = (entry: WaterLogEntry) => {
-    return renderBeverageIconElement(entry.beverageType, 20);
   };
 
   return (
@@ -174,7 +146,7 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
 
           <View style={styles.headerTitleContainer}>
             <Text style={styles.headerTitle} numberOfLines={1}>
-              Water Intake History
+              Water history
             </Text>
           </View>
 
@@ -198,75 +170,24 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
         </View>
       </View>
 
-      <ScrollView
+      <FlatList
         style={styles.scrollArea}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 20 }]}
         showsVerticalScrollIndicator={false}
-      >
-        {dateGroups.map(group => (
-          <View key={`group_${group.dateStr}`} style={styles.groupSection}>
-            <Text style={styles.groupHeaderTitle}>{group.headerTitle}</Text>
-
-            <View style={styles.groupCard}>
-              {group.entries.length === 0 ? (
-                <EmptyClipboardIllustration />
-              ) : (
-                group.entries.map((entry, idx) => {
-                  const isFirst = idx === 0;
-                  return (
-                    <View
-                      key={entry.id || `entry_${group.dateStr}_${idx}`}
-                      style={[styles.entryRow, !isFirst && styles.rowBorderTop]}
-                    >
-                      <View
-                        style={[
-                          styles.beverageIconCol,
-                          { backgroundColor: getBeverageBg(entry.beverageType) },
-                        ]}
-                      >
-                        {renderBeverageIcon(entry)}
-                      </View>
-
-                      <View style={styles.beverageInfoCol}>
-                        <Text style={styles.beverageName}>
-                          {getBeverageName(entry.beverageType)}
-                        </Text>
-                        <Text style={styles.beverageTime}>
-                          {formatTime12h(entry.loggedAt, '08:00 AM')}
-                          {countsTowardWater(entry.beverageType)
-                            ? ''
-                            : " · Doesn't count toward water"}
-                        </Text>
-                      </View>
-
-                      <Text style={styles.beverageAmount}>{fmtInt(entry.amountMl)} mL</Text>
-
-                      <Pressable
-                        style={({ pressed }) => [
-                          styles.menuTriggerBtn,
-                          pressed && styles.btnPressed,
-                        ]}
-                        onPress={e => handleOpenMenu(entry, group.dateStr, e)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Options for ${entry.amountMl} mL entry`}
-                      >
-                        <Ionicons name="ellipsis-vertical" size={16} color={Colors.textSecondary} />
-                      </Pressable>
-                    </View>
-                  );
-                })
-              )}
-            </View>
-          </View>
-        ))}
-      </ScrollView>
+        data={dateGroups}
+        keyExtractor={keyExtractor}
+        renderItem={renderDay}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
+      />
 
       <EntryActionPopover
         look={ENTRY_POPOVER_LOOKS.water}
         visible={!!activeMenu}
         positionY={activeMenu?.positionY || 300}
         positionX={activeMenu?.positionX}
-        onEdit={handleStartEdit}
         onDelete={handleDelete}
         onClose={() => setActiveMenu(null)}
       />
@@ -354,136 +275,11 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingTop: 12,
-  },
-  groupSection: {
-    marginBottom: 16,
-  },
-  groupHeaderTitle: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
-    color: Colors.textMuted,
-    paddingHorizontal: 20,
-    marginBottom: 8,
-  },
-  groupCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    marginHorizontal: 16,
-    paddingHorizontal: 18,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: Colors.borderWhisper,
-    elevation: 0,
-    shadowOpacity: 0,
-  },
-  entryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-  },
-  rowBorderTop: {
-    borderTopWidth: 1,
-    borderTopColor: Colors.surfaceLow,
-  },
-  beverageIconCol: {
-    width: 42,
-    height: 42,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  beverageInfoCol: {
-    flex: 1,
-  },
-  beverageName: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 15,
-    color: Colors.textPrimary,
-  },
-  beverageTime: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 12,
-    color: Colors.textMuted,
-    marginTop: 1,
-  },
-  beverageAmount: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 15,
-    color: Colors.textPrimary,
-    marginRight: 12,
-  },
-  menuTriggerBtn: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: -10,
-  },
-  popoverOverlay: {
-    flex: 1,
-    backgroundColor: Colors.overlayScrim,
-    justifyContent: 'flex-start',
-    alignItems: 'flex-end',
-    paddingRight: 32,
-  },
-  popoverCard: {
-    position: 'absolute',
-    right: 28,
-    width: 140,
-    backgroundColor: Colors.card,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    paddingVertical: 4,
-    shadowColor: Colors.shadowColor,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 16,
-    elevation: 8,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-  },
-  popoverRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    gap: 10,
-  },
-  popoverRowPressed: {
-    backgroundColor: Colors.surfaceLow,
-  },
-  popoverEditText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
-    color: Colors.textPrimary,
-  },
-  popoverDeleteText: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
-    color: Colors.danger,
-  },
-  popoverDivider: {
-    height: 1,
-    backgroundColor: Colors.surfaceInset,
-    marginHorizontal: 10,
+    paddingHorizontal: 16,
   },
   headerRightSpacer: {
     width: 38,
     height: 38,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 20,
-  },
-  emptyTitle: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 13,
-    color: Colors.textMuted,
-    marginTop: 8,
   },
   btnPressed: {
     opacity: 0.88,
