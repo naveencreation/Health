@@ -29,7 +29,7 @@ This is a practical map: where code lives, how to find things, and which files t
 | Storage keys | `src/services/storage/keys.ts` (registry, `userKeys`, `logoutKeys`), `accountErasure.ts` (`eraseUserLocalData`) |
 | Domain calculations for charts and analytics | `src/features/<domain>/services/*Analytics.ts` |
 | Report screens and chart cards | Frame: `src/components/report/ReportFrame.tsx` with `src/hooks/useReportPeriod.ts`; chart cards in `src/features/{hydration,movement,weight}/components/`; shared chart helpers in `src/components/report/` (`InsightCharts`, `InsightMetricChart`, `ChartTooltipPin`) |
-| Insights metrics (names, colours, formatters, empty copy) | `src/services/insights/metricRegistry.ts`; series in `src/features/insights/services/metricSeries.ts`; period buckets in `src/services/insights/periodRange.ts` |
+| Insights metrics (names, colours, formatters, empty copy) | `src/services/insights/metricRegistry.ts`; series in `src/features/insights/services/metricSeries.ts`; period buckets in `src/services/insights/periodRange.ts`; card parts in `src/components/report/{InsightSectionHeader,CalorieWeekSection,GoalWeekSection,WeekBarChart}.tsx`; detail page `src/screens/main/InsightCategoryDetail.tsx`; takeaway helpers `src/services/insights/{calorieTakeaway,goalTakeaway,macroShares,categoryHighlights,workoutCount}.ts` |
 | Food search, custom foods and quick add | `src/features/nutrition/modals/FoodLogModal.tsx`, `services/foodSearch.ts`, `services/portion.ts` (one portion policy), `src/data/foodCatalog.ts` (popular tags and categories) |
 | AI food photos | `src/features/nutrition/modals/FoodVisionModal.tsx` → `AIService.analyzeFoodImage` |
 | Barcode scanning | `src/features/nutrition/modals/BarcodeScannerModal.tsx`, `hooks/useBarcodeScanner.ts`, `services/barcodeService.ts`, `services/barcodeTypes.ts` (typed `BarcodeLookup` result), `components/ScannedProductCard.tsx` |
@@ -85,7 +85,7 @@ features/<domain>/
 | gamification | — | none | `AchievementCenterScreen`, `CelebrationModal` |
 | subscription | `usePro`, `useProGate` | `ProMembershipCard` | `ProPaywallModal` |
 | ria | `useRiaChat` | none (the Ria tab is `RiaChatModal`) | `features/ria/cards/*View.tsx` |
-| insights | — | — | `AnalyticsScreen`, `InsightMetricDetail` |
+| insights | — | — | `AnalyticsScreen` (summary card + Eating, Hydration, Activity and Body cards), `InsightCategoryDetail` |
 
 **Import rules.** `src/components/index.ts` no longer re-exports feature components (import them from `@/features/<domain>`). A file inside a feature still imports its siblings by relative path, never from `@/components`. `features/*` may import `services/*`; `services/*` must not import `features/*`.
 

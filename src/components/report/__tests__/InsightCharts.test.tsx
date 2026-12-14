@@ -6,11 +6,8 @@ import {
   GoalBarChart,
   WaterAreaChart,
   TrendLineChart,
-  StatTiles,
   TooltipSpec,
 } from '../InsightCharts';
-import { RadarChart } from '../RadarChart';
-import { MacroDonut } from '../MacroDonut';
 import { buildCalorieMacroTooltip } from '../InsightMetricChart';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
@@ -157,53 +154,5 @@ describe('Insight charts', () => {
     );
     await measured(water);
     expect(water.getByLabelText('day 0')).toBeTruthy();
-  });
-
-  it('renders the radar with a percentage under each axis', async () => {
-    const screen = await render(
-      <RadarChart
-        axes={[
-          { label: 'Calories', value: 0.92 },
-          { label: 'Protein', value: 0.62 },
-          { label: 'Water', value: 0.96 },
-          { label: 'Steps', value: 0.8 },
-          { label: 'Weigh-ins', value: 0.6 },
-        ]}
-      />
-    );
-    expect(screen.getByLabelText(/Week balance: Calories 92%/)).toBeTruthy();
-    expect(screen.getByTestId('radar-chart-canvas').props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ width: '100%', maxWidth: 306 })])
-    );
-    expect(drawn(screen, '62%')).toBe(true);
-    expect(drawn(screen, 'Weigh-ins')).toBe(true);
-  });
-
-  it('renders the macro donut with progress rows', async () => {
-    const screen = await render(
-      <MacroDonut
-        avgKcal={1853}
-        macros={[
-          { name: 'Protein', grams: 62, target: 90, color: '#67BD6E', kcalPerG: 4 },
-          { name: 'Carbs', grams: 228, target: 230, color: '#F8D558', kcalPerG: 4 },
-          { name: 'Fat', grams: 58, target: 62, color: '#E07A5F', kcalPerG: 9 },
-        ]}
-      />
-    );
-    expect(screen.getByLabelText('Protein: 62 of 90 grams')).toBeTruthy();
-    expect(drawn(screen, 'kcal / day')).toBe(true);
-  });
-
-  it('renders stat tiles with units', async () => {
-    const screen = await render(
-      <StatTiles
-        stats={[
-          { label: 'Average', value: '7,214' },
-          { label: 'Best day', value: '11,240' },
-          { label: 'Goal days', value: '8', unit: '/20' },
-        ]}
-      />
-    );
-    expect(screen.getByLabelText('Goal days: 8 /20')).toBeTruthy();
   });
 });

@@ -7,11 +7,17 @@ import { useWeight } from '../hooks/useWeight';
 
 export interface BmiSummaryRowProps {
   onPress: () => void;
+  /** 'plain' drops the card surface for a hairline-topped row on the screen background */
+  variant?: 'card' | 'plain';
   style?: StyleProp<ViewStyle>;
 }
 
 /** One compact row on the Weight tracker: the BMI and its category, opening the BMI screen. */
-export const BmiSummaryRow: React.FC<BmiSummaryRowProps> = ({ onPress, style }) => {
+export const BmiSummaryRow: React.FC<BmiSummaryRowProps> = ({
+  onPress,
+  variant = 'card',
+  style,
+}) => {
   const { bmi, bmiCategory } = useWeight();
   const hasBmi = bmi !== null && bmiCategory !== null;
   const value = hasBmi ? bmi.toFixed(1) : null;
@@ -19,7 +25,12 @@ export const BmiSummaryRow: React.FC<BmiSummaryRowProps> = ({ onPress, style }) 
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed, style]}
+      style={({ pressed }) => [
+        styles.row,
+        variant === 'plain' && styles.rowPlain,
+        pressed && styles.pressed,
+        style,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={
         hasBmi
@@ -63,6 +74,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.borderWhisper,
     elevation: 0,
+  },
+  rowPlain: {
+    marginHorizontal: 20,
+    marginTop: 22,
+    paddingTop: 14,
+    paddingHorizontal: 0,
+    borderRadius: 0,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.borderWhisper,
   },
   pressed: {
     opacity: 0.88,

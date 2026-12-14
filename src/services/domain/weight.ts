@@ -10,6 +10,8 @@ export interface WeighIn {
   kg: number;
   /** YYYY-MM-DD */
   date: string;
+  /** ISO time the entry was logged, when known */
+  loggedAt?: string;
 }
 
 const timeOf = (iso?: string): number => {
@@ -27,7 +29,7 @@ export function weighInsNewestFirst(
   dailyLogs: Record<string, DailyLog | undefined> | null | undefined,
   todayStr: string = toDateString()
 ): WeighIn[] {
-  const rows: { kg: number; date: string; t: number }[] = [];
+  const rows: { kg: number; date: string; t: number; loggedAt?: string }[] = [];
   for (const date of Object.keys(dailyLogs ?? {})) {
     if (date > todayStr) continue;
     const log = dailyLogs?.[date];
@@ -36,7 +38,7 @@ export function weighInsNewestFirst(
     if (entries.length > 0) {
       for (const e of entries) {
         if (typeof e.weightKg === 'number' && e.weightKg > 0) {
-          rows.push({ kg: e.weightKg, date, t: timeOf(e.loggedAt) });
+          rows.push({ kg: e.weightKg, date, t: timeOf(e.loggedAt), loggedAt: e.loggedAt });
         }
       }
     } else if (typeof log.weightKg === 'number' && log.weightKg > 0) {
@@ -44,7 +46,7 @@ export function weighInsNewestFirst(
     }
   }
   rows.sort((a, b) => (a.date !== b.date ? b.date.localeCompare(a.date) : b.t - a.t));
-  return rows.map(({ kg, date }) => ({ kg, date }));
+  return rows.map(({ kg, date, loggedAt }) => (loggedAt ? { kg, date, loggedAt } : { kg, date }));
 }
 
 /** Most recent logged weight, or null when nothing was ever logged. */

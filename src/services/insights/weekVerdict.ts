@@ -48,7 +48,7 @@ export function buildWeekVerdict({ calorie, currentWeek = true }: WeekVerdictInp
     return {
       eyebrow,
       headline: partialToday ? 'Today in progress' : `${logged} completed ${logged === 1 ? 'day' : 'days'} logged`,
-      body: currentWeek ? 'Log a few more days and I will show how often you land in your zone.' : 'There is not enough logged data to summarize this week.',
+      body: currentWeek ? 'Log a few more days and I will show how often you land in your zone.' : 'Log at least half the days in a week to see how often you landed in your zone.',
       mood: 'none',
     };
   }

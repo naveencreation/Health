@@ -66,9 +66,19 @@ describe('useWeight Hook', () => {
     expect(result.current.isLoss).toBe(true);
     expect(result.current.isGain).toBe(false);
     expect(result.current.displayDelta).toBe('0.5');
+    // Loss goal (75 to 65), weight dropped: the change moves toward the goal
+    expect(result.current.deltaTowardGoal).toBe(true);
     // BMI: 70 / (1.78 * 1.78) = 22.1
     expect(result.current.bmi).toBe(22.1);
     expect(result.current.bmiCategory?.name).toBe('Normal');
+  });
+
+  test('deltaTowardGoal follows the goal direction, not the sign of the change', async () => {
+    // Gain goal (60 to 70) while the weight dropped 0.5: away from the goal
+    mockGoalsData = { ...mockGoalsData, startWeightKg: 60, targetWeightKg: 70 };
+    const { result } = await renderHook(() => useWeight());
+    expect(result.current.isLoss).toBe(true);
+    expect(result.current.deltaTowardGoal).toBe(false);
   });
 
   test('handles lbs conversion accurately', async () => {

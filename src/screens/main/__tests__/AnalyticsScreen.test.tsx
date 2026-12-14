@@ -2,7 +2,7 @@ import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/asy
 jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
 
 import React from 'react';
-import { render, fireEvent, act } from '@testing-library/react-native';
+import { render, fireEvent, act, within } from '@testing-library/react-native';
 
 import { AnalyticsScreen } from '../AnalyticsScreen';
 import { useDailyLog, useGoals } from '@/context';
@@ -106,61 +106,113 @@ describe('AnalyticsScreen (Insights overview)', () => {
     const screen = await render(<AnalyticsScreen />);
     expect(screen.getByText('Insights')).toBeTruthy();
     expect(screen.getByText('16–22 Nov')).toBeTruthy();
-    expect(screen.getByText('THIS WEEK')).toBeTruthy();
+    expect(screen.getByText('This week')).toBeTruthy();
     // Mon and Tue are finished and in the zone; today is still open so it is not counted
     expect(screen.getByText(/In your zone/)).toBeTruthy();
-    expect(screen.getByText(/2 of 2 days/)).toBeTruthy();
+    expect(screen.getAllByText(/2 of 2 days/).length).toBeGreaterThan(0);
     expect(screen.getByText('Every completed logged day on target!')).toBeTruthy();
   });
 
-  it('renders four metric cards with values from the logs', async () => {
+  it('gives the summary and each category its own card', async () => {
+    const screen = await render(<AnalyticsScreen />);
+    for (const key of ['summary', 'eating', 'hydration', 'activity', 'body']) {
+      expect(screen.getByTestId(`insight-card-${key}`)).toBeTruthy();
+    }
+    expect(within(screen.getByTestId('insight-card-eating')).getByText('Eating')).toBeTruthy();
+    expect(within(screen.getByTestId('insight-card-body')).getByText('Body')).toBeTruthy();
+  });
+
+  it('renders the four sections with values from the logs', async () => {
     const screen = await render(<AnalyticsScreen />);
 
-    expect(screen.getByText('Calories')).toBeTruthy();
-    expect(screen.getByText('Steps')).toBeTruthy();
-    expect(screen.getByText('Water')).toBeTruthy();
-    expect(screen.getByText('Weight')).toBeTruthy();
+    for (const title of ['Eating', 'Hydration', 'Activity', 'Body']) {
+      expect(screen.getByText(title)).toBeTruthy();
+    }
 
     // Averages leave today (still open) out: calories 1900, 2100 = 2,000; steps 6200, 9400 = 7,800
-    expect(screen.getByText('2,000')).toBeTruthy();
-    expect(screen.getByText('2 of 2 logged days in your zone')).toBeTruthy();
-    expect(screen.getByText('Your zone is your goal, give or take 10%')).toBeTruthy();
-    expect(screen.getByText('7,800')).toBeTruthy();
-    expect(screen.getByText('1 of 2 logged days at goal')).toBeTruthy();
-    expect(screen.getByText(/km walked/)).toBeTruthy();
-    // water avg 2.55 L with all three days at goal
-    expect(screen.getByText('2.5')).toBeTruthy();
-    expect(screen.getByText('3-day goal streak')).toBeTruthy();
+    expect(screen.getByText('Calories')).toBeTruthy();
+    expect(screen.getAllByText('2,000').length).toBeGreaterThan(0);
+    expect(screen.getByText('kcal a day')).toBeTruthy();
+    expect(screen.getByText('Average of 2 logged days · goal 2,000')).toBeTruthy();
+    expect(screen.getByText('Your average is in your zone.', { exact: false })).toBeTruthy();
+    // The big average in the Activity card and the quick stat above it both read in full
+    expect(screen.getAllByText('7,800')).toHaveLength(2);
+    expect(screen.getByText('1 of 2 days hit your goal.', { exact: false })).toBeTruthy();
+    expect(screen.getByText(/About 200 steps a day short/)).toBeTruthy();
+    // water avg 2.55 L with all logged days at goal
+    expect(screen.getByText('L a day')).toBeTruthy();
+    expect(screen.getByText(/Every logged day reached your goal./)).toBeTruthy();
     // latest weigh-in, moving toward the lower target
-    expect(screen.getByText('72.2')).toBeTruthy();
-    expect(screen.getByText('Down 0.6 kg this week')).toBeTruthy();
-    expect(screen.getByText('kg · BMI 23.6')).toBeTruthy();
-    expect(screen.getByText('2 weigh-ins · goal 68.0 kg')).toBeTruthy();
+    expect(screen.getAllByText('72.2').length).toBeGreaterThan(0);
+    // Change since the previous weigh-in, then when, then the goal
+    expect(screen.getByText('−0.6 kg since 16 Nov · weighed 18 Nov · goal 68.0 kg')).toBeTruthy();
     expect(screen.getAllByText('Details')).toHaveLength(4);
+  });
+
+  it('shows the quick stats and scrolls to a section', async () => {
+    const screen = await render(<AnalyticsScreen />);
+    const stat = (key: string) => screen.getByTestId(`insights-stat-${key}`);
+    expect(within(stat('eating')).getByText('2,000')).toBeTruthy();
+    expect(within(stat('eating')).getByText('kcal/day')).toBeTruthy();
+    expect(within(stat('hydration')).getByText('L/day')).toBeTruthy();
+    expect(within(stat('activity')).getByText('7,800')).toBeTruthy();
+    expect(within(stat('activity')).getByText('steps/day')).toBeTruthy();
+    expect(within(stat('body')).getByText('72.2')).toBeTruthy();
+    expect(within(stat('body')).getByText('kg')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Go to Hydration'));
+    expect(haptics.selection).toHaveBeenCalled();
+  });
+
+  it('opens the BMI screen from the Body section', async () => {
+    const openModal = jest.fn();
+    (useOptionalOverlay as jest.Mock).mockReturnValue({ openModal });
+    const screen = await render(<AnalyticsScreen />);
+    await fireEvent.press(screen.getByTestId('bmi-summary-row'));
+    expect(openModal).toHaveBeenCalledWith({ type: 'bmi' });
   });
 
   it('shows compact summaries and macros based on completed logged days', async () => {
     const screen = await render(<AnalyticsScreen />);
-    expect(screen.getByText('Nutrition')).toBeTruthy();
-    expect(screen.getByText('Movement & body')).toBeTruthy();
+    expect(screen.getByText('Protein and macros')).toBeTruthy();
     expect(screen.queryByText('Week balance')).toBeNull();
-    expect(screen.getByLabelText('Protein: 65 of 90 grams')).toBeTruthy();
-    expect(screen.getByLabelText('Calories details')).toBeTruthy();
+    expect(screen.getByText('Protein 65 of 90 g a day')).toBeTruthy();
+    expect(screen.getByText('Protein 65 g')).toBeTruthy();
+    expect(screen.getByText('Carbs 230 g')).toBeTruthy();
+    expect(screen.getByText('Fat 55 g')).toBeTruthy();
+    expect(screen.getByLabelText('Eating details')).toBeTruthy();
   });
 
   it('does not present an empty macro split as nutrition data', async () => {
-    (useDailyLog as jest.Mock).mockReturnValue({ todayStr: TODAY, dailyLogs: {
-      '2026-11-17': { meals: [{ name: 'Food', calories: 400, protein: 0, carbs: 0, fat: 0 }], steps: 0, waterMl: 0 },
-    } });
+    (useDailyLog as jest.Mock).mockReturnValue({
+      todayStr: TODAY,
+      dailyLogs: {
+        '2026-11-17': {
+          meals: [{ name: 'Food', calories: 400, protein: 0, carbs: 0, fat: 0 }],
+          steps: 0,
+          waterMl: 0,
+        },
+      },
+    });
     const screen = await render(<AnalyticsScreen />);
     expect(screen.getByText('No macros recorded')).toBeTruthy();
-    expect(screen.queryByLabelText(/^Protein: 0 of/)).toBeNull();
+    expect(screen.queryByText(/of 90 g/)).toBeNull();
   });
 
   it('shows a period-specific training empty state when sessions exist only in another week', async () => {
     (useOptionalTraining as jest.Mock).mockReturnValue({
-      settings: { weeklyWorkoutGoal: 4, muscleSetTarget: 10 }, customExercises: [],
-      sessions: [{ id: 'later', date: '2026-11-18', name: 'Workout', startedAt: '2026-11-18T09:00:00Z', exercises: [], updatedAt: '2026-11-18T09:00:00Z' }],
+      settings: { weeklyWorkoutGoal: 4, muscleSetTarget: 10 },
+      customExercises: [],
+      sessions: [
+        {
+          id: 'later',
+          date: '2026-11-18',
+          name: 'Workout',
+          startedAt: '2026-11-18T09:00:00Z',
+          exercises: [],
+          updatedAt: '2026-11-18T09:00:00Z',
+        },
+      ],
     });
     const screen = await render(<AnalyticsScreen />);
     await fireEvent.press(screen.getByLabelText('Previous week'));
@@ -172,9 +224,9 @@ describe('AnalyticsScreen (Insights overview)', () => {
   it('opens the steps details screen and gates Month behind Pro', async () => {
     const screen = await render(<AnalyticsScreen />);
 
-    await fireEvent.press(screen.getByLabelText('Steps details'));
-    expect(screen.getByLabelText('Back to Insights')).toBeTruthy();
-    expect(screen.getAllByText('Steps').length).toBeGreaterThan(1);
+    await fireEvent.press(screen.getByLabelText('Activity details'));
+    expect(screen.getByLabelText('Back')).toBeTruthy();
+    expect(screen.getByText('Movement')).toBeTruthy();
 
     await act(async () => {
       fireEvent.press(screen.getByRole('tab', { name: /Month timeframe \(Nomzo Pro required\)/i }));
@@ -185,16 +237,13 @@ describe('AnalyticsScreen (Insights overview)', () => {
   it('lets a Pro user switch the details screen to Month', async () => {
     (usePro as jest.Mock).mockReturnValue({ isPro: true, activePlanId: 'pro_annual' });
     const screen = await render(<AnalyticsScreen />);
-    await fireEvent.press(screen.getByLabelText('Steps details'));
+    await fireEvent.press(screen.getByLabelText('Activity details'));
 
     await act(async () => {
       fireEvent.press(screen.getByRole('tab', { name: 'Month timeframe' }));
     });
     expect(screen.getByText('November 2026')).toBeTruthy();
     expect(screen.queryByText("You're on the free plan")).toBeNull();
-    expect(screen.getByText('Select a day')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Monday 16, 6,200 steps'));
-    expect(screen.getByText(/16 Nov: 6,200 steps/)).toBeTruthy();
   });
 
   it('moves between weeks and disables Next on the current week', async () => {
@@ -204,33 +253,35 @@ describe('AnalyticsScreen (Insights overview)', () => {
 
     await fireEvent.press(screen.getByLabelText('Previous week'));
     expect(screen.getByText('9–15 Nov')).toBeTruthy();
-    expect(screen.getByText('SELECTED WEEK')).toBeTruthy();
+    expect(screen.getByText('Selected week')).toBeTruthy();
     expect(screen.getByLabelText('Next week').props.accessibilityState?.disabled).toBe(false);
   });
 
-  it.each(['Calories', 'Steps', 'Water', 'Weight'])('opens %s details on the overview selected week', async metric => {
-    const screen = await render(<AnalyticsScreen />);
-    await fireEvent.press(screen.getByLabelText('Previous week'));
-    await fireEvent.press(screen.getByLabelText(`${metric} details`));
-    expect(screen.getByLabelText('Back to Insights')).toBeTruthy();
-    expect(screen.getAllByText('9–15 Nov')).toHaveLength(2);
-    expect(screen.getByLabelText('Next time period').props.accessibilityState.disabled).toBe(false);
-    await fireEvent.press(screen.getByLabelText('Next time period'));
-    expect(screen.getByText('9–15 Nov')).toBeTruthy();
-    expect(screen.getByText('16–22 Nov')).toBeTruthy();
-  });
+  it.each(['Eating', 'Hydration', 'Activity', 'Body'])(
+    'opens the %s category page on the overview selected week',
+    async metric => {
+      const screen = await render(<AnalyticsScreen />);
+      await fireEvent.press(screen.getByLabelText('Previous week'));
+      await fireEvent.press(screen.getByLabelText(`${metric} details`));
+      // The category page has its own Back button instead of the old metric detail's
+      expect(screen.getByLabelText('Back')).toBeTruthy();
+      expect(screen.queryByLabelText('Back to Insights')).toBeNull();
+      expect(screen.getAllByText('9–15 Nov')).toHaveLength(2);
+      expect(screen.getByLabelText('Next time period').props.accessibilityState.disabled).toBe(
+        false
+      );
+      await fireEvent.press(screen.getByLabelText('Next time period'));
+      expect(screen.getByText('9–15 Nov')).toBeTruthy();
+      expect(screen.getByText('16–22 Nov')).toBeTruthy();
+    }
+  );
 
-  it('keeps the calorie caveat visible and lets users expand the calculation details', async () => {
+  it('shows the highlights on the Eating category page', async () => {
     const screen = await render(<AnalyticsScreen />);
-    await fireEvent.press(screen.getByLabelText('Calories details'));
-    expect(screen.getByText('Daily calories')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Eating details'));
+    expect(screen.getByText('Highlights')).toBeTruthy();
+    expect(screen.getAllByText('Protein and macros')).toHaveLength(2);
     expect(screen.getByText('Logged calories may not include every meal.')).toBeTruthy();
-    const button = screen.getByLabelText('How calorie insights are calculated');
-    expect(button.props.accessibilityState.expanded).toBe(false);
-    expect(screen.queryByText('Your zone is within 10% of your calorie goal.')).toBeNull();
-    await fireEvent.press(button);
-    expect(screen.getByText('Your zone is within 10% of your calorie goal.')).toBeTruthy();
-    expect(screen.getByLabelText('How calorie insights are calculated').props.accessibilityState.expanded).toBe(true);
   });
 
   it('keeps each card with a calm empty state when nothing is logged', async () => {
@@ -244,8 +295,8 @@ describe('AnalyticsScreen (Insights overview)', () => {
     expect(screen.getByText('No weigh-ins this week')).toBeTruthy();
     expect(screen.getByText('No macros yet')).toBeTruthy();
     expect(screen.getByText(/sync them from Health Connect/)).toBeTruthy();
-    // No grey dash readout; each empty card offers an action instead
-    expect(screen.queryByText('–')).toBeNull();
+    // Quick stats show a dash for each missing metric; each empty section offers an action
+    expect(screen.getAllByText('–')).toHaveLength(4);
     expect(screen.getByLabelText('Log water')).toBeTruthy();
     expect(screen.getByLabelText('Log weight')).toBeTruthy();
     expect(screen.getByLabelText('Add steps')).toBeTruthy();
@@ -256,12 +307,13 @@ describe('AnalyticsScreen (Insights overview)', () => {
     const screen = await render(<AnalyticsScreen />);
     await fireEvent.press(screen.getByLabelText('Previous week'));
     expect(screen.getByText('No meals logged in the selected week')).toBeTruthy();
-    for (const label of ['Log food', 'Log water', 'Add steps', 'Log weight']) {
+    // Weight is not tied to the week, so 'Log weight' stays while nothing was ever weighed
+    for (const label of ['Log food', 'Log water', 'Add steps']) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
   });
 
-  it('words the weight empty state by the viewed week, not today', async () => {
+  it('keeps showing the latest weigh-in in Body when the viewed week has none', async () => {
     (useDailyLog as jest.Mock).mockReturnValue({
       todayStr: TODAY,
       dailyLogs: {
@@ -270,10 +322,11 @@ describe('AnalyticsScreen (Insights overview)', () => {
       },
     });
     const screen = await render(<AnalyticsScreen />);
-    // This week has a weigh-in on the 17th, so no empty state; go back to 9-15 Nov
+    // 9-15 Nov has no weigh-in, but Body still shows the latest one (78.0 on the 17th)
     await fireEvent.press(screen.getByLabelText('Previous week'));
-    expect(screen.getByText(/On 3 Nov\. No weigh-in in the selected week\.$/)).toBeTruthy();
-    expect(screen.getByText('Last weigh-in: 80.0 kg')).toBeTruthy();
+    expect(screen.getAllByText('78.0').length).toBeGreaterThan(0);
+    expect(screen.getByText(/weighed 17 Nov/)).toBeTruthy();
+    expect(screen.queryByText(/No weigh-in in the selected week/)).toBeNull();
   });
 
   it('renders Strength training MetricCard with PR highlight, under-trained muscles, and heatmap/progress links', async () => {

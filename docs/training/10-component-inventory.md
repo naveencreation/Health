@@ -21,10 +21,9 @@ Existing component paths were verified in the research (doc 01).
 | `AnimatedSvgRing` | `components/common` | Weekly ring, expanded rest ring | REUSE |
 | `SubScreenHeader`, `HeaderIconButton`, `SettingsSection`, `SettingsRow`, `SheetHeader`, `sheetStyles`, `SheetNotice` | `ProfileUI.tsx` | Settings, gym editor, sheet headers, notices | REUSE |
 | `EntryActionPopover` | barrel | Set row ⋯ / history row actions | EXTEND (add a `training` look to `ENTRY_POPOVER_LOOKS`) |
-| `TrendLineChart`, `GoalBarChart`, `StatTiles`, `ChartTooltipCard` | `InsightCharts.tsx` | e1RM trend, workouts/week, volume, completion tiles | REUSE (pass training colours). If a colour is hard-coded per metric, EXTEND with a `color` prop |
-| `MetricCard` | `components/report` | Insights Training section | REUSE |
+| `TrendLineChart`, `GoalBarChart`, `ChartTooltipCard` | `InsightCharts.tsx` | e1RM trend, workouts/week, volume, completion tiles | REUSE (pass training colours). If a colour is hard-coded per metric, EXTEND with a `color` prop |
 | `ChartTypeToggle` | `components/report` | Bars vs line | REUSE |
-| `PressableScale` | `components/report` | Tappable cards | REUSE |
+| `PressableScale` | `components/motion` | Tappable cards | REUSE |
 | `useUndoToast` | `src/hooks/useUndoToast.ts` | Set and exercise delete undo | REUSE |
 | `WheelPicker` | `features/onboarding/components` | Rest duration picker (mm:ss) | REUSE (import by relative path rule: cross-feature import through `@/features/onboarding`) |
 | `haptics` | `src/utils/haptics.ts` | Everywhere (doc 08 §6) | REUSE |

@@ -28,6 +28,16 @@ describe('BMIGaugeCard', () => {
       });
     });
 
+    test('embedded drops the card and uses the quiet label', async () => {
+      const { getByText, getAllByText } = await render(
+        <BMIGaugeCard weightKg={72.5} heightCm={178} embedded />
+      );
+      expect(getByText('Body mass index')).toBeTruthy();
+      // Only the centre readout keeps the unit label
+      expect(getAllByText('BMI (kg/m²)')).toHaveLength(1);
+      expect(getByText('22.9')).toBeTruthy();
+    });
+
     test('handles fallback when weightKg is missing or null without crashing', async () => {
       const { getByText, getAllByText } = await render(
         <BMIGaugeCard weightKg={null} heightCm={178} />

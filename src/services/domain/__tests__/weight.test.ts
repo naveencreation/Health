@@ -29,7 +29,13 @@ describe('weight domain', () => {
   });
 
   it('picks the latest date, then the latest time', () => {
-    expect(latestWeighIn(logs)).toEqual({ kg: 87, date: '2026-10-01' });
+    expect(latestWeighIn(logs)).toEqual({ kg: 87, date: '2026-10-01', loggedAt: '2026-10-01T09:00:00Z' });
+  });
+
+  it('keeps the logged time, and leaves it off legacy weightKg-only days', () => {
+    const all = weighInsNewestFirst(logs);
+    expect(all[1]).toEqual({ kg: 88, date: '2026-10-01', loggedAt: '2026-10-01T07:00:00Z' });
+    expect(all[2]).toEqual({ kg: 81, date: '2026-09-30' });
   });
 
   it('counts legacy weightKg-only days and orders newest first', () => {
@@ -39,10 +45,10 @@ describe('weight domain', () => {
   it('ignores weigh-ins dated after today', () => {
     const withFuture = { ...logs, '2026-10-05': log({ weightKg: 70 }) };
     expect(weighInsNewestFirst(withFuture, '2026-10-02').map(w => w.kg)).toEqual([87, 88, 81]);
-    expect(latestWeighIn(withFuture, '2026-10-02')).toEqual({ kg: 87, date: '2026-10-01' });
+    expect(latestWeighIn(withFuture, '2026-10-02')).toEqual({ kg: 87, date: '2026-10-01', loggedAt: '2026-10-01T09:00:00Z' });
     // default cut-off is the real today, so a far-future entry never wins
     const far = { ...logs, '2999-01-01': log({ weightKg: 1 }) };
-    expect(latestWeighIn(far)).toEqual({ kg: 87, date: '2026-10-01' });
+    expect(latestWeighIn(far)).toEqual({ kg: 87, date: '2026-10-01', loggedAt: '2026-10-01T09:00:00Z' });
   });
 
   it('currentWeightKg falls back to the profile weight', () => {

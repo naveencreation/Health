@@ -137,11 +137,11 @@ Everything here was verified in source unless marked *[inference]*.
 ### A10. Insights (Analytics tab)
 **Structure**
 - Weekly paging. One `buildMetricSeries` per metric: calories, steps, water, weight (`metricRegistry.ts:34-76`).
-- `InsightHeroCard`, then a 5-axis `RadarChart` (`weekBalance.ts`), then a `MetricCard` per metric. `InsightMetricDetail` slides in for detail.
+- A summary card, then four category cards (Eating, Hydration, Activity, Body) built from `InsightSectionHeader`, `CalorieWeekSection`, `GoalWeekSection` and `WeekBarChart` in `report/`. `InsightCategoryDetail` (Week, Month, Year) slides in for detail. Pure helpers: `calorieTakeaway`, `goalTakeaway`, `macroShares`, `categoryHighlights`, `workoutCount` in `services/insights/`.
 
 **Charts available**
-- In `InsightCharts.tsx`: `GoalBarChart`, `TrendLineChart`, `StackedMacroChart`, `WaterAreaChart`, `StatTiles`, `ChartTooltipCard`.
-- In `report/`: `RadarChart`, `MacroDonut`, `ChartTypeToggle`, `ReportFrame` (timeframe tabs plus the Pro gate).
+- In `InsightCharts.tsx`: `GoalBarChart`, `TrendLineChart`, `StackedMacroChart`, `WaterAreaChart`, `ChartTooltipCard`.
+- In `report/`: `CalorieWeekSection`, `GoalWeekSection`, `WeekBarChart`, `ChartTypeToggle`, `ReportFrame` (timeframe tabs plus the Pro gate).
 - In `common/`: `RadialGauge`, `AnimatedSvgRing`, `AnimatedProgressBar`.
 
 **Lists:** there is no FlashList. The only `FlatList` is in `FoodLogModal`; everything else is ScrollView plus map (TD-M16).

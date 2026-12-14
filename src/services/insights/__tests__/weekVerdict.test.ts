@@ -64,6 +64,6 @@ describe('buildWeekVerdict', () => {
 
   it('does not tell users to add more days to a historical week', () => {
     const v = buildWeekVerdict({ calorie: summary(0, 1, { completeBuckets: 7 }), currentWeek: false });
-    expect(v.body).toBe('There is not enough logged data to summarize this week.');
+    expect(v.body).toBe('Log at least half the days in a week to see how often you landed in your zone.');
   });
 });

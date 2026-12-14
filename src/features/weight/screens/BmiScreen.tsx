@@ -48,7 +48,7 @@ export const BmiScreen: React.FC<BmiScreenProps> = ({ onBack }) => {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 32 }]}
         showsVerticalScrollIndicator={false}
       >
-        <BmiSection />
+        <BmiSection embedded />
       </ScrollView>
     </View>
   );

@@ -1,5 +1,6 @@
 export * from './components/HeroWeightCard';
 export * from './components/WeightHistoryCard';
+export * from './components/WeightTrendSparkline';
 
 export * from './screens/WeightTrackerScreen';
 export * from './screens/WeightHistoryScreen';

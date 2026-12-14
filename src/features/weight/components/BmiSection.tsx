@@ -6,11 +6,13 @@ import { BMIGaugeCard } from './BMIGaugeCard';
 import { useWeight } from '../hooks/useWeight';
 
 export interface BmiSectionProps {
+  /** Gauge without its card (the BMI screen) */
+  embedded?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
 /** The BMI behind the Today tile: value, category, scale, what it means and the height used. */
-export const BmiSection: React.FC<BmiSectionProps> = ({ style }) => {
+export const BmiSection: React.FC<BmiSectionProps> = ({ embedded = false, style }) => {
   const { bmi, heightCm, currentWeightKg, displayCurrentWeight, unit, lastWeighInLabel } =
     useWeight();
 
@@ -28,7 +30,12 @@ export const BmiSection: React.FC<BmiSectionProps> = ({ style }) => {
 
   return (
     <View style={[styles.wrap, style]} testID="bmi-section">
-      <BMIGaugeCard weightKg={currentWeightKg} heightCm={heightCm} style={styles.gauge} />
+      <BMIGaugeCard
+        weightKg={currentWeightKg}
+        heightCm={heightCm}
+        embedded={embedded}
+        style={styles.gauge}
+      />
       <Text style={styles.note}>
         BMI compares weight with height. It is a rough screening guide and does not tell muscle from
         fat.

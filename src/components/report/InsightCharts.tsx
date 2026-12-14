@@ -823,42 +823,6 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
   );
 };
 
-// StatTiles: hairline-divided stat cells (Details header)
-export interface StatTile {
-  label: string;
-  value: string;
-  unit?: string;
-  /** Colours the value: 'good' is the direction the user wants, 'bad' the opposite */
-  tone?: 'good' | 'bad';
-}
-
-/** Three-up stat tiles; the first is tinted with the page background. */
-export const StatTiles: React.FC<{ stats: StatTile[] }> = ({ stats }) => (
-  <View style={styles.tiles}>
-    {stats.map((s, i) => (
-      <View
-        key={s.label}
-        style={[styles.tile, i === 0 && styles.tileOn, i > 0 && styles.tileDivided]}
-        accessible
-        accessibilityLabel={`${s.label}: ${s.value}${s.unit ? ` ${s.unit}` : ''}`}
-      >
-        <Text style={styles.tileLabel}>{s.label}</Text>
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.tileValue,
-            s.tone === 'good' && { color: Colors.weightLoss },
-            s.tone === 'bad' && { color: Colors.weightGain },
-          ]}
-        >
-          {s.value}
-          {s.unit ? <Text style={styles.tileUnit}>{` ${s.unit}`}</Text> : null}
-        </Text>
-      </View>
-    ))}
-  </View>
-);
-
 const styles = StyleSheet.create({
   frame: {
     height: H,
@@ -927,40 +891,6 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 12,
-    color: Colors.textSecondary,
-  },
-  tiles: {
-    flexDirection: 'row',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderSubtle,
-  },
-  tile: {
-    flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    gap: 2,
-  },
-  tileOn: {
-    backgroundColor: Colors.background,
-  },
-  tileDivided: {
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderLeftColor: Colors.borderSubtle,
-  },
-  tileLabel: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 12,
-    color: Colors.textSecondary,
-  },
-  tileValue: {
-    fontFamily: Fonts.urbanist.extraBold,
-    fontSize: 20,
-    color: Colors.textPrimary,
-    fontVariant: ['tabular-nums'],
-  },
-  tileUnit: {
-    fontFamily: Fonts.urbanist.semiBold,
     fontSize: 12,
     color: Colors.textSecondary,
   },

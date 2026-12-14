@@ -59,6 +59,8 @@ export interface BMIGaugeCardProps {
   weightKg?: number | null;
   heightCm?: number | null;
   unit?: 'kg' | 'lbs';
+  /** Sits straight on the screen background instead of in a card (the BMI screen) */
+  embedded?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -71,7 +73,7 @@ export const pillTextColor = (hex: string): string => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? Colors.textPrimary : Colors.onPrimary;
 };
 
-export const BMIGaugeCard: React.FC<BMIGaugeCardProps> = ({ weightKg, heightCm, style }) => {
+export const BMIGaugeCard: React.FC<BMIGaugeCardProps> = ({ weightKg, heightCm, embedded = false, style }) => {
   const safeWeight =
     typeof weightKg === 'number' && weightKg > 0 ? weightKg : BIOMETRIC_DEFAULTS.currentWeightKg;
   // Callers render the gauge only when a height is on file; BMI is never computed from an invented one
@@ -158,12 +160,14 @@ export const BMIGaugeCard: React.FC<BMIGaugeCardProps> = ({ weightKg, heightCm, 
 
   return (
     <View
-      style={[styles.cardContainer, style]}
+      style={[embedded ? styles.embeddedContainer : styles.cardContainer, style]}
       accessible
       accessibilityLabel={`Body mass index ${calculatedBMI}, ${activeCategory.name}`}
     >
       <View style={styles.headerRow}>
-        <Text style={styles.headerTitle}>BMI (kg/m²)</Text>
+        <Text style={embedded ? styles.embeddedTitle : styles.headerTitle}>
+          {embedded ? 'Body mass index' : 'BMI (kg/m²)'}
+        </Text>
         <View style={[styles.statusPill, { backgroundColor: activeCategory.color }]}>
           <Text style={[styles.statusPillText, { color: pillTextColor(activeCategory.color) }]}>
             {activeCategory.name}
@@ -258,6 +262,8 @@ export const BMIGaugeCard: React.FC<BMIGaugeCardProps> = ({ weightKg, heightCm, 
               width: HUB_RADIUS * 2,
               height: HUB_RADIUS * 2,
               borderColor: activeCategory.color,
+              // The hub's fill matches whatever it sits on
+              ...(embedded ? { backgroundColor: Colors.background } : null),
             },
           ]}
           pointerEvents="none"
@@ -308,6 +314,16 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(15, 23, 42, 0.06)',
     shadowOpacity: 0,
     elevation: 0,
+  },
+  embeddedContainer: {
+    paddingHorizontal: 4,
+    paddingTop: 4,
+    paddingBottom: 8,
+  },
+  embeddedTitle: {
+    fontFamily: Fonts.urbanist.medium,
+    fontSize: 13,
+    color: Colors.textSecondary,
   },
   headerRow: {
     flexDirection: 'row',

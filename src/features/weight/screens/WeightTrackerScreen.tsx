@@ -128,13 +128,14 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
         bounces={true}
       >
         <HeroWeightCard
+          onPressGoal={handlePressSettings}
           onOpenUpdateModal={() => {
             setEditingItem(null);
             setIsLogModalVisible(true);
           }}
         />
 
-        <BmiSummaryRow onPress={() => subScreens.open('bmi')} />
+        <BmiSummaryRow variant="plain" onPress={() => subScreens.open('bmi')} />
 
         <WeightHistoryCard
           onEditEntry={handleEditEntry}

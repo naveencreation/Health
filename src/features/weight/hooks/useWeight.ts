@@ -2,12 +2,14 @@ import { useMemo } from 'react';
 import { resolveGoals } from '@/services/domain/goals';
 import { useDailyLog, useGoals } from '@/context';
 import { kgToDisplay } from '@/utils/units';
-import { fmtShortDate } from '@/utils/format';
+import { fmtShortDate, formatTime12h } from '@/utils/format';
 import { computeBmi, getBmiCategory, type BmiCategory } from '@/services/domain/bmi';
 import {
   startWeightKg as resolveStartWeightKg,
   weighInsNewestFirst,
 } from '@/services/domain/weight';
+import { changeIsTowardGoal, weightGoalStatus } from '../services/weightGoalStatus';
+import { weightTrendPoints, type WeightTrendPoint } from '../services/weightTrend';
 
 export interface UseWeightReturn {
   date: string;
@@ -17,6 +19,8 @@ export interface UseWeightReturn {
   hasRecordedWeight: boolean;
   /** "1 Oct", the date of the latest weigh-in; null when none */
   lastWeighInLabel: string | null;
+  /** Time of the newest weigh-in, e.g. '11:39 PM'; null when unknown */
+  lastWeighInTime: string | null;
   /** Number of logged weigh-ins */
   weighInCount: number;
   startWeightKg: number;
@@ -30,10 +34,24 @@ export interface UseWeightReturn {
   deltaKg: number;
   /** True when there are two or more weigh-ins to compare */
   hasDelta: boolean;
+  /** True when the latest change (deltaKg) moves toward the target weight */
+  deltaTowardGoal: boolean;
   /** "since 30 Sep": the date of the weigh-in the change is measured from */
   deltaSinceLabel: string | null;
   isLoss: boolean;
   isGain: boolean;
+  /** Current weight is at or beyond the target in the goal's direction */
+  goalReached: boolean;
+  /** Distance left to the target in kg (0 when reached) */
+  toGoKg: number;
+  /** Distance beyond the target in the goal direction in kg (0 when not reached) */
+  pastGoalKg: number;
+  /** One weigh-in per day for the last 90 days, oldest first, at most 30 */
+  trendPoints: WeightTrendPoint[];
+  /** current - start in kg, rounded to 0.1 */
+  totalChangeKg: number;
+  /** True when totalChangeKg moves toward the target */
+  changeTowardGoal: boolean;
   /** null when no height is on file */
   bmi: number | null;
   bmiCategory: BmiCategory | null;
@@ -46,7 +64,7 @@ export interface UseWeightReturn {
  * "Current" always means the latest weigh-in, whatever day is selected.
  */
 export function useWeight(): UseWeightReturn {
-  const { dailyLogs, selectedDate } = useDailyLog();
+  const { dailyLogs, selectedDate, todayStr } = useDailyLog();
   const { userGoals } = useGoals();
 
   const unit: 'kg' | 'lbs' = userGoals.weightUnit === 'lbs' ? 'lbs' : 'kg';
@@ -83,6 +101,15 @@ export function useWeight(): UseWeightReturn {
     return Math.max(0, Math.min(100, pct));
   }, [startWeightKg, targetWeightKg, currentWeightKg]);
 
+  const deltaTowardGoal = changeIsTowardGoal(startWeightKg, targetWeightKg, deltaKg);
+
+  const trendPoints = useMemo(() => weightTrendPoints(dailyLogs, todayStr), [dailyLogs, todayStr]);
+
+  const goalStatus = useMemo(
+    () => weightGoalStatus(startWeightKg, currentWeightKg, targetWeightKg),
+    [startWeightKg, currentWeightKg, targetWeightKg]
+  );
+
   const heightCm = userGoals.heightCm || null;
   const bmi = useMemo(() => computeBmi(currentWeightKg, heightCm), [currentWeightKg, heightCm]);
   const bmiCategory = useMemo(() => (bmi === null ? null : getBmiCategory(bmi)), [bmi]);
@@ -93,6 +120,7 @@ export function useWeight(): UseWeightReturn {
     currentWeightKg,
     hasRecordedWeight: latest !== null,
     lastWeighInLabel: latest ? fmtShortDate(latest.date) : null,
+    lastWeighInTime: formatTime12h(latest?.loggedAt) || null,
     weighInCount: weighIns.length,
     startWeightKg,
     targetWeightKg,
@@ -103,9 +131,12 @@ export function useWeight(): UseWeightReturn {
     progressPercent,
     deltaKg,
     hasDelta,
+    deltaTowardGoal,
     deltaSinceLabel: hasDelta ? `since ${fmtShortDate(previous.date)}` : null,
     isLoss,
     isGain,
+    ...goalStatus,
+    trendPoints,
     bmi,
     bmiCategory,
     heightCm,
