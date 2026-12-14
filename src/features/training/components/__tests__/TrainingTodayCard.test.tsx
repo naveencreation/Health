@@ -84,10 +84,12 @@ describe('TrainingTodayCard', () => {
       </SafeAreaProvider>
     );
 
-    expect(getByText('Gym & Training')).toBeTruthy();
-    expect(getByText(/^Today's focus · (PUSH|PULL|LEG) DAY$/)).toBeTruthy();
+    expect(getByText('GYM & TRAINING')).toBeTruthy();
+    expect(getByText(/^(Push|Pull|Legs?) day\.$/)).toBeTruthy();
+    expect(getByText("Today's focus · Library & routines")).toBeTruthy();
+    expect(getByText('Start workout')).toBeTruthy();
 
-    await fireEvent.press(getByText('Gym & Training'));
+    await fireEvent.press(getByText('GYM & TRAINING'));
     expect(mockOpenModal).toHaveBeenCalledWith({ type: 'trainingHub' });
 
     await fireEvent.press(getByTestId('today-training-quick-btn'));

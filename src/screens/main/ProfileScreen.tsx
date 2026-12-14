@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
@@ -57,6 +57,9 @@ interface ProfileScreenProps {
   scrollRef?: React.RefObject<ScrollView | null>;
   initialScrollOffset?: number;
   onScrollPositionChange?: (offset: number) => void;
+  /** Opens My goals as soon as the tab shows (the Insights Set goal links ask for it) */
+  openGoalsOnMount?: boolean;
+  onOpenGoalsHandled?: () => void;
 }
 
 const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
@@ -65,6 +68,8 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
   scrollRef,
   initialScrollOffset = 0,
   onScrollPositionChange,
+  openGoalsOnMount,
+  onOpenGoalsHandled,
 }) => {
   const { width: screenWidth } = useWindowDimensions();
   const { userGoals } = useGoals();
@@ -80,6 +85,11 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
 
   const handleOpenSubView = subScreens.open;
   const handleBack = subScreens.close;
+  useEffect(() => {
+    if (!openGoalsOnMount) return;
+    handleOpenSubView('goals');
+    onOpenGoalsHandled?.();
+  }, [openGoalsOnMount, handleOpenSubView, onOpenGoalsHandled]);
   const handleScrollEnd = useScrollRestore(scrollRef, initialScrollOffset, onScrollPositionChange);
 
   const renderSubScreenContent = (view: SubView) => {

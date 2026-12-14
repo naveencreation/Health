@@ -305,7 +305,7 @@ assets/                      Fonts (Urbanist, Kurale, unused Poppins), icons, sp
 src/
   navigation/                OverlayContext (overlay + back stack, useBackHandler), OverlayHost, ActiveModal union, useSubScreenStack
   context/                   HealthContext.tsx (store), authAdapter, slice context objects/types
-  screens/main/              Today, Analytics (Insights: summary card + Eating/Hydration/Activity/Body cards), InsightCategoryDetail (Week/Month/Year), Profile tab shells
+  screens/main/              Today, Analytics (Insights overview: Week/Month/Year tabs, reflection hero, Nutrition/Hydration/Movement/Training/Body weight cards, Nomzo coach card; components in features/insights/components), InsightCategoryDetail (Week/Month/Year), Profile tab shells
   screens/auth/              Welcome (mode stack + onboarding entry), SignIn, ForgotPassword
   screens/profile/           Account, Goals, Reminders, RiaCoach, MetabolicSummary
   features/
@@ -317,17 +317,17 @@ src/
     onboarding/              Wizard + step screens, onboardingSteps table, onboardingDraft, onboardingAnswers/Copy, planLedger, targetWeight, firstMealWalkthrough
     gamification/            AchievementEvaluator, achievementRules, AchievementBadge, CelebrationModal, AchievementCenterScreen
     subscription/            usePro, useProGate, ProPaywallModal, ProMembershipCard
-    insights/                metricSeries (builds Insights series from logs)
+    insights/                metricSeries (builds Insights series from logs); components/ (Insights overview cards)
     ria/                     cards/ (8 card views + RiaActionCard), hooks/useRiaChat, services/ (cardTransitions, conversations, nutritionContext, contextualActions)
   components/                common/ (ErrorBoundary, SlideInSubScreen, EntryActionPopover, RadialGauge, FoodImage...), dashboard/ (TodayMetricGrid, TopDateStrip),
                              modals/ (RiaChatModal, BYOKSetupModal, NotificationModal, AvatarPicker, TimePicker),
-                             navigation/ (Header, BottomNavBar), profile/, report/ (ReportFrame + chart helpers: InsightCharts, InsightMetricChart, ChartTooltipPin; Insights card parts: InsightSectionHeader, CalorieWeekSection, GoalWeekSection, WeekBarChart, WeekChange)
+                             navigation/ (Header, BottomNavBar), profile/, report/ (ReportFrame + chart helpers: InsightCharts, InsightMetricChart, ChartTooltipPin; WeekBarChart for the Insights detail page)
   services/
     domain/                  plan, bmi, stepMetrics, stepSessions, nutritionMath, meals, goals, goalsForm, passwordPolicy (pure, no React)
     logs/                    logMutations (pure reducers over the logs map)
     sync/                    canSync, logSync, schemas, mergeCloudLogs, changedLogDates, goalsEdit, healthSyncService (sanitizeForFirestore)
     storage/                 keys (registry), scopedStorage, accountErasure, customFoodsStorage, mealPhotoService, mealPhotoUsage
-    insights/                metricRegistry, metricTrend, metricSeries.types, periodRange, seriesSummary, chartPaths, weekBalance, weekVerdict, metricInsights, calorieTakeaway, goalTakeaway, macroShares, categoryHighlights, workoutCount
+    insights/                metricRegistry, metricTrend, metricSeries.types, periodRange, seriesSummary, chartPaths, weekBalance, metricInsights, calorieTakeaway, goalTakeaway, goalDelta, macroShares, categoryHighlights, workoutCount, periodReflection, overviewChart, trainingOverview
     ai/                      AIService facade + config, context, cards (registry, builders, parser), memory, providers (GeminiProvider, sseParser), storage, gateway, validation, errors, types
     notifications/           registry, routing, channels, settingsNormalizer, scheduler, service, adapter, engine/{planner,reconciler}, storage, defaults, types
     payments/                paymentService (mock)

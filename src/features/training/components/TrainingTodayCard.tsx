@@ -2,8 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { PressableScale } from '@/components/motion';
 import { useDailyLog } from '@/context';
-import { Colors } from '@/theme/colors';
-import { Fonts, ArchitecturalSurfaces } from '@/theme/typography';
+import { Ionicons } from '@expo/vector-icons';
+import { TodayBodyPalette } from '@/theme/colors';
+import { Fonts } from '@/theme/typography';
+import { TrainingHeroArt } from '@/components/dashboard/TrainingHeroArt';
 import { useOverlay } from '@/navigation/OverlayContext';
 import { toDateString } from '@/utils/dateUtils';
 import {
@@ -22,8 +24,11 @@ export interface TrainingTodayCardProps {
   testID?: string;
 }
 
+const sentenceCase = (label: string): string =>
+  label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
+
 /**
- * Option B entry card hosted under Body & activity on TodayScreen.
+ * The training hero at the top of Body & activity on TodayScreen.
  * Preserves bottom navigation untouched while launching TrainingHubScreen via SlideInSubScreen
  * or quick-starting / resuming a workout.
  */
@@ -75,61 +80,94 @@ export const TrainingTodayCard: React.FC<TrainingTodayCardProps> = ({
     return `Trained · ${first}${more > 0 ? ` +${more} more` : ''}`;
   }, [selectedSessions]);
 
-  // Mirrors the Overview hero: live, done, planned, rest, then today's focus
-  const headline = draft
-    ? `In progress · ${draft.name}`
-    : !isToday
-      ? pastSummary
-      : trainedToday
-        ? 'Done for today · nice work'
-        : scheduledDay
-          ? `${scheduledDay.label} · ${scheduledDay.exercises.length} exercises`
-          : activeProgram
-            ? `Rest day${nextDay ? ` · Next: ${nextDay.label}` : ''}`
-            : focus.hasHistory
-              ? `Today's focus · ${focus.label}`
-              : `${weeklyDone} of ${goal} workouts this week`;
+  // Mirrors the Overview hero: live, done, planned, rest, then today's focus.
+  // `headline` is the big line, `context` the small one under it (its last words are the hub link).
+  const { headline, context } = useMemo(() => {
+    const hub = 'Library & routines';
+    if (draft) return { headline: draft.name, context: `In progress · ${hub}` };
+    if (!isToday) return { headline: pastSummary, context: hub };
+    if (trainedToday) return { headline: 'Done for today.', context: `Nice work · ${hub}` };
+    if (scheduledDay) {
+      const n = scheduledDay.exercises.length;
+      return {
+        headline: scheduledDay.label,
+        context: `${n} ${n === 1 ? 'exercise' : 'exercises'} · ${hub}`,
+      };
+    }
+    if (activeProgram) {
+      return {
+        headline: 'Rest day.',
+        context: nextDay ? `Next: ${nextDay.label} · ${hub}` : hub,
+      };
+    }
+    if (focus.hasHistory) {
+      return { headline: `${sentenceCase(focus.label)}.`, context: `Today's focus · ${hub}` };
+    }
+    return { headline: `${weeklyDone} of ${goal} workouts this week`, context: hub };
+  }, [
+    activeProgram,
+    draft,
+    focus,
+    goal,
+    isToday,
+    nextDay,
+    pastSummary,
+    scheduledDay,
+    trainedToday,
+    weeklyDone,
+  ]);
 
-  const subtitle = draft ? 'Open your active session' : 'Library, routines and progress';
   // Past dates get no quick-start button; a live session can still be resumed from any date
   const showQuickBtn = Boolean(draft) || isToday;
+  const quickLabel = draft ? 'Resume workout' : trainedToday ? 'Train again' : 'Start workout';
 
   const openHub = () => openModal({ type: 'trainingHub' });
 
   return (
     <View style={[styles.wrapper, flush && styles.wrapperFlush]} testID={testID}>
       <View style={styles.card}>
-        <PressableScale
-          onPress={openHub}
-          style={styles.copy}
-          size="large"
-          accessibilityRole="button"
-          accessibilityLabel={`Gym and training, ${headline}. Open training`}
-        >
-          <Text style={styles.eyebrow}>Gym & Training</Text>
-          <Text style={styles.title} numberOfLines={1}>
-            {headline}
-          </Text>
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        </PressableScale>
-
-        {showQuickBtn ? (
+        <View style={styles.art} pointerEvents="none">
+          <TrainingHeroArt />
+        </View>
+        <View style={styles.copy}>
           <PressableScale
-            onPress={() => (draft ? expand() : setStartSheetOpen(true))}
-            style={[styles.quickBtn, draft ? styles.quickBtnActive : styles.quickBtnIdle]}
+            onPress={openHub}
+            size="large"
             accessibilityRole="button"
-            accessibilityLabel={
-              draft ? 'Resume workout' : trainedToday ? 'Train again' : 'Start workout'
-            }
-            testID="today-training-quick-btn"
+            accessibilityLabel={`Gym and training, ${headline}. ${context}. Open training`}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
           >
-            <Text style={[styles.quickBtnText, !draft && styles.quickBtnTextIdle]}>
-              {draft ? 'Resume' : trainedToday ? 'Train again' : 'Start'}
+            <View style={styles.eyebrowRow}>
+              <Ionicons name="barbell-outline" size={15} color={TodayBodyPalette.heroEyebrow} />
+              <Text style={styles.eyebrow}>GYM & TRAINING</Text>
+            </View>
+            <Text
+              style={styles.title}
+              numberOfLines={2}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+              maxFontSizeMultiplier={1.2}
+            >
+              {headline}
+            </Text>
+            <Text style={styles.subtitle} numberOfLines={2}>
+              {context}
             </Text>
           </PressableScale>
-        ) : null}
+
+          {showQuickBtn ? (
+            <PressableScale
+              onPress={() => (draft ? expand() : setStartSheetOpen(true))}
+              style={styles.quickBtn}
+              accessibilityRole="button"
+              accessibilityLabel={quickLabel}
+              testID="today-training-quick-btn"
+            >
+              <Text style={styles.quickBtnText}>{quickLabel}</Text>
+              <Ionicons name="arrow-forward" size={16} color={TodayBodyPalette.heroButtonText} />
+            </PressableScale>
+          ) : null}
+        </View>
       </View>
 
       <StartWorkoutSheet
@@ -153,59 +191,67 @@ const styles = StyleSheet.create({
     marginBottom: 0,
   },
   card: {
-    ...ArchitecturalSurfaces.card,
+    backgroundColor: TodayBodyPalette.heroBg,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    elevation: 0,
+    overflow: 'hidden',
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    paddingVertical: 16,
+    minHeight: 156,
   },
-  cardPressed: {
-    transform: [{ scale: 0.99 }],
+  art: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    top: 0,
+    width: '48%',
   },
   copy: {
-    flex: 1,
-    gap: 2,
+    maxWidth: '68%',
+    alignItems: 'flex-start',
+  },
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   eyebrow: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 11,
-    letterSpacing: 0.6,
-    color: Colors.textSecondary,
+    letterSpacing: 1.2,
+    color: TodayBodyPalette.heroEyebrow,
   },
   title: {
+    marginTop: 8,
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 16,
-    color: Colors.textPrimary,
+    fontSize: 34,
+    lineHeight: 38,
+    letterSpacing: -0.8,
+    color: TodayBodyPalette.heroHeadline,
   },
   subtitle: {
+    marginTop: 4,
     fontFamily: Fonts.urbanist.regular,
     fontSize: 13,
-    color: Colors.textSecondary,
+    lineHeight: 18,
+    color: TodayBodyPalette.heroBody,
   },
   quickBtn: {
-    flexShrink: 0,
+    marginTop: 14,
     minHeight: 44,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    borderCurve: 'continuous',
+    paddingHorizontal: 14,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickBtnIdle: {
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-  },
-  quickBtnActive: {
-    backgroundColor: Colors.training,
+    gap: 8,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    backgroundColor: TodayBodyPalette.heroButtonBg,
+    elevation: 0,
   },
   quickBtnText: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 14,
-    color: Colors.onPrimary,
-  },
-  quickBtnTextIdle: {
-    color: Colors.textPrimary,
+    color: TodayBodyPalette.heroButtonText,
   },
 });

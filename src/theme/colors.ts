@@ -180,3 +180,339 @@ export const Colors = {
   overlayScrim: 'rgba(15, 23, 42, 0.4)',
   overlayDark: 'rgba(15, 23, 42, 0.65)',
 };
+
+/**
+ * Insights palette. Neutral surfaces, text and the Ria card use the app theme (`Colors`); each
+ * habit's own colours live in `InsightsCategoryColors`. Use only on the Insights screens.
+ */
+export const InsightsPalette = {
+  // Page, cards and surfaces
+  pageBg: Colors.background,
+  card: Colors.card,
+  cardBorder: Colors.border,
+  tile: Colors.surfaceContainer,
+  quiet: Colors.surfaceContainer,
+  quietTile: Colors.borderInset,
+  line: Colors.borderInset,
+  rowDivider: Colors.borderLight,
+  pillBg: Colors.surfaceContainer,
+  // The reflection hero: soft terracotta
+  hero: Colors.primaryLight,
+  heroLine: Colors.fatBorder,
+  emptyHero: Colors.primaryLight,
+  // Ria, the coach card: deep terracotta with white text
+  ria: Colors.onPrimaryContainer,
+  riaAvatar: Colors.primaryDark,
+  riaAction: '#7C2D12',
+  riaText: Colors.textInverse,
+  riaMuted: Colors.fatBorder,
+  riaSubtle: Colors.fatBorder,
+  riaActionText: Colors.textInverse,
+  riaSpark: Colors.primaryLight,
+  riaSparkDot: Colors.primaryMuted,
+  riaOfflineBg: '#7C2D12',
+  riaOfflineText: Colors.fatBorder,
+  // Text
+  textStrong: Colors.textPrimary,
+  textTitle: Colors.textPrimary,
+  textHeroHeadline: Colors.textPrimary,
+  textHeroBody: Colors.onPrimaryContainer,
+  detailBody: Colors.textSlate700,
+  textSection: Colors.textPrimary,
+  textHead: Colors.textSlate800,
+  textSubtitle: Colors.textSecondary,
+  textSectionSub: Colors.textSecondary,
+  muted: Colors.textSlate600,
+  unit: Colors.textSlate600,
+  eyebrow: Colors.onPrimaryContainer,
+  heroNote: Colors.onPrimaryContainer,
+  foot: Colors.textSlate600,
+  target: Colors.textSlate800,
+  positive: Colors.textSlate700,
+  delta: Colors.textPrimary,
+  // Header, period switch and tab track
+  tabText: Colors.textSlate600,
+  tabActiveText: Colors.textPrimary,
+  tabTrack: Colors.surfaceContainer,
+  tabShadow: Colors.shadowColor,
+  period: Colors.textSlate700,
+  periodIcon: Colors.textSlate600,
+  headerBorder: Colors.borderInset,
+  headerIcon: Colors.textSlate800,
+  tileIcon: Colors.textSlate700,
+  arrow: Colors.textSlate600,
+  endnote: Colors.textSecondary,
+  // Charts (neutral parts)
+  chartCaption: Colors.textSlate600,
+  chartAxis: Colors.textSlate600,
+  gridLine: Colors.borderInset,
+  ringText: Colors.textPrimary,
+  ringCaption: Colors.textSlate600,
+  trainAxis: Colors.textSlate600,
+  calWeekday: Colors.textSlate600,
+  slotOff: Colors.surfaceContainer,
+  slotDot: Colors.textMuted,
+  slotUnit: Colors.textSlate600,
+  trainingNote: Colors.textSlate600,
+  legendText: Colors.textSlate600,
+  selectionBg: Colors.surfaceContainer,
+  selectionText: Colors.textSlate800,
+  softText: Colors.textSlate600,
+  dotOff: Colors.surfaceContainer,
+  calTrack: Colors.surfaceContainer,
+  calStat: Colors.textPrimary,
+  // Consistency calendar: neutral states (the filled levels come from the category)
+  calDayNone: Colors.borderInset,
+  calDayText: Colors.textPrimary,
+  dayDash: Colors.textSlate600,
+  // Weight line chart (neutral parts)
+  weightLabel: Colors.textSlate700,
+  weightAxis: Colors.textSlate600,
+  // First-time and empty states
+  emptyCaption: Colors.textSlate600,
+  periodNote: Colors.textSlate600,
+  historyTile: Colors.surfaceContainer,
+  historyTitle: Colors.textSlate800,
+  historyBody: Colors.textSlate600,
+  secondaryButton: Colors.primaryDeep,
+  primaryButton: Colors.primaryDeep,
+  primaryButtonText: Colors.textInverse,
+  placeholderFill: Colors.surfaceContainer,
+  placeholderStroke: Colors.borderInset,
+  placeholderBase: Colors.borderInset,
+  placeholderGlass: Colors.card,
+  placeholderGlassEdge: Colors.borderMedium,
+  placeholderDots: Colors.borderMedium,
+  placeholderDot: Colors.borderInset,
+  // Partial-data and goals-missing notices
+  noticeBg: Colors.surfaceContainer,
+  noticeBorder: Colors.borderInset,
+  noticeIconBg: Colors.borderInset,
+  noticeIcon: Colors.textSlate700,
+  badgeBorder: Colors.borderInset,
+  lastKnownBg: Colors.surfaceContainer,
+  lastKnownBorder: Colors.borderInset,
+  lastKnownValue: Colors.textSlate800,
+  bannerBorder: Colors.borderInset,
+  goalButton: Colors.primaryDeep,
+  goalMuted: Colors.textSlate600,
+  goalLink: Colors.primaryDeep,
+  goalBadgeBodyBorder: Colors.borderInset,
+  baselineNoGoal: Colors.borderInset,
+  // Loading skeleton (neutral greys; the Ria card keeps its terracotta)
+  skBase: Colors.borderInset,
+  skHero: Colors.borderMedium,
+  skTint: Colors.borderInset,
+  skRia: Colors.primaryDeep,
+  skRing: Colors.borderInset,
+  skPlotLine: Colors.borderMedium,
+  skChartBase: Colors.borderInset,
+  loadingNote: Colors.textSlate600,
+  loadingDot: Colors.primaryDark,
+  // Offline banner, saved label and the per-card error
+  offlineBannerBg: Colors.surfaceContainer,
+  offlineBannerBorder: Colors.borderInset,
+  offlineIcon: Colors.textSlate700,
+  offlineBody: Colors.textSlate600,
+  savedLabel: Colors.textSlate600,
+  errorBorder: Colors.borderInset,
+  errorTitle: Colors.textSlate800,
+  errorCopy: Colors.textSlate600,
+  retryBg: Colors.surfaceContainer,
+  retryBorder: Colors.borderInset,
+  retryText: Colors.textSlate800,
+  errorArtBg: Colors.surfaceContainer,
+  errorArtFill: Colors.card,
+  errorArtStroke: Colors.textMuted,
+  errorArtMark: Colors.textSecondary,
+  errorArtDot: Colors.borderMedium,
+  // Illustrations: the week hero, a path through terracotta hills with a little green
+  heroSky: Colors.fatBorder,
+  heroSun: Colors.stepsLight,
+  heroHillFar: Colors.primaryMuted,
+  heroHillNear: Colors.fat,
+  heroPath: Colors.burnLight,
+  heroStemA: Colors.proteinDark,
+  heroLeafA: Colors.protein,
+  heroStemB: Colors.proteinDark,
+  heroLeafB: Colors.protein,
+  heroSpark: Colors.stepsLight,
+  heroSparkIcon: Colors.onPrimaryContainer,
+  // Month hero: a growing plant
+  plantSky: Colors.fatBorder,
+  plantSun: Colors.stepsLight,
+  plantHillFar: Colors.primaryMuted,
+  plantHillNear: Colors.fat,
+  plantStem: Colors.proteinDark,
+  plantLeafLow: Colors.protein,
+  plantLeafMid: Colors.proteinDark,
+  plantLeafUpper: Colors.proteinBorder,
+  plantLeafTop: Colors.fiber,
+  plantBud: Colors.primary,
+  plantSpark: Colors.stepsLight,
+  // Year hero: a mountain journey
+  mountainSky: Colors.fatBorder,
+  mountainSun: Colors.stepsLight,
+  mountainRange: Colors.primaryMuted,
+  mountainSnow: Colors.burnLight,
+  mountainHill: Colors.fat,
+  mountainPath: Colors.burnLight,
+  mountainTree: Colors.proteinDark,
+  // Scenes shared by the first-time, empty-period, partial and goals-missing heroes
+  sceneSky: Colors.fatBorder,
+  sceneSun: Colors.stepsLight,
+  sceneSpark: Colors.stepsLight,
+  sceneRidge: Colors.primaryMuted,
+  sceneGround: Colors.burnBorder,
+  sceneAccent: Colors.primary,
+  bookCover: Colors.fat,
+  bookPageRight: Colors.stepsLight,
+  bookPageLine: Colors.fatBorder,
+  bookPageLineStrong: Colors.primaryMuted,
+  sproutStem: Colors.proteinDark,
+  sproutLeafA: Colors.protein,
+  sproutLeafB: Colors.proteinDark,
+  sproutLeafC: Colors.proteinBorder,
+  calendarHill: Colors.primaryMuted,
+  calendarBack: Colors.fat,
+  calendarHeader: Colors.primary,
+  calendarCell: Colors.stepsLight,
+  calendarDash: Colors.fatBorder,
+  compassHill: Colors.primaryMuted,
+  compassRim: Colors.fat,
+  compassRing: Colors.fatBorder,
+  compassTick: Colors.primaryDark,
+  compassNeedle: Colors.onPrimaryContainer,
+  waterOther: Colors.waterOther,
+  // Hydration detail hero: a glass with drops
+  artGlassDisc: Colors.waterBorder,
+  artGlassBody: Colors.card,
+  artGlassEdge: Colors.water,
+  artGlassWater: Colors.waterSecondary,
+  artGlassRim: Colors.waterOther,
+  artDropLeaf: Colors.waterSecondary,
+  artDropLeafSmall: Colors.waterOther,
+  artSpark: Colors.card,
+  // Movement detail hero: a path with trees
+  artTrailDisc: Colors.stepsTrack,
+  artTrailHill: Colors.stepsMet,
+  artTrailPath: Colors.stepsLight,
+  artTrailSun: Colors.carbs,
+  artTrailTree: Colors.stepsDark,
+  artTrailSteps: Colors.steps,
+  // Nutrition detail hero: a bowl
+  nutriBowlDisc: Colors.burnBorder,
+  nutriBowlPlate: Colors.card,
+  nutriBowlRim: Colors.primaryMuted,
+  nutriBowlFood: Colors.carbsBorder,
+  nutriLeaf: Colors.protein,
+  nutriLeafStroke: Colors.proteinDark,
+  nutriBowlDot: Colors.carbs,
+  // Body detail hero: a scale
+  bodyDash: Colors.weightSecondary,
+  bodyArtDisc: Colors.weightBorder,
+  bodyArtSun: Colors.card,
+  bodyArtHill: Colors.weightSecondary,
+  bodyArtScale: Colors.card,
+  bodyArtScaleEdge: Colors.weight,
+  bodyArtDial: Colors.weightTrack,
+  bodyArtDialEdge: Colors.weightSecondary,
+  bodyArtNeedle: Colors.weightDark,
+  bodyArtFoot: Colors.weightBorder,
+  bodyArtPlant: Colors.protein,
+  // BMI band bar: four neutral-to-warm fills (labels and the marker carry the meaning)
+  bodyBmiBand0: Colors.borderInset,
+  bodyBmiBand1: Colors.carbsLight,
+  bodyBmiBand2: Colors.stepsTrack,
+  bodyBmiBand3: Colors.primaryMuted,
+  bodyBmiPointer: Colors.textPrimary,
+} as const;
+
+export type InsightsCategory = 'nutrition' | 'hydration' | 'movement' | 'training' | 'body';
+
+export interface InsightsCategoryTheme {
+  /** Bars, lines, ring strokes and filled markers (at least 3:1 on white) */
+  accent: string;
+  /** Selected bar, coloured values and links used as text (at least 4.5:1 on white and on tint) */
+  strong: string;
+  /** Tracks, goal zone band, partial and stub fills, tiles on the tint */
+  soft: string;
+  /** Detail-page hero and tinted card background */
+  tint: string;
+  /** Dividers on the tint */
+  line: string;
+}
+
+/**
+ * Each Insights habit has one colour family. `accent` is the darker sibling of the app's brand
+ * colour where the brand colour itself fails 3:1 on white (calories, steps).
+ */
+export const InsightsCategoryColors: Record<InsightsCategory, InsightsCategoryTheme> = {
+  nutrition: {
+    accent: Colors.primaryDark,
+    strong: Colors.primaryDeep,
+    soft: Colors.primaryContainer,
+    tint: Colors.burnLight,
+    line: Colors.burnBorder,
+  },
+  hydration: {
+    accent: Colors.water,
+    strong: Colors.waterDark,
+    soft: Colors.waterTrack,
+    tint: Colors.waterLight,
+    line: Colors.waterBorder,
+  },
+  movement: {
+    accent: '#EA580C',
+    strong: Colors.stepsDark,
+    soft: Colors.primaryLight,
+    tint: Colors.stepsLight,
+    line: Colors.stepsBorder,
+  },
+  training: {
+    accent: Colors.training,
+    strong: Colors.trainingDark,
+    soft: Colors.trainingTrack,
+    tint: Colors.trainingLight,
+    line: Colors.trainingBorder,
+  },
+  body: {
+    accent: Colors.weight,
+    strong: Colors.weightDark,
+    soft: Colors.weightTrack,
+    tint: Colors.weightLight,
+    line: Colors.weightBorder,
+  },
+};
+
+/**
+ * The Today "Body & activity" section. Steps, water and weight take their colours from
+ * `InsightsCategoryColors`; this holds only what those do not cover: the indigo training hero
+ * and the four BMI scale bands. Contrast pairs are asserted in `todayBodyPalette.test.ts`.
+ */
+export const TodayBodyPalette = {
+  // Training hero: deep indigo surface, white headline, light indigo for the rest
+  heroBg: '#312E81',
+  heroHeadline: '#FFFFFF',
+  heroEyebrow: '#C7D2FE',
+  heroBody: '#C7D2FE',
+  heroButtonBg: '#E0E7FF',
+  heroButtonText: '#312E81',
+  // Hero illustration (decorative, hidden from screen readers)
+  heroArtDisc: '#3D3AA3',
+  heroArtRing: '#5E5BC9',
+  heroArtDash: '#A5B4FC',
+  heroArtHillBack: '#2A2871',
+  heroArtHillFront: '#38359A',
+  heroArtLeaf: '#86A98F',
+  heroArtBar: '#A5B4FC',
+  heroArtPlateBig: '#E0E7FF',
+  heroArtPlateSmall: '#818CF8',
+  heroArtSpark: '#C7D2FE',
+  // BMI scale: underweight, normal, overweight, obese. One rose ramp (the body colour family),
+  // each band at least 3:1 on white; the marker and the labels carry the meaning.
+  bmiBand0: '#F25C77',
+  bmiBand1: '#E11D48',
+  bmiBand2: '#BE123C',
+  bmiBand3: '#881337',
+} as const;

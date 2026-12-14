@@ -1,17 +1,28 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '@/theme/colors';
-import { Fonts, Typography, ArchitecturalSurfaces } from '@/theme/typography';
-import { IconSizes } from '@/theme/icons';
+import { Colors, InsightsCategoryColors } from '@/theme/colors';
+import { Fonts, ArchitecturalSurfaces } from '@/theme/typography';
+import { useDailyLog } from '@/context';
 import { useHydration } from '@/features/hydration/hooks/useHydration';
 import { useWeight } from '@/features/weight/hooks/useWeight';
 import { useMovement } from '@/features/movement/hooks/useMovement';
-import { AnimatedProgressBar } from '../common/AnimatedProgressBar';
-import { SneakerIcon, DropIcon, ScaleIcon, BodyIcon } from './MetricIcons';
+import { useUndoToast } from '@/hooks/useUndoToast';
+import { haptics } from '@/utils/haptics';
+import { isFutureDate, toDateString } from '@/utils/dateUtils';
 import { fmtSignedDelta } from '@/utils/format';
 import { kgToDisplay } from '@/utils/units';
-import { BMI_BAR_MAX, BMI_CATEGORIES, BMI_SCALE_MIN } from '@/services/domain/bmi';
+import { AnimatedProgressBar } from '../common/AnimatedProgressBar';
+import { SneakerIcon, DropIcon, ScaleIcon } from './MetricIcons';
+import { buildHourlySteps } from './hourlySteps';
+import {
+  BmiScale,
+  StepsHourlyBars,
+  StepsRing,
+  TileHeader,
+  WaterGlass,
+  WeightTrend,
+} from './TodayBodyTiles';
 
 interface TodayMetricGridProps {
   trainingCard?: React.ReactNode;
@@ -23,90 +34,10 @@ interface TodayMetricGridProps {
 }
 
 const ICON = 18;
-const BAR = 6;
-
-interface TileProps {
-  label: string;
-  icon: React.ReactNode;
-  /** Badge background behind the icon */
-  tint: string;
-  value: string;
-  unit?: string;
-  context: string;
-  bar: React.ReactNode;
-  a11yLabel: string;
-  onPress?: () => void;
-  testID: string;
-}
-
-// Every tile has the same four rows (title, number, context, bar) so the grid lines up
-const Tile: React.FC<TileProps> = ({
-  label,
-  icon,
-  tint,
-  value,
-  unit,
-  context,
-  bar,
-  a11yLabel,
-  onPress,
-  testID,
-}) => (
-  <Pressable
-    testID={testID}
-    onPress={onPress}
-    accessibilityRole="button"
-    accessibilityLabel={a11yLabel}
-    style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
-  >
-    <View style={styles.titleRow}>
-      <View style={[styles.iconBadge, { backgroundColor: tint }]}>{icon}</View>
-      <Text style={styles.title} numberOfLines={1}>
-        {label}
-      </Text>
-      <Ionicons name="chevron-forward" size={IconSizes.compact} color={Colors.textMuted} />
-    </View>
-    <Text style={styles.value} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-      {value}
-      {unit ? <Text style={styles.unit}> {unit}</Text> : null}
-    </Text>
-    <Text style={styles.context} numberOfLines={1}>
-      {context}
-    </Text>
-    <View style={styles.bar}>{bar}</View>
-  </Pressable>
-);
-
-// BMI colour bar over 15–40: underweight / normal / overweight / obese
-const BMI_MIN = BMI_SCALE_MIN;
-const BMI_MAX = BMI_BAR_MAX;
-const BMI_SEGMENTS = (['underweight', 'normal', 'overweight', 'obese_1'] as const).map(id => {
-  const c = BMI_CATEGORIES.find(cat => cat.id === id)!;
-  const from = id === 'underweight' ? BMI_MIN : c.minBMI;
-  const to = id === 'obese_1' ? BMI_MAX : c.maxBMI;
-  return { id, flex: to - from, color: c.color };
-});
-
-const BmiBar: React.FC<{ bmi: number | null }> = ({ bmi }) => {
-  const pct =
-    bmi === null
-      ? null
-      : ((Math.min(BMI_MAX, Math.max(BMI_MIN, bmi)) - BMI_MIN) / (BMI_MAX - BMI_MIN)) * 100;
-  return (
-    <View style={styles.bmiTrack}>
-      {BMI_SEGMENTS.map(s => (
-        <View
-          key={s.id}
-          style={[
-            styles.bmiSegment,
-            { flex: s.flex, backgroundColor: bmi === null ? Colors.borderInset : s.color },
-          ]}
-        />
-      ))}
-      {pct !== null ? <View style={[styles.bmiMarker, { left: `${pct}%` }]} /> : null}
-    </View>
-  );
-};
+const QUICK_ADD_ML = 250;
+const MOVEMENT = InsightsCategoryColors.movement;
+const WATER = InsightsCategoryColors.hydration;
+const BODY = InsightsCategoryColors.body;
 
 export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
   trainingCard,
@@ -116,7 +47,7 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
   onOpenSteps,
   onEditGoal,
 }) => {
-  const { currentWaterMl, targetWaterMl, percentage } = useHydration();
+  const { currentWaterMl, targetWaterMl, percentage, addWater } = useHydration();
   const {
     unit,
     displayCurrentWeight,
@@ -125,20 +56,19 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
     hasDelta,
     deltaSinceLabel,
     isLoss,
-    weighInCount,
-    progressPercent,
+    lastWeighInLabel,
+    trendPoints,
     bmi,
     bmiCategory,
   } = useWeight();
-  const { steps, stepGoal, barPercent } = useMovement();
+  const { steps, stepGoal, actualStepPercent } = useMovement();
+  const { dailyLogs, currentLog, selectedDate, todayStr } = useDailyLog();
+  const undo = useUndoToast<{ amount: number }>();
 
   // bmi is null until a height is on file
   const hasHeight = bmi !== null && bmiCategory !== null;
-  const bmiColor = bmiCategory ? bmiCategory.color : Colors.textMuted;
   const unitWord = unit === 'kg' ? 'kilograms' : 'pounds';
   const goalText = `Goal ${displayTargetWeight} ${unit}`;
-  // A progress bar from start to goal needs at least two weigh-ins to mean anything
-  const showWeightBar = weighInCount >= 2;
   const deltaText = hasDelta
     ? `${fmtSignedDelta(kgToDisplay(deltaKg, unit), unit)} ${deltaSinceLabel}`
     : '';
@@ -147,93 +77,200 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
     ? `${Math.abs(kgToDisplay(deltaKg, unit)).toFixed(1)} ${unitWord} ${deltaSinceLabel}`
     : '';
 
+  // Bars (shape only) whenever the day has timed step entries
+  const stepLog = dailyLogs?.[selectedDate] ?? currentLog;
+  const hourly = buildHourlySteps(stepLog?.stepEntries);
+
+  // Future days take no water (the log would clamp it onto today)
+  const isFuture = isFutureDate(selectedDate, todayStr ?? toDateString());
+  const quickAdd = useCallback(() => {
+    if (isFuture) return;
+    addWater(QUICK_ADD_ML);
+    undo.show({ amount: QUICK_ADD_ML });
+    void haptics.impactLight();
+  }, [addWater, isFuture, undo]);
+  // addWater with a negative amount takes the newest entries back off
+  const undoQuickAdd = useCallback(() => {
+    if (!undo.toast) return;
+    addWater(-undo.toast.amount);
+    undo.dismiss();
+  }, [addWater, undo]);
+
   return (
     <View style={styles.grid} testID="today-metric-grid">
-      <Text style={styles.sectionTitle} accessibilityRole="header">
-        {'Body & activity'}
-      </Text>
+      <View>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          {'Body & activity'}
+        </Text>
+        <Text style={styles.sectionSub}>Make a little time for yourself today.</Text>
+      </View>
       {trainingCard}
       <View style={styles.row}>
-        <Tile
-          testID="today-tile-steps"
-          label="Steps"
-          icon={<SneakerIcon size={ICON} color={Colors.steps} />}
-          tint={Colors.stepsLight}
-          value={steps.toLocaleString()}
-          context={`of ${stepGoal.toLocaleString()} steps`}
-          bar={
-            <AnimatedProgressBar
-              progress={barPercent / 100}
-              height={BAR}
-              trackColor={Colors.stepsLight}
-              fillColor={Colors.steps}
-            />
-          }
-          onPress={onOpenSteps}
-          a11yLabel={`Steps, ${steps} of ${stepGoal}. Opens step tracker`}
-        />
-        <Tile
-          testID="today-tile-water"
-          label="Water"
-          icon={<DropIcon size={ICON} color={Colors.water} />}
-          tint={Colors.waterTrack}
-          value={currentWaterMl.toLocaleString()}
-          unit="mL"
-          context={`of ${targetWaterMl.toLocaleString()} mL`}
-          bar={
-            <AnimatedProgressBar
-              progress={percentage / 100}
-              height={BAR}
-              trackColor={Colors.waterTrack}
-              fillColor={Colors.water}
-            />
-          }
-          onPress={onOpenWater}
-          a11yLabel={`Water, ${currentWaterMl} of ${targetWaterMl} millilitres. Opens water tracker`}
-        />
-      </View>
-      <View style={styles.row}>
-        <Tile
-          testID="today-tile-weight"
-          label="Weight"
-          icon={<ScaleIcon size={ICON} color={Colors.weight} />}
-          tint={Colors.weightTrack}
-          value={displayCurrentWeight}
-          unit={unit}
-          context={hasDelta ? deltaText : goalText}
-          bar={
-            showWeightBar ? (
+        <View style={styles.tile}>
+          <TileHeader
+            testID="today-tile-steps"
+            label="Steps"
+            icon={<SneakerIcon size={ICON} color={MOVEMENT.accent} />}
+            badge={MOVEMENT.tint}
+            a11yLabel={`Steps, ${steps} of ${stepGoal}. Opens step tracker`}
+            onPress={onOpenSteps}
+          />
+          <View style={styles.reading}>
+            <View style={styles.readingText}>
+              <Text style={styles.value} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+                {steps.toLocaleString()}
+              </Text>
+              <Text style={styles.context} numberOfLines={1}>
+                {`of ${stepGoal.toLocaleString()} steps`}
+              </Text>
+            </View>
+            <StepsRing percent={actualStepPercent} />
+          </View>
+          {hourly ? <StepsHourlyBars data={hourly} /> : null}
+        </View>
+
+        <View style={[styles.tile, styles.waterTile]}>
+          <TileHeader
+            testID="today-tile-water"
+            label="Water"
+            icon={<DropIcon size={ICON} color={WATER.accent} />}
+            badge={WATER.soft}
+            a11yLabel={`Water, ${currentWaterMl} of ${targetWaterMl} millilitres. Opens water tracker`}
+            onPress={onOpenWater}
+          />
+          <View style={styles.reading}>
+            <View style={styles.readingText}>
+              <Text style={styles.value} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+                {currentWaterMl.toLocaleString()}
+                <Text style={styles.unit}> mL</Text>
+              </Text>
+              <Text style={[styles.context, styles.waterContext]} numberOfLines={1}>
+                {`of ${targetWaterMl.toLocaleString()} mL`}
+              </Text>
+            </View>
+            <WaterGlass percent={percentage} />
+          </View>
+          <View style={styles.waterLine}>
+            <View style={styles.track}>
               <AnimatedProgressBar
-                progress={progressPercent / 100}
-                height={BAR}
-                trackColor={Colors.weightTrack}
-                fillColor={Colors.weight}
+                progress={Math.min(100, Math.max(0, percentage)) / 100}
+                height={6}
+                trackColor={WATER.line}
+                fillColor={WATER.accent}
               />
-            ) : (
-              <View style={styles.barPlaceholder} />
-            )
-          }
+            </View>
+            <Text style={styles.percent} testID="today-water-percent">{`${percentage}%`}</Text>
+          </View>
+          {undo.toast ? (
+            <View style={styles.quick} accessibilityLiveRegion="polite" testID="today-water-added">
+              <Text style={styles.quickText} numberOfLines={1}>
+                {`Added ${undo.toast.amount} mL`}
+              </Text>
+              <Pressable
+                onPress={undoQuickAdd}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Undo adding ${undo.toast.amount} millilitres`}
+                testID="today-water-undo"
+                style={styles.undoBtn}
+              >
+                <Text style={styles.undoText}>Undo</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              onPress={quickAdd}
+              disabled={isFuture}
+              hitSlop={{ top: 2, bottom: 2 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Add ${QUICK_ADD_ML} millilitres of water`}
+              accessibilityState={{ disabled: isFuture }}
+              testID="today-water-quick-add"
+              style={({ pressed }) => [
+                styles.quick,
+                isFuture && styles.quickDisabled,
+                pressed && styles.quickPressed,
+              ]}
+            >
+              <Ionicons name="add" size={14} color={WATER.strong} />
+              <Text style={styles.quickText}>{`${QUICK_ADD_ML} mL`}</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      <View style={styles.bodyCard} testID="today-body-card">
+        <TileHeader
+          testID="today-body-header"
+          label="Body measurements"
+          subtitle="Your latest personal check-in."
+          icon={<ScaleIcon size={ICON} color={BODY.accent} />}
+          badge={BODY.tint}
+          a11yLabel="Body measurements. Opens weight tracker"
           onPress={onOpenWeight}
-          a11yLabel={`Weight ${displayCurrentWeight} ${unitWord}${
-            hasDelta ? `, ${isLoss ? 'down' : 'up'} ${spokenDelta}` : ''
-          }. ${goalText}. Opens weight tracker`}
         />
-        <Tile
-          testID="today-tile-bmi"
-          label="BMI"
-          icon={<BodyIcon size={ICON} color={bmiColor} />}
-          // BMI colour follows the category, so its badge is the same hue at 10%
-          tint={`${bmiColor}1A`}
-          value={hasHeight ? bmi.toFixed(1) : '—'}
-          context={hasHeight ? bmiCategory.name : 'Add your height'}
-          bar={<BmiBar bmi={bmi} />}
-          onPress={hasHeight ? (onOpenBmi ?? onOpenWeight) : (onEditGoal ?? onOpenWeight)}
-          a11yLabel={
-            hasHeight
-              ? `BMI ${bmi.toFixed(1)}, ${bmiCategory.name}. Opens BMI details`
-              : 'BMI, add your height to see it. Opens goals'
-          }
-        />
+        <View style={styles.measure}>
+          <View style={[styles.measureCol, styles.measureLeft]}>
+            <TileHeader
+              testID="today-tile-weight"
+              label="Weight"
+              titleStyle="column"
+              a11yLabel={`Weight ${displayCurrentWeight} ${unitWord}${
+                hasDelta ? `, ${isLoss ? 'down' : 'up'} ${spokenDelta}` : ''
+              }. ${goalText}. Opens weight tracker`}
+              onPress={onOpenWeight}
+            />
+            <Text style={styles.colValue} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+              {displayCurrentWeight}
+              <Text style={styles.unit}> {unit}</Text>
+            </Text>
+            <Text style={styles.delta} numberOfLines={1}>
+              {hasDelta ? deltaText : goalText}
+            </Text>
+            <WeightTrend points={trendPoints ?? []} />
+          </View>
+          <View style={[styles.measureCol, styles.measureRight]}>
+            <TileHeader
+              testID="today-tile-bmi"
+              label="BMI"
+              titleStyle="column"
+              a11yLabel={
+                hasHeight
+                  ? `BMI ${bmi.toFixed(1)}, ${bmiCategory.name}. Opens BMI details`
+                  : 'BMI, add your height to see it. Opens goals'
+              }
+              onPress={hasHeight ? (onOpenBmi ?? onOpenWeight) : (onEditGoal ?? onOpenWeight)}
+            />
+            <Text style={styles.colValue} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+              {hasHeight ? bmi.toFixed(1) : '—'}
+            </Text>
+            <View style={styles.bmiTag}>
+              <Text style={styles.bmiTagText} numberOfLines={1}>
+                {hasHeight ? bmiCategory.name : 'Add your height'}
+              </Text>
+            </View>
+            <BmiScale bmi={hasHeight ? bmi : null} />
+          </View>
+        </View>
+        <View style={styles.footer}>
+          <View style={styles.footerDate}>
+            <Ionicons name="calendar-outline" size={13} color={Colors.textSlate600} />
+            <Text style={styles.footerText} numberOfLines={1}>
+              {lastWeighInLabel ? `Latest recorded · ${lastWeighInLabel}` : 'No weigh-ins yet'}
+            </Text>
+          </View>
+          <Pressable
+            onPress={onOpenWeight}
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+            accessibilityRole="button"
+            accessibilityLabel="Log weight. Opens weight tracker"
+            testID="today-log-weight"
+            style={({ pressed }) => [styles.logBtn, pressed && styles.quickPressed]}
+          >
+            <Text style={styles.logText}>Log weight</Text>
+            <Ionicons name="arrow-forward" size={14} color={BODY.strong} />
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -252,10 +289,11 @@ const styles = StyleSheet.create({
   tile: {
     ...ArchitecturalSurfaces.card,
     flex: 1,
-    padding: 14,
+    padding: 12,
   },
-  tilePressed: {
-    transform: [{ scale: 0.985 }],
+  waterTile: {
+    backgroundColor: WATER.tint,
+    borderColor: WATER.line,
   },
   // Same heading style as MealSection's "Meals" title
   sectionTitle: {
@@ -264,70 +302,153 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     letterSpacing: -0.4,
   },
-  titleRow: {
+  sectionSub: {
+    marginTop: 2,
+    fontFamily: Fonts.urbanist.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.textSlate600,
+  },
+  reading: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
+    gap: 4,
+    marginTop: 10,
   },
-  iconBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    flex: 1,
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 14,
-    lineHeight: 18,
-    color: Colors.textPrimary,
-  },
+  readingText: { flex: 1, minWidth: 0 },
   value: {
-    marginTop: 12,
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 30,
-    lineHeight: 36,
+    fontSize: 26,
+    lineHeight: 32,
     letterSpacing: -0.5,
     color: Colors.textPrimary,
   },
   unit: {
     fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
+    fontSize: 13,
     letterSpacing: 0,
-    color: Colors.textSecondary,
+    color: Colors.textSlate600,
   },
   context: {
-    ...Typography.bodySm,
-    fontSize: 13,
-    color: Colors.textSecondary,
+    fontFamily: Fonts.urbanist.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: Colors.textSlate600,
   },
-  bar: {
-    marginTop: 12,
-  },
-  barPlaceholder: {
-    height: BAR,
-  },
-  bmiTrack: {
+  waterContext: { color: Colors.textSlate600 },
+  waterLine: {
     flexDirection: 'row',
-    height: BAR,
-    gap: 2,
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+    marginBottom: 10,
   },
-  bmiSegment: {
-    height: BAR,
-    borderRadius: BAR / 2,
+  track: { flex: 1 },
+  percent: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 12,
+    color: WATER.strong,
   },
-  bmiMarker: {
-    position: 'absolute',
-    top: -3,
-    width: 12,
-    height: 12,
-    marginLeft: -6,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: Colors.textPrimary,
-    backgroundColor: Colors.card,
+  quick: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderRadius: 8,
+    borderCurve: 'continuous',
+    backgroundColor: WATER.soft,
+    borderWidth: 1,
+    borderColor: WATER.line,
     elevation: 0,
+  },
+  quickDisabled: { opacity: 0.5 },
+  quickPressed: { opacity: 0.7 },
+  quickText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 13,
+    color: WATER.strong,
+  },
+  undoBtn: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 6 },
+  undoText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 13,
+    color: WATER.strong,
+    textDecorationLine: 'underline',
+  },
+  // Full-width card sized by its content (no flex, which collapses its height on web)
+  bodyCard: { ...ArchitecturalSurfaces.card, padding: 14, paddingBottom: 12 },
+  measure: { flexDirection: 'row', marginTop: 12, marginBottom: 12 },
+  measureCol: { flex: 1, minWidth: 0 },
+  measureLeft: {
+    paddingRight: 11,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: Colors.borderInset,
+  },
+  measureRight: { paddingLeft: 12 },
+  colValue: {
+    marginTop: 4,
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 28,
+    lineHeight: 34,
+    letterSpacing: -0.6,
+    color: Colors.textPrimary,
+  },
+  delta: {
+    marginTop: 2,
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: Colors.textSlate700,
+  },
+  bmiTag: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingVertical: 2,
+    paddingHorizontal: 7,
+    borderRadius: 5,
+    borderCurve: 'continuous',
+    backgroundColor: BODY.tint,
+  },
+  bmiTagText: {
+    fontFamily: Fonts.urbanist.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: BODY.strong,
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.borderInset,
+  },
+  footerDate: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0 },
+  footerText: {
+    flexShrink: 1,
+    fontFamily: Fonts.urbanist.regular,
+    fontSize: 12,
+    color: Colors.textSlate600,
+  },
+  logBtn: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    borderRadius: 9,
+    borderCurve: 'continuous',
+    backgroundColor: BODY.tint,
+    borderWidth: 1,
+    borderColor: BODY.line,
+    elevation: 0,
+  },
+  logText: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 12,
+    color: BODY.strong,
   },
 });

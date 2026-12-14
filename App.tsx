@@ -18,7 +18,13 @@ import * as Font from 'expo-font';
 import { useSharedValue, withTiming, runOnJS } from 'react-native-reanimated';
 import { HealthProvider } from '@/context/HealthContext';
 import { useAuth, useGoals, useDailyLog } from '@/context';
-import { OverlayProvider, useOverlay, useBackHandler, OverlayHost } from '@/navigation';
+import {
+  OverlayProvider,
+  CoachLauncherProvider,
+  useOverlay,
+  useBackHandler,
+  OverlayHost,
+} from '@/navigation';
 import { Colors } from '@/theme/colors';
 import {
   NotificationService,
@@ -79,6 +85,8 @@ function MainApp() {
   );
   const skippedTrainingDate = activeProgram?.skippedDate;
   const [activeTab, setActiveTab] = useState<TabType>('today');
+  // Insights asks Profile to open My goals as it mounts
+  const [openGoalsInProfile, setOpenGoalsInProfile] = useState(false);
 
   // Ref mirrors activeTab so callbacks never need activeTab in deps
   const activeTabRef = useRef<TabType>('today');
@@ -343,6 +351,8 @@ function MainApp() {
     }
   }, []);
 
+  const handleOpenGoalsHandled = useCallback(() => setOpenGoalsInProfile(false), []);
+
   const handleTabChange = useCallback(
     (tab: TabType) => {
       closeModal();
@@ -495,11 +505,20 @@ function MainApp() {
             )}
 
             {activeTab === 'analytics' && (
-              <AnalyticsScreen
-                scrollRef={analyticsScrollRef}
-                initialScrollOffset={scrollOffsetsRef.current.analytics}
-                onScrollPositionChange={saveAnalyticsScrollOffset}
-              />
+              <CoachLauncherProvider onOpenCoach={() => handleTabChange('ria')}>
+                <AnalyticsScreen
+                  scrollRef={analyticsScrollRef}
+                  initialScrollOffset={scrollOffsetsRef.current.analytics}
+                  onScrollPositionChange={saveAnalyticsScrollOffset}
+                  onOpenCoach={() => handleTabChange('ria')}
+                  onLogFirstEntry={() => handleTabChange('today')}
+                  onOpenToday={() => handleTabChange('today')}
+                  onOpenGoals={() => {
+                    setOpenGoalsInProfile(true);
+                    handleTabChange('profile');
+                  }}
+                />
+              </CoachLauncherProvider>
             )}
 
             {activeTab === 'profile' && (
@@ -509,6 +528,8 @@ function MainApp() {
                 onScrollPositionChange={saveProfileScrollOffset}
                 onSignIn={handleOpenSignIn}
                 onSignOut={handleSignOutCompleted}
+                openGoalsOnMount={openGoalsInProfile}
+                onOpenGoalsHandled={handleOpenGoalsHandled}
               />
             )}
 
@@ -516,11 +537,16 @@ function MainApp() {
           </View>
 
           <ActiveWorkoutPill
-            hidden={activeModal?.type === 'foodVision' || activeModal?.type === 'barcodeScanner' || activeModal?.type === 'foodDetail'}
+            hidden={
+              activeModal?.type === 'foodVision' ||
+              activeModal?.type === 'barcodeScanner' ||
+              activeModal?.type === 'foodDetail'
+            }
           />
 
           {/* Bottom Navigation: hidden while typing to Ria so the composer sits on the keyboard */}
-          {activeModal?.type === 'foodDetail' || (activeTab === 'ria' && (isKeyboardVisible || isComposerFocused)) ? null : (
+          {activeModal?.type === 'foodDetail' ||
+          (activeTab === 'ria' && (isKeyboardVisible || isComposerFocused)) ? null : (
             <View>
               <BottomNavBar
                 activeTab={activeTab}

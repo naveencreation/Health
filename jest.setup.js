@@ -93,3 +93,14 @@ jest.mock('@/services/firebase', () => ({
   auth: { currentUser: { uid: 'test_user_123' } },
   db: {},
 }));
+
+// expo-network needs its native module: report an online device by default
+jest.mock('expo-network', () => ({
+  useNetworkState: () => ({ type: 'WIFI', isConnected: true, isInternetReachable: true }),
+  getNetworkStateAsync: jest.fn().mockResolvedValue({
+    type: 'WIFI',
+    isConnected: true,
+    isInternetReachable: true,
+  }),
+  addNetworkStateListener: jest.fn(() => ({ remove: jest.fn() })),
+}));
