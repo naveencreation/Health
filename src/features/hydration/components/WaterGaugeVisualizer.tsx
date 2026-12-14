@@ -27,10 +27,10 @@ export interface WaterGaugeVisualizerProps {
 
 const DROPLET_WIDTH = 98;
 const DROPLET_HEIGHT = 122;
-const GRADIENT_END_COLOR = '#38BDF8';
+const GRADIENT_END_COLOR = Colors.waterSecondary;
 
 export const WaterGaugeVisualizer = forwardRef<WaterGaugeVisualizerRef, WaterGaugeVisualizerProps>(
-  ({ currentWater, maxWater, activeColor = '#2196F3', onPressGoal, style }, ref) => {
+  ({ currentWater, maxWater, activeColor = Colors.water, onPressGoal, style }, ref) => {
     const dropletRef = useRef<DropletVisualizerRef>(null);
 
     useImperativeHandle(ref, () => ({

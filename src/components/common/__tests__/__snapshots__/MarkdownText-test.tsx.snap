@@ -15,7 +15,7 @@ exports[`<MarkdownText /> matches snapshot 1`] = `
     style={
       [
         {
-          "color": "#1E293B",
+          "color": "#2E342B",
           "fontFamily": "Urbanist-Regular",
           "fontSize": 14,
           "includeFontPadding": false,
@@ -31,7 +31,7 @@ exports[`<MarkdownText /> matches snapshot 1`] = `
           "marginTop": 10,
         },
         {
-          "color": "#0F172A",
+          "color": "#1E241B",
         },
       ]
     }
@@ -51,7 +51,7 @@ exports[`<MarkdownText /> matches snapshot 1`] = `
     style={
       [
         {
-          "color": "#1E293B",
+          "color": "#2E342B",
           "fontFamily": "Urbanist-Regular",
           "fontSize": 14,
           "includeFontPadding": false,
@@ -74,7 +74,7 @@ exports[`<MarkdownText /> matches snapshot 1`] = `
             "fontFamily": "Urbanist-Bold",
           },
           {
-            "color": "#0F172A",
+            "color": "#1E241B",
           },
         ]
       }

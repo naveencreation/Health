@@ -191,14 +191,13 @@ Read `DESIGN.md` before UI work. These are the rules broken most often:
 - Use tokens from `src/theme/` instead of raw values. Import by subpath: `@/theme/colors` (`Colors`), `@/theme/typography` (`Typography`, `Fonts`), `@/theme/icons`, `@/theme/controls`, `@/theme/motion`. There is no `@/theme` barrel and no `spacing` module.
 - **Typography:** Urbanist for all UI text and numbers. Kurale only for the "Calorify" wordmark. The Poppins files are bundled but unused.
 - **Cards:** 10 px radius with `borderCurve: 'continuous'`, a 1 px hairline border, no drop shadows. On Android, set `elevation: 0` on rounded or circular views, because elevation draws square or octagonal shadow artifacts there.
-- **Colour meaning:**
-  - calories: primary terracotta `#F47551` (`Colors.primary`)
-  - protein: green, which is reserved for it (`Colors.protein`)
-  - steps: `Colors.steps` `#F97316`
-  - water: `Colors.water`
-  - weight: `Colors.weight`
+- **Colour meaning** (scales in `src/theme/palette.ts`, tokens in `@/theme/colors`, reference `mockups/colour-system.html`):
+  - brand: forest green `#235C42` (`Colors.primary`) for buttons, selected states, the camera button, brand surfaces
+  - calories: terracotta (`Colors.calories*`); `Colors.primary` is no longer calories
+  - protein `Colors.protein`, steps amber `Colors.steps`, water `Colors.water`, weight plum-rose `Colors.weight`, training indigo `Colors.training`
+  - green never marks data as "good": a chart mark that met a goal keeps its category colour
 
-  Never use pure `#000000`.
+  Never use pure `#000000` or raw hex in components.
 - **Icons:** Ionicons only for standard actions.
 - **Motion:** Reanimated only (no RN `Animated`). Use `withTiming`, not springs, for press feedback. Take durations from `MotionDurations` and curves from `MotionCurves` (`src/theme/motion.ts`). Import `Easing` from `react-native-reanimated`; the RN `Easing` is not a worklet and throws. Respect reduced motion.
 - **Components:** `expo-image` for images and `Pressable` for touch targets. Get safe areas from `useSafeAreaInsets`, not hardcoded per-platform padding.

@@ -77,12 +77,16 @@ export const SlideInSubScreen: React.FC<SlideInSubScreenProps> = ({
         const runId = ++closeRunRef.current;
         const resume = (reduced: boolean) => {
           if (isClosingRef.current || runId !== closeRunRef.current) return;
-          translateX.value = reduced ? 0 : withTiming(0, {
-            duration: MotionDurations.screen,
-            easing: MotionCurves.easeOut,
-          });
+          translateX.value = reduced
+            ? 0
+            : withTiming(0, {
+                duration: MotionDurations.screen,
+                easing: MotionCurves.easeOut,
+              });
         };
-        AccessibilityInfo.isReduceMotionEnabled().then(resume).catch(() => resume(true));
+        AccessibilityInfo.isReduceMotionEnabled()
+          .then(resume)
+          .catch(() => resume(true));
       }
       return;
     }
@@ -135,7 +139,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
     ...(Platform.OS !== 'android'
       ? {
-          shadowColor: '#0F172A',
+          shadowColor: Colors.shadowColor,
           shadowOffset: { width: -3, height: 0 },
           shadowOpacity: 0.06,
           shadowRadius: 8,

@@ -89,7 +89,11 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Snap and analyze meal with Nomzo AI"
           >
-            <Ionicons name={ActionIcons.navScan} size={IconSizes.prominent} color="#FFFFFF" />
+            <Ionicons
+              name={ActionIcons.navScan}
+              size={IconSizes.prominent}
+              color={Colors.onPrimary}
+            />
           </Pressable>
         </View>
 
@@ -135,7 +139,7 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
 
 const styles = StyleSheet.create({
   barContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderTopWidth: 1,
     borderTopColor: Colors.borderWhisper,
     position: 'relative',
@@ -188,8 +192,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     bottom: 16,
     borderWidth: 3,
-    borderColor: '#FFFFFF',
-    shadowColor: '#0F172A',
+    borderColor: Colors.card,
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 8,

@@ -1,4 +1,5 @@
 import { Platform, TextStyle, ViewStyle } from 'react-native';
+import { Colors } from './colors';
 
 const isWeb = Platform.OS === 'web';
 const isIOS = Platform.OS === 'ios';
@@ -65,7 +66,7 @@ export const Typography = {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
     lineHeight: 18,
-    color: '#64748B',
+    color: Colors.textSecondary,
   } as TextStyle,
 
   // Display Scale
@@ -164,9 +165,9 @@ export const ArchitecturalSurfaces = {
   card: {
     borderRadius: 10,
     borderCurve: 'continuous',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     shadowOpacity: 0,
     shadowRadius: 0,
     elevation: 0,
@@ -174,7 +175,7 @@ export const ArchitecturalSurfaces = {
 
   // Timeframe / Segmented Tab Switcher Track
   segmentTrack: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
     borderRadius: 12,
     padding: 2.5,
     flexDirection: 'row',
@@ -182,10 +183,10 @@ export const ArchitecturalSurfaces = {
 
   // Timeframe Active Pill
   segmentPill: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     shadowOpacity: 0,
     elevation: 0,
   } as ViewStyle,
@@ -195,9 +196,9 @@ export const ArchitecturalSurfaces = {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.08)',
+    borderColor: Colors.border,
     justifyContent: 'center',
     alignItems: 'center',
   } as ViewStyle,
@@ -207,7 +208,7 @@ export const ArchitecturalSurfaces = {
     height: 52,
     borderRadius: 10,
     borderCurve: 'continuous',
-    backgroundColor: '#F47551',
+    backgroundColor: Colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
     shadowOpacity: 0,

@@ -624,7 +624,7 @@ const styles = StyleSheet.create({
   kcalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   linkBtn: { minHeight: 44, justifyContent: 'center' },
   linkText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.training },
-  kcalBig: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.primary },
+  kcalBig: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.caloriesDeep },
   kcalMeta: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 12,

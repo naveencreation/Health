@@ -73,9 +73,9 @@ export const RiaDayReviewCardView: React.FC<RiaDayReviewCardViewProps> = ({
 };
 
 const styles = StyleSheet.create({
-  track: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: Colors.primaryLight },
+  track: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: Colors.caloriesTrack },
   trackOver: { backgroundColor: Colors.warningLight },
-  fill: { height: 8, borderRadius: 4, backgroundColor: Colors.primary },
+  fill: { height: 8, borderRadius: 4, backgroundColor: Colors.calories },
   fillOver: { backgroundColor: Colors.warning },
   caption: { marginTop: 6 },
 });

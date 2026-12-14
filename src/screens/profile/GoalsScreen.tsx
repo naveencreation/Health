@@ -290,7 +290,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
               <Ionicons
                 name={isTeen ? 'lock-closed' : 'flame'}
                 size={16}
-                color={isTeen ? Colors.textDisabled : Colors.primary}
+                color={isTeen ? Colors.textDisabled : Colors.fatDark}
               />
             </View>
             <Text style={[styles.presetName, isTeen ? styles.presetTextDisabled : null]}>
@@ -318,7 +318,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
             {activePreset === 'gain_muscle' && <Ionicons name="checkmark-circle" size={16} color={Colors.primaryDark} style={styles.presetCheck} />}
             <View style={styles.presetHeading}>
             <View style={[styles.presetIconBox, styles.presetIconMuscle]}>
-              <Ionicons name="barbell" size={16} color={Colors.primaryDark} />
+              <Ionicons name="barbell" size={16} color={Colors.burnDark} />
             </View>
             <Text style={styles.presetName}>Build muscle</Text>
             </View>
@@ -409,7 +409,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onBack }) => {
         <View style={styles.inputCard}>
           <View style={styles.fieldRow}>
             <View style={styles.fieldIconContainer}>
-              <Ionicons name="flame-outline" size={18} color={Colors.primary} />
+              <Ionicons name="flame-outline" size={18} color={Colors.calories} />
             </View>
             <View style={styles.fieldLabelContainer}>
               <Text style={styles.fieldLabel}>Daily calories</Text>
@@ -757,7 +757,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
   },
-  activityOptionActive: { backgroundColor: Colors.burnLight, borderColor: Colors.primary },
+  activityOptionActive: { backgroundColor: Colors.primaryLight, borderColor: Colors.primary },
   activityOptionText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 14,

@@ -46,7 +46,7 @@ export const CalorieWeekChart: React.FC<CalorieWeekChartProps> = ({
     elapsed={elapsed}
     todayStr={todayStr}
     goalMode="zone"
-    color={Colors.primary}
+    color={Colors.calories}
     accessibilityLabel={buildCalorieChartLabel(values, days, goal, elapsed)}
   />
 );

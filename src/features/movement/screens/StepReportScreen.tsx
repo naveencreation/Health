@@ -10,6 +10,7 @@ import { StepCalorieBurnCard } from '../components/StepCalorieBurnCard';
 import { StepTimeDurationCard } from '../components/StepTimeDurationCard';
 import { StepTotalSummaryCard } from '../components/StepTotalSummaryCard';
 import { computeAllTimeStepSummary, computeMovementAnalytics } from '../services/movementAnalytics';
+import { Colors } from '@/theme/colors';
 
 export interface StepReportScreenProps {
   onBack: () => void;
@@ -77,7 +78,7 @@ export const StepReportScreen: React.FC<StepReportScreenProps> = ({ onBack }) =>
         selectedIndex={safeStepIndex}
         onSelectDay={setSelectedStepIndex}
         stepGoal={dailyStepGoal}
-        activeColor="#F97316"
+        activeColor={Colors.steps}
         defaultChartType="bar"
       />
 
@@ -85,7 +86,7 @@ export const StepReportScreen: React.FC<StepReportScreenProps> = ({ onBack }) =>
         days={calorieBurnDays}
         selectedIndex={safeCalorieIndex}
         onSelectDay={setSelectedCalorieIndex}
-        activeColor="#EA580C"
+        activeColor={Colors.steps}
         defaultChartType="bar"
         periodDailyAvgCalories={periodAverages.avgCalories}
       />
@@ -94,7 +95,7 @@ export const StepReportScreen: React.FC<StepReportScreenProps> = ({ onBack }) =>
         days={timeDays}
         selectedIndex={safeTimeIndex}
         onSelectDay={setSelectedTimeIndex}
-        activeColor="#F97316"
+        activeColor={Colors.steps}
         defaultChartType="bar"
         periodDailyAvgMinutes={periodAverages.avgDurationMinutes}
       />

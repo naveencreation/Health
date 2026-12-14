@@ -6,6 +6,7 @@
  * Pure data: no React, no expo-notifications.
  */
 import type { MealType } from '@/types';
+import { Colors } from '@/theme/colors';
 
 export type ReminderKind =
   | 'meal_breakfast'
@@ -28,15 +29,15 @@ export type ReminderRoute = 'food_vision' | 'water' | 'weight' | 'today' | 'trai
  * an id or colour needs the channel recreated: keep these values.
  */
 export const REMINDER_CHANNELS: Record<ReminderGroup, { id: string; lightColor: string }> = {
-  meals: { id: 'reminders-meals', lightColor: '#F47551' },
-  water: { id: 'reminders-water', lightColor: '#0284C7' },
-  streak: { id: 'reminders-streak', lightColor: '#EA580C' },
-  steps: { id: 'reminders-steps', lightColor: '#EA580C' },
-  weight: { id: 'reminders-weight', lightColor: '#8B5CF6' },
-  workout: { id: 'reminders-workout', lightColor: '#4F46E5' },
+  meals: { id: 'reminders-meals', lightColor: Colors.calories },
+  water: { id: 'reminders-water', lightColor: Colors.water },
+  streak: { id: 'reminders-streak', lightColor: Colors.steps },
+  steps: { id: 'reminders-steps', lightColor: Colors.steps },
+  weight: { id: 'reminders-weight', lightColor: Colors.weight },
+  workout: { id: 'reminders-workout', lightColor: Colors.training },
 };
 
-export const REST_TIMER_CHANNEL = { id: 'rest_timer', lightColor: '#4F46E5' } as const;
+export const REST_TIMER_CHANNEL = { id: 'rest_timer', lightColor: Colors.training } as const;
 
 export interface ReminderCopy {
   title: string;

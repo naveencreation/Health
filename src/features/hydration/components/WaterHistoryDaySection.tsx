@@ -17,11 +17,11 @@ const EmptyClipboardIllustration: React.FC = () => (
           width="46"
           height="58"
           rx="6"
-          fill="#FFFFFF"
-          stroke="#E2E8F0"
+          fill={Colors.card}
+          stroke={Colors.borderInset}
           strokeWidth="1.5"
         />
-        <Rect x="25" y="8" width="20" height="9" rx="2" fill="#0284C7" />
+        <Rect x="25" y="8" width="20" height="9" rx="2" fill={Colors.water} />
       </G>
       <G>
         <Rect
@@ -30,17 +30,17 @@ const EmptyClipboardIllustration: React.FC = () => (
           width="48"
           height="62"
           rx="6"
-          fill="#FFFFFF"
-          stroke="#E2E8F0"
+          fill={Colors.card}
+          stroke={Colors.borderInset}
           strokeWidth="1.5"
         />
-        <Rect x="48" y="36" width="28" height="3" rx="1.5" fill="#E2E8F0" />
-        <Rect x="48" y="45" width="22" height="3" rx="1.5" fill="#E2E8F0" />
-        <Rect x="48" y="54" width="16" height="3" rx="1.5" fill="#E2E8F0" />
-        <Rect x="52" y="10" width="20" height="9" rx="2.5" fill="#0284C7" />
+        <Rect x="48" y="36" width="28" height="3" rx="1.5" fill={Colors.borderInset} />
+        <Rect x="48" y="45" width="22" height="3" rx="1.5" fill={Colors.borderInset} />
+        <Rect x="48" y="54" width="16" height="3" rx="1.5" fill={Colors.borderInset} />
+        <Rect x="52" y="10" width="20" height="9" rx="2.5" fill={Colors.water} />
         <Path
           d="M 57 10 L 57 6 C 57 4.8 58.5 3.8 62 3.8 C 65.5 3.8 67 4.8 67 6 L 67 10"
-          stroke="#38BDF8"
+          stroke={Colors.waterSecondary}
           strokeWidth={1.6}
           fill="none"
           strokeLinecap="round"

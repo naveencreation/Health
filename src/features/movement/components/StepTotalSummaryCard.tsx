@@ -68,13 +68,13 @@ export const StepTotalSummaryCard: React.FC<StepTotalSummaryCardProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     paddingVertical: 22,
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     shadowOpacity: 0,
     elevation: 0,
     marginBottom: 16,
@@ -92,19 +92,19 @@ const styles = StyleSheet.create({
   bigNumberText: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 34,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.5,
   },
   subtitleText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 14,
-    color: '#64748B',
+    color: Colors.textSecondary,
     marginTop: 6,
     textAlign: 'center',
   },
   horizontalDivider: {
     height: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
     marginVertical: 18,
     marginHorizontal: 4,
   },
@@ -121,7 +121,7 @@ const styles = StyleSheet.create({
   metricValueText: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 19,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.3,
     marginTop: 8,
     marginBottom: 2,
@@ -129,12 +129,12 @@ const styles = StyleSheet.create({
   metricLabelText: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 13,
-    color: '#94A3B8',
+    color: Colors.textMuted,
   },
   verticalDivider: {
     width: 1,
     height: 48,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
   },
 });
 

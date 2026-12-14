@@ -243,7 +243,7 @@ export function BarcodeScannerModal({
   );
 }
 
-const MASK = 'rgba(15, 23, 42, 0.62)';
+const MASK = 'rgba(30, 36, 27, 0.62)';
 
 const styles = StyleSheet.create({
   light: { flex: 1, backgroundColor: Colors.background },

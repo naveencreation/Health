@@ -120,7 +120,7 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
           cx={CX}
           cy={CY + 3}
           r={RADIUS}
-          stroke="rgba(15, 23, 42, 0.05)"
+          stroke="rgba(30, 36, 27, 0.05)"
           strokeWidth={STROKE_WIDTH + 3}
           strokeDasharray={`${TOTAL_ARC_LENGTH} ${CIRCUMFERENCE}`}
           strokeDashoffset={0}
@@ -149,7 +149,7 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
             y1={t.y1}
             x2={t.x2}
             y2={t.y2}
-            stroke="#CBD5E1"
+            stroke={Colors.borderMedium}
             strokeWidth={2}
             strokeLinecap="round"
           />
@@ -215,7 +215,12 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
             {readout.goal}
           </Text>
           {onPressGoal && (
-            <Ionicons name="pencil-outline" size={13} color="#94A3B8" style={styles.pencilIcon} />
+            <Ionicons
+              name="pencil-outline"
+              size={13}
+              color={Colors.textMuted}
+              style={styles.pencilIcon}
+            />
           )}
         </Pressable>
       </View>
@@ -254,7 +259,7 @@ const styles = StyleSheet.create({
   },
   largeMetricNumber: {
     fontFamily: Fonts.urbanist.bold,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.8,
     textAlign: 'center',
   },
@@ -270,7 +275,7 @@ const styles = StyleSheet.create({
   },
   goalSubtitle: {
     fontFamily: Fonts.urbanist.medium,
-    color: '#64748B',
+    color: Colors.textSecondary,
     letterSpacing: -0.2,
   },
   pencilIcon: {

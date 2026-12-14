@@ -119,8 +119,8 @@ export function useNotificationFeed() {
         description: `${fmtInt(remainingCalories)} kcal left today, out of your ${fmtInt(budget)} kcal budget. Tap to log a meal.`,
         timeAgo: 'Today',
         isUnread: false,
-        accentColor: Colors.primary,
-        tintColor: Colors.primaryLight,
+        accentColor: Colors.caloriesDark,
+        tintColor: Colors.caloriesLight,
         iconName: 'pie-chart',
         target: { type: 'foodLog' },
       });
@@ -132,8 +132,8 @@ export function useNotificationFeed() {
         description: `You've hit your ${fmtInt(budget)} kcal budget for today. Light snacks like fruits or salads are a safe choice now.`,
         timeAgo: 'Today',
         isUnread: true,
-        accentColor: Colors.primary,
-        tintColor: Colors.primaryLight,
+        accentColor: Colors.caloriesDark,
+        tintColor: Colors.caloriesLight,
         iconName: 'pie-chart',
         target: null,
       });

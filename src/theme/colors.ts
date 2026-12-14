@@ -1,184 +1,212 @@
+import { Palette } from './palette';
+
+const P = Palette.primary;
+const S = Palette.secondary;
+const N = Palette.neutral;
+const W = Palette.water;
+const ST = Palette.steps;
+const WT = Palette.weight;
+const TR = Palette.training;
+const PR = Palette.protein;
+const CB = Palette.carbs;
+const FT = Palette.fat;
+const ER = Palette.error;
+
+/**
+ * App colour tokens. Values point into the scales in `palette.ts` (see
+ * mockups/colour-system.html). Forest green is the brand; terracotta is calories only.
+ * Green never marks a value as "good" on a chart.
+ */
 export const Colors = {
-  // Brand Primary & Accents (Terracotta Core)
-  primary: '#F47551', // Terracotta / Coral
-  primaryDark: '#D9532F',
-  primaryDeep: '#C2410C',
-  primaryLight: '#FFEDD5', // Inactive track / container
-  primaryMuted: '#FFAA93',
-  primaryContainer: '#FFEDD5',
+  // Brand: forest green (buttons, active states, brand surfaces, links)
+  primary: P[700],
+  primaryDark: P[800],
+  primaryDeep: P[800],
+  primaryLight: P[100], // Brand container / inactive brand track
+  primaryMuted: P[300],
+  primaryContainer: P[100],
   onPrimary: '#FFFFFF',
-  onPrimaryContainer: '#9A3412',
+  onPrimaryContainer: P[800],
 
-  // 4 Nutrients (Macro & Micro Breakdown - Harmonized with DESIGN.md)
-  protein: '#67BD6E', // Fresh Avocado Green
-  proteinLight: '#DCFCE7', // Soft Mint track
-  proteinBorder: '#BBF7D0',
-  proteinDark: '#166534',
-  proteinContainer: '#DCFCE7',
-  onProteinContainer: '#166534',
+  // Calories: terracotta (the calorie ring, eaten and burned values, calorie charts)
+  calories: S[500],
+  caloriesDark: S[600],
+  caloriesDeep: S[700], // Calorie-coloured text (4.5:1 on white, tint and track)
+  caloriesLight: S[50],
+  caloriesTrack: S[100],
+  caloriesBorder: S[200],
 
-  carbs: '#F8D558', // Sunlit Warm Gold
-  carbsLight: '#FEF3C7', // Soft Honey track
-  carbsBorder: '#FDE68A',
-  carbsDark: '#92400E',
-  carbsContainer: '#FEF3C7',
-  onCarbsContainer: '#92400E',
+  // Macro Nutrient Palette
+  protein: PR[600],
+  proteinLight: PR[100],
+  proteinBorder: PR[200],
+  proteinDark: PR[700],
+  proteinContainer: PR[100],
+  onProteinContainer: PR[700],
 
-  fat: '#E07A5F', // Warm Ochre Coral (strictly distinct from calorie terracotta)
-  fatLight: '#FFEDD5', // Soft Apricot track
-  fatTrack: '#FFEDD5',
-  fatBorder: '#FED7AA',
-  fatDark: '#9A3412',
-  fatContainer: '#FFEDD5',
-  onFatContainer: '#9A3412',
+  carbs: CB[400],
+  carbsLight: CB[100],
+  carbsBorder: CB[200],
+  carbsDark: CB[700],
+  carbsContainer: CB[100],
+  onCarbsContainer: CB[700],
 
-  fiber: '#059669', // Deep Rich Emerald (strictly distinct from leaf green protein)
-  fiberLight: '#D1FAE5', // Pale Sage track
-  fiberTrack: '#D1FAE5',
-  fiberBorder: '#A7F3D0',
-  fiberDark: '#065F46',
-  fiberContainer: '#D1FAE5',
-  onFiberContainer: '#065F46',
-  fibre: '#059669', // Alias matching DESIGN.md
-  fibreLight: '#D1FAE5',
-  fibreContainer: '#D1FAE5',
-  onFibreContainer: '#065F46',
+  fat: FT[500],
+  fatLight: FT[100],
+  fatTrack: FT[100],
+  fatBorder: FT[200],
+  fatDark: FT[700],
+  fatContainer: FT[100],
+  onFatContainer: FT[700],
 
-  // Material 3 / Semantic Aliases
-  secondary: '#67BD6E',
+  fiber: '#0F8A7E', // Teal, kept apart from the brand and protein greens
+  fiberLight: '#DDF3EF',
+  fiberTrack: '#DDF3EF',
+  fiberBorder: '#B5E2DA',
+  fiberDark: '#0B6157',
+  fiberContainer: '#DDF3EF',
+  onFiberContainer: '#0B6157',
+  fibre: '#0F8A7E', // Alias matching DESIGN.md
+  fibreLight: '#DDF3EF',
+  fibreContainer: '#DDF3EF',
+  onFibreContainer: '#0B6157',
+
+  // Legacy Material aliases
+  secondary: S[500],
   onSecondary: '#FFFFFF',
-  secondaryContainer: '#DCFCE7',
-  onSecondaryContainer: '#166534',
-  tertiary: '#F8D558',
-  onTertiary: '#451A03',
-  tertiaryContainer: '#FEF3C7',
-  onTertiaryContainer: '#92400E',
+  secondaryContainer: S[100],
+  onSecondaryContainer: S[700],
+  tertiary: CB[400],
+  onTertiary: CB[900],
+  tertiaryContainer: CB[100],
+  onTertiaryContainer: CB[700],
 
-  // Action & Floating Accents
-  accentLime: '#CDE26D', // Center Floating '+' button
-  buttonBorder: '#C3D4FC', // Topbar circle button border
-  badgeOrange: '#FFB20B', // Notification badge dot
-  iconNavy: '#141B34', // Deep navy icon stroke
-  iconNavyAlt: '#1C274C',
+  // Navigation and chrome
+  accentLime: P[700], // Centre camera button (name kept for existing call sites)
+  buttonBorder: N[200], // Topbar circle button border
+  badgeOrange: S[500], // Notification badge dot
+  iconNavy: N[950], // Standard icon stroke
+  iconNavyAlt: N[900],
 
-  // Status & Semantics
-  success: '#16A34A', // Emerald 600
-  successLight: '#DCFCE7',
-  successDark: '#15803D',
-  danger: '#EF4444',
-  dangerDark: '#DC2626',
-  dangerLight: '#FEE2E2',
-  warning: '#F59E0B',
-  warningLight: '#FEF3C7',
-  warningDark: '#B45309',
-  error: '#EF4444',
-  errorDark: '#DC2626',
-  errorLight: '#FEF2F2',
-  errorContainer: '#FEE2E2',
-  onErrorContainer: '#991B1B',
+  // Status. Success reuses the brand green, warning the amber family.
+  success: P[700],
+  successLight: P[100],
+  successDark: P[800],
+  danger: ER[600],
+  dangerDark: ER[700],
+  dangerLight: ER[100],
+  warning: ST[500],
+  warningLight: ST[100],
+  warningDark: ST[700],
+  error: ER[600],
+  errorDark: ER[700],
+  errorLight: ER[50],
+  errorContainer: ER[100],
+  onErrorContainer: ER[800],
 
-  // Backgrounds & Surfaces (Architectural Modernist Standard)
-  background: '#FAF9F6', // Warm sunlit porcelain linen canvas
-  backgroundCanvas: '#FAF9F6',
-  backgroundAlt: '#FAF9F6', // Soft warm backdrop
-  surfaceDim: '#F4F1EA',
+  // Surfaces
+  background: N[50], // Warm linen canvas
+  backgroundCanvas: N[50],
+  backgroundAlt: N[50],
+  surfaceDim: N[100],
   card: '#FFFFFF',
-  cardHover: '#F8FAFC',
-  surfaceLow: '#F8FAFC',
-  surfaceContainer: '#F1F5F9', // Recessed tab switcher / stepper track
-  surfaceInset: '#F1F5F9',
-  surfaceVariant: '#F1F5F9',
-  inverseSurface: '#1E293B',
-  inverseOnSurface: '#F8FAFC',
+  cardHover: N[50],
+  surfaceLow: N[50],
+  surfaceContainer: N[100], // Recessed tab switcher / stepper track
+  surfaceInset: N[100],
+  surfaceVariant: N[100],
+  inverseSurface: N[900],
+  inverseOnSurface: N[50],
 
-  // Borders (Architectural Standard)
-  border: 'rgba(15, 23, 42, 0.06)', // 1px hairline whisper border
-  borderWhisper: 'rgba(15, 23, 42, 0.06)',
-  borderSubtle: 'rgba(15, 23, 42, 0.08)', // Popover / trigger hairline
-  borderMedium: '#CBD5E1',
-  borderLight: '#F1F5F9',
-  borderInset: '#E2E8F0',
-  borderCard: 'rgba(15, 23, 42, 0.06)',
+  // Borders
+  border: 'rgba(30, 36, 27, 0.08)', // 1px hairline
+  borderWhisper: 'rgba(30, 36, 27, 0.08)',
+  borderSubtle: 'rgba(30, 36, 27, 0.10)', // Popover / trigger hairline
+  borderMedium: N[300],
+  borderLight: N[100],
+  borderInset: N[200],
+  borderCard: 'rgba(30, 36, 27, 0.08)',
 
-  // Neutral Core Typography (Deep Slate 900 Standard)
-  textPrimary: '#0F172A', // Deep Slate 900 (eliminates harsh #000000)
-  textSlate800: '#1E293B',
-  textSlate700: '#334155',
-  textSlate600: '#475569',
-  textSecondary: '#64748B', // Muted Slate metadata & unit indicator
-  textMuted: '#94A3B8', // Subdued placeholder & axis copy
-  textLight: '#CBD5E1', // Inactive iconography & dividers
+  // Text (warm green-grey; never pure black)
+  textPrimary: N[950],
+  textSlate800: N[900],
+  textSlate700: N[800],
+  textSlate600: N[700],
+  textSecondary: '#606A5C', // Between neutral 600 and 700: 4.5:1 on the canvas and the sunken surface
+  textMuted: N[500], // Placeholder and axis copy
+  textLight: N[300], // Inactive iconography & dividers
   textInverse: '#FFFFFF',
-  textDisabled: '#94A3B8',
+  textDisabled: N[400],
 
-  // Water & Hydration
-  water: '#0284C7', // Ocean Sky Azure
-  waterSecondary: '#38BDF8', // Bright Cyan
-  waterLight: '#F0F9FF', // Soft Aqua Mist
-  waterTrack: '#E0F2FE', // Matched container track
-  waterBorder: '#BAE6FD',
-  waterDark: '#0369A1',
-  waterContainer: '#E0F2FE',
-  onWaterContainer: '#0369A1',
+  // Water
+  water: W[600],
+  waterSecondary: W[400],
+  waterLight: W[50],
+  waterTrack: W[100],
+  waterBorder: W[200],
+  waterDark: W[700],
+  waterContainer: W[100],
+  onWaterContainer: W[700],
 
-  // Steps & Kinetic Movement
-  steps: '#F97316', // Vibrant Tangerine Flame
-  stepsSecondary: '#FB923C', // Tangerine
-  stepsLight: '#FFF7ED', // Soft Apricot
-  stepsTrack: '#FED7AA', // Matched container track
-  stepsBorder: '#FED7AA',
-  stepsDark: '#C2410C',
-  stepsContainer: '#FED7AA',
-  onStepsContainer: '#C2410C',
+  // Steps: amber, kept apart from calories terracotta
+  steps: ST[500],
+  stepsSecondary: ST[400],
+  stepsLight: ST[50],
+  stepsTrack: ST[200],
+  stepsBorder: ST[200],
+  stepsDark: ST[700],
+  stepsContainer: ST[200],
+  onStepsContainer: ST[700],
 
-  // Calorie Burn & Active Output
-  burn: '#F47551', // Warm Terracotta Active Burn
-  burnLight: '#FFF5F1',
-  burnBorder: '#FFD5C6',
-  burnDark: '#C2410C',
+  // Active burn (calories burned): the calorie family
+  burn: S[500],
+  burnLight: S[50],
+  burnBorder: S[200],
+  burnDark: S[700],
 
-  // Weight & Body Metrics (Rose Coral Standard)
-  weight: '#F43F5E', // Rose Coral
-  weightSecondary: '#FB7185', // Lighter rose accent
-  weightLight: '#FFF1F2', // Soft rose tint
-  weightTrack: '#FFE4E6', // Soft Rose Mist container track
-  weightBorder: '#FECDD3', // Warm rose border
-  weightDark: '#BE123C', // Deep rose
-  weightContainer: '#FFE4E6',
-  onWeightContainer: '#BE123C',
-  weightLoss: '#10B981', // Emerald for weight loss delta per DESIGN.md
-  weightGain: '#F43F5E', // Rose Coral for weight gain delta
+  // Weight: plum-rose
+  weight: WT[600],
+  weightSecondary: WT[400],
+  weightLight: WT[50],
+  weightTrack: WT[100],
+  weightBorder: WT[200],
+  weightDark: WT[700],
+  weightContainer: WT[100],
+  onWeightContainer: WT[700],
+  // Weight deltas stay in the weight family: the sign and arrow carry the direction, not green
+  weightLoss: WT[800],
+  weightGain: WT[600],
 
-  // Training & Strength (Approved Indigo Accent)
-  training: '#4F46E5',
-  trainingSecondary: '#6366F1',
-  trainingLight: '#EEF2FF',
-  trainingWinTint: '#F0FDF4', // Journal win note tint
-  trainingSky: '#0EA5E9', // Journal folder accent
-  trainingTrack: '#E0E7FF',
-  trainingBorder: '#C7D2FE',
-  trainingDark: '#3730A3',
+  // Training: indigo
+  training: TR[600],
+  trainingSecondary: TR[500],
+  trainingLight: TR[50],
+  trainingWinTint: P[50], // Journal win note tint
+  trainingSky: W[600], // Journal folder accent
+  trainingTrack: TR[100],
+  trainingBorder: TR[200],
+  trainingDark: TR[700],
   // Muscle heat tiers 0 and 2 (tiers 1/3/4 reuse trainingBorder/trainingSecondary/training)
-  trainingHeat0: '#E8ECF8',
-  trainingHeat2: '#818CF8',
+  trainingHeat0: TR[50],
+  trainingHeat2: TR[400],
   // Hairline borders for warning / error tinted chips and buttons
-  warningBorder: '#FDE68A',
-  errorBorder: '#FECACA',
+  warningBorder: ST[200],
+  errorBorder: ER[200],
 
-  // Insights hero gradient (light coral -> primary -> deep coral)
-  heroGradientStart: '#FFB38A',
-  heroGradientEnd: '#E2583A',
+  // Brand hero gradient (light sage -> forest)
+  heroGradientStart: P[400],
+  heroGradientEnd: P[700],
 
-  // Chart tokens (Insights)
-  chartGrid: '#EEF0F3', // soft horizontal grid lines
-  chartGridDashed: 'rgba(15, 23, 42, 0.04)', // dashed (4,4) gridlines in Training charts
-  stepsMet: '#FDBA74', // step bars on days that met the goal
-  waterOther: '#7DD3FC', // non-water drinks in the water tooltip
+  // Chart tokens
+  chartGrid: N[100], // soft horizontal grid lines
+  chartGridDashed: 'rgba(30, 36, 27, 0.05)', // dashed (4,4) gridlines in Training charts
+  stepsMet: ST[300], // step bars on days that met the goal
+  waterOther: W[300], // non-water drinks in the water tooltip
 
   // Elevation & Overlays
-  shadowColor: '#0F172A',
-  overlayScrim: 'rgba(15, 23, 42, 0.4)',
-  overlayDark: 'rgba(15, 23, 42, 0.65)',
+  shadowColor: N[950],
+  overlayScrim: 'rgba(30, 36, 27, 0.4)',
+  overlayDark: 'rgba(30, 36, 27, 0.65)',
 };
 
 /**
@@ -197,26 +225,26 @@ export const InsightsPalette = {
   rowDivider: Colors.borderLight,
   pillBg: Colors.surfaceContainer,
   // The reflection hero: soft terracotta
-  hero: Colors.primaryLight,
-  heroLine: Colors.fatBorder,
-  emptyHero: Colors.primaryLight,
+  hero: P[100],
+  heroLine: P[200],
+  emptyHero: P[100],
   // Ria, the coach card: deep terracotta with white text
-  ria: Colors.onPrimaryContainer,
-  riaAvatar: Colors.primaryDark,
-  riaAction: '#7C2D12',
+  ria: P[800],
+  riaAvatar: P[700],
+  riaAction: P[700],
   riaText: Colors.textInverse,
-  riaMuted: Colors.fatBorder,
-  riaSubtle: Colors.fatBorder,
+  riaMuted: P[200],
+  riaSubtle: P[200],
   riaActionText: Colors.textInverse,
-  riaSpark: Colors.primaryLight,
-  riaSparkDot: Colors.primaryMuted,
-  riaOfflineBg: '#7C2D12',
-  riaOfflineText: Colors.fatBorder,
+  riaSpark: P[100],
+  riaSparkDot: P[300],
+  riaOfflineBg: P[700],
+  riaOfflineText: P[200],
   // Text
   textStrong: Colors.textPrimary,
   textTitle: Colors.textPrimary,
-  textHeroHeadline: Colors.textPrimary,
-  textHeroBody: Colors.onPrimaryContainer,
+  textHeroHeadline: P[900],
+  textHeroBody: P[800],
   detailBody: Colors.textSlate700,
   textSection: Colors.textPrimary,
   textHead: Colors.textSlate800,
@@ -224,8 +252,8 @@ export const InsightsPalette = {
   textSectionSub: Colors.textSecondary,
   muted: Colors.textSlate600,
   unit: Colors.textSlate600,
-  eyebrow: Colors.onPrimaryContainer,
-  heroNote: Colors.onPrimaryContainer,
+  eyebrow: P[800],
+  heroNote: P[800],
   foot: Colors.textSlate600,
   target: Colors.textSlate800,
   positive: Colors.textSlate700,
@@ -303,12 +331,12 @@ export const InsightsPalette = {
   skBase: Colors.borderInset,
   skHero: Colors.borderMedium,
   skTint: Colors.borderInset,
-  skRia: Colors.primaryDeep,
+  skRia: P[800],
   skRing: Colors.borderInset,
   skPlotLine: Colors.borderMedium,
   skChartBase: Colors.borderInset,
   loadingNote: Colors.textSlate600,
-  loadingDot: Colors.primaryDark,
+  loadingDot: P[700],
   // Offline banner, saved label and the per-card error
   offlineBannerBg: Colors.surfaceContainer,
   offlineBannerBorder: Colors.borderInset,
@@ -326,63 +354,63 @@ export const InsightsPalette = {
   errorArtStroke: Colors.textMuted,
   errorArtMark: Colors.textSecondary,
   errorArtDot: Colors.borderMedium,
-  // Illustrations: the week hero, a path through terracotta hills with a little green
-  heroSky: Colors.fatBorder,
-  heroSun: Colors.stepsLight,
-  heroHillFar: Colors.primaryMuted,
-  heroHillNear: Colors.fat,
-  heroPath: Colors.burnLight,
-  heroStemA: Colors.proteinDark,
-  heroLeafA: Colors.protein,
-  heroStemB: Colors.proteinDark,
-  heroLeafB: Colors.protein,
-  heroSpark: Colors.stepsLight,
-  heroSparkIcon: Colors.onPrimaryContainer,
+  // Illustrations: the week hero, a path through sage hills
+  heroSky: P[200],
+  heroSun: ST[100],
+  heroHillFar: P[300],
+  heroHillNear: P[500],
+  heroPath: P[50],
+  heroStemA: P[800],
+  heroLeafA: PR[500],
+  heroStemB: P[800],
+  heroLeafB: PR[400],
+  heroSpark: ST[100],
+  heroSparkIcon: P[800],
   // Month hero: a growing plant
-  plantSky: Colors.fatBorder,
-  plantSun: Colors.stepsLight,
-  plantHillFar: Colors.primaryMuted,
-  plantHillNear: Colors.fat,
-  plantStem: Colors.proteinDark,
-  plantLeafLow: Colors.protein,
-  plantLeafMid: Colors.proteinDark,
-  plantLeafUpper: Colors.proteinBorder,
-  plantLeafTop: Colors.fiber,
-  plantBud: Colors.primary,
-  plantSpark: Colors.stepsLight,
+  plantSky: P[200],
+  plantSun: ST[100],
+  plantHillFar: P[300],
+  plantHillNear: P[500],
+  plantStem: P[800],
+  plantLeafLow: PR[500],
+  plantLeafMid: P[700],
+  plantLeafUpper: PR[300],
+  plantLeafTop: PR[400],
+  plantBud: S[400],
+  plantSpark: ST[100],
   // Year hero: a mountain journey
-  mountainSky: Colors.fatBorder,
-  mountainSun: Colors.stepsLight,
-  mountainRange: Colors.primaryMuted,
-  mountainSnow: Colors.burnLight,
-  mountainHill: Colors.fat,
-  mountainPath: Colors.burnLight,
-  mountainTree: Colors.proteinDark,
+  mountainSky: P[200],
+  mountainSun: ST[100],
+  mountainRange: P[300],
+  mountainSnow: P[50],
+  mountainHill: P[500],
+  mountainPath: P[50],
+  mountainTree: P[800],
   // Scenes shared by the first-time, empty-period, partial and goals-missing heroes
-  sceneSky: Colors.fatBorder,
-  sceneSun: Colors.stepsLight,
-  sceneSpark: Colors.stepsLight,
-  sceneRidge: Colors.primaryMuted,
-  sceneGround: Colors.burnBorder,
-  sceneAccent: Colors.primary,
-  bookCover: Colors.fat,
-  bookPageRight: Colors.stepsLight,
-  bookPageLine: Colors.fatBorder,
-  bookPageLineStrong: Colors.primaryMuted,
-  sproutStem: Colors.proteinDark,
-  sproutLeafA: Colors.protein,
-  sproutLeafB: Colors.proteinDark,
-  sproutLeafC: Colors.proteinBorder,
-  calendarHill: Colors.primaryMuted,
-  calendarBack: Colors.fat,
-  calendarHeader: Colors.primary,
-  calendarCell: Colors.stepsLight,
-  calendarDash: Colors.fatBorder,
-  compassHill: Colors.primaryMuted,
-  compassRim: Colors.fat,
-  compassRing: Colors.fatBorder,
-  compassTick: Colors.primaryDark,
-  compassNeedle: Colors.onPrimaryContainer,
+  sceneSky: P[200],
+  sceneSun: ST[100],
+  sceneSpark: ST[100],
+  sceneRidge: P[300],
+  sceneGround: P[200],
+  sceneAccent: P[600],
+  bookCover: P[500],
+  bookPageRight: P[50],
+  bookPageLine: P[200],
+  bookPageLineStrong: P[300],
+  sproutStem: P[800],
+  sproutLeafA: PR[500],
+  sproutLeafB: P[700],
+  sproutLeafC: PR[300],
+  calendarHill: P[300],
+  calendarBack: P[500],
+  calendarHeader: P[600],
+  calendarCell: P[50],
+  calendarDash: P[200],
+  compassHill: P[300],
+  compassRim: P[500],
+  compassRing: P[200],
+  compassTick: P[700],
+  compassNeedle: P[800],
   waterOther: Colors.waterOther,
   // Hydration detail hero: a glass with drops
   artGlassDisc: Colors.waterBorder,
@@ -401,13 +429,13 @@ export const InsightsPalette = {
   artTrailTree: Colors.stepsDark,
   artTrailSteps: Colors.steps,
   // Nutrition detail hero: a bowl
-  nutriBowlDisc: Colors.burnBorder,
+  nutriBowlDisc: S[200],
   nutriBowlPlate: Colors.card,
-  nutriBowlRim: Colors.primaryMuted,
-  nutriBowlFood: Colors.carbsBorder,
-  nutriLeaf: Colors.protein,
-  nutriLeafStroke: Colors.proteinDark,
-  nutriBowlDot: Colors.carbs,
+  nutriBowlRim: S[300],
+  nutriBowlFood: CB[200],
+  nutriLeaf: PR[500],
+  nutriLeafStroke: PR[700],
+  nutriBowlDot: CB[400],
   // Body detail hero: a scale
   bodyDash: Colors.weightSecondary,
   bodyArtDisc: Colors.weightBorder,
@@ -419,12 +447,12 @@ export const InsightsPalette = {
   bodyArtDialEdge: Colors.weightSecondary,
   bodyArtNeedle: Colors.weightDark,
   bodyArtFoot: Colors.weightBorder,
-  bodyArtPlant: Colors.protein,
+  bodyArtPlant: PR[500],
   // BMI band bar: four neutral-to-warm fills (labels and the marker carry the meaning)
-  bodyBmiBand0: Colors.borderInset,
-  bodyBmiBand1: Colors.carbsLight,
-  bodyBmiBand2: Colors.stepsTrack,
-  bodyBmiBand3: Colors.primaryMuted,
+  bodyBmiBand0: N[200],
+  bodyBmiBand1: WT[100],
+  bodyBmiBand2: WT[300],
+  bodyBmiBand3: WT[500],
   bodyBmiPointer: Colors.textPrimary,
 } as const;
 
@@ -444,75 +472,46 @@ export interface InsightsCategoryTheme {
 }
 
 /**
- * Each Insights habit has one colour family. `accent` is the darker sibling of the app's brand
- * colour where the brand colour itself fails 3:1 on white (calories, steps).
+ * Each habit has one colour family from `palette.ts`. `accent` is the lightest step at 3:1 on
+ * white and on the tint; `strong` the lightest at 4.5:1 on white, tint and soft.
  */
 export const InsightsCategoryColors: Record<InsightsCategory, InsightsCategoryTheme> = {
-  nutrition: {
-    accent: Colors.primaryDark,
-    strong: Colors.primaryDeep,
-    soft: Colors.primaryContainer,
-    tint: Colors.burnLight,
-    line: Colors.burnBorder,
-  },
-  hydration: {
-    accent: Colors.water,
-    strong: Colors.waterDark,
-    soft: Colors.waterTrack,
-    tint: Colors.waterLight,
-    line: Colors.waterBorder,
-  },
-  movement: {
-    accent: '#EA580C',
-    strong: Colors.stepsDark,
-    soft: Colors.primaryLight,
-    tint: Colors.stepsLight,
-    line: Colors.stepsBorder,
-  },
-  training: {
-    accent: Colors.training,
-    strong: Colors.trainingDark,
-    soft: Colors.trainingTrack,
-    tint: Colors.trainingLight,
-    line: Colors.trainingBorder,
-  },
-  body: {
-    accent: Colors.weight,
-    strong: Colors.weightDark,
-    soft: Colors.weightTrack,
-    tint: Colors.weightLight,
-    line: Colors.weightBorder,
-  },
+  nutrition: { accent: S[500], strong: S[700], soft: S[100], tint: S[50], line: S[200] },
+  hydration: { accent: W[600], strong: W[700], soft: W[100], tint: W[50], line: W[200] },
+  movement: { accent: ST[500], strong: ST[700], soft: ST[100], tint: ST[50], line: ST[200] },
+  training: { accent: TR[500], strong: TR[600], soft: TR[100], tint: TR[50], line: TR[200] },
+  body: { accent: WT[500], strong: WT[700], soft: WT[100], tint: WT[50], line: WT[200] },
 };
+
 
 /**
  * The Today "Body & activity" section. Steps, water and weight take their colours from
- * `InsightsCategoryColors`; this holds only what those do not cover: the indigo training hero
+ * `InsightsCategoryColors`; this holds only what those do not cover: the forest training hero
  * and the four BMI scale bands. Contrast pairs are asserted in `todayBodyPalette.test.ts`.
  */
 export const TodayBodyPalette = {
-  // Training hero: deep indigo surface, white headline, light indigo for the rest
-  heroBg: '#312E81',
+  // Training hero: deep forest surface, white headline, light sage for the rest
+  heroBg: P[800],
   heroHeadline: '#FFFFFF',
-  heroEyebrow: '#C7D2FE',
-  heroBody: '#C7D2FE',
-  heroButtonBg: '#E0E7FF',
-  heroButtonText: '#312E81',
+  heroEyebrow: P[200],
+  heroBody: P[200],
+  heroButtonBg: P[100],
+  heroButtonText: P[800],
   // Hero illustration (decorative, hidden from screen readers)
-  heroArtDisc: '#3D3AA3',
-  heroArtRing: '#5E5BC9',
-  heroArtDash: '#A5B4FC',
-  heroArtHillBack: '#2A2871',
-  heroArtHillFront: '#38359A',
-  heroArtLeaf: '#86A98F',
-  heroArtBar: '#A5B4FC',
-  heroArtPlateBig: '#E0E7FF',
-  heroArtPlateSmall: '#818CF8',
-  heroArtSpark: '#C7D2FE',
-  // BMI scale: underweight, normal, overweight, obese. One rose ramp (the body colour family),
+  heroArtDisc: P[700],
+  heroArtRing: P[600],
+  heroArtDash: P[300],
+  heroArtHillBack: P[900],
+  heroArtHillFront: P[700],
+  heroArtLeaf: PR[400],
+  heroArtBar: P[300],
+  heroArtPlateBig: P[100],
+  heroArtPlateSmall: P[300],
+  heroArtSpark: P[200],
+  // BMI scale: underweight, normal, overweight, obese. One plum ramp (the body colour family),
   // each band at least 3:1 on white; the marker and the labels carry the meaning.
-  bmiBand0: '#F25C77',
-  bmiBand1: '#E11D48',
-  bmiBand2: '#BE123C',
-  bmiBand3: '#881337',
+  bmiBand0: WT[500],
+  bmiBand1: WT[600],
+  bmiBand2: WT[700],
+  bmiBand3: WT[800],
 } as const;

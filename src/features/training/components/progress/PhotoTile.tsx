@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     textTransform: 'capitalize',
   },
-  labelOn: { color: Colors.onPrimary, backgroundColor: 'rgba(15, 23, 42, 0.45)', paddingTop: 4 },
+  labelOn: { color: Colors.onPrimary, backgroundColor: 'rgba(30, 36, 27, 0.45)', paddingTop: 4 },
   caption: {
     position: 'absolute',
     top: 6,
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.bold,
     fontSize: 10,
     color: Colors.onPrimary,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    backgroundColor: 'rgba(30, 36, 27, 0.55)',
     paddingHorizontal: 5,
     paddingVertical: 2,
     borderRadius: 6,

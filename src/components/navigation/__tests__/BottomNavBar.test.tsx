@@ -54,9 +54,7 @@ describe('BottomNavBar Component', () => {
   });
 
   it('indicates the active tab via accessibility state', async () => {
-    const { getByRole } = await render(
-      <BottomNavBar activeTab="ria" onTabChange={jest.fn()} />
-    );
+    const { getByRole } = await render(<BottomNavBar activeTab="ria" onTabChange={jest.fn()} />);
 
     const trackTab = getByRole('tab', { name: 'Nomzo, nutrition coach' });
     expect(trackTab.props.accessibilityState).toEqual({ selected: true });
@@ -175,9 +173,9 @@ describe('BottomNavBar Component', () => {
     expect(fabStyle.borderRadius).toBe(26);
     expect(fabStyle.backgroundColor).toBe(Colors.accentLime);
     expect(fabStyle.borderWidth).toBe(3);
-    expect(fabStyle.borderColor).toBe('#FFFFFF');
+    expect(fabStyle.borderColor).toBe(Colors.card);
     // Restrained neutral elevation, not green shadow
-    expect(fabStyle.shadowColor).toBe('#0F172A');
+    expect(fabStyle.shadowColor).toBe(Colors.shadowColor);
     expect(fabStyle.shadowOpacity).toBe(0.08);
   });
 });

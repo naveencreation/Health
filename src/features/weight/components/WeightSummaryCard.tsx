@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Platform } from 'react-native';
 import { Fonts } from '@/theme/typography';
 import { kgFactor } from '@/utils/units';
 import type { WeightSummaryData } from '../services/weightAnalytics';
+import { Colors } from '@/theme/colors';
 
 interface WeightSummaryCardProps {
   data: WeightSummaryData;
@@ -86,13 +87,13 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     paddingVertical: 14,
     paddingHorizontal: 12,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     justifyContent: 'center',
     shadowOpacity: 0,
     elevation: 0,
@@ -101,7 +102,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.bold,
     fontSize: 18,
     lineHeight: 24,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.3,
     marginBottom: 4,
   },
@@ -109,7 +110,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
     lineHeight: 16,
-    color: '#64748B',
+    color: Colors.textSecondary,
     letterSpacing: -0.1,
   },
 });

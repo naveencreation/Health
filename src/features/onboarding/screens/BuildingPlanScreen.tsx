@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     fontVariant: ['tabular-nums'],
   },
-  rowValueNegative: { color: Colors.primaryDeep },
+  rowValueNegative: { color: Colors.caloriesDeep },
   bar: { backgroundColor: Colors.surfaceInset, borderRadius: 6 },
   totalCard: {
     marginTop: 14,
@@ -276,8 +276,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderCurve: 'continuous',
     borderWidth: 1.5,
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primaryLight,
+    borderColor: Colors.calories,
+    backgroundColor: Colors.caloriesTrack,
     elevation: 0,
     flexDirection: 'row',
     alignItems: 'center',
@@ -286,7 +286,7 @@ const styles = StyleSheet.create({
   totalTitle: {
     fontFamily: Fonts.urbanist.extraBold,
     fontSize: 15,
-    color: Colors.primaryDeep,
+    color: Colors.caloriesDeep,
   },
   totalRight: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
   totalNumber: {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
 import Svg, { Path, Rect, Circle, Ellipse, Defs, LinearGradient, Stop, G } from 'react-native-svg';
+import { Colors } from '@/theme/colors';
 
 export interface RunningShoeSvgProps {
   width?: number;
@@ -18,29 +19,29 @@ export interface RunningShoeSvgProps {
 export const RunningShoeSvg: React.FC<RunningShoeSvgProps> = ({
   width = 110,
   height = 68,
-  primaryColor = '#EA580C',
-  accentColor = '#0F172A',
+  primaryColor = Colors.steps,
+  accentColor = Colors.textPrimary,
   style,
 }) => {
   return (
     <Svg width={width} height={height} viewBox="0 0 120 72" fill="none" style={style}>
       <Defs>
         <LinearGradient id="soleGrad" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor="#0F172A" />
-          <Stop offset="0.7" stopColor="#1E293B" />
+          <Stop offset="0" stopColor={Colors.textPrimary} />
+          <Stop offset="0.7" stopColor={Colors.textSlate800} />
           <Stop offset="1" stopColor={primaryColor} />
         </LinearGradient>
 
         <LinearGradient id="upperGrad" x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor={primaryColor} />
-          <Stop offset="0.5" stopColor="#F97316" />
-          <Stop offset="1" stopColor="#FB923C" />
+          <Stop offset="0.5" stopColor={Colors.steps} />
+          <Stop offset="1" stopColor={Colors.stepsSecondary} />
         </LinearGradient>
 
         <LinearGradient id="groundShadow" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor="rgba(15, 23, 42, 0)" />
-          <Stop offset="0.5" stopColor="rgba(234, 88, 12, 0.2)" />
-          <Stop offset="1" stopColor="rgba(15, 23, 42, 0)" />
+          <Stop offset="0" stopColor="rgba(30, 36, 27, 0)" />
+          <Stop offset="0.5" stopColor="rgba(183, 121, 31, 0.2)" />
+          <Stop offset="1" stopColor="rgba(30, 36, 27, 0)" />
         </LinearGradient>
       </Defs>
 
@@ -48,12 +49,12 @@ export const RunningShoeSvg: React.FC<RunningShoeSvgProps> = ({
 
       <Path
         d="M 18 61 C 24 63, 50 63.5, 75 62 C 92 61, 106 56.5, 114 49 C 114.5 48.2, 113.5 47.5, 112 48 C 103 54, 88 58, 72 59 C 48 60.5, 24 59.5, 16 57 C 15 57, 14.5 58, 15.5 59.5 C 16 60.5, 17 61, 18 61 Z"
-        fill="#0F172A"
+        fill={Colors.textPrimary}
       />
 
       <Path
         d="M 32 62.5 L 30 60 M 46 62.8 L 44 60.2 M 60 62.5 L 58 60 M 74 61.8 L 72 59.5 M 88 60 L 86 58"
-        stroke="#FFFFFF"
+        stroke={Colors.card}
         strokeWidth="1.2"
         strokeLinecap="round"
         opacity={0.35}
@@ -61,11 +62,11 @@ export const RunningShoeSvg: React.FC<RunningShoeSvgProps> = ({
 
       <Path
         d="M 15 57 C 17 48, 23 47, 34 49 C 48 51, 65 52, 85 50 C 96 49, 107 46, 112 46.5 C 113.5 46.8, 113.8 48, 111.5 49 C 104 52.5, 90 56, 73 57 C 49 58.5, 23 57.5, 15 57 Z"
-        fill="#FFFFFF"
+        fill={Colors.card}
       />
       <Path
         d="M 22 52 C 40 54, 62 55, 84 52 C 96 50.5, 104 48, 109 47.5"
-        stroke="rgba(15, 23, 42, 0.12)"
+        stroke="rgba(30, 36, 27, 0.12)"
         strokeWidth="1.2"
         strokeLinecap="round"
       />
@@ -84,32 +85,32 @@ export const RunningShoeSvg: React.FC<RunningShoeSvgProps> = ({
         d="M 17 48 C 15 42, 17 31, 24 25 C 27 22, 31 23, 33 27 C 32 34, 29 42, 28 48 C 23 47.5, 18.5 48, 17 48 Z"
         fill={accentColor}
       />
-      <Rect x="21" y="30" width="3" height="8" rx="1.5" fill="#FFFFFF" opacity={0.7} />
+      <Rect x="21" y="30" width="3" height="8" rx="1.5" fill={Colors.card} opacity={0.7} />
 
       <Path
         d="M 24 25 C 28 21.5, 34 22.5, 38 27 C 42 31.5, 46 32, 50 28.5 C 47 34, 38 35, 32 30 C 28 26.5, 25 25.5, 24 25 Z"
-        fill="#0F172A"
+        fill={Colors.textPrimary}
       />
       <Path
         d="M 48 29 C 51 25.5, 55 23.5, 60 24 C 62 24.5, 64 26.5, 66 29 C 58 31, 52 30.5, 48 29 Z"
-        fill="#1E293B"
+        fill={Colors.textSlate800}
       />
 
-      <G stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round">
+      <G stroke={Colors.card} strokeWidth="2.2" strokeLinecap="round">
         <Path d="M 52 33 L 61 27" />
         <Path d="M 58 36.5 L 67 31" />
         <Path d="M 64 40 L 73 35" />
       </G>
-      <Circle cx="51.5" cy="33.5" r="1.3" fill="#FFFFFF" />
-      <Circle cx="57.5" cy="37" r="1.3" fill="#FFFFFF" />
-      <Circle cx="63.5" cy="40.5" r="1.3" fill="#FFFFFF" />
+      <Circle cx="51.5" cy="33.5" r="1.3" fill={Colors.card} />
+      <Circle cx="57.5" cy="37" r="1.3" fill={Colors.card} />
+      <Circle cx="63.5" cy="40.5" r="1.3" fill={Colors.card} />
 
       <Path
         d="M 33 44 C 48 40, 68 42, 88 44.5 C 93 45.2, 96 46, 97 46 C 93 47, 82 48, 68 47 C 50 45.5, 38 46, 33 47 C 32 46.5, 32 44.5, 33 44 Z"
-        fill="#FFFFFF"
+        fill={Colors.card}
       />
 
-      <G fill="#FFFFFF" opacity={0.35}>
+      <G fill={Colors.card} opacity={0.35}>
         <Circle cx="86" cy="42" r="1" />
         <Circle cx="90" cy="43.5" r="1" />
         <Circle cx="94" cy="44.5" r="1" />
@@ -121,7 +122,7 @@ export const RunningShoeSvg: React.FC<RunningShoeSvgProps> = ({
 
       <Path
         d="M 104 44 C 108 45.5, 110.5 46.2, 112 46.5 C 111 48, 107 48.8, 102 49 C 103 47.5, 103.5 45.5, 104 44 Z"
-        fill="#0F172A"
+        fill={Colors.textPrimary}
         opacity={0.25}
       />
     </Svg>

@@ -7,6 +7,7 @@ import Animated, {
   withTiming,
   Easing,
 } from 'react-native-reanimated';
+import { Colors } from '@/theme/colors';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -29,7 +30,7 @@ export const AnimatedSvgRing: React.FC<AnimatedSvgRingProps> = ({
   strokeWidth,
   progress,
   strokeColor,
-  backgroundColor = 'rgba(15, 23, 42, 0.08)',
+  backgroundColor = Colors.border,
   duration = 450,
   easing = DEFAULT_EASING,
 }) => {

@@ -473,8 +473,8 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     marginVertical: 8,
     overflow: 'hidden',
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: Colors.caloriesTrack,
   },
-  dayFill: { height: '100%', borderRadius: 5, backgroundColor: Colors.primary },
+  dayFill: { height: '100%', borderRadius: 5, backgroundColor: Colors.calories },
   dayLine: { flexDirection: 'row', justifyContent: 'space-between' },
 });

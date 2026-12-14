@@ -112,7 +112,7 @@ export const ReportFrame: React.FC<ReportFrameProps> = ({
                       <Ionicons
                         name="lock-closed"
                         size={10}
-                        color="#94A3B8"
+                        color={Colors.textMuted}
                         style={{ marginLeft: 3 }}
                       />
                     )}
@@ -130,7 +130,7 @@ export const ReportFrame: React.FC<ReportFrameProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Previous period"
             >
-              <Ionicons name="chevron-back" size={18} color="#64748B" />
+              <Ionicons name="chevron-back" size={18} color={Colors.textSecondary} />
             </Pressable>
 
             <Text style={styles.dateRangeText}>{period.label}</Text>
@@ -152,7 +152,7 @@ export const ReportFrame: React.FC<ReportFrameProps> = ({
               <Ionicons
                 name="chevron-forward"
                 size={18}
-                color={period.canGoForward ? '#64748B' : '#CBD5E1'}
+                color={period.canGoForward ? Colors.textSecondary : Colors.textLight}
               />
             </Pressable>
           </View>
@@ -169,7 +169,7 @@ export const ReportFrame: React.FC<ReportFrameProps> = ({
 const styles = StyleSheet.create({
   rootContainer: {
     flex: 1,
-    backgroundColor: '#FAF9F6',
+    backgroundColor: Colors.background,
   },
   rootCentered: {
     alignItems: 'center',
@@ -188,18 +188,18 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 18,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.3,
   },
   navCircleBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.08)',
+    borderColor: Colors.border,
   },
   // Same width as the back button so the title stays centred
   headerSpacer: {
@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   timeframeTabActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.borderWhisper,
     shadowOpacity: 0,
@@ -248,10 +248,10 @@ const styles = StyleSheet.create({
   timeframeTabText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13,
-    color: '#64748B',
+    color: Colors.textSecondary,
   },
   timeframeTabTextActive: {
-    color: '#0F172A',
+    color: Colors.textPrimary,
     fontFamily: Fonts.urbanist.bold,
   },
   dateNavRow: {
@@ -267,14 +267,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
   },
   dateRangeText: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 15,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.2,
   },
 });

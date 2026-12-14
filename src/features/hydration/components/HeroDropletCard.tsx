@@ -76,7 +76,7 @@ export const HeroDropletCard: React.FC<HeroDropletCardProps> = ({
       {/* 2. Hydration Goal Celebration Status (shown only when goal is achieved) */}
       {isGoalMet && (
         <View style={styles.goalAchievedPill}>
-          <Ionicons name="checkmark-circle" size={13} color="#059669" />
+          <Ionicons name="checkmark-circle" size={13} color={Colors.successDark} />
           <Text style={styles.goalAchievedText}>
             {currentWater > goalWater
               ? `Goal achieved! (+${currentWater - goalWater} mL)`
@@ -130,7 +130,7 @@ export const HeroDropletCard: React.FC<HeroDropletCardProps> = ({
           accessibilityRole="button"
           accessibilityLabel={`Add ${cupSize} mL ${getBeverageName(beverageType)}`}
         >
-          <Ionicons name="add" size={20} color="#FFFFFF" />
+          <Ionicons name="add" size={20} color={Colors.textInverse} />
         </Pressable>
       </View>
       {!countsTowardWater(beverageType) && (
@@ -142,7 +142,7 @@ export const HeroDropletCard: React.FC<HeroDropletCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     paddingTop: 14,
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginHorizontal: 16,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     shadowOpacity: 0,
     elevation: 0,
   },
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: Colors.successLight,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 14,
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
   goalAchievedText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 12,
-    color: '#059669',
+    color: Colors.successDark,
   },
   noWaterNote: {
     fontFamily: Fonts.urbanist.medium,
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(15, 23, 42, 0.05)',
+    borderTopColor: Colors.border,
     width: '100%',
   },
   stepperMinusBtn: {
@@ -193,23 +193,23 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     borderCurve: 'continuous',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: '#BAE6FD',
+    borderColor: Colors.waterBorder,
   },
   cupSelectorPill: {
     height: 44,
     paddingHorizontal: 14,
     borderRadius: 22,
     borderCurve: 'continuous',
-    backgroundColor: '#F0F9FF',
+    backgroundColor: Colors.waterLight,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: '#BAE6FD',
+    borderColor: Colors.waterBorder,
     gap: 6,
   },
   cupIconBox: {
@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
   cupSizeText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.2,
   },
   cupChevron: {

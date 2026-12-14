@@ -2,9 +2,11 @@
  * Body mass index: the one formula, the one WHO category table (with colours), and the scale
  * ranges the BMI visuals draw on. Pure: no React.
  *
- * Chart colours follow a familiar blue, green, yellow, orange and red BMI palette.
+ * Chart colours are the plum ramp of `TodayBodyPalette` (four bands).
  * The category labels and cutoffs remain the source of meaning, not colour alone.
  */
+import { TodayBodyPalette } from '@/theme/colors';
+
 export interface BmiCategory {
   id: string;
   name: string;
@@ -29,7 +31,7 @@ export const BMI_CATEGORIES: readonly BmiCategory[] = [
     id: 'very_underweight',
     name: 'Very severely underweight',
     rangeLabel: 'BMI < 16.0',
-    color: '#0284C7',
+    color: TodayBodyPalette.bmiBand0,
     minBMI: 0,
     maxBMI: 16.0,
     span: 1.0,
@@ -38,7 +40,7 @@ export const BMI_CATEGORIES: readonly BmiCategory[] = [
     id: 'severely_underweight',
     name: 'Severely underweight',
     rangeLabel: 'BMI 16.0 - 16.9',
-    color: '#0EA5E9',
+    color: TodayBodyPalette.bmiBand0,
     minBMI: 16.0,
     maxBMI: 17.0,
     span: 1.0,
@@ -47,7 +49,7 @@ export const BMI_CATEGORIES: readonly BmiCategory[] = [
     id: 'underweight',
     name: 'Underweight',
     rangeLabel: 'BMI 17.0 - 18.4',
-    color: '#38BDF8',
+    color: TodayBodyPalette.bmiBand0,
     minBMI: 17.0,
     maxBMI: 18.5,
     span: 1.5,
@@ -56,7 +58,7 @@ export const BMI_CATEGORIES: readonly BmiCategory[] = [
     id: 'normal',
     name: 'Normal',
     rangeLabel: 'BMI 18.5 - 24.9',
-    color: '#22C55E',
+    color: TodayBodyPalette.bmiBand1,
     minBMI: 18.5,
     maxBMI: 25.0,
     span: 6.5,
@@ -65,7 +67,7 @@ export const BMI_CATEGORIES: readonly BmiCategory[] = [
     id: 'overweight',
     name: 'Overweight',
     rangeLabel: 'BMI 25.0 - 29.9',
-    color: '#EAB308',
+    color: TodayBodyPalette.bmiBand2,
     minBMI: 25.0,
     maxBMI: 30.0,
     span: 5.0,
@@ -74,7 +76,7 @@ export const BMI_CATEGORIES: readonly BmiCategory[] = [
     id: 'obese_1',
     name: 'Obese Class I',
     rangeLabel: 'BMI 30.0 - 34.9',
-    color: '#F97316',
+    color: TodayBodyPalette.bmiBand3,
     minBMI: 30.0,
     maxBMI: 35.0,
     span: 5.0,
@@ -83,7 +85,7 @@ export const BMI_CATEGORIES: readonly BmiCategory[] = [
     id: 'obese_2',
     name: 'Obese Class II',
     rangeLabel: 'BMI 35.0 - 39.9',
-    color: '#EA580C',
+    color: TodayBodyPalette.bmiBand3,
     minBMI: 35.0,
     maxBMI: 40.0,
     span: 5.0,
@@ -92,7 +94,7 @@ export const BMI_CATEGORIES: readonly BmiCategory[] = [
     id: 'obese_3',
     name: 'Obese Class III',
     rangeLabel: 'BMI ≥ 40.0',
-    color: '#DC2626',
+    color: TodayBodyPalette.bmiBand3,
     minBMI: 40.0,
     maxBMI: 100,
     span: 2.0,

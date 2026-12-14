@@ -5,6 +5,7 @@ import { Fonts } from '@/theme/typography';
 import { EvaluatedAchievement } from '../engine/AchievementEvaluator';
 import { TIER_COLORS, BadgeTier } from '../engine/achievementRules';
 import { haptics } from '@/utils/haptics';
+import { Colors } from '@/theme/colors';
 
 export interface AchievementBadgeProps {
   achievement: EvaluatedAchievement;
@@ -25,7 +26,7 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({ achievement,
       style={({ pressed }) => [
         styles.card,
         isUnlocked ? styles.unlockedCard : styles.lockedCard,
-        { borderColor: isUnlocked ? tierColor.border : 'rgba(15, 23, 42, 0.06)' },
+        { borderColor: isUnlocked ? tierColor.border : Colors.border },
         pressed && styles.cardPressed,
       ]}
       onPress={handlePress}
@@ -38,19 +39,19 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({ achievement,
         style={[
           styles.iconDisc,
           {
-            backgroundColor: isUnlocked ? tierColor.bg : '#F1F5F9',
-            borderColor: isUnlocked ? tierColor.border : '#E2E8F0',
+            backgroundColor: isUnlocked ? tierColor.bg : Colors.surfaceContainer,
+            borderColor: isUnlocked ? tierColor.border : Colors.borderInset,
           },
         ]}
       >
         <Ionicons
           name={definition.iconName as any}
           size={24}
-          color={isUnlocked ? tierColor.primary : '#94A3B8'}
+          color={isUnlocked ? tierColor.primary : Colors.textMuted}
         />
         {isUnlocked && (
           <View style={[styles.miniCheckBadge, { backgroundColor: tierColor.primary }]}>
-            <Ionicons name="checkmark" size={10} color="#FFFFFF" />
+            <Ionicons name="checkmark" size={10} color={Colors.textInverse} />
           </View>
         )}
       </View>
@@ -58,7 +59,10 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({ achievement,
       <View style={styles.contentWrap}>
         <View style={styles.topRow}>
           <Text
-            style={[styles.title, { color: isUnlocked ? '#0F172A' : '#64748B' }]}
+            style={[
+              styles.title,
+              { color: isUnlocked ? Colors.textPrimary : Colors.textSecondary },
+            ]}
             numberOfLines={1}
           >
             {definition.title}
@@ -68,12 +72,17 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({ achievement,
             style={[
               styles.tierPill,
               {
-                backgroundColor: isUnlocked ? tierColor.bg : '#F8FAFC',
-                borderColor: isUnlocked ? tierColor.border : '#E2E8F0',
+                backgroundColor: isUnlocked ? tierColor.bg : Colors.surfaceLow,
+                borderColor: isUnlocked ? tierColor.border : Colors.borderInset,
               },
             ]}
           >
-            <Text style={[styles.tierText, { color: isUnlocked ? tierColor.primary : '#94A3B8' }]}>
+            <Text
+              style={[
+                styles.tierText,
+                { color: isUnlocked ? tierColor.primary : Colors.textMuted },
+              ]}
+            >
               {definition.tier.toUpperCase()}
             </Text>
           </View>
@@ -90,7 +99,7 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({ achievement,
                 styles.progressBarFill,
                 {
                   width: `${progressPercent}%`,
-                  backgroundColor: isUnlocked ? tierColor.primary : '#CBD5E1',
+                  backgroundColor: isUnlocked ? tierColor.primary : Colors.borderMedium,
                 },
               ]}
             />
@@ -116,10 +125,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   unlockedCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
   },
   lockedCard: {
-    backgroundColor: '#FAFAFA',
+    backgroundColor: Colors.surfaceLow,
     opacity: 0.85,
   },
   cardPressed: {
@@ -145,7 +154,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    borderColor: Colors.card,
   },
   contentWrap: {
     flex: 1,
@@ -178,7 +187,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.regular,
     fontSize: 13,
     lineHeight: 18,
-    color: '#64748B',
+    color: Colors.textSecondary,
     marginBottom: 8,
   },
   progressContainer: {
@@ -189,7 +198,7 @@ const styles = StyleSheet.create({
   progressBarTrack: {
     flex: 1,
     height: 6,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
     borderRadius: 3,
     overflow: 'hidden',
   },
@@ -200,7 +209,7 @@ const styles = StyleSheet.create({
   progressLabel: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 11,
-    color: '#94A3B8',
+    color: Colors.textMuted,
   },
 });
 

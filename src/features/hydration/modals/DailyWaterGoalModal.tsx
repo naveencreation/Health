@@ -57,7 +57,7 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Close goal editor"
             >
-              <Ionicons name="close" size={20} color="#64748B" />
+              <Ionicons name="close" size={20} color={Colors.textSecondary} />
             </Pressable>
           </View>
 
@@ -80,7 +80,7 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
               <Ionicons
                 name="remove"
                 size={22}
-                color={editingGoal <= MIN_WATER_GOAL_ML ? '#CBD5E1' : Colors.water}
+                color={editingGoal <= MIN_WATER_GOAL_ML ? Colors.borderMedium : Colors.water}
               />
             </Pressable>
 
@@ -103,7 +103,7 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
               <Ionicons
                 name="add"
                 size={22}
-                color={editingGoal >= MAX_WATER_GOAL_ML ? '#CBD5E1' : Colors.water}
+                color={editingGoal >= MAX_WATER_GOAL_ML ? Colors.borderMedium : Colors.water}
               />
             </Pressable>
           </View>
@@ -146,7 +146,7 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: Colors.overlayScrim,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 24,
@@ -154,11 +154,11 @@ const styles = StyleSheet.create({
   modalContent: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 16,
     borderCurve: 'continuous',
     padding: 24,
-    shadowColor: '#0F172A',
+    shadowColor: Colors.textPrimary,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.15,
     shadowRadius: 24,
@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 18,
-    color: '#0F172A',
+    color: Colors.textPrimary,
   },
   closeBtn: {
     width: 38,
@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
   modalSubtitle: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 13,
-    color: '#64748B',
+    color: Colors.textSecondary,
     lineHeight: 19,
     marginBottom: 20,
   },
@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 10,
     borderCurve: 'continuous',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -227,17 +227,17 @@ const styles = StyleSheet.create({
   stepperValueText: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 28,
-    color: '#0F172A',
+    color: Colors.textPrimary,
   },
   stepperUnitText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 15,
-    color: '#64748B',
+    color: Colors.textSecondary,
   },
   presetsLabel: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
-    color: '#64748B',
+    color: Colors.textSecondary,
     marginBottom: 8,
   },
   presetsRow: {
@@ -262,7 +262,7 @@ const styles = StyleSheet.create({
   presetChipText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
-    color: '#475569',
+    color: Colors.textSlate600,
   },
   presetChipTextActive: {
     fontFamily: Fonts.urbanist.semiBold,
@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
   saveGoalBtnText: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.textInverse,
   },
   btnPressed: {
     opacity: 0.88,

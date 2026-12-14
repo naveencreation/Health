@@ -8,6 +8,7 @@ import { DrinkCompletionCard } from '../components/DrinkCompletionCard';
 import { HydrateVolumeCard } from '../components/HydrateVolumeCard';
 import { DrinkTypesCard } from '../components/DrinkTypesCard';
 import { computeHydrationAnalytics } from '../services/hydrationAnalytics';
+import { Colors } from '@/theme/colors';
 
 export interface WaterReportScreenProps {
   onBack: () => void;
@@ -63,7 +64,7 @@ export const WaterReportScreen: React.FC<WaterReportScreenProps> = ({ onBack }) 
         days={waterCompletionDays}
         selectedIndex={safeCompIndex}
         onSelectDay={setSelectedDayIndex}
-        activeColor="#2563EB"
+        activeColor={Colors.water}
         defaultChartType="bar"
       />
 
@@ -71,7 +72,7 @@ export const WaterReportScreen: React.FC<WaterReportScreenProps> = ({ onBack }) 
         days={hydrateDays}
         selectedIndex={safeHydrateIndex}
         onSelectDay={setSelectedHydrateDayIndex}
-        activeColor="#2563EB"
+        activeColor={Colors.water}
         defaultChartType="line"
       />
 

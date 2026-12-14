@@ -27,10 +27,10 @@ export interface StepGaugeVisualizerProps {
 
 const SHOE_WIDTH = 100;
 const SHOE_HEIGHT = 60;
-const GRADIENT_END_COLOR = '#FB923C';
+const GRADIENT_END_COLOR = Colors.stepsSecondary;
 
 export const StepGaugeVisualizer = forwardRef<StepGaugeVisualizerRef, StepGaugeVisualizerProps>(
-  ({ currentSteps, maxSteps, activeColor = '#EA580C', onPressGoal, style }, ref) => {
+  ({ currentSteps, maxSteps, activeColor = Colors.steps, onPressGoal, style }, ref) => {
     const shoeScale = useSharedValue(1);
     const reducedMotion = useMotionPreference();
 
@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
     width: 84,
     height: 84,
     borderRadius: 42,
-    backgroundColor: 'rgba(234, 88, 12, 0.08)',
+    backgroundColor: Colors.stepsLight,
     top: -12,
   },
 });

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Platform, StyleProp, TextStyle, ViewStyle } from 'react-native';
 import { Fonts } from '@/theme/typography';
+import { Colors } from '@/theme/colors';
 
 interface MarkdownTextProps {
   content: string;
@@ -166,7 +167,7 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({
           return (
             <View key={`bullet_${lineIdx}`} style={styles.bulletRow}>
               <View
-                style={[styles.bulletDot, { backgroundColor: isUser ? '#FFFFFF' : '#F47551' }]}
+                style={[styles.bulletDot, { backgroundColor: isUser ? Colors.textInverse : Colors.primary }]}
               />
               <Text style={[styles.baseText, baseStyle, styles.bulletContentText]}>
                 {renderInlineTokens(bulletContent, lineIdx)}
@@ -182,7 +183,7 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({
           const numberedContent = numberedMatch[2];
           return (
             <View key={`numbered_${lineIdx}`} style={styles.numberedRow}>
-              <Text style={[styles.numberPrefixText, { color: isUser ? '#FFFFFF' : '#F47551' }]}>
+              <Text style={[styles.numberPrefixText, { color: isUser ? Colors.textInverse : Colors.primary }]}>
                 {numberPrefix}.
               </Text>
               <Text style={[styles.baseText, baseStyle, styles.bulletContentText]}>
@@ -239,7 +240,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.regular,
     fontSize: 14,
     lineHeight: 20,
-    color: '#1E293B',
+    color: Colors.textSlate800,
     includeFontPadding: false,
   },
   paragraphSpacer: {
@@ -252,10 +253,10 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.bold,
   },
   boldRia: {
-    color: '#0F172A',
+    color: Colors.textPrimary,
   },
   boldUser: {
-    color: '#FFFFFF',
+    color: Colors.textInverse,
   },
   italicText: {
     fontStyle: 'italic',
@@ -271,12 +272,12 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   codeRia: {
-    backgroundColor: 'rgba(244, 117, 81, 0.1)',
-    color: '#C2410C',
+    backgroundColor: 'rgba(35, 92, 66, 0.1)',
+    color: Colors.primaryDeep,
   },
   codeUser: {
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    color: '#FFFFFF',
+    color: Colors.textInverse,
   },
   heading1: {
     fontFamily: Fonts.urbanist.bold,
@@ -303,10 +304,10 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   headingRia: {
-    color: '#0F172A',
+    color: Colors.textPrimary,
   },
   headingUser: {
-    color: '#FFFFFF',
+    color: Colors.textInverse,
   },
   bulletRow: {
     flexDirection: 'row',
@@ -344,17 +345,17 @@ const styles = StyleSheet.create({
     marginVertical: 4,
   },
   blockquoteRia: {
-    borderLeftColor: '#F47551',
-    backgroundColor: 'rgba(244, 117, 81, 0.05)',
+    borderLeftColor: Colors.primary,
+    backgroundColor: 'rgba(35, 92, 66, 0.05)',
   },
   blockquoteUser: {
     borderLeftColor: 'rgba(255, 255, 255, 0.6)',
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
   },
   quoteTextRia: {
-    color: '#475569',
+    color: Colors.textSlate600,
   },
   quoteTextUser: {
-    color: '#FFFFFF',
+    color: Colors.textInverse,
   },
 });

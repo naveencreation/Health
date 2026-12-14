@@ -188,7 +188,7 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
         >
           <View style={styles.toastCard}>
             <View style={styles.toastLeft}>
-              <Ionicons name="trash-outline" size={18} color="#94A3B8" />
+              <Ionicons name="trash-outline" size={18} color={Colors.textMuted} />
               <Text accessibilityLiveRegion="polite" style={styles.toastText}>
                 Deleted {kgToDisplay(undoToast.entry.weightKg, isLbs ? 'lbs' : 'kg').toFixed(1)}{' '}
                 {isLbs ? 'lbs' : 'kg'} entry
@@ -231,7 +231,7 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
 const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
-    backgroundColor: '#FAF9F6', // App standard warm canvas
+    backgroundColor: Colors.background, // App standard warm canvas
   },
   navBar: {
     flexDirection: 'row',
@@ -257,16 +257,16 @@ const styles = StyleSheet.create({
   navTitleText: {
     fontSize: 18,
     fontFamily: Fonts.urbanist.bold,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.3,
   },
   circleNavBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.08)',
+    borderColor: Colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -292,12 +292,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#0F172A',
+    backgroundColor: Colors.textPrimary,
     borderRadius: 16,
     paddingVertical: 12,
     paddingHorizontal: 16,
     width: '100%',
-    shadowColor: '#0F172A',
+    shadowColor: Colors.textPrimary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.16,
     shadowRadius: 10,
@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
   toastText: {
     fontSize: 13,
     fontFamily: Fonts.urbanist.medium,
-    color: '#FFFFFF',
+    color: Colors.textInverse,
   },
   undoBtn: {
     paddingHorizontal: 12,
@@ -326,6 +326,6 @@ const styles = StyleSheet.create({
   undoBtnText: {
     fontSize: 13,
     fontFamily: Fonts.urbanist.bold,
-    color: '#38BDF8',
+    color: Colors.waterSecondary,
   },
 });

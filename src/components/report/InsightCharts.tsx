@@ -380,16 +380,16 @@ export const CalorieBarChart: React.FC<CalorieBarChartProps> = ({
                   y={y(goal * 1.1)}
                   width={width}
                   height={y(goal * 0.9) - y(goal * 1.1)}
-                  fill={Colors.primary}
+                  fill={Colors.calories}
                   opacity={0.08}
                 />
-                <DashedGoal y={y(goal)} width={width} color={Colors.primary} label="" />
+                <DashedGoal y={y(goal)} width={width} color={Colors.calories} label="" />
                 <SvgText
                   x={4}
                   y={y(goal * 1.1) - 5}
                   fontSize={10.5}
                   fontFamily={Fonts.urbanist.extraBold}
-                  fill={Colors.primaryDeep}
+                  fill={Colors.caloriesDeep}
                 >
                   YOUR ZONE
                 </SvgText>
@@ -414,7 +414,7 @@ export const CalorieBarChart: React.FC<CalorieBarChartProps> = ({
                   }
                   return (
                     <G key={i}>
-                      <Rect x={x} y={y(t)} width={bw} height={BOT - y(t)} rx={6} fill={Colors.primary} opacity={i === sel ? 1 : 0.55} />
+                      <Rect x={x} y={y(t)} width={bw} height={BOT - y(t)} rx={6} fill={Colors.calories} opacity={i === sel ? 1 : 0.55} />
                       {i === sel ? (
                         <Rect
                           x={x - 3}

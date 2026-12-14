@@ -21,9 +21,9 @@ export interface FoodIconTheme {
 const CATEGORY_THEMES: Record<string, FoodIconTheme> = {
   south_indian: {
     iconName: 'pot-steam-outline',
-    bgColor: Colors.primaryLight,
-    iconColor: Colors.primary,
-    borderColor: Colors.primaryLight,
+    bgColor: Colors.caloriesTrack,
+    iconColor: Colors.caloriesDark,
+    borderColor: Colors.caloriesTrack,
   },
   curries: {
     iconName: 'bowl-mix-outline',
@@ -63,9 +63,9 @@ const CATEGORY_THEMES: Record<string, FoodIconTheme> = {
   },
   snacks: {
     iconName: 'cookie-outline',
-    bgColor: Colors.primaryLight,
-    iconColor: Colors.primary,
-    borderColor: Colors.primaryLight,
+    bgColor: Colors.caloriesTrack,
+    iconColor: Colors.caloriesDark,
+    borderColor: Colors.caloriesTrack,
   },
 };
 
@@ -86,9 +86,9 @@ const NAME_THEME_RULES: readonly IconNameRule[] = [
     pattern: /\b(idlis?|dhoklas?|steamed)\b/i,
     theme: {
       iconName: 'pot-steam-outline',
-      bgColor: Colors.primaryLight,
-      iconColor: Colors.primary,
-      borderColor: Colors.primaryLight,
+      bgColor: Colors.caloriesTrack,
+      iconColor: Colors.caloriesDark,
+      borderColor: Colors.caloriesTrack,
     },
   },
   {
@@ -104,9 +104,9 @@ const NAME_THEME_RULES: readonly IconNameRule[] = [
     pattern: /\b(vadas?|pakoras?|samosas?|snacks?|chaat|kachori)\b/i,
     theme: {
       iconName: 'cookie-outline',
-      bgColor: Colors.primaryLight,
-      iconColor: Colors.primary,
-      borderColor: Colors.primaryLight,
+      bgColor: Colors.caloriesTrack,
+      iconColor: Colors.caloriesDark,
+      borderColor: Colors.caloriesTrack,
     },
   },
   {

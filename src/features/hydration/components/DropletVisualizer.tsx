@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { Colors } from '@/theme/colors';
 
 const AnimatedG = Animated.createAnimatedComponent(G);
 
@@ -144,34 +145,39 @@ export const DropletVisualizer = forwardRef(function DropletVisualizer(
             <Path d={DROPLET_PATH} />
           </ClipPath>
           <LinearGradient id={`dropletCavityGrad_${width}`} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#E2E8F0" stopOpacity="0.45" />
-            <Stop offset="0.3" stopColor="#F1F5F9" stopOpacity="0.2" />
-            <Stop offset="0.7" stopColor="#FFFFFF" stopOpacity="0" />
+            <Stop offset="0" stopColor={Colors.borderInset} stopOpacity="0.45" />
+            <Stop offset="0.3" stopColor={Colors.surfaceContainer} stopOpacity="0.2" />
+            <Stop offset="0.7" stopColor={Colors.card} stopOpacity="0" />
           </LinearGradient>
         </Defs>
 
         {showHalo && (
           <Path
             d={DROPLET_PATH}
-            fill="#F0F2F6"
-            stroke="#F0F2F6"
+            fill={Colors.surfaceContainer}
+            stroke={Colors.surfaceContainer}
             strokeWidth={14}
             strokeLinejoin="round"
             strokeLinecap="round"
           />
         )}
 
-        <Path d={DROPLET_PATH} fill="#FAFAFC" stroke="#ECEEF2" strokeWidth={2.5} />
+        <Path
+          d={DROPLET_PATH}
+          fill={Colors.surfaceLow}
+          stroke={Colors.borderInset}
+          strokeWidth={2.5}
+        />
 
         <G clipPath={`url(#dropletClip_${width})`}>
           <Path d={DROPLET_PATH} fill={`url(#dropletCavityGrad_${width})`} />
 
           <AnimatedG animatedProps={bgAnimatedProps}>
-            <Path d={BG_WAVE_PATH} fill="#0058DD" />
+            <Path d={BG_WAVE_PATH} fill={Colors.waterDark} />
           </AnimatedG>
 
           <AnimatedG animatedProps={fgAnimatedProps}>
-            <Path d={FG_WAVE_PATH} fill="#007DFE" />
+            <Path d={FG_WAVE_PATH} fill={Colors.water} />
           </AnimatedG>
         </G>
 

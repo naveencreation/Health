@@ -183,7 +183,7 @@ export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({ onBack }
             style={styles.undoToastCard}
           >
             <View style={styles.undoToastInfo}>
-              <Ionicons name="checkmark-circle" size={18} color="#059669" />
+              <Ionicons name="checkmark-circle" size={18} color={Colors.successDark} />
               <Text style={styles.undoToastText} numberOfLines={1}>
                 Added {undoToast.amount} mL {getBeverageName(undoToast.beverage)}
               </Text>
@@ -195,7 +195,7 @@ export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({ onBack }
               accessibilityRole="button"
               accessibilityLabel={`Undo adding ${undoToast.amount} mL ${getBeverageName(undoToast.beverage)}`}
             >
-              <Ionicons name="arrow-undo" size={13} color="#38BDF8" />
+              <Ionicons name="arrow-undo" size={13} color={Colors.waterSecondary} />
               <Text style={styles.undoBtnText}>Undo</Text>
             </Pressable>
           </Animated.View>
@@ -226,11 +226,11 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.08)',
+    borderColor: Colors.border,
   },
   circleNavBtnPressed: {
     opacity: 0.88,
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 18,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.3,
     textAlign: 'center',
   },
@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   undoToastCard: {
-    backgroundColor: '#0F172A',
+    backgroundColor: Colors.textPrimary,
     borderRadius: 12,
     borderCurve: 'continuous',
     flexDirection: 'row',
@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     width: '100%',
     maxWidth: 420,
-    shadowColor: '#0F172A',
+    shadowColor: Colors.textPrimary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 10,
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
   undoToastText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
-    color: '#FFFFFF',
+    color: Colors.textInverse,
     letterSpacing: -0.2,
   },
   undoBtn: {
@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
   undoBtnText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 12,
-    color: '#38BDF8',
+    color: Colors.waterSecondary,
   },
   btnPressed: {
     opacity: 0.88,

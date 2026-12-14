@@ -8,6 +8,7 @@ import {
   type InsightsCategory,
 } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { Palette } from '@/theme/palette';
 import type { HabitFilter } from '@/services/insights/habitConsistency';
 import { haptics } from '@/utils/haptics';
 import { ControlRadii } from '@/theme/controls';
@@ -23,7 +24,7 @@ export const HABIT_CATEGORY: Record<HabitFilter, InsightsCategory> = {
 };
 
 const MID_SHADE: Record<'nutrition' | 'hydration' | 'movement', string> = {
-  nutrition: Colors.primaryMuted,
+  nutrition: Palette.secondary[400],
   hydration: Colors.waterSecondary,
   movement: Colors.stepsSecondary,
 };

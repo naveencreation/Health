@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Fonts } from '@/theme/typography';
+import { Colors } from '@/theme/colors';
 
 interface ChartTooltipPinProps {
   valueText: string;
@@ -12,7 +13,7 @@ interface ChartTooltipPinProps {
 export const ChartTooltipPin: React.FC<ChartTooltipPinProps> = ({
   valueText,
   unitText,
-  activeColor = '#F47551',
+  activeColor = Colors.primary,
 }) => {
   return (
     <View style={styles.pinWrapper} pointerEvents="none">
@@ -39,7 +40,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderWidth: 3.2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -51,7 +52,7 @@ const styles = StyleSheet.create({
   valueText: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 12,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     textAlign: 'center',
     lineHeight: 14,
   },
@@ -62,7 +63,7 @@ const styles = StyleSheet.create({
   unitText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 8,
-    color: '#64748B',
+    color: Colors.textSecondary,
     textAlign: 'center',
     lineHeight: 10,
     marginTop: -1,

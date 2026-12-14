@@ -1,3 +1,5 @@
+import { Colors } from '@/theme/colors';
+
 /** The drinks the hydration tracker knows. Pure data: icons are drawn in components/beverageIcons. */
 export interface BeverageDefinition {
   id: string;
@@ -16,8 +18,8 @@ export const BEVERAGE_DEFINITIONS: BeverageDefinition[] = [
     name: 'Water',
     iconName: 'water',
     iconFamily: 'svg',
-    color: '#0284C7',
-    bgColor: '#E0F2FE',
+    color: Colors.water,
+    bgColor: Colors.waterTrack,
   },
   {
     id: 'coffee',
@@ -48,8 +50,8 @@ export const BEVERAGE_DEFINITIONS: BeverageDefinition[] = [
     name: 'Sport Drink',
     iconName: 'bottle-tonic-outline',
     iconFamily: 'mci',
-    color: '#0284C7',
-    bgColor: '#E0F2FE',
+    color: Colors.water,
+    bgColor: Colors.waterTrack,
   },
   {
     id: 'coconut',
@@ -113,8 +115,8 @@ export const BEVERAGE_DEFINITIONS: BeverageDefinition[] = [
     name: 'Liquor',
     iconName: 'bottle-tonic-plus-outline',
     iconFamily: 'mci',
-    color: '#475569',
-    bgColor: '#F1F5F9',
+    color: Colors.textSlate600,
+    bgColor: Colors.surfaceContainer,
   },
 ];
 

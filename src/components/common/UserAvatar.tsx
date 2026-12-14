@@ -7,6 +7,7 @@ import {
   DEFAULT_AVATAR_URL,
   LOCAL_AVATAR_ASSETS,
 } from '@/data/avatars';
+import { Colors } from '@/theme/colors';
 
 export interface UserAvatarProps {
   avatarUrl?: string | null;
@@ -112,7 +113,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   image: {
-    backgroundColor: '#E2E8F0',
+    backgroundColor: Colors.borderInset,
   },
 });
 

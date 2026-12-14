@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: Colors.overlayDark,
     justifyContent: 'flex-end',
     alignItems: 'center',
     zIndex: 9999,
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     height: '86%',
     maxHeight: 720,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: Colors.background,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     borderCurve: 'continuous',
@@ -181,13 +181,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 10,
     paddingBottom: 4,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
   },
   dragHandle: {
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#CBD5E1',
+    backgroundColor: Colors.borderMedium,
   },
   header: {
     flexDirection: 'row',
@@ -196,9 +196,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: Colors.surfaceContainer,
   },
   closeBtn: {
     width: 44,
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
   },
   pressedActionBtn: {
     opacity: 0.88,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
     transform: [{ scale: 0.98 }],
   },
   actionBtnText: {
@@ -276,20 +276,20 @@ const styles = StyleSheet.create({
   },
   notifCard: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     alignItems: 'flex-start',
     elevation: 0,
     shadowOpacity: 0,
   },
   notifCardUnread: {
-    borderColor: 'rgba(244, 117, 81, 0.3)',
-    backgroundColor: '#FFFBF9',
+    borderColor: Colors.primaryMuted,
+    backgroundColor: Colors.primaryLight,
   },
   iconBox: {
     width: 38,
@@ -301,19 +301,19 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   iconBoxStreak: {
-    backgroundColor: 'rgba(234, 88, 12, 0.12)',
+    backgroundColor: Colors.stepsLight,
   },
   iconBoxWater: {
-    backgroundColor: 'rgba(37, 99, 235, 0.12)',
+    backgroundColor: Colors.waterLight,
   },
   iconBoxCalorie: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    backgroundColor: Colors.caloriesLight,
   },
   iconBoxStep: {
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    backgroundColor: Colors.warningLight,
   },
   iconBoxDefault: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
   },
   notifMain: {
     flex: 1,
@@ -334,7 +334,7 @@ const styles = StyleSheet.create({
   timeAgo: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 10,
-    color: '#94A3B8',
+    color: Colors.textMuted,
   },
   notifDesc: {
     fontFamily: Fonts.urbanist.regular,
@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
   clearAllText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
-    color: '#94A3B8',
+    color: Colors.textMuted,
   },
   emptyState: {
     alignItems: 'center',
@@ -378,7 +378,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,

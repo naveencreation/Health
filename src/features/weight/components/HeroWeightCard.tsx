@@ -55,7 +55,9 @@ export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({
   const pastGoal = fmt(pastGoalKg);
   const totalChange = fmt(totalChangeKg);
   const sinceText = (deltaSinceLabel ?? '').replace(/^since\s+/i, '');
-  const weighedText = lastWeighInTime ? `${lastWeighInLabel}, ${lastWeighInTime}` : lastWeighInLabel;
+  const weighedText = lastWeighInTime
+    ? `${lastWeighInLabel}, ${lastWeighInTime}`
+    : lastWeighInLabel;
   // Colour says whether the change helps the goal; the icon shows the actual direction
   const deltaColor = deltaTowardGoal ? Colors.weightLoss : Colors.weight;
 
@@ -170,7 +172,7 @@ export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({
           <Text
             style={[
               styles.statusText,
-              goalReached && pastGoalKg >= 0.1 && { color: Colors.success },
+              goalReached && pastGoalKg >= 0.1 && { color: Colors.weightDark },
             ]}
           >
             {statusText}

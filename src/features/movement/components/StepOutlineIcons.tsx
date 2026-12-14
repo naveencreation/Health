@@ -1,5 +1,6 @@
 import React from 'react';
 import Svg, { Path, Circle, G } from 'react-native-svg';
+import { Colors } from '@/theme/colors';
 
 export interface StepIconProps {
   size?: number;
@@ -9,7 +10,7 @@ export interface StepIconProps {
 
 export const FootstepsOutlineSvg: React.FC<StepIconProps> = ({
   size = 18,
-  color = '#F97316',
+  color = Colors.steps,
   strokeWidth = 1.6,
 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -47,7 +48,7 @@ export const FootstepsOutlineSvg: React.FC<StepIconProps> = ({
 
 export const ClockOutlineSvg: React.FC<StepIconProps> = ({
   size = 18,
-  color = '#22C55E',
+  color = Colors.stepsDark,
   strokeWidth = 1.6,
 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -64,7 +65,7 @@ export const ClockOutlineSvg: React.FC<StepIconProps> = ({
 
 export const FlameOutlineSvg: React.FC<StepIconProps> = ({
   size = 20,
-  color = '#EF4444',
+  color = Colors.danger,
   strokeWidth = 1.6,
 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -86,7 +87,7 @@ export const FlameOutlineSvg: React.FC<StepIconProps> = ({
 
 export const LocationPinOutlineSvg: React.FC<StepIconProps> = ({
   size = 18,
-  color = '#0EA5E9',
+  color = Colors.waterSecondary,
   strokeWidth = 1.6,
 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -103,7 +104,7 @@ export const LocationPinOutlineSvg: React.FC<StepIconProps> = ({
 
 export const EmptyShoesOutlineSvg: React.FC<{ size?: number; color?: string }> = ({
   size = 80,
-  color = '#CBD5E1',
+  color = Colors.textLight,
 }) => (
   <Svg width={size} height={size * 0.75} viewBox="0 0 80 60" fill="none">
     <Path

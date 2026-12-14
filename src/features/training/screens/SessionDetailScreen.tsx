@@ -327,7 +327,11 @@ export const SessionDetailScreen: React.FC<SessionDetailScreenProps> = ({
             <Metric label="TIME" value={`${Math.round(shownDurationSec / 60)}m`} />
           </View>
           <View style={styles.metricsRow}>
-            <Metric label="Est. burned" value={`~${shownKcal} kcal`} valueColor={Colors.primary} />
+            <Metric
+              label="Est. burned"
+              value={`~${shownKcal} kcal`}
+              valueColor={Colors.caloriesDeep}
+            />
           </View>
           <PressableScale
             onPress={() => setExplainerVisible(true)}

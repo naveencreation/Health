@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
   summaryIntro: { fontFamily: Fonts.urbanist.medium, fontSize: 14, lineHeight: 20, color: Colors.textSecondary },
   summaryValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
   summaryValue: { fontFamily: Fonts.urbanist.extraBold, fontSize: 30, color: Colors.textPrimary },
-  targetValue: { color: Colors.primaryDark },
+  targetValue: { color: Colors.caloriesDeep },
   summaryUnit: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.textSecondary },
   summaryCaption: { fontFamily: Fonts.urbanist.medium, fontSize: 13, color: Colors.textSecondary },
   divider: { height: 1, backgroundColor: Colors.borderWhisper, marginVertical: 8 },

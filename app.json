@@ -6,12 +6,12 @@
     "orientation": "portrait",
     "icon": "./assets/logo.png",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#FAF9F6",
+    "backgroundColor": "#F7F7F3",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.calorify.app",
       "buildNumber": "1",
-      "backgroundColor": "#FAF9F6",
+      "backgroundColor": "#F7F7F3",
       "config": {
         "usesNonExemptEncryption": false
       }
@@ -20,7 +20,7 @@
       "package": "com.calorify.app",
       "versionCode": 1,
       "googleServicesFile": "./google-services.json",
-      "backgroundColor": "#FAF9F6",
+      "backgroundColor": "#F7F7F3",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/logo.png"
@@ -74,7 +74,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "backgroundColor": "#FAF9F6",
+          "backgroundColor": "#F7F7F3",
           "imageWidth": 288
         }
       ],
@@ -83,7 +83,7 @@
         "expo-notifications",
         {
           "icon": "./assets/logo.png",
-          "color": "#F47551",
+          "color": "#235C42",
           "defaultChannel": "reminders-meals"
         }
       ],

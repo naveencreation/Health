@@ -32,10 +32,7 @@ import { DEFAULT_RIA_TONE } from '@/services/ai/types/ai.types';
 import { kgToDisplay } from '@/utils/units';
 import { fmtInt } from '@/utils/format';
 import { computeBmi, getBmiCategory } from '@/services/domain/bmi';
-import {
-  latestWeighIn,
-  startWeightKg as resolveStartWeightKg,
-} from '@/services/domain/weight';
+import { latestWeighIn, startWeightKg as resolveStartWeightKg } from '@/services/domain/weight';
 
 export type ProfileSubView =
   | 'main'
@@ -159,11 +156,13 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
   const movingRight = Math.sign(targetKg - startKg) === Math.sign(weightKg - startKg);
   const progress = totalChange > 0 && movingRight ? doneChange / totalChange : 0;
   const hasWeightGoal = userGoals.targetWeightKg > 0;
-  const goalReached = hasWeightGoal && (targetKg < startKg
-    ? weightKg <= targetKg
-    : targetKg > startKg
-      ? weightKg >= targetKg
-      : Math.abs(weightKg - targetKg) < 0.05);
+  const goalReached =
+    hasWeightGoal &&
+    (targetKg < startKg
+      ? weightKg <= targetKg
+      : targetKg > startKg
+        ? weightKg >= targetKg
+        : Math.abs(weightKg - targetKg) < 0.05);
   const weightGoalMessage = !hasWeightGoal
     ? 'Set a weight goal in My goals'
     : goalReached
@@ -281,7 +280,6 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
               <View style={[styles.fill, { width: `${Math.round(progress * 100)}%` }]} />
             </View>
             <Text style={[styles.planMeta, styles.mt6]}>{weightGoalMessage}</Text>
-
           </View>
           <View style={styles.statRow}>
             <View style={styles.stat}>
@@ -324,7 +322,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
           <SettingsRow
             icon="locate-outline"
             iconColor={Colors.primaryDark}
-            iconBackground={Colors.burnLight}
+            iconBackground={Colors.primaryLight}
             title="My goals"
             subtitle="Calories, macros, activity, body"
             onPress={() => handleOpenSubView('goals')}
@@ -349,7 +347,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
           <SettingsRow
             icon="sparkles-outline"
             iconColor={Colors.primaryDark}
-            iconBackground={Colors.burnLight}
+            iconBackground={Colors.primaryLight}
             title="Nomzo coach"
             subtitle={RIA_TONE_LABELS[userGoals.riaTone || DEFAULT_RIA_TONE]}
             onPress={() => handleOpenSubView('ria')}
@@ -357,7 +355,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
           <SettingsRow
             icon="notifications-outline"
             iconColor={Colors.primaryDark}
-            iconBackground={Colors.burnLight}
+            iconBackground={Colors.primaryLight}
             title="Reminders"
             subtitle="Meals, water, steps, quiet hours"
             onPress={() => handleOpenSubView('reminders')}
@@ -427,7 +425,13 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 120, gap: 24 },
   flex1: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.88 },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4, paddingVertical: 8 },
+  identity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+  },
   avatarBtn: { width: 64, height: 64, borderRadius: 32 },
   cameraBadge: {
     position: 'absolute',
@@ -487,7 +491,7 @@ const styles = StyleSheet.create({
   },
   stat: { flex: 1 },
   statValue: { fontFamily: Fonts.urbanist.bold, fontSize: 18, color: Colors.textPrimary },
-  statCalories: { color: Colors.primaryDark },
+  statCalories: { color: Colors.caloriesDeep },
   statLabel: { fontFamily: Fonts.urbanist.regular, fontSize: 12, color: Colors.textSecondary },
   bmiRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bmiDot: { width: 8, height: 8, borderRadius: 4 },

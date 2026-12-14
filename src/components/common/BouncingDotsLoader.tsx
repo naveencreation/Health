@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
   Easing,
 } from 'react-native-reanimated';
+import { Colors } from '@/theme/colors';
 
 interface BouncingDotsLoaderProps {
   color?: string;
@@ -18,7 +19,7 @@ interface BouncingDotsLoaderProps {
 }
 
 export const BouncingDotsLoader: React.FC<BouncingDotsLoaderProps> = ({
-  color = '#FFFFFF',
+  color = Colors.textInverse,
   size = 7,
   gap = 5,
   style,

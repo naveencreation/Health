@@ -1,3 +1,4 @@
+import { Colors } from '@/theme/colors';
 import {
   REMINDERS,
   REMINDER_KINDS,
@@ -20,12 +21,12 @@ describe('reminder registry', () => {
 
   it('keeps the Android channel ids and colours', () => {
     expect(REMINDER_CHANNELS).toEqual({
-      meals: { id: 'reminders-meals', lightColor: '#F47551' },
-      water: { id: 'reminders-water', lightColor: '#0284C7' },
-      streak: { id: 'reminders-streak', lightColor: '#EA580C' },
-      steps: { id: 'reminders-steps', lightColor: '#EA580C' },
-      weight: { id: 'reminders-weight', lightColor: '#8B5CF6' },
-      workout: { id: 'reminders-workout', lightColor: '#4F46E5' },
+      meals: { id: 'reminders-meals', lightColor: Colors.calories },
+      water: { id: 'reminders-water', lightColor: Colors.water },
+      streak: { id: 'reminders-streak', lightColor: Colors.steps },
+      steps: { id: 'reminders-steps', lightColor: Colors.steps },
+      weight: { id: 'reminders-weight', lightColor: Colors.weight },
+      workout: { id: 'reminders-workout', lightColor: Colors.training },
     });
     expect(reminderChannelId('meal_dinner')).toBe('reminders-meals');
   });

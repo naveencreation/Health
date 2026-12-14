@@ -12,6 +12,7 @@ import Animated, {
   SharedValue,
 } from 'react-native-reanimated';
 import { Fonts } from '@/theme/typography';
+import { Colors } from '@/theme/colors';
 
 interface AppLoadingScreenProps {
   fadeAnim?: SharedValue<number>;
@@ -170,7 +171,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#FAF9F6',
+    backgroundColor: Colors.background,
     zIndex: 9999,
   },
   centerLockupAnchor: {
@@ -210,7 +211,7 @@ const styles = StyleSheet.create({
   },
   letterText: {
     fontFamily: Fonts.kurale || 'System',
-    color: '#000000',
+    color: Colors.textPrimary,
     letterSpacing: 0, // Clean spacing without negative kerning that cuts off character tails
     includeFontPadding: Platform.OS === 'android', // Preserve font padding so Android doesn't slice descenders
   },

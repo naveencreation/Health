@@ -171,7 +171,7 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
               accessibilityRole="button"
               accessibilityLabel="Close"
             >
-              <Ionicons name="close" size={20} color="#64748B" />
+              <Ionicons name="close" size={20} color={Colors.textSecondary} />
             </Pressable>
           </View>
 
@@ -344,7 +344,7 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: Colors.overlayScrim,
     justifyContent: 'flex-end',
     alignItems: 'center',
   },
@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 480,
     alignSelf: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     borderCurve: 'continuous',
@@ -375,13 +375,13 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontFamily: Fonts.urbanist.bold,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.3,
   },
   modalSubtitle: {
     fontSize: 13,
     fontFamily: Fonts.urbanist.medium,
-    color: '#64748B',
+    color: Colors.textSecondary,
     marginTop: 2,
   },
   closeBtn: {
@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 12,
     fontFamily: Fonts.urbanist.semiBold,
-    color: '#64748B',
+    color: Colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   unitTabActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
     elevation: 0,
@@ -434,11 +434,11 @@ const styles = StyleSheet.create({
   unitTabText: {
     fontSize: 13,
     fontFamily: Fonts.urbanist.medium,
-    color: '#64748B',
+    color: Colors.textSecondary,
   },
   unitTabTextActive: {
     fontFamily: Fonts.urbanist.semiBold,
-    color: '#0F172A',
+    color: Colors.textPrimary,
   },
   stepperCard: {
     backgroundColor: Colors.surfaceLow,
@@ -459,9 +459,9 @@ const styles = StyleSheet.create({
     height: 38,
     borderRadius: 10,
     borderCurve: 'continuous',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: Colors.borderInset,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 0,
@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
   stepperBtnText: {
     fontSize: 13,
     fontFamily: Fonts.urbanist.semiBold,
-    color: '#334155',
+    color: Colors.textSlate700,
   },
   valueDisplay: {
     flexDirection: 'row',
@@ -489,12 +489,12 @@ const styles = StyleSheet.create({
   valueText: {
     fontSize: 26,
     fontFamily: Fonts.urbanist.bold,
-    color: '#0F172A',
+    color: Colors.textPrimary,
   },
   unitText: {
     fontSize: 14,
     fontFamily: Fonts.urbanist.medium,
-    color: '#64748B',
+    color: Colors.textSecondary,
     marginLeft: 4,
   },
   summaryBox: {
@@ -536,7 +536,7 @@ const styles = StyleSheet.create({
   saveBtnText: {
     fontSize: 16,
     fontFamily: Fonts.urbanist.bold,
-    color: '#FFFFFF',
+    color: Colors.textInverse,
     letterSpacing: 0.2,
   },
 });

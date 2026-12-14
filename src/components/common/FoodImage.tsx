@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, StyleProp, ViewStyle, ImageSourcePropType } from 'react-native';
 import { Image } from 'expo-image';
+import { Colors } from '@/theme/colors';
 
 export interface FoodImageProps {
   /**
@@ -25,7 +26,7 @@ export interface FoodImageProps {
   width?: number | string;
   /** Corner radius applied to both container and image. Default: 0. */
   borderRadius?: number;
-  /** Background fill shown behind a "contain" image. Default: "#FFFFFF". */
+  /** Background fill shown behind a "contain" image. Default: Colors.card. */
   backgroundColor?: string;
   /** Extra styles applied to the outer container View. */
   style?: StyleProp<ViewStyle>;
@@ -55,7 +56,7 @@ export const FoodImage: React.FC<FoodImageProps> = React.memo(
     contentFit = 'contain',
     width = '100%',
     borderRadius = 0,
-    backgroundColor = '#FFFFFF',
+    backgroundColor = Colors.card,
     style,
     fallback,
     recyclingKey,

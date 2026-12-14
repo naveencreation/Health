@@ -296,7 +296,7 @@ export const WeightTrendCard: React.FC<WeightTrendCardProps> = ({
                         cx={p.x}
                         cy={p.y}
                         r={6.5}
-                        fill="#FFFFFF"
+                        fill={Colors.card}
                         stroke={activeColor}
                         strokeWidth={3}
                       />
@@ -372,11 +372,11 @@ export const WeightTrendCard: React.FC<WeightTrendCardProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     paddingHorizontal: 18,
     paddingTop: 18,
     paddingBottom: 16,
@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 18,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.2,
   },
   legendRow: {
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
   legendText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
-    color: '#64748B',
+    color: Colors.textSecondary,
   },
   chartWrapper: {
     flexDirection: 'row',
@@ -436,7 +436,7 @@ const styles = StyleSheet.create({
   yTickText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 11,
-    color: '#64748B',
+    color: Colors.textSecondary,
   },
   canvasContainer: {
     flex: 1,
@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
   },
   goalDashedLineOverlay: {
     position: 'absolute',
@@ -512,11 +512,11 @@ const styles = StyleSheet.create({
   dayNumText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
-    color: '#64748B',
+    color: Colors.textSecondary,
     lineHeight: 16,
   },
   dayNumTextSelected: {
     fontFamily: Fonts.urbanist.bold,
-    color: '#0F172A',
+    color: Colors.textPrimary,
   },
 });

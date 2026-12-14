@@ -73,7 +73,12 @@ export const pillTextColor = (hex: string): string => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? Colors.textPrimary : Colors.onPrimary;
 };
 
-export const BMIGaugeCard: React.FC<BMIGaugeCardProps> = ({ weightKg, heightCm, embedded = false, style }) => {
+export const BMIGaugeCard: React.FC<BMIGaugeCardProps> = ({
+  weightKg,
+  heightCm,
+  embedded = false,
+  style,
+}) => {
   const safeWeight =
     typeof weightKg === 'number' && weightKg > 0 ? weightKg : BIOMETRIC_DEFAULTS.currentWeightKg;
   // Callers render the gauge only when a height is on file; BMI is never computed from an invented one
@@ -208,7 +213,7 @@ export const BMIGaugeCard: React.FC<BMIGaugeCardProps> = ({ weightKg, heightCm, 
               y1={t.y1}
               x2={t.x2}
               y2={t.y2}
-              stroke="#CBD5E1"
+              stroke={Colors.borderMedium}
               strokeWidth={1.5}
               strokeLinecap="round"
             />
@@ -303,7 +308,7 @@ export const BMIGaugeCard: React.FC<BMIGaugeCardProps> = ({ weightKg, heightCm, 
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     paddingHorizontal: 20,
@@ -311,7 +316,7 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     shadowOpacity: 0,
     elevation: 0,
   },
@@ -334,7 +339,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 17,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.2,
   },
   statusPill: {
@@ -348,7 +353,7 @@ const styles = StyleSheet.create({
   statusPillText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 12,
-    color: '#FFFFFF',
+    color: Colors.textInverse,
     letterSpacing: -0.1,
   },
   gaugeArea: {
@@ -375,7 +380,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     borderRadius: 999,
     borderWidth: 4,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
   },
   centerReadoutContainer: {
     position: 'absolute',
@@ -388,7 +393,7 @@ const styles = StyleSheet.create({
   centerBMINumber: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 38,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     lineHeight: 44,
     letterSpacing: -0.6,
     textAlign: 'center',
@@ -396,7 +401,7 @@ const styles = StyleSheet.create({
   centerBMILabel: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
-    color: '#64748B',
+    color: Colors.textSecondary,
     lineHeight: 16,
     letterSpacing: -0.1,
     textAlign: 'center',
@@ -405,7 +410,7 @@ const styles = StyleSheet.create({
   categoriesTable: {
     marginTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: Colors.surfaceContainer,
     paddingTop: 12,
   },
   categoryRow: {
@@ -417,7 +422,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   categoryRowActive: {
-    backgroundColor: 'rgba(15, 23, 42, 0.02)',
+    backgroundColor: Colors.chartGridDashed,
   },
   categoryLeftCol: {
     flexDirection: 'row',
@@ -434,17 +439,17 @@ const styles = StyleSheet.create({
   categoryName: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 14,
-    color: '#64748B',
+    color: Colors.textSecondary,
     letterSpacing: -0.1,
   },
   categoryRange: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 14,
-    color: '#64748B',
+    color: Colors.textSecondary,
     letterSpacing: -0.1,
   },
   categoryTextActive: {
     fontFamily: Fonts.urbanist.bold,
-    color: '#0F172A',
+    color: Colors.textPrimary,
   },
 });

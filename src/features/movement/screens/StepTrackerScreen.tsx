@@ -18,6 +18,7 @@ import {
   type StepSyncMode,
   type StepSyncOutcome,
 } from '@/features/health';
+import { Colors } from '@/theme/colors';
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 
@@ -128,7 +129,7 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack }) 
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Ionicons name="chevron-back" size={20} color="#0F172A" />
+            <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
           </Pressable>
 
           <Text style={styles.headerTitle}>Step Tracker</Text>
@@ -140,7 +141,7 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack }) 
             accessibilityRole="button"
             accessibilityLabel="Step settings"
           >
-            <Ionicons name="settings-outline" size={20} color="#0F172A" />
+            <Ionicons name="settings-outline" size={20} color={Colors.textPrimary} />
           </Pressable>
         </View>
 
@@ -188,7 +189,7 @@ export const StepTrackerScreen: React.FC<StepTrackerScreenProps> = ({ onBack }) 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAF9F6',
+    backgroundColor: Colors.background,
     alignItems: 'center',
   },
   mobileContainer: {
@@ -202,21 +203,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 12,
-    backgroundColor: '#FAF9F6',
+    backgroundColor: Colors.background,
   },
   headerTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 18,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.3,
   },
   iconBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.08)',
+    borderColor: Colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },

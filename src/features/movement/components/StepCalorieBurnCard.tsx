@@ -245,7 +245,7 @@ export const StepCalorieBurnCard: React.FC<StepCalorieBurnCardProps> = ({
                         cx={p.x}
                         cy={p.y}
                         r={i === selectedIndex ? 6.5 : 5}
-                        fill={i === selectedIndex ? activeColor : '#FFFFFF'}
+                        fill={i === selectedIndex ? activeColor : Colors.card}
                         stroke={activeColor}
                         strokeWidth={i === selectedIndex ? 0 : 3.5}
                       />
@@ -323,14 +323,14 @@ export const StepCalorieBurnCard: React.FC<StepCalorieBurnCardProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     paddingTop: 18,
     paddingBottom: 16,
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     shadowOpacity: 0,
     elevation: 0,
     marginBottom: 16,
@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 18,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.3,
   },
   legendRow: {
@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
   legendText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
-    color: '#64748B',
+    color: Colors.textSecondary,
   },
   chartWrapper: {
     flexDirection: 'row',
@@ -387,7 +387,7 @@ const styles = StyleSheet.create({
   yTickText: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 11,
-    color: '#94A3B8',
+    color: Colors.textMuted,
     textAlign: 'left',
   },
   canvasContainer: {
@@ -460,11 +460,11 @@ const styles = StyleSheet.create({
   xLabelText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
-    color: '#64748B',
+    color: Colors.textSecondary,
   },
   xLabelTextSelected: {
     fontFamily: Fonts.urbanist.bold,
-    color: '#0F172A',
+    color: Colors.textPrimary,
   },
 });
 

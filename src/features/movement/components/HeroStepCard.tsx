@@ -41,7 +41,7 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
           <Text style={styles.cardEyebrow}>DAILY STEP GOAL</Text>
           {isGoalMet ? (
             <View style={styles.celebrationPill}>
-              <Ionicons name="sparkles" size={12} color="#B45309" />
+              <Ionicons name="sparkles" size={12} color={Colors.warningDark} />
               <Text style={styles.celebrationText}>Goal Smashed! ({percentOfGoal}%)</Text>
             </View>
           ) : (

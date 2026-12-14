@@ -35,7 +35,7 @@ export const METRICS: Readonly<Record<InsightMetric, MetricInfo>> = {
     id: 'calories',
     title: 'Calories',
     noun: 'calories',
-    color: Colors.primary,
+    color: Colors.calories,
     empty: {
       message: 'No meals logged this week',
       hint: 'Log food from Today to see your calorie trend.',

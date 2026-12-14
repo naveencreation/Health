@@ -8,6 +8,7 @@ import Animated, {
   interpolate,
   Easing,
 } from 'react-native-reanimated';
+import { Colors } from '@/theme/colors';
 
 /** Module-level so the default is referentially stable across renders (effect dep). */
 const DEFAULT_EASING = Easing.out(Easing.cubic);
@@ -27,8 +28,8 @@ interface AnimatedProgressBarProps {
 export const AnimatedProgressBar: React.FC<AnimatedProgressBarProps> = ({
   progress,
   height = 6,
-  trackColor = '#E2E8F0',
-  fillColor = '#10B981',
+  trackColor = Colors.borderInset,
+  fillColor = Colors.primary,
   duration = 400,
   easing = DEFAULT_EASING,
   style,

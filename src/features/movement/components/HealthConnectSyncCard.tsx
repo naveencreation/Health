@@ -81,9 +81,9 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
               accessibilityLabel="Sync steps data now"
             >
               {loading ? (
-                <ActivityIndicator size="small" color="#0F172A" />
+                <ActivityIndicator size="small" color={Colors.textPrimary} />
               ) : (
-                <Ionicons name="sync-outline" size={18} color="#0F172A" />
+                <Ionicons name="sync-outline" size={18} color={Colors.textPrimary} />
               )}
             </Pressable>
           </View>
@@ -129,11 +129,11 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
           accessibilityLabel="Connect Health Connect"
         >
           {loading ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ActivityIndicator size="small" color={Colors.textInverse} />
           ) : (
             <>
               <Text style={styles.setupBtnText}>Set Up</Text>
-              <Ionicons name="arrow-forward" size={13} color="#FFFFFF" />
+              <Ionicons name="arrow-forward" size={13} color={Colors.textInverse} />
             </>
           )}
         </Pressable>
@@ -154,18 +154,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     paddingVertical: 10,
     paddingHorizontal: 14,
     shadowOpacity: 0,
     elevation: 0,
   },
   barPressed: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: Colors.surfaceLow,
   },
   connectedLeft: {
     flexDirection: 'row',
@@ -180,12 +180,12 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#16A34A',
+    backgroundColor: Colors.success,
   },
   connectedTitle: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 13,
-    color: '#0F172A',
+    color: Colors.textPrimary,
   },
   connectedRight: {
     flexDirection: 'row',
@@ -193,9 +193,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   stepsBadge: {
-    backgroundColor: '#F0FDF4',
+    backgroundColor: Colors.successLight,
     borderWidth: 1,
-    borderColor: 'rgba(22, 163, 74, 0.2)',
+    borderColor: Colors.successLight,
     borderRadius: 12,
     borderCurve: 'continuous',
     paddingHorizontal: 8,
@@ -204,25 +204,25 @@ const styles = StyleSheet.create({
   stepsBadgeText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 11,
-    color: '#15803D',
+    color: Colors.successDark,
   },
   syncIconBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
     marginRight: -8,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
     alignItems: 'center',
     justifyContent: 'center',
   },
   setupCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     paddingVertical: 14,
     paddingHorizontal: 16,
     shadowOpacity: 0,
@@ -239,13 +239,13 @@ const styles = StyleSheet.create({
   setupTitle: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 15,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.2,
   },
   setupSubtitle: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 12,
-    color: '#64748B',
+    color: Colors.textSecondary,
     marginTop: 2,
   },
   setupBtn: {
@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
   setupBtnText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13,
-    color: '#FFFFFF',
+    color: Colors.textInverse,
   },
   btnPressed: {
     opacity: 0.88,
@@ -273,14 +273,14 @@ const styles = StyleSheet.create({
   feedbackText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
-    color: '#15803D',
+    color: Colors.successDark,
     marginTop: 6,
     textAlign: 'center',
   },
   feedbackNoticeText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
-    color: '#D97706',
+    color: Colors.warningDark,
     marginTop: 6,
     textAlign: 'center',
   },

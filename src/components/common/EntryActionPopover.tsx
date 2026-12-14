@@ -53,8 +53,8 @@ const CARD_WIDTH = 136;
 const CARD_HEIGHT = 88;
 const DEFAULT_CLOSE_LABEL = 'Close options menu';
 
-const TEXT_COLOR = '#0F172A';
-const DELETE_COLOR = '#EF4444';
+const TEXT_COLOR = Colors.textPrimary;
+const DELETE_COLOR = Colors.danger;
 
 /** The floating Edit / Delete menu next to a row's three-dot button. */
 export const EntryActionPopover: React.FC<EntryActionPopoverProps> = ({
@@ -161,14 +161,14 @@ const styles = StyleSheet.create({
   popoverCard: {
     position: 'absolute',
     width: CARD_WIDTH,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 14,
     paddingVertical: 4,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.12,
     elevation: 8,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.08)',
+    borderColor: Colors.border,
   },
   menuRow: {
     flexDirection: 'row',
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   rowPressed: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: Colors.surfaceLow,
   },
   actionText: {
     fontFamily: Fonts.urbanist.medium,
@@ -191,40 +191,46 @@ const waterLook = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.08)',
+    backgroundColor: Colors.border,
   },
   card: {
     borderCurve: 'continuous',
-    shadowColor: '#0F172A',
+    shadowColor: Colors.textPrimary,
     shadowRadius: 16,
   },
   row: { paddingHorizontal: 14, gap: 10, borderRadius: 10, marginHorizontal: 2 },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
     marginHorizontal: 8,
     marginVertical: 1,
   },
   text: { letterSpacing: -0.2 },
-  deleteRowPressed: { backgroundColor: '#FEF2F2' },
+  deleteRowPressed: { backgroundColor: Colors.errorLight },
 });
 
 const weightLook = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'transparent' },
   card: { shadowColor: Colors.shadowColor, shadowRadius: 10 },
   row: { paddingHorizontal: 12, gap: 9 },
-  divider: { height: 1, backgroundColor: '#F1F5F9', marginHorizontal: 8 },
+  divider: { height: 1, backgroundColor: Colors.surfaceContainer, marginHorizontal: 8 },
   text: {},
-  deleteRowPressed: { backgroundColor: '#F8FAFC' },
+  deleteRowPressed: { backgroundColor: Colors.surfaceLow },
 });
 
 const stepLook = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.15)' },
-  card: { width: 118, shadowColor: '#0F172A', shadowRadius: 10, elevation: 6, zIndex: 9999 },
+  overlay: { flex: 1, backgroundColor: 'rgba(30, 36, 27, 0.15)' },
+  card: {
+    width: 118,
+    shadowColor: Colors.textPrimary,
+    shadowRadius: 10,
+    elevation: 6,
+    zIndex: 9999,
+  },
   row: { paddingVertical: 10, paddingHorizontal: 14, gap: 10 },
   divider: {},
   text: { fontSize: 13 },
-  deleteRowPressed: { backgroundColor: '#F8FAFC' },
+  deleteRowPressed: { backgroundColor: Colors.surfaceLow },
 });
 
 export const ENTRY_POPOVER_LOOKS: Record<'water' | 'weight' | 'step', EntryPopoverLook> = {

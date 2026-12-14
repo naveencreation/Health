@@ -62,7 +62,7 @@ export const DrinkTypesCard: React.FC<DrinkTypesCardProps> = ({
                 cx={DONUT_SIZE / 2}
                 cy={DONUT_SIZE / 2}
                 r={RADIUS}
-                stroke="#F1F5F9"
+                stroke={Colors.surfaceContainer}
                 strokeWidth={STROKE_WIDTH}
                 fill="none"
               />
@@ -121,21 +121,21 @@ export const DrinkTypesCard: React.FC<DrinkTypesCardProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     paddingVertical: 18,
     paddingHorizontal: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     shadowOpacity: 0,
     elevation: 0,
   },
   cardTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 16,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.2,
     marginBottom: 12,
   },
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   },
   headerDivider: {
     height: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
     marginBottom: 16,
   },
   contentRow: {
@@ -171,14 +171,14 @@ const styles = StyleSheet.create({
   donutCenterPct: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 18,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     lineHeight: 22,
     letterSpacing: -0.3,
   },
   donutCenterLabel: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 10,
-    color: '#94A3B8',
+    color: Colors.textMuted,
     textAlign: 'center',
     lineHeight: 13,
     marginTop: 1,
@@ -205,12 +205,12 @@ const styles = StyleSheet.create({
   legendItemText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
-    color: '#334155',
+    color: Colors.textSlate700,
     flexShrink: 1,
   },
   legendItemPct: {
     fontFamily: Fonts.urbanist.regular,
     fontSize: 11,
-    color: '#64748B',
+    color: Colors.textSecondary,
   },
 });

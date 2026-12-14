@@ -156,9 +156,9 @@ const MealCardComponent: React.FC<MealCardProps> = ({
 
             <AnimatedProgressBar
               progress={mealProgress}
-              fillColor={isOverBudget ? Colors.warning : Colors.primary}
+              fillColor={isOverBudget ? Colors.warning : Colors.calories}
               height={4}
-              trackColor={Colors.primaryLight}
+              trackColor={Colors.caloriesTrack}
               style={{ marginTop: 4 }}
             />
             {isOverBudget ? (
@@ -343,7 +343,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     borderRadius: 10,
     borderCurve: 'continuous',
     marginHorizontal: 16,
@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
   },
   progressBarTrack: {
     height: 3.5,
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: Colors.caloriesTrack,
     borderRadius: 2,
     borderCurve: 'continuous',
     marginTop: 6,
@@ -434,10 +434,10 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
   },
   progressBarFillNormal: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.calories,
   },
   progressBarFillOver: {
-    backgroundColor: Colors.primaryDark,
+    backgroundColor: Colors.caloriesDark,
   },
   pressedSubtle: {
     opacity: 0.88,

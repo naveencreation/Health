@@ -46,7 +46,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <View style={styles.container}>
           <View style={styles.card}>
             <View style={styles.iconCircle}>
-              <Ionicons name="alert-circle" size={40} color="#EF4444" />
+              <Ionicons name="alert-circle" size={40} color={Colors.danger} />
             </View>
             <Text style={styles.title}>Something went wrong</Text>
             <Text style={styles.message}>
@@ -61,7 +61,12 @@ export class ErrorBoundary extends Component<Props, State> {
               accessibilityRole="button"
               accessibilityLabel="Reload App"
             >
-              <Ionicons name="refresh" size={18} color="#FFFFFF" style={styles.buttonIcon} />
+              <Ionicons
+                name="refresh"
+                size={18}
+                color={Colors.textInverse}
+                style={styles.buttonIcon}
+              />
               <Text style={styles.retryButtonText}>Reload App</Text>
             </Pressable>
           </View>
@@ -76,19 +81,19 @@ export class ErrorBoundary extends Component<Props, State> {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: Colors.surfaceLow,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 20,
     padding: 28,
     alignItems: 'center',
     maxWidth: 400,
     width: '100%',
-    shadowColor: '#000000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 16,
@@ -98,7 +103,7 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: Colors.dangerLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
@@ -106,14 +111,14 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 20,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     marginBottom: 8,
     textAlign: 'center',
   },
   message: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 14,
-    color: '#64748B',
+    color: Colors.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: 24,
@@ -138,6 +143,6 @@ const styles = StyleSheet.create({
   retryButtonText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.card,
   },
 });

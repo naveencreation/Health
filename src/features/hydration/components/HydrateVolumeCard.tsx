@@ -146,7 +146,7 @@ export const HydrateVolumeCard: React.FC<HydrateVolumeCardProps> = ({
                         cx={p.x}
                         cy={p.y}
                         r={i === selectedIndex ? 5.5 : 4}
-                        fill="#FFFFFF"
+                        fill={Colors.card}
                         stroke={activeColor}
                         strokeWidth={i === selectedIndex ? 3 : 2.5}
                       />
@@ -221,7 +221,7 @@ export const HydrateVolumeCard: React.FC<HydrateVolumeCardProps> = ({
                         {
                           width: barWidth,
                           height: barHeight,
-                          backgroundColor: isSelected ? activeColor : '#90C5FE',
+                          backgroundColor: isSelected ? activeColor : Colors.waterOther,
                         },
                       ]}
                     />
@@ -266,14 +266,14 @@ export const HydrateVolumeCard: React.FC<HydrateVolumeCardProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.card,
     borderRadius: 10,
     borderCurve: 'continuous',
     paddingVertical: 18,
     paddingHorizontal: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: Colors.border,
     shadowOpacity: 0,
     elevation: 0,
   },
@@ -285,13 +285,13 @@ const styles = StyleSheet.create({
   },
   headerDivider: {
     height: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
     marginBottom: 16,
   },
   cardTitle: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 16,
-    color: '#0F172A',
+    color: Colors.textPrimary,
     letterSpacing: -0.2,
   },
   chartWrapper: {
@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
   yTickText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 11,
-    color: '#94A3B8',
+    color: Colors.textMuted,
     lineHeight: 13,
   },
   canvasContainer: {
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceContainer,
   },
   barColumnsRow: {
     flex: 1,
@@ -380,7 +380,7 @@ const styles = StyleSheet.create({
   xLabelText: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
-    color: '#64748B',
+    color: Colors.textSecondary,
   },
   xLabelTextSelected: {
     fontFamily: Fonts.urbanist.bold,

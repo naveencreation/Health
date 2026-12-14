@@ -35,7 +35,7 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
   // Allowance matches the "kcal left" number: budget + burned
   const progressRatio = Math.min(1, Math.max(0, eaten / allowanceKcal(budget, burned)));
 
-  const dialStrokeColor = calLeft < 0 ? Colors.primaryDark : Colors.primary;
+  const dialStrokeColor = calLeft < 0 ? Colors.caloriesDark : Colors.calories;
 
   const targetCarbs = userGoals.targetCarbs || BIOMETRIC_DEFAULTS.targetCarbs;
   const targetProtein = userGoals.targetProtein || BIOMETRIC_DEFAULTS.targetProtein;
@@ -91,7 +91,7 @@ const HeroCalorieCardComponent: React.FC<HeroCalorieCardProps> = ({ onEditGoal }
               strokeWidth={strokeWidth}
               progress={progressRatio}
               strokeColor={dialStrokeColor}
-              backgroundColor={Colors.primaryLight}
+              backgroundColor={Colors.caloriesTrack}
             />
 
             <View style={styles.dialCenterContent}>
