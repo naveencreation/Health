@@ -5,6 +5,7 @@ import { InsightsPalette as P } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import type { ReportTimeframe } from '@/services/insights/periodRange';
 import { ControlRadii } from '@/theme/controls';
+import { PressableScale, SegmentThumb } from '@/components/motion';
 
 const TABS: { id: ReportTimeframe; label: string }[] = [
   { id: 'weekly', label: 'Week' },
@@ -51,7 +52,8 @@ export const DetailHeader: React.FC<DetailHeaderProps> = ({
 }) => (
   <View>
     <View style={styles.header}>
-      <Pressable
+      <PressableScale
+        size="small"
         onPress={onBack}
         hitSlop={HIT}
         accessibilityRole="button"
@@ -60,14 +62,15 @@ export const DetailHeader: React.FC<DetailHeaderProps> = ({
         style={styles.back}
       >
         <Ionicons name="chevron-back" size={19} color={P.headerIcon} />
-      </Pressable>
+      </PressableScale>
       <View style={styles.titles}>
         <Text style={styles.title} accessibilityRole="header">
           {title}
         </Text>
         <Text style={styles.subtitle}>{subtitle}</Text>
       </View>
-      <Pressable
+      <PressableScale
+        size="small"
         onPress={onToday}
         accessibilityRole="button"
         accessibilityLabel={`Go to this ${periodWord}`}
@@ -76,10 +79,20 @@ export const DetailHeader: React.FC<DetailHeaderProps> = ({
         testID="detail-go-current"
       >
         <Ionicons name="calendar-outline" size={19} color={P.headerIcon} />
-      </Pressable>
+      </PressableScale>
     </View>
 
     <View style={styles.tabs} accessibilityRole="tablist">
+      <SegmentThumb
+        index={Math.max(
+          0,
+          TABS.findIndex(t => t.id === timeframe)
+        )}
+        count={TABS.length}
+        inset={4}
+        gap={4}
+        style={styles.tabThumb}
+      />
       {TABS.map(tab => {
         const active = tab.id === timeframe;
         const locked = isLocked(tab.id);
@@ -93,7 +106,7 @@ export const DetailHeader: React.FC<DetailHeaderProps> = ({
               locked ? `${tab.label} timeframe (Nomzo Pro required)` : `${tab.label} timeframe`
             }
             hitSlop={TAB_HIT}
-            style={[styles.tab, active && styles.tabActive]}
+            style={styles.tab}
           >
             <Text style={[styles.tabText, active && styles.tabTextActive]}>{tab.label}</Text>
             {locked ? <Ionicons name="lock-closed" size={10} color={P.tabText} /> : null}
@@ -103,18 +116,20 @@ export const DetailHeader: React.FC<DetailHeaderProps> = ({
     </View>
 
     <View style={styles.period}>
-      <Pressable
+      <PressableScale
+        size="small"
         onPress={onPrev}
         hitSlop={HIT}
         accessibilityRole="button"
         accessibilityLabel={`Previous ${periodWord}`}
       >
         <Ionicons name="chevron-back" size={15} color={P.periodIcon} />
-      </Pressable>
+      </PressableScale>
       <Text style={styles.periodText} numberOfLines={1} testID="detail-period-label">
         {periodLabel}
       </Text>
-      <Pressable
+      <PressableScale
+        size="small"
         onPress={onNext}
         disabled={!canGoForward}
         hitSlop={HIT}
@@ -124,7 +139,7 @@ export const DetailHeader: React.FC<DetailHeaderProps> = ({
         style={!canGoForward && styles.dimmed}
       >
         <Ionicons name="chevron-forward" size={15} color={P.periodIcon} />
-      </Pressable>
+      </PressableScale>
     </View>
   </View>
 );
@@ -175,6 +190,7 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     padding: 4,
     gap: 4,
+    position: 'relative',
   },
   tab: {
     flex: 1,
@@ -187,8 +203,10 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     elevation: 0,
   },
-  tabActive: {
+  tabThumb: {
     backgroundColor: P.card,
+    borderRadius: ControlRadii.segmentedTab,
+    borderCurve: 'continuous',
     shadowColor: P.tabShadow,
     shadowOpacity: 0.06,
     shadowRadius: 3,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { resolveGoals } from '@/services/domain/goals';
 import { WATER_GOAL_RANGE_ML } from '@/services/domain/goalsForm';
 import { View, Text, StyleSheet, Pressable, Modal } from 'react-native';
@@ -6,6 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useGoals } from '@/context';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
+import { Stepper } from '@/components/common/Stepper';
+import { fireHaptic } from '@/components/motion/haptic';
 
 const [MIN_WATER_GOAL_ML, MAX_WATER_GOAL_ML] = WATER_GOAL_RANGE_ML;
 const GOAL_PRESETS = [1500, 2000, 2500, 3000, 3500];
@@ -28,17 +30,17 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
 
   const [editingGoal, setEditingGoal] = useState(currentGoal);
 
-  useEffect(() => {
-    if (visible) {
-      setEditingGoal(initialGoal ?? resolveGoals(userGoals).waterGoalMl);
-    }
-  }, [visible, initialGoal, userGoals.waterGoalMl]);
-
-  const handleStepGoal = (delta: number) => {
-    setEditingGoal(prev => Math.min(MAX_WATER_GOAL_ML, Math.max(MIN_WATER_GOAL_ML, prev + delta)));
-  };
+  // Reset while rendering when the editor opens (or the saved goal changes), not in an effect
+  // after paint, so the first frame is already the saved value
+  const syncKey = `${visible}|${initialGoal ?? ''}|${userGoals.waterGoalMl ?? ''}`;
+  const [syncedKey, setSyncedKey] = useState(syncKey);
+  if (syncedKey !== syncKey) {
+    setSyncedKey(syncKey);
+    if (visible) setEditingGoal(initialGoal ?? resolveGoals(userGoals).waterGoalMl);
+  }
 
   const handleSave = () => {
+    fireHaptic('success');
     updateGoals({ waterGoalMl: editingGoal });
     onSave?.(editingGoal);
     onClose();
@@ -66,46 +68,16 @@ export const DailyWaterGoalModal: React.FC<DailyWaterGoalModalProps> = ({
           </Text>
 
           <View style={styles.stepperContainer}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.stepperBtn,
-                pressed && styles.btnPressed,
-                editingGoal <= MIN_WATER_GOAL_ML && styles.stepperBtnDisabled,
-              ]}
-              onPress={() => handleStepGoal(-100)}
-              disabled={editingGoal <= MIN_WATER_GOAL_ML}
-              accessibilityRole="button"
-              accessibilityLabel="Decrease water goal by 100 mL"
-            >
-              <Ionicons
-                name="remove"
-                size={22}
-                color={editingGoal <= MIN_WATER_GOAL_ML ? '#CBD5E1' : Colors.water}
-              />
-            </Pressable>
-
-            <View style={styles.stepperValueBox}>
-              <Text style={styles.stepperValueText}>{editingGoal}</Text>
-              <Text style={styles.stepperUnitText}>mL</Text>
-            </View>
-
-            <Pressable
-              style={({ pressed }) => [
-                styles.stepperBtn,
-                pressed && styles.btnPressed,
-                editingGoal >= MAX_WATER_GOAL_ML && styles.stepperBtnDisabled,
-              ]}
-              onPress={() => handleStepGoal(100)}
-              disabled={editingGoal >= MAX_WATER_GOAL_ML}
-              accessibilityRole="button"
-              accessibilityLabel="Increase water goal by 100 mL"
-            >
-              <Ionicons
-                name="add"
-                size={22}
-                color={editingGoal >= MAX_WATER_GOAL_ML ? '#CBD5E1' : Colors.water}
-              />
-            </Pressable>
+            <Stepper
+              value={editingGoal}
+              onChange={setEditingGoal}
+              step={100}
+              min={MIN_WATER_GOAL_ML}
+              max={MAX_WATER_GOAL_ML}
+              size="lg"
+              accessibilityLabel="water goal by 100 mL"
+            />
+            <Text style={styles.stepperUnitText}>mL</Text>
           </View>
 
           <Text style={styles.presetsLabel}>Quick Presets</Text>
@@ -201,33 +173,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.borderInset,
     marginBottom: 18,
-  },
-  stepperBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.borderInset,
-    elevation: 0,
-    shadowOpacity: 0,
-  },
-  stepperBtnDisabled: {
-    opacity: 0.4,
-    backgroundColor: Colors.surfaceContainer,
-  },
-  stepperValueBox: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-  },
-  stepperValueText: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 28,
-    color: '#0F172A',
   },
   stepperUnitText: {
     fontFamily: Fonts.urbanist.medium,

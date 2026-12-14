@@ -1,6 +1,13 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import Animated, { useAnimatedStyle, interpolate, SharedValue } from 'react-native-reanimated';
+import { PressableScale } from '@/components/motion/PressableScale';
+import Animated, {
+  useAnimatedStyle,
+  useAnimatedReaction,
+  interpolate,
+  runOnJS,
+  SharedValue,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
@@ -9,7 +16,7 @@ import { usePro } from '@/features/subscription';
 import { DEFAULT_AVATAR_URL } from '@/data/avatars';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { FULL_DAY_NAMES, SHORT_MONTHS, parseDateString } from '@/utils/dateUtils';
-import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 import { fmtInt } from '@/utils/format';
 import { useNotificationFeed } from '@/components/modals/notificationFeed';
 
@@ -19,8 +26,21 @@ interface HeaderProps {
   onAvatarPress?: () => void;
   onSignInPress?: () => void;
   scrollY?: SharedValue<number>;
+  /**
+   * Optional override. Left out, the header follows `scrollY` itself, so crossing the threshold
+   * re-renders only the header and not the screen that owns the scroll view.
+   */
   isScrolled?: boolean;
+  /** Scroll offset the screen starts at, so a restored tab paints already collapsed. */
+  initialScrollOffset?: number;
 }
+
+/** Scroll offset past which the header shows its collapsed state */
+const COLLAPSE_THRESHOLD = 35;
+const AVATAR_SIZE = 54;
+const AVATAR_COLLAPSED_SCALE = 0.72;
+/** The avatar shrinks around its centre; the text slides left by the width that frees up */
+const AVATAR_SHRINK_GAP = (AVATAR_SIZE * (1 - AVATAR_COLLAPSED_SCALE)) / 2;
 
 const HIT_SLOP_6 = { top: 6, bottom: 6, left: 6, right: 6 };
 const HIT_SLOP_8 = { top: 8, bottom: 8, left: 8, right: 8 };
@@ -31,13 +51,23 @@ const HeaderComponent: React.FC<HeaderProps> = ({
   onAvatarPress,
   onSignInPress,
   scrollY,
-  isScrolled,
+  isScrolled: isScrolledProp,
+  initialScrollOffset = 0,
 }) => {
   const { userGoals } = useGoals();
   const { currentUser } = useAuth();
   const { isPro, isEarlyAccess } = usePro();
   const { todayStr, selectedDate, remainingCalories } = useDailyLog();
-  const reducedMotion = useMotionPreference();
+  const reducedMotion = useReducedMotionPref();
+  const [scrolledState, setScrolledState] = useState(initialScrollOffset > COLLAPSE_THRESHOLD);
+  useAnimatedReaction(
+    () => (scrollY ? scrollY.value > COLLAPSE_THRESHOLD : false),
+    (current, previous) => {
+      if (previous !== null && current !== previous) runOnJS(setScrolledState)(current);
+    },
+    [scrollY]
+  );
+  const isScrolled = isScrolledProp ?? scrolledState;
   const { unreadCount } = useNotificationFeed();
 
   const isViewingToday = selectedDate === todayStr;
@@ -61,8 +91,20 @@ const HeaderComponent: React.FC<HeaderProps> = ({
         scale: reducedMotion
           ? 1
           : scrollY
-            ? interpolate(scrollY.value, [0, 45], [1, 0.72], 'clamp')
+            ? interpolate(scrollY.value, [0, 45], [1, AVATAR_COLLAPSED_SCALE], 'clamp')
             : 1,
+      },
+    ],
+  }));
+
+  // Follows the avatar's shrink so no gap opens between it and the text
+  const textZoneStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateX:
+          !reducedMotion && scrollY
+            ? interpolate(scrollY.value, [0, 45], [0, -AVATAR_SHRINK_GAP], 'clamp')
+            : 0,
       },
     ],
   }));
@@ -104,11 +146,9 @@ const HeaderComponent: React.FC<HeaderProps> = ({
       <View style={styles.topBar}>
         <View style={styles.userSection}>
           <Animated.View style={avatarStyle}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.avatarContainer,
-                pressed ? styles.avatarPressed : null,
-              ]}
+            <PressableScale
+              size="small"
+              style={styles.avatarContainer}
               onPress={onAvatarPress}
               hitSlop={HIT_SLOP_6}
               accessibilityRole="button"
@@ -121,10 +161,10 @@ const HeaderComponent: React.FC<HeaderProps> = ({
                 style={styles.avatarPlaceholder}
               />
               <UserAvatar avatarUrl={userGoals.avatarUrl || DEFAULT_AVATAR_URL} size={51} />
-            </Pressable>
+            </PressableScale>
           </Animated.View>
 
-          <View style={styles.textMorphZone}>
+          <Animated.View style={[styles.textMorphZone, textZoneStyle]}>
             <Animated.View
               style={[
                 styles.welcomeStack,
@@ -190,28 +230,24 @@ const HeaderComponent: React.FC<HeaderProps> = ({
                 </View>
               </Animated.View>
             ) : null}
-          </View>
+          </Animated.View>
         </View>
 
         <View style={styles.actionButtonsRow}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.circleButton,
-              pressed ? styles.circleButtonPressed : null,
-            ]}
+          <PressableScale
+            size="small"
+            style={styles.circleButton}
             onPress={onSearchPress}
             hitSlop={HIT_SLOP_8}
             accessibilityRole="button"
             accessibilityLabel="Log food"
           >
             <Ionicons name="restaurant-outline" size={18} color={Colors.iconNavy} />
-          </Pressable>
+          </PressableScale>
 
-          <Pressable
-            style={({ pressed }) => [
-              styles.circleButton,
-              pressed ? styles.circleButtonPressed : null,
-            ]}
+          <PressableScale
+            size="small"
+            style={styles.circleButton}
             onPress={onNotificationsPress}
             hitSlop={HIT_SLOP_8}
             accessibilityRole="button"
@@ -221,7 +257,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
           >
             <Ionicons name="notifications-outline" size={18} color={Colors.iconNavy} />
             {unreadCount > 0 ? <View style={styles.unreadDot} /> : null}
-          </Pressable>
+          </PressableScale>
         </View>
       </View>
 
@@ -280,10 +316,6 @@ const styles = StyleSheet.create({
   },
   avatarPlaceholder: {
     position: 'absolute',
-  },
-  avatarPressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.985 }],
   },
   textMorphZone: {
     marginLeft: 10,
@@ -436,10 +468,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.danger,
     borderWidth: 1.5,
     borderColor: Colors.card,
-  },
-  circleButtonPressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.985 }],
   },
   guestBanner: {
     flexDirection: 'row',

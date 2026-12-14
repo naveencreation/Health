@@ -22,6 +22,8 @@ export interface WaterGaugeVisualizerProps {
   maxWater: number;
   activeColor?: string;
   onPressGoal?: () => void;
+  /** Selected date; changing it never triggers the completion pulse. */
+  resetKey?: string | number;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -30,7 +32,7 @@ const DROPLET_HEIGHT = 122;
 const GRADIENT_END_COLOR = '#38BDF8';
 
 export const WaterGaugeVisualizer = forwardRef<WaterGaugeVisualizerRef, WaterGaugeVisualizerProps>(
-  ({ currentWater, maxWater, activeColor = '#2196F3', onPressGoal, style }, ref) => {
+  ({ currentWater, maxWater, activeColor = '#2196F3', onPressGoal, resetKey, style }, ref) => {
     const dropletRef = useRef<DropletVisualizerRef>(null);
 
     useImperativeHandle(ref, () => ({
@@ -85,11 +87,13 @@ export const WaterGaugeVisualizer = forwardRef<WaterGaugeVisualizerRef, WaterGau
                 width={DROPLET_WIDTH}
                 height={DROPLET_HEIGHT}
                 showHalo={true}
+                resetKey={resetKey}
               />
             </Animated.View>
           ),
         }}
         onPressGoal={onPressGoal}
+        resetKey={resetKey}
         style={style}
       />
     );

@@ -1,6 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { InsightsPalette as P } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -236,43 +235,6 @@ export const InsightRow: React.FC<{
 );
 
 /** The dark "A moment with Nomzo" card; without `onPress` the button is not drawn. */
-export const ReflectionCard: React.FC<{
-  subtitle: string;
-  headline: string;
-  body: string;
-  onPress?: () => void;
-}> = ({ subtitle, headline, body, onPress }) => (
-  <View style={styles.coach} testID="detail-coach">
-    <View style={styles.coachRow}>
-      <View style={styles.avatar}>
-        <Svg viewBox="0 0 48 48" width={38} height={38}>
-          <Path d="M24 6 Q25 21 42 24 Q25 27 24 42 Q21 27 6 24 Q21 21 24 6Z" fill={P.riaSpark} />
-          <Circle cx={36} cy={10} r={3} fill={P.riaSparkDot} />
-          <Circle cx={11} cy={37} r={2} fill={P.riaSparkDot} />
-        </Svg>
-      </View>
-      <View style={styles.flexShrink}>
-        <Text style={styles.coachTitle}>A moment with Nomzo</Text>
-        <Text style={styles.coachSub}>{subtitle}</Text>
-      </View>
-    </View>
-    <Text style={styles.coachHeadline}>{headline}</Text>
-    <Text style={styles.coachBody}>{body}</Text>
-    {onPress ? (
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel="Reflect with Nomzo"
-        testID="detail-coach-action"
-        style={styles.coachAction}
-      >
-        <Text style={styles.coachActionText}>Reflect with Nomzo</Text>
-        <Ionicons name="arrow-forward" size={15} color={P.riaActionText} />
-      </Pressable>
-    ) : null}
-  </View>
-);
-
 export const SectionHead: React.FC<{ title: string; subtitle: string }> = ({ title, subtitle }) => (
   <View style={styles.section}>
     <Text style={styles.sectionTitle} accessibilityRole="header">
@@ -284,9 +246,14 @@ export const SectionHead: React.FC<{ title: string; subtitle: string }> = ({ tit
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  flexShrink: { flexShrink: 1 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  hero: { marginTop: 10, borderRadius: ControlRadii.card, borderCurve: 'continuous', padding: 18, elevation: 0 },
+  hero: {
+    marginTop: 10,
+    borderRadius: ControlRadii.card,
+    borderCurve: 'continuous',
+    padding: 18,
+    elevation: 0,
+  },
   eyebrow: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 10,
@@ -433,52 +400,4 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   sectionSub: { fontFamily: Fonts.urbanist.regular, fontSize: 12, color: P.textSectionSub },
-  coach: {
-    marginTop: 16,
-    backgroundColor: P.ria,
-    borderRadius: ControlRadii.card,
-    borderCurve: 'continuous',
-    padding: 18,
-    elevation: 0,
-  },
-  coachRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  avatar: {
-    width: 43,
-    height: 43,
-    borderRadius: 22,
-    backgroundColor: P.riaAvatar,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 0,
-  },
-  coachTitle: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: P.riaText },
-  coachSub: { fontFamily: Fonts.urbanist.regular, fontSize: 11, color: P.riaSubtle, marginTop: 3 },
-  coachHeadline: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 23,
-    lineHeight: 27,
-    letterSpacing: -0.3,
-    color: P.riaText,
-    marginTop: 15,
-    marginBottom: 8,
-  },
-  coachBody: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 12,
-    lineHeight: 18,
-    color: P.riaMuted,
-  },
-  coachAction: {
-    marginTop: 15,
-    minHeight: 44,
-    backgroundColor: P.riaAction,
-    paddingHorizontal: 12,
-    borderRadius: ControlRadii.button,
-    borderCurve: 'continuous',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    elevation: 0,
-  },
-  coachActionText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 12, color: P.riaActionText },
 });

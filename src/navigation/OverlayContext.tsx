@@ -13,11 +13,15 @@ import {
   ActiveModalType,
   BackHandlerFn,
   BackStack,
+  OverlayActionsValue,
   OverlayContextValue,
+  OverlayStateValue,
   SLIDE_IN_MODALS,
 } from './types';
 
-const OverlayContext = createContext<OverlayContextValue | null>(null);
+// Actions never change, so components that only open overlays are not re-rendered when one opens.
+const OverlayActionsContext = createContext<OverlayActionsValue | null>(null);
+const OverlayStateContext = createContext<OverlayStateValue | null>(null);
 
 // Outside a provider (isolated component tests) each handler listens on its own.
 const standaloneBackStack: BackStack = {
@@ -105,27 +109,63 @@ export const OverlayProvider: React.FC<OverlayProviderProps> = ({ children }) =>
     [backStack, dismissModal]
   );
 
-  const isOpen = useCallback((type: ActiveModalType) => activeModal?.type === type, [activeModal]);
+  const actions = useMemo<OverlayActionsValue>(
+    () => ({ openModal, closeModal, dismissModal, finishDismiss: closeModal }),
+    [openModal, closeModal, dismissModal]
+  );
 
-  const value: OverlayContextValue = {
-    activeModal,
-    closingModal,
-    openModal,
-    closeModal,
-    dismissModal,
-    finishDismiss: closeModal,
-    isOpen,
-  };
+  const state = useMemo<OverlayStateValue>(
+    () => ({
+      activeModal,
+      closingModal,
+      isOpen: (type: ActiveModalType) => activeModal?.type === type,
+    }),
+    [activeModal, closingModal]
+  );
 
   return (
     <BackStackContext.Provider value={backStack}>
-      <OverlayContext.Provider value={value}>{children}</OverlayContext.Provider>
+      <OverlayActionsContext.Provider value={actions}>
+        <OverlayStateContext.Provider value={state}>{children}</OverlayStateContext.Provider>
+      </OverlayActionsContext.Provider>
     </BackStackContext.Provider>
   );
 };
 
+/** Open and close overlays without subscribing to which one is open. */
+export function useOverlayActions(): OverlayActionsValue {
+  const context = useContext(OverlayActionsContext);
+  if (!context) {
+    throw new Error('useOverlayActions must be used within an OverlayProvider');
+  }
+  return context;
+}
+
+export function useOptionalOverlayActions(): OverlayActionsValue | null {
+  return useContext(OverlayActionsContext);
+}
+
+/** The open overlay and the one closing; re-renders on every open and close. */
+export function useOverlayState(): OverlayStateValue {
+  const context = useContext(OverlayStateContext);
+  if (!context) {
+    throw new Error('useOverlayState must be used within an OverlayProvider');
+  }
+  return context;
+}
+
+export function useOptionalOverlayState(): OverlayStateValue | null {
+  return useContext(OverlayStateContext);
+}
+
+function useMergedOverlay(): OverlayContextValue | null {
+  const actions = useContext(OverlayActionsContext);
+  const state = useContext(OverlayStateContext);
+  return useMemo(() => (actions && state ? { ...state, ...actions } : null), [actions, state]);
+}
+
 export function useOverlay(): OverlayContextValue {
-  const context = useContext(OverlayContext);
+  const context = useMergedOverlay();
   if (!context) {
     throw new Error('useOverlay must be used within an OverlayProvider');
   }
@@ -133,7 +173,7 @@ export function useOverlay(): OverlayContextValue {
 }
 
 export function useOptionalOverlay(): OverlayContextValue | null {
-  return useContext(OverlayContext);
+  return useMergedOverlay();
 }
 
 export function useBackStack(): BackStack {

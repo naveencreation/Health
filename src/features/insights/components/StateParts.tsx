@@ -1,10 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { InsightsPalette as P } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
+import { PressableScale } from '@/components/motion';
 
 /** The dark call-to-action of the first-time, empty-period and goals-missing states. */
 export const DarkButton: React.FC<{
@@ -14,7 +14,9 @@ export const DarkButton: React.FC<{
   /** Hero buttons are centred with the label beside the arrow; the banner's spreads them */
   variant?: 'hero' | 'banner';
 }> = ({ label, onPress, testID, variant = 'hero' }) => (
-  <Pressable
+  <PressableScale
+    size="large"
+    haptic="selection"
     onPress={onPress}
     accessibilityRole="button"
     accessibilityLabel={label}
@@ -29,7 +31,7 @@ export const DarkButton: React.FC<{
       size={15}
       color={variant === 'banner' ? P.card : P.primaryButtonText}
     />
-  </Pressable>
+  </PressableScale>
 );
 
 /** The "Set goal ›" link of a card without a goal. */
@@ -38,7 +40,9 @@ export const SetGoalLink: React.FC<{ onPress: () => void; testID: string; label?
   testID,
   label = 'Set goal',
 }) => (
-  <Pressable
+  <PressableScale
+    size="small"
+    haptic="selection"
     onPress={onPress}
     accessibilityRole="button"
     accessibilityLabel={label}
@@ -48,23 +52,7 @@ export const SetGoalLink: React.FC<{ onPress: () => void; testID: string; label?
   >
     <Text style={styles.linkText}>{label}</Text>
     <Ionicons name="chevron-forward" size={13} color={P.goalLink} />
-  </Pressable>
-);
-
-/** The dark coach card that only informs: it is not a button. */
-export const CoachInfoCard: React.FC<{ title: string; body: string }> = ({ title, body }) => (
-  <View style={styles.info} testID="insights-coach-info">
-    <View style={styles.infoAvatar}>
-      <Svg viewBox="0 0 48 48" width={31} height={31}>
-        <Path d="M24 6Q25 21 42 24Q25 27 24 42Q21 27 6 24Q21 21 24 6Z" fill={P.riaSpark} />
-        <Circle cx={36} cy={10} r={3} fill={P.riaSparkDot} />
-      </Svg>
-    </View>
-    <View style={styles.infoText}>
-      <Text style={styles.infoTitle}>{title}</Text>
-      <Text style={styles.infoBody}>{body}</Text>
-    </View>
-  </View>
+  </PressableScale>
 );
 
 /** Partial data: missing entries are never counted as zero. */
@@ -137,36 +125,6 @@ const styles = StyleSheet.create({
   buttonTextBanner: { fontSize: 12, color: P.card },
   link: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   linkText: { fontFamily: Fonts.urbanist.bold, fontSize: 11, color: P.goalLink },
-  info: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 15,
-    padding: 15,
-    backgroundColor: P.ria,
-    borderRadius: ControlRadii.card,
-    borderCurve: 'continuous',
-    elevation: 0,
-  },
-  infoAvatar: {
-    width: 39,
-    height: 39,
-    borderRadius: 20,
-    backgroundColor: P.riaAvatar,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    elevation: 0,
-  },
-  infoText: { flex: 1, minWidth: 0 },
-  infoTitle: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: P.riaText },
-  infoBody: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 11,
-    lineHeight: 16,
-    color: P.riaMuted,
-    marginTop: 4,
-  },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',

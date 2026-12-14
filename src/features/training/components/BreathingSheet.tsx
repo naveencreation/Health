@@ -1,15 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { PressableScale, fireHaptic, useReducedMotionPref } from '@/components/motion';
 import { Colors } from '@/theme/colors';
+import { MotionCurves } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { toDateString } from '@/utils/dateUtils';
 import { clock } from '../services/circuitMath';
@@ -65,12 +61,19 @@ const BreathingBody: React.FC<BreathingSheetProps> = ({ onClose, onSaved, onFeel
     fireHaptic('success');
   };
 
+  const lastWhole = useRef(-1);
   useEffect(() => {
     if (!running) return;
+    lastWhole.current = -1;
     startedAt.current = Date.now() - elapsed * 1000;
     const id = setInterval(() => {
       const secs = (Date.now() - startedAt.current) / 1000;
-      setElapsed(secs);
+      // Steps and the countdown change on whole seconds: re-render at 1 Hz, not 5
+      const whole = Math.floor(secs);
+      if (whole !== lastWhole.current) {
+        lastWhole.current = whole;
+        setElapsed(secs);
+      }
       if (secs >= mins * 60) {
         clearInterval(id);
         finish(mins * 60);
@@ -90,7 +93,7 @@ const BreathingBody: React.FC<BreathingSheetProps> = ({ onClose, onSaved, onFeel
       scale.set(
         withTiming(step.scale, {
           duration: reduced ? 0 : step.sec * 1000,
-          easing: Easing.inOut(Easing.quad),
+          easing: MotionCurves.easeInOut,
         })
       );
     }
@@ -100,7 +103,12 @@ const BreathingBody: React.FC<BreathingSheetProps> = ({ onClose, onSaved, onFeel
   const remaining = Math.max(0, mins * 60 - elapsed);
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal
+      visible
+      animationType={reduced ? 'none' : 'slide'}
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
       <View style={styles.root} testID="breathing-sheet">
         <View style={styles.head}>
           <PressableScale

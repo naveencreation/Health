@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -10,10 +10,16 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
 
 /** What differs between the lists that use the popover; the layout and behaviour are shared. */
 export interface EntryPopoverLook {
@@ -23,7 +29,9 @@ export interface EntryPopoverLook {
   cardHeight?: number;
   /** Width of the note-only menu shown when delete is not allowed */
   disabledCardWidth?: number;
+  /** Override for the fade-in (defaults to MotionDurations.micro) */
   fadeInMs?: number;
+  /** Override for the fade-out (defaults to MotionDurations.instant) */
   fadeOutMs?: number;
   closeLabel?: string;
   editLabel: string;
@@ -56,23 +64,63 @@ const DEFAULT_CLOSE_LABEL = 'Close options menu';
 const TEXT_COLOR = '#0F172A';
 const DELETE_COLOR = '#EF4444';
 
-/** The floating Edit / Delete menu next to a row's three-dot button. */
-export const EntryActionPopover: React.FC<EntryActionPopoverProps> = ({
-  visible,
-  positionY,
-  positionX,
-  look,
-  onEdit,
-  deleteDisabledNote,
-  onDelete,
-  onClose,
-}) => {
+/**
+ * The floating Edit / Delete menu next to a row's three-dot button. It stays mounted, with the
+ * props it last had while open, until its fade-out finishes.
+ */
+export const EntryActionPopover: React.FC<EntryActionPopoverProps> = props => {
+  const { visible, look } = props;
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
-  if (!visible) return null;
+  // Everything the menu draws, kept from the last open render so the exit shows the same menu
+  // (state, adjusted while rendering: a props object is stable within one render pass)
+  const [lastOpenProps, setLastOpenProps] = useState(props);
+  if (visible && lastOpenProps !== props) setLastOpenProps(props);
+  const shownProps = visible ? props : lastOpenProps;
+  const { positionY, positionX, onEdit, deleteDisabledNote, onDelete, onClose } = shownProps;
+  const shownLook = visible ? look : lastOpenProps.look;
+
+  const [mounted, setMounted] = useState(visible);
+  // Adjusted while rendering so the open's first frame already has the Modal mounted
+  if (visible && !mounted) setMounted(true);
+  const progress = useSharedValue(0);
+
+  const finishExit = useCallback(() => setMounted(false), []);
+  const visibleRef = useRef(visible);
+  useEffect(() => {
+    visibleRef.current = visible;
+  }, [visible]);
+  const finishExitIfClosed = useCallback(() => {
+    if (!visibleRef.current) finishExit();
+  }, [finishExit]);
+
+  useLayoutEffect(() => {
+    if (visible) {
+      progress.value = withTiming(1, {
+        duration: shownLook.fadeInMs ?? MotionDurations.micro,
+        easing: MotionCurves.easeOut,
+      });
+      return;
+    }
+    progress.value = withTiming(
+      0,
+      {
+        duration: shownLook.fadeOutMs ?? MotionDurations.instant,
+        easing: MotionCurves.easeIn,
+      },
+      finished => {
+        if (finished) runOnJS(finishExitIfClosed)();
+      }
+    );
+  }, [visible, progress, shownLook.fadeInMs, shownLook.fadeOutMs, finishExitIfClosed]);
+
+  // The scrim and the card fade as one layer
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+
+  if (!mounted) return null;
 
   // Auto-flip: if the anchor is close to the bottom of the screen, open upwards
-  const cardHeight = look.cardHeight ?? CARD_HEIGHT;
+  const cardHeight = shownLook.cardHeight ?? CARD_HEIGHT;
   const isNearBottom = positionY + cardHeight > screenHeight - 90;
   const top = isNearBottom
     ? Math.max(50, positionY - cardHeight - 6)
@@ -81,78 +129,93 @@ export const EntryActionPopover: React.FC<EntryActionPopoverProps> = ({
   const contentMaxOffset = (screenWidth - Math.min(screenWidth, 480)) / 2;
   const right = positionX
     ? Math.max(20, screenWidth - positionX + 10)
-    : contentMaxOffset + look.rightOffset;
+    : contentMaxOffset + shownLook.rightOffset;
 
   return (
     <Modal
-      visible={visible}
+      visible
       transparent={true}
       animationType="none"
       onRequestClose={onClose}
       statusBarTranslucent={true}
     >
-      <View style={look.overlay}>
+      <Animated.View
+        style={[shownLook.overlay, fadeStyle]}
+        pointerEvents={visible ? 'auto' : 'none'}
+      >
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
-          accessibilityLabel={look.closeLabel ?? DEFAULT_CLOSE_LABEL}
+          accessibilityLabel={shownLook.closeLabel ?? DEFAULT_CLOSE_LABEL}
         />
 
-        <Animated.View
-          entering={FadeIn.duration(look.fadeInMs ?? 130)}
-          exiting={FadeOut.duration(look.fadeOutMs ?? 90)}
+        <View
           style={[
             styles.popoverCard,
-            look.card,
+            shownLook.card,
             deleteDisabledNote !== undefined &&
-              look.disabledCardWidth !== undefined && { width: look.disabledCardWidth },
+              shownLook.disabledCardWidth !== undefined && { width: shownLook.disabledCardWidth },
             { top, right },
           ]}
         >
           {onEdit ? (
             <>
               <Pressable
-                style={({ pressed }) => [styles.menuRow, look.row, pressed && styles.rowPressed]}
+                style={({ pressed }) => [
+                  styles.menuRow,
+                  shownLook.row,
+                  pressed && styles.rowPressed,
+                ]}
                 onPress={() => {
                   onClose();
                   onEdit();
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={look.editLabel}
+                accessibilityLabel={shownLook.editLabel}
               >
                 <Ionicons name="pencil-outline" size={18} color={TEXT_COLOR} />
-                <Text style={[styles.actionText, look.text, { color: TEXT_COLOR }]}>Edit</Text>
+                <Text style={[styles.actionText, shownLook.text, { color: TEXT_COLOR }]}>Edit</Text>
               </Pressable>
 
-              <View style={look.divider} />
+              <View style={shownLook.divider} />
             </>
           ) : null}
 
           {deleteDisabledNote !== undefined ? (
-            <View style={[styles.menuRow, look.row]}>
+            <View style={[styles.menuRow, shownLook.row]}>
               <Ionicons name="sync-outline" size={18} color={Colors.textSecondary} />
               <Text
-                style={[styles.actionText, look.text, { flex: 1, color: Colors.textSecondary }]}
+                style={[
+                  styles.actionText,
+                  shownLook.text,
+                  { flex: 1, color: Colors.textSecondary },
+                ]}
               >
                 {deleteDisabledNote}
               </Text>
             </View>
           ) : (
             <Pressable
-              style={({ pressed }) => [styles.menuRow, look.row, pressed && look.deleteRowPressed]}
+              style={({ pressed }) => [
+                styles.menuRow,
+                shownLook.row,
+                pressed && shownLook.deleteRowPressed,
+              ]}
               onPress={() => {
                 onClose();
                 onDelete();
               }}
               accessibilityRole="button"
-              accessibilityLabel={look.deleteLabel}
+              accessibilityLabel={shownLook.deleteLabel}
             >
               <Ionicons name="trash-outline" size={18} color={DELETE_COLOR} />
-              <Text style={[styles.actionText, look.text, { color: DELETE_COLOR }]}>Delete</Text>
+              <Text style={[styles.actionText, shownLook.text, { color: DELETE_COLOR }]}>
+                Delete
+              </Text>
             </Pressable>
           )}
-        </Animated.View>
-      </View>
+        </View>
+      </Animated.View>
     </Modal>
   );
 };
@@ -166,9 +229,10 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.12,
-    elevation: 8,
+    // No Android elevation: it squares off the rounded card and pops while it fades
+    elevation: 0,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.08)',
+    borderColor: Colors.borderSubtle,
   },
   menuRow: {
     flexDirection: 'row',
@@ -220,7 +284,7 @@ const weightLook = StyleSheet.create({
 
 const stepLook = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.15)' },
-  card: { width: 118, shadowColor: '#0F172A', shadowRadius: 10, elevation: 6, zIndex: 9999 },
+  card: { width: 118, shadowColor: '#0F172A', shadowRadius: 10, elevation: 0, zIndex: 9999 },
   row: { paddingVertical: 10, paddingHorizontal: 14, gap: 10 },
   divider: {},
   text: { fontSize: 13 },
@@ -244,8 +308,6 @@ export const ENTRY_POPOVER_LOOKS: Record<'water' | 'weight' | 'step', EntryPopov
     rightOffset: 24,
     cardHeight: 46,
     disabledCardWidth: 220,
-    fadeInMs: 120,
-    fadeOutMs: 80,
     closeLabel: 'Close action options menu',
     editLabel: 'Edit entry',
     deleteLabel: 'Delete entry',

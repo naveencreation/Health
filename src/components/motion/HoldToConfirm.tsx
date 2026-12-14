@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { Pressable, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
 import Animated, {
+  runOnJS,
   useSharedValue,
   useAnimatedStyle,
   withTiming,
@@ -40,25 +41,16 @@ export const HoldToConfirm = React.memo(function HoldToConfirm({
 }: HoldToConfirmProps) {
   const reduced = useReducedMotionPref();
   const fill = useSharedValue(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const done = useRef(false);
   const onConfirmRef = useRef(onConfirm);
   onConfirmRef.current = onConfirm;
 
-  const clear = useCallback(() => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
-  }, []);
-  useEffect(() => clear, [clear]);
-
   const confirm = useCallback(() => {
-    clear();
+    if (done.current) return;
     done.current = true;
     fireHaptic('heavy');
     onConfirmRef.current();
-  }, [clear]);
+  }, []);
 
   const drain = useCallback(() => {
     fill.value = reduced ? 0 : withTiming(0, { duration: DRAIN_MS, easing: MotionCurves.easeOut });
@@ -67,16 +59,17 @@ export const HoldToConfirm = React.memo(function HoldToConfirm({
   const handleIn = useCallback(() => {
     if (disabled) return;
     done.current = false;
-    fill.value = withTiming(1, { duration: holdMs, easing: Easing.linear });
-    clear();
-    timer.current = setTimeout(confirm, holdMs);
-  }, [clear, confirm, disabled, fill, holdMs]);
+    // Confirm is the end of the fill itself, so the bar is always full when it fires. A release
+    // cancels this animation (finished is false) and nothing confirms.
+    fill.value = withTiming(1, { duration: holdMs, easing: Easing.linear }, finished => {
+      if (finished) runOnJS(confirm)();
+    });
+  }, [confirm, disabled, fill, holdMs]);
 
   const handleOut = useCallback(() => {
-    clear();
     drain();
     done.current = false;
-  }, [clear, drain]);
+  }, [drain]);
 
   const fillStyle = useAnimatedStyle(() => ({
     transform: [{ scaleX: Math.max(0.0001, fill.value) }],

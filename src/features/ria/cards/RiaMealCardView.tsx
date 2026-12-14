@@ -5,9 +5,12 @@
 
 import React, { useState } from 'react';
 import { View, StyleSheet } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { Layout } from '@/theme/motion';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ProfileButton } from '@/components/profile/ProfileUI';
+import { CrossFade } from '@/components/motion';
 import { MealCardData } from '@/services/ai/types/ai.types';
 import {
   BigValue,
@@ -40,6 +43,8 @@ export const RiaMealCardView: React.FC<RiaMealCardViewProps> = ({
   testID = 'ria-meal-card',
 }) => {
   const [shown, setShown] = useState(false);
+  // A card already logged when it mounts (chat history) does not replay the done check
+  const [startedLogged] = useState(data.state === 'logged');
   const meal = slotLabel(data.slot);
   const sum = (k: 'kcal' | 'protein' | 'carbs' | 'fat') =>
     data.items.reduce((s, item) => s + item[k], 0);
@@ -95,37 +100,43 @@ export const RiaMealCardView: React.FC<RiaMealCardViewProps> = ({
         ))}
       </View>
 
-      {logged ? (
-        <DoneBar label={`Added to ${meal}`}>
-          {onUndo && data.undoUntil ? (
-            <UndoCountdown
-              key={data.undoUntil}
-              undoUntil={data.undoUntil}
-              onUndo={onUndo}
-              what={meal}
-            />
-          ) : null}
-        </DoneBar>
-      ) : (
-        <>
-          {data.assumption ? <CardNotice kind="info" text={data.assumption} /> : null}
-          <View style={styles.macroRow}>
-            <MacroBars grams={{ protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') }} />
-          </View>
-          {onConfirm ? (
-            <View style={ui.buttons}>
-              <ProfileButton
-                label={data.duplicateWarning ? 'Log again' : `Log to ${meal}`}
-                variant="primary"
-                onPress={onConfirm}
-                accessibilityLabel={`${data.duplicateWarning ? 'Log again' : 'Log'} to ${meal}, ${fmtInt(kcal)} calories`}
-                style={ui.mainButton}
-              />
-              {onDismiss ? <ProfileButton label="Not now" onPress={onDismiss} /> : null}
-            </View>
-          ) : null}
-        </>
-      )}
+      <Animated.View layout={Layout.reflow()}>
+        <CrossFade transitionKey={logged ? 'logged' : 'proposed'}>
+          {logged ? (
+            <DoneBar label={`Added to ${meal}`} pop={!startedLogged}>
+              {onUndo && data.undoUntil ? (
+                <UndoCountdown
+                  key={data.undoUntil}
+                  undoUntil={data.undoUntil}
+                  onUndo={onUndo}
+                  what={meal}
+                />
+              ) : null}
+            </DoneBar>
+          ) : (
+            <>
+              {data.assumption ? <CardNotice kind="info" text={data.assumption} /> : null}
+              <View style={styles.macroRow}>
+                <MacroBars
+                  grams={{ protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') }}
+                />
+              </View>
+              {onConfirm ? (
+                <View style={ui.buttons}>
+                  <ProfileButton
+                    label={data.duplicateWarning ? 'Log again' : `Log to ${meal}`}
+                    variant="primary"
+                    onPress={onConfirm}
+                    accessibilityLabel={`${data.duplicateWarning ? 'Log again' : 'Log'} to ${meal}, ${fmtInt(kcal)} calories`}
+                    style={ui.mainButton}
+                  />
+                  {onDismiss ? <ProfileButton label="Not now" onPress={onDismiss} /> : null}
+                </View>
+              ) : null}
+            </>
+          )}
+        </CrossFade>
+      </Animated.View>
     </CardShell>
   );
 };

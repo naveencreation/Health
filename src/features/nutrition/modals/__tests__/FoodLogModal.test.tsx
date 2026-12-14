@@ -52,8 +52,14 @@ jest.mock('../../hooks/useNutrition', () => ({
   }),
 }));
 
-const renderModal = (mealType: 'lunch' | 'snacks' = 'lunch') =>
-  render(<FoodLogModal visible mealType={mealType} onClose={jest.fn()} />);
+const renderModal = async (mealType: 'lunch' | 'snacks' = 'lunch') => {
+  const screen = await render(<FoodLogModal visible mealType={mealType} onClose={jest.fn()} />);
+  // The food list mounts once the modal has finished showing (the onShow backstop)
+  await act(async () => {
+    jest.advanceTimersByTime(600);
+  });
+  return screen;
+};
 
 describe('FoodLogModal', () => {
   beforeEach(() => {

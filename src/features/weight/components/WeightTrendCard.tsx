@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, StyleSheet, Pressable, Platform, LayoutChangeEvent } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { View, Text, StyleSheet, Pressable, LayoutChangeEvent } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { Enter, MotionDurations } from '@/theme/motion';
 import Svg, { Path, Circle, Defs, LinearGradient, Stop, Line } from 'react-native-svg';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
@@ -34,6 +35,12 @@ export const WeightTrendCard: React.FC<WeightTrendCardProps> = ({
   defaultChartType = 'line',
 }) => {
   const [chartType, setChartType] = useState<ChartType>(defaultChartType);
+  // The fade-in plays for a toggle the user makes, not on the card's first paint
+  const [toggled, setToggled] = useState(false);
+  const handleChartType = (next: ChartType) => {
+    setToggled(true);
+    setChartType(next);
+  };
   const [canvasWidth, setCanvasWidth] = useState<number>(0);
 
   const unitFactor = kgFactor(unit);
@@ -151,7 +158,11 @@ export const WeightTrendCard: React.FC<WeightTrendCardProps> = ({
       <View style={styles.cardHeader}>
         <Text style={styles.cardTitle}>Weight ({unit})</Text>
 
-        <ChartTypeToggle chartType={chartType} onChange={setChartType} activeColor={activeColor} />
+        <ChartTypeToggle
+          chartType={chartType}
+          onChange={handleChartType}
+          activeColor={activeColor}
+        />
       </View>
 
       <View style={styles.legendRow}>
@@ -209,7 +220,10 @@ export const WeightTrendCard: React.FC<WeightTrendCardProps> = ({
           )}
 
           {chartType === 'bar' ? (
-            <Animated.View entering={FadeIn.duration(180)} style={styles.barColumnsRow}>
+            <Animated.View
+              entering={toggled ? Enter.fade(MotionDurations.micro) : undefined}
+              style={styles.barColumnsRow}
+            >
               {days.map((day, idx) => {
                 const isSelected = idx === selectedIndex;
                 const hasLog = day.displayWeight !== null && day.displayWeight > 0;
@@ -259,7 +273,10 @@ export const WeightTrendCard: React.FC<WeightTrendCardProps> = ({
               })}
             </Animated.View>
           ) : (
-            <Animated.View entering={FadeIn.duration(180)} style={styles.lineContainer}>
+            <Animated.View
+              entering={toggled ? Enter.fade(MotionDurations.micro) : undefined}
+              style={styles.lineContainer}
+            >
               {canvasWidth > 0 && (
                 <Svg width={canvasWidth} height={CHART_HEIGHT} style={StyleSheet.absoluteFill}>
                   {linePath.length > 0 && (

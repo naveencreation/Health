@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
+  runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -54,7 +55,6 @@ export const FirstMealWalkthrough: React.FC<Props> = ({ activeTab, onOpenRia }) 
   const state = loaded && loaded.uid === uid ? loaded.value : null;
   const [leaving, setLeaving] = useState(false);
   const progress = useSharedValue(0);
-  const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -63,7 +63,6 @@ export const FirstMealWalkthrough: React.FC<Props> = ({ activeTab, onOpenRia }) 
     });
     return () => {
       alive = false;
-      if (exitTimer.current) clearTimeout(exitTimer.current);
     };
   }, [uid]);
 
@@ -97,6 +96,11 @@ export const FirstMealWalkthrough: React.FC<Props> = ({ activeTab, onOpenRia }) 
     );
   }, [view, reduceMotion, progress]);
 
+  const finishClose = useCallback(() => {
+    persist('ria_tip');
+    setLeaving(false);
+  }, [persist]);
+
   const closeIntro = useCallback(() => {
     if (leaving) return;
     if (reduceMotion) {
@@ -104,14 +108,17 @@ export const FirstMealWalkthrough: React.FC<Props> = ({ activeTab, onOpenRia }) 
       return;
     }
     setLeaving(true);
+    // The exit ends when the animation does; `leaving` blocks a second close meanwhile
     progress.set(
-      withTiming(0, { duration: MotionDurations.emphasized, easing: MotionCurves.easeIn })
+      withTiming(
+        0,
+        { duration: MotionDurations.emphasized, easing: MotionCurves.easeIn },
+        finished => {
+          if (finished) runOnJS(finishClose)();
+        }
+      )
     );
-    exitTimer.current = setTimeout(() => {
-      persist('ria_tip');
-      setLeaving(false);
-    }, MotionDurations.emphasized);
-  }, [leaving, reduceMotion, persist, progress]);
+  }, [leaving, reduceMotion, persist, progress, finishClose]);
 
   const tryNow = () => {
     persist('ria_tip');

@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, Text, ScrollView, useWindowDimensions } from 'react-native';
+import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { useAuth, useDailyLog, useGoals } from '@/context';
-import { useOverlay } from '@/navigation/OverlayContext';
+import { useOverlayActions } from '@/navigation/OverlayContext';
 import { useSubScreenStack } from '@/navigation/useSubScreenStack';
-import { useScrollRestore } from '@/hooks/useScrollRestore';
-import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
+import { useScrollRestoreProps } from '@/hooks/useScrollRestore';
+import { SlideInSubScreen, DeferUntilOpened } from '@/components/common/SlideInSubScreen';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { SettingsSection, SettingsRow, profileCard } from '@/components/profile/ProfileUI';
 import {
@@ -32,10 +33,7 @@ import { DEFAULT_RIA_TONE } from '@/services/ai/types/ai.types';
 import { kgToDisplay } from '@/utils/units';
 import { fmtInt } from '@/utils/format';
 import { computeBmi, getBmiCategory } from '@/services/domain/bmi';
-import {
-  latestWeighIn,
-  startWeightKg as resolveStartWeightKg,
-} from '@/services/domain/weight';
+import { latestWeighIn, startWeightKg as resolveStartWeightKg } from '@/services/domain/weight';
 
 export type ProfileSubView =
   | 'main'
@@ -74,7 +72,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
   const { width: screenWidth } = useWindowDimensions();
   const { userGoals } = useGoals();
   const { dailyLogs } = useDailyLog();
-  const { openModal } = useOverlay();
+  const { openModal } = useOverlayActions();
   const { currentUser } = useAuth();
   const { isPro, isEarlyAccess } = usePro();
 
@@ -90,7 +88,11 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
     handleOpenSubView('goals');
     onOpenGoalsHandled?.();
   }, [openGoalsOnMount, handleOpenSubView, onOpenGoalsHandled]);
-  const handleScrollEnd = useScrollRestore(scrollRef, initialScrollOffset, onScrollPositionChange);
+  const scrollRestoreProps = useScrollRestoreProps(
+    scrollRef,
+    initialScrollOffset,
+    onScrollPositionChange
+  );
 
   const renderSubScreenContent = (view: SubView) => {
     switch (view) {
@@ -159,11 +161,13 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
   const movingRight = Math.sign(targetKg - startKg) === Math.sign(weightKg - startKg);
   const progress = totalChange > 0 && movingRight ? doneChange / totalChange : 0;
   const hasWeightGoal = userGoals.targetWeightKg > 0;
-  const goalReached = hasWeightGoal && (targetKg < startKg
-    ? weightKg <= targetKg
-    : targetKg > startKg
-      ? weightKg >= targetKg
-      : Math.abs(weightKg - targetKg) < 0.05);
+  const goalReached =
+    hasWeightGoal &&
+    (targetKg < startKg
+      ? weightKg <= targetKg
+      : targetKg > startKg
+        ? weightKg >= targetKg
+        : Math.abs(weightKg - targetKg) < 0.05);
   const weightGoalMessage = !hasWeightGoal
     ? 'Set a weight goal in My goals'
     : goalReached
@@ -207,13 +211,13 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
         style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        onMomentumScrollEnd={handleScrollEnd}
-        onScrollEndDrag={handleScrollEnd}
+        {...scrollRestoreProps}
         {...baseA11y}
       >
         <View style={styles.identity}>
-          <Pressable
-            style={({ pressed }) => [styles.avatarBtn, pressed && styles.pressed]}
+          <PressableScale
+            size="small"
+            style={styles.avatarBtn}
             onPress={() => openModal({ type: 'avatarPicker' })}
             accessibilityRole="button"
             accessibilityLabel="Change avatar"
@@ -222,7 +226,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
             <View style={styles.cameraBadge}>
               <Ionicons name="camera" size={12} color={Colors.textInverse} />
             </View>
-          </Pressable>
+          </PressableScale>
           <View style={styles.flex1}>
             <Text style={styles.name} numberOfLines={1}>
               {name}
@@ -258,8 +262,9 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
           </View>
         </View>
 
-        <Pressable
-          style={({ pressed }) => [profileCard, styles.plan, pressed && styles.pressed]}
+        <PressableScale
+          size="large"
+          style={[profileCard, styles.plan]}
           onPress={() => handleOpenSubView('goals')}
           accessibilityRole="button"
           accessibilityLabel={`Your plan: ${orDash(budget)} kilocalories a day, weight ${fmtW(weightKg)} ${unit}, goal ${fmtW(targetKg)} ${unit}. Open My goals`}
@@ -281,7 +286,6 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
               <View style={[styles.fill, { width: `${Math.round(progress * 100)}%` }]} />
             </View>
             <Text style={[styles.planMeta, styles.mt6]}>{weightGoalMessage}</Text>
-
           </View>
           <View style={styles.statRow}>
             <View style={styles.stat}>
@@ -313,7 +317,7 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
               {bmi ? `BMI ${bmi.toFixed(1)} · ${bmiLabel}` : 'Add your height to see BMI'}
             </Text>
           </View>
-        </Pressable>
+        </PressableScale>
 
         <ProMembershipCard
           onUpgradePress={() => setPaywallVisible(true)}
@@ -378,14 +382,15 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
           />
         </SettingsSection>
 
-        <Pressable
-          style={({ pressed }) => [styles.aboutLink, pressed && styles.pressed]}
+        <PressableScale
+          size="small"
+          style={styles.aboutLink}
           onPress={() => handleOpenSubView('licences')}
           accessibilityRole="button"
           accessibilityLabel="About: exercise art and licences"
         >
           <Text style={styles.aboutText}>About · Exercise art & licences</Text>
-        </Pressable>
+        </PressableScale>
       </ScrollView>
 
       <ProPaywallModal visible={paywallVisible} onClose={() => setPaywallVisible(false)} />
@@ -398,7 +403,9 @@ const ProfileScreenComponent: React.FC<ProfileScreenProps> = ({
           isClosing={subScreens.closing === view}
           onClosed={() => subScreens.handleClosed(view)}
         >
-          {renderSubScreenContent(view)}
+          <DeferUntilOpened fallback={<View style={styles.subShell} />}>
+            {renderSubScreenContent(view)}
+          </DeferUntilOpened>
         </SlideInSubScreen>
       ))}
     </View>
@@ -424,10 +431,16 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
   },
   scroll: { flex: 1 },
+  subShell: { flex: 1, backgroundColor: Colors.background },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 120, gap: 24 },
   flex1: { flex: 1, minWidth: 0 },
-  pressed: { opacity: 0.88 },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4, paddingVertical: 8 },
+  identity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+  },
   avatarBtn: { width: 64, height: 64, borderRadius: 32 },
   cameraBadge: {
     position: 'absolute',

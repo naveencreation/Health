@@ -7,6 +7,7 @@ import { AIService } from '@/services/ai';
 import { DEFAULT_RIA_TONE, type RiaTone } from '@/services/ai/types/ai.types';
 import { BYOKSetupModal } from '@/components/modals/BYOKSetupModal';
 import { GeminiIcon } from '@/components/common/GeminiIcon';
+import { fireHaptic } from '@/components/motion';
 import {
   SubScreenHeader,
   SettingsSection,
@@ -107,6 +108,7 @@ export const RiaCoachScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                   ]}
                   onPress={() => {
                     if (t.id === tone) return;
+                    fireHaptic('selection');
                     updateGoals({ riaTone: t.id });
                     setToneSaved(`Style changed to ${t.title}`);
                     if (toneTimer.current) clearTimeout(toneTimer.current);

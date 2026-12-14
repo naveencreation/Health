@@ -1,14 +1,8 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  Pressable,
-  FlatList,
-  Platform,
-  GestureResponderEvent,
-} from 'react-native';
-import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import { StyleSheet, View, Text, Pressable, Platform, GestureResponderEvent } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { DeferUntilOpened } from '@/components/common/SlideInSubScreen';
+import { Enter, Exit, Layout, MotionDurations } from '@/theme/motion';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { Ionicons } from '@expo/vector-icons';
 import { IconSizes, ActionIcons } from '@/theme/icons';
@@ -170,18 +164,22 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
         </View>
       </View>
 
-      <FlatList
-        style={styles.scrollArea}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: 20 }]}
-        showsVerticalScrollIndicator={false}
-        data={dateGroups}
-        keyExtractor={keyExtractor}
-        renderItem={renderDay}
-        initialNumToRender={4}
-        maxToRenderPerBatch={4}
-        windowSize={7}
-        removeClippedSubviews={Platform.OS === 'android'}
-      />
+      {/* The list mounts once the slide-in has settled */}
+      <DeferUntilOpened fallback={<View style={styles.scrollArea} />}>
+        <Animated.FlatList
+          itemLayoutAnimation={reducedMotion ? undefined : Layout.reflow()}
+          style={styles.scrollArea}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: 20 }]}
+          showsVerticalScrollIndicator={false}
+          data={dateGroups}
+          keyExtractor={keyExtractor}
+          renderItem={renderDay}
+          initialNumToRender={4}
+          maxToRenderPerBatch={4}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
+        />
+      </DeferUntilOpened>
 
       <EntryActionPopover
         look={ENTRY_POPOVER_LOOKS.water}
@@ -199,11 +197,11 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
         onClose={() => setEditingEntry(null)}
       />
 
-      {undoToast && (
-        <View style={[styles.undoToastWrapper, { pointerEvents: 'box-none' as any }]}>
+      <View style={[styles.undoToastWrapper, { pointerEvents: 'box-none' as any }]}>
+        {undoToast && (
           <Animated.View
-            entering={reducedMotion ? undefined : FadeInDown.duration(200)}
-            exiting={reducedMotion ? undefined : FadeOutDown.duration(180)}
+            entering={reducedMotion ? undefined : Enter.rise(MotionDurations.standard)}
+            exiting={reducedMotion ? undefined : Exit.sink(MotionDurations.standard)}
             style={styles.undoToastCard}
           >
             <View style={styles.undoToastInfo}>
@@ -224,8 +222,8 @@ export const WaterIntakeHistoryScreen: React.FC<WaterIntakeHistoryScreenProps> =
               <Text style={styles.undoBtnText}>Undo</Text>
             </Pressable>
           </Animated.View>
-        </View>
-      )}
+        )}
+      </View>
     </View>
   );
 };

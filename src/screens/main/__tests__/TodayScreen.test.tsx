@@ -1,7 +1,10 @@
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, act } from '@testing-library/react-native';
 import { TodayScreen } from '../TodayScreen';
 import type { LoggedMealItem, MealType } from '@/types';
+import { emitBarcodeAdded } from '@/features/nutrition/services/barcodeAddEvents';
+
+const mockRemoveMealItem = jest.fn();
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
@@ -25,7 +28,8 @@ jest.mock('@/features/nutrition', () => ({
 
 const mockOpenModal = jest.fn();
 jest.mock('@/navigation/OverlayContext', () => ({
-  useOverlay: () => ({ openModal: mockOpenModal }),
+  useOverlayActions: () => ({ openModal: mockOpenModal }),
+  useOptionalOverlayState: () => null,
 }));
 
 const meal = (id: string, name: string, mealType: MealType, calories: number): LoggedMealItem => ({
@@ -61,7 +65,7 @@ jest.mock('@/features/nutrition/hooks/useNutrition', () => ({
 jest.mock('@/context', () => ({
   useDailyLog: () => ({
     selectedDate: '2026-11-09',
-    removeMealItem: jest.fn(),
+    removeMealItem: (...args: unknown[]) => mockRemoveMealItem(...args),
     updateMealQuantity: jest.fn(),
   }),
   useGoals: () => ({ userGoals: { dailyCalorieBudget: 2000 }, updateGoals: jest.fn() }),
@@ -131,5 +135,26 @@ describe('TodayScreen', () => {
     expect(mockOpenModal).toHaveBeenCalledWith({ type: 'weightTracker' });
     expect(mockOpenModal).toHaveBeenCalledWith({ type: 'bmi' });
     expect(mockOpenModal).toHaveBeenCalledWith({ type: 'stepTracker' });
+  });
+
+  it('offers an undo for a barcode add and removes that item', async () => {
+    jest.useFakeTimers();
+    const screen = await render(<TodayScreen />);
+    expect(screen.queryByTestId('today-added-toast')).toBeNull();
+
+    await act(async () => {
+      emitBarcodeAdded(meal('scan-1', 'Oat bar', 'snacks', 180));
+    });
+    // The toast waits for the scanner to finish sliding away
+    expect(screen.queryByTestId('today-added-toast')).toBeNull();
+    await act(async () => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(screen.getByText('Added Oat bar to Snacks')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Undo'));
+    expect(mockRemoveMealItem).toHaveBeenCalledWith('scan-1');
+    expect(screen.queryByTestId('today-added-toast')).toBeNull();
+    jest.useRealTimers();
   });
 });

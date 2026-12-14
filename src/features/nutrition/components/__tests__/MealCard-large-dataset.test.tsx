@@ -6,19 +6,19 @@ jest.mock('react-native-reanimated', () => {
   const ReactNative = require('react-native');
   return {
     __esModule: true,
-    default: { View: ReactNative.View },
+    useReducedMotion: () => false,
+    default: { View: ReactNative.View, createAnimatedComponent: (c: unknown) => c },
     useSharedValue: (value: number) => ({ value }),
     useAnimatedStyle: (factory: () => unknown) => factory(),
     withTiming: (value: number) => value,
+    withSequence: (...values: number[]) => values[0],
     interpolate: (_value: number, _input: number[], output: number[]) => output[1],
   };
 });
 
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
-jest.mock('@/components/common/AnimatedProgressBar', () => ({
-  AnimatedProgressBar: 'AnimatedProgressBar',
-}));
+jest.mock('@/components/motion/ProgressRing', () => ({ ProgressFill: 'ProgressFill' }));
 
 import { MealCard } from '../MealCard';
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
@@ -11,6 +11,7 @@ import Animated, {
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { NumberRoll } from '@/components/motion/NumberRoll';
 import { haptics } from '@/utils/haptics';
 import { buildPlanLedger, formatSignedKcal, LedgerRow } from '../services/planLedger';
 import type { CalculatedHealthPlan, Pace } from '@/services/domain/plan';
@@ -29,8 +30,7 @@ const ROW_TIMES = [600, 1200, 1800];
 const TOTAL_TIME = 2400;
 const END_TIME = 4000;
 const REDUCED_END_TIME = 1500;
-const COUNT_MS = 600;
-const COUNT_STEPS = 20;
+const formatKcal = (n: number) => n.toLocaleString('en-US');
 
 const LedgerRowView: React.FC<{
   row: LedgerRow;
@@ -91,11 +91,10 @@ export const BuildingPlanScreen: React.FC<BuildingPlanScreenProps> = ({
   );
   const [shown, setShown] = useState(reduceMotion ? 3 : 0);
   const [totalShown, setTotalShown] = useState(!!reduceMotion);
-  const [count, setCount] = useState(reduceMotion ? ledger.total : 0);
   const [done, setDone] = useState(false);
 
   const progress = useSharedValue(reduceMotion ? 1 : 0);
-  const progressStyle = useAnimatedStyle(() => ({ width: `${progress.get() * 100}%` }));
+  const progressStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: progress.get() }] }));
   const totalOpacity = useSharedValue(reduceMotion ? 1 : 0);
   const totalStyle = useAnimatedStyle(() => ({ opacity: totalOpacity.get() }));
 
@@ -114,15 +113,19 @@ export const BuildingPlanScreen: React.FC<BuildingPlanScreenProps> = ({
   }, [totalShown, reduceMotion, totalOpacity]);
 
   const total = ledger.total;
+  // The parent passes a new onComplete on every render; the timeline must not restart for it
+  const onCompleteRef = useRef(onComplete);
+  useLayoutEffect(() => {
+    onCompleteRef.current = onComplete;
+  });
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
-    let interval: ReturnType<typeof setInterval> | undefined;
     const at = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
 
     if (reduceMotion) {
       at(REDUCED_END_TIME, () => {
         setDone(true);
-        onComplete();
+        onCompleteRef.current();
       });
     } else {
       ROW_TIMES.forEach((ms, i) =>
@@ -135,21 +138,14 @@ export const BuildingPlanScreen: React.FC<BuildingPlanScreenProps> = ({
         setTotalShown(true);
         setDone(true);
         haptics.selection();
-        let step = 0;
-        interval = setInterval(() => {
-          step += 1;
-          setCount(Math.round((total * step) / COUNT_STEPS));
-          if (step >= COUNT_STEPS) clearInterval(interval);
-        }, COUNT_MS / COUNT_STEPS);
       });
-      at(END_TIME, onComplete);
+      at(END_TIME, () => onCompleteRef.current());
     }
 
     return () => {
       timers.forEach(clearTimeout);
-      if (interval) clearInterval(interval);
     };
-  }, [onComplete, reduceMotion, total]);
+  }, [reduceMotion]);
 
   const trimmed = name?.trim();
   const suffix = trimmed ? `, ${trimmed}` : '';
@@ -194,7 +190,12 @@ export const BuildingPlanScreen: React.FC<BuildingPlanScreenProps> = ({
             <Text style={styles.rowSub}>{ledger.totalSub}</Text>
           </View>
           <View style={styles.totalRight}>
-            <Text style={styles.totalNumber}>{count.toLocaleString('en-US')}</Text>
+            {/* Rolls on the UI thread from 0 to the total when the total is revealed */}
+            <NumberRoll
+              value={totalShown ? total : 0}
+              format={formatKcal}
+              style={styles.totalNumber}
+            />
             <Text style={styles.totalUnit}>kcal</Text>
           </View>
         </Animated.View>
@@ -316,7 +317,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.borderLight,
     overflow: 'hidden',
   },
-  fill: { height: 4, borderRadius: 2, backgroundColor: Colors.primary },
+  fill: {
+    width: '100%',
+    height: 4,
+    backgroundColor: Colors.primary,
+    transformOrigin: 'left center',
+  },
   footerText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13.5,

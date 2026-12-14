@@ -7,6 +7,7 @@ import {
   GestureResponderEvent,
   AccessibilityInfo,
   findNodeHandle,
+  LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -14,9 +15,11 @@ import Animated, {
   withTiming,
   interpolate,
   Extrapolation,
+  runOnJS,
 } from 'react-native-reanimated';
 import { MotionDurations, MotionCurves } from '@/theme/motion';
 import { useBackHandler } from '@/navigation/OverlayContext';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
 import { Fonts } from '@/theme/typography';
@@ -71,6 +74,95 @@ export interface DateStripViewProps {
   style?: import('react-native').StyleProp<import('react-native').ViewStyle>;
 }
 
+interface MonthDayCellProps {
+  dateStr: string;
+  dayNum: number;
+  label: string;
+  isSelected: boolean;
+  isToday: boolean;
+  isCurrentMonth: boolean;
+  disabled: boolean;
+  focusable: boolean;
+  /** 0 to 1; 0 draws no ring */
+  progress: number;
+  trackColor: string;
+  progressColor: string;
+  onPressDate: (dateStr: string) => void;
+}
+
+const RING_CIRCUMFERENCE = 2 * Math.PI * 19.5;
+
+/** One day of the month grid. Every prop is a primitive, so only the cells that changed re-render. */
+const MonthDayCell = React.memo(function MonthDayCell({
+  dateStr,
+  dayNum,
+  label,
+  isSelected,
+  isToday,
+  isCurrentMonth,
+  disabled,
+  focusable,
+  progress,
+  trackColor,
+  progressColor,
+  onPressDate,
+}: MonthDayCellProps) {
+  return (
+    <View style={styles.modalDaySlot}>
+      <Pressable
+        style={[
+          styles.modalDayCell,
+          isSelected && styles.modalDayCellSelected,
+          !isCurrentMonth && styles.modalAdjacentDay,
+          disabled && styles.modalDayCellFuture,
+        ]}
+        disabled={disabled}
+        focusable={focusable}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled, selected: isSelected }}
+        onPress={() => onPressDate(dateStr)}
+      >
+        {!disabled && progress > 0 && (
+          <Svg width={42} height={42} style={styles.modalProgressRing} pointerEvents="none">
+            <Circle
+              cx={21}
+              cy={21}
+              r={19.5}
+              fill="none"
+              stroke={isSelected ? 'rgba(255,255,255,0.25)' : trackColor}
+              strokeWidth={2.5}
+            />
+            <Circle
+              cx={21}
+              cy={21}
+              r={19.5}
+              fill="none"
+              stroke={isSelected ? Colors.onPrimary : progressColor}
+              strokeWidth={2.5}
+              strokeLinecap="round"
+              strokeDasharray={`${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`}
+              strokeDashoffset={RING_CIRCUMFERENCE * (1 - progress)}
+              transform="rotate(-90 21 21)"
+            />
+          </Svg>
+        )}
+        <Text
+          style={[
+            styles.modalDayText,
+            isSelected && styles.modalDayTextSelected,
+            isToday && !isSelected && styles.modalDayTextToday,
+            disabled && styles.modalDayTextFuture,
+          ]}
+        >
+          {dayNum}
+        </Text>
+        {isToday && !isSelected && <View style={styles.modalTodayDot} />}
+      </Pressable>
+    </View>
+  );
+});
+
 export const DateStripView: React.FC<DateStripViewProps> = ({
   weekDays,
   selectedDate,
@@ -93,23 +185,65 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
   style,
 }) => {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(true);
+  const reducedMotion = useReducedMotionPref();
   const selectorRef = useRef<View>(null);
-  const [weekHeight, setWeekHeight] = useState(76);
-  const [monthHeight, setMonthHeight] = useState(330);
+  // The month grid (up to 42 cells) is built the first time the calendar opens, not before
+  const [hasOpened, setHasOpened] = useState(false);
+  const hasOpenedRef = useRef(false);
+  // A day picked in the calendar: highlighted at once, committed once the calendar has folded away
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  // What to run once the calendar has folded away: select the picked day, or jump to today
+  const pendingRef = useRef<(() => void) | null>(null);
+  const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Heights live in shared values, so a month that needs 5 rows instead of 6 animates instead of snapping
+  const weekHeight = useSharedValue(76);
+  const monthHeight = useSharedValue(330);
   const expansion = useSharedValue(0);
+
+  const commitPickedDate = useCallback(() => {
+    if (pendingTimer.current) {
+      clearTimeout(pendingTimer.current);
+      pendingTimer.current = null;
+    }
+    const pending = pendingRef.current;
+    if (pending === null) return;
+    pendingRef.current = null;
+    setPickedDate(null);
+    pending();
+  }, []);
+  const onCollapsed = useCallback(() => {
+    // Only a collapse that ended closed commits; a re-open in the meantime keeps the pick pending
+    if (!isCalendarOpenRef.current) commitPickedDate();
+  }, [commitPickedDate]);
+  const isCalendarOpenRef = useRef(false);
   useEffect(() => {
-    expansion.value = reducedMotion
-      ? isCalendarOpen
-        ? 1
-        : 0
-      : withTiming(isCalendarOpen ? 1 : 0, {
-          duration: MotionDurations.screen,
-          easing: MotionCurves.easeOut,
-        });
-  }, [isCalendarOpen, reducedMotion, expansion]);
+    isCalendarOpenRef.current = isCalendarOpen;
+  }, [isCalendarOpen]);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      expansion.value = isCalendarOpen ? 1 : 0;
+      if (!isCalendarOpen) commitPickedDate();
+      return;
+    }
+    expansion.value = withTiming(
+      isCalendarOpen ? 1 : 0,
+      { duration: MotionDurations.screen, easing: MotionCurves.easeOut },
+      finished => {
+        if (finished && !isCalendarOpen) runOnJS(onCollapsed)();
+      }
+    );
+    if (!isCalendarOpen && pendingRef.current !== null) {
+      // Backstop if the completion callback never reaches JS
+      pendingTimer.current = setTimeout(commitPickedDate, MotionDurations.screen + 120);
+      return () => {
+        if (pendingTimer.current) clearTimeout(pendingTimer.current);
+      };
+    }
+  }, [isCalendarOpen, reducedMotion, expansion, commitPickedDate, onCollapsed]);
+
   const expansionStyle = useAnimatedStyle(() => ({
-    height: weekHeight + (monthHeight - weekHeight) * expansion.value,
+    height: weekHeight.value + (monthHeight.value - weekHeight.value) * expansion.value,
   }));
   const weekStyle = useAnimatedStyle(() => ({
     opacity: interpolate(expansion.value, [0, 0.4], [1, 0], Extrapolation.CLAMP),
@@ -118,23 +252,23 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
     opacity: interpolate(expansion.value, [0.4, 1], [0, 1], Extrapolation.CLAMP),
   }));
 
-  useEffect(() => {
-    let mounted = true;
-    let changed = false;
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
-      changed = true;
-      setReducedMotion(value);
-    });
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(value => {
-        if (mounted && !changed) setReducedMotion(value);
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
-  }, []);
+  const onWeekLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      weekHeight.value = event.nativeEvent.layout.height;
+    },
+    [weekHeight]
+  );
+  const onMonthLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      // Before the grid exists the layer is nearly empty: keep the estimate until it is built
+      if (!hasOpenedRef.current) return;
+      const next = event.nativeEvent.layout.height;
+      monthHeight.value = reducedMotion
+        ? next
+        : withTiming(next, { duration: MotionDurations.standard, easing: MotionCurves.easeInOut });
+    },
+    [monthHeight, reducedMotion]
+  );
 
   const dismissCalendar = useCallback(() => {
     setIsCalendarOpen(false);
@@ -188,8 +322,19 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
     const d = parseDateString(selectedDate);
     setCalendarYear(d.getFullYear());
     setCalendarMonth(d.getMonth());
+    hasOpenedRef.current = true;
+    setHasOpened(true);
     setIsCalendarOpen(true);
   }, [isCalendarOpen, selectedDate, dismissCalendar]);
+
+  const handlePickDate = useCallback(
+    (dateStr: string) => {
+      pendingRef.current = () => onSelectDate(dateStr);
+      setPickedDate(dateStr);
+      dismissCalendar();
+    },
+    [dismissCalendar, onSelectDate]
+  );
 
   const todayDate = useMemo(() => parseDateString(todayStr), [todayStr]);
   const canGoNextMonth = useMemo(() => {
@@ -222,7 +367,9 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
     }
   }, [canGoNextMonth, calendarMonth, calendarYear]);
 
+  const highlightedDate = pickedDate ?? selectedDate;
   const monthGrid = useMemo(() => {
+    if (!hasOpened) return [];
     const firstWeekday = new Date(calendarYear, calendarMonth, 1).getDay();
     const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
     const allCells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
@@ -237,21 +384,33 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
       const date = new Date(calendarYear, calendarMonth, index - firstWeekday + 1);
       const dateStr = dateKey(date.getFullYear(), date.getMonth(), date.getDate());
       const info = getDayInfo(dateStr);
+      const isToday = dateStr === todayStr;
+      const isFuture = dateStr > todayStr;
+      const isBeforeHistory = dateStr.slice(0, 7) < earliestMonth;
+      const disabled = isFuture || isBeforeHistory;
+      const label = `${date.getDate()} ${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}${isToday ? ', today' : ''}${isFuture ? ', future date' : ''}${isBeforeHistory ? ', before available history' : ''}${!disabled ? `, ${describeProgress(info.progress)}` : ''}${info.hasActivity && activityLabel ? `, ${activityLabel}` : ''}`;
       return {
         dayNum: date.getDate(),
         dateStr,
-        month: date.getMonth(),
-        year: date.getFullYear(),
+        label,
         isCurrentMonth: date.getMonth() === calendarMonth,
-        isToday: dateStr === todayStr,
-        isSelected: dateStr === selectedDate,
-        isFuture: dateStr > todayStr,
-        isBeforeHistory: dateStr.slice(0, 7) < earliestMonth,
-        hasActivity: info.hasActivity,
+        isToday,
+        isSelected: dateStr === highlightedDate,
+        disabled,
         progress: info.progress,
       };
     });
-  }, [calendarYear, calendarMonth, todayStr, selectedDate, earliestMonth, getDayInfo]);
+  }, [
+    hasOpened,
+    calendarYear,
+    calendarMonth,
+    todayStr,
+    highlightedDate,
+    earliestMonth,
+    getDayInfo,
+    describeProgress,
+    activityLabel,
+  ]);
 
   return (
     <View style={[styles.container, style]}>
@@ -290,8 +449,13 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
             <Pressable
               style={({ pressed }) => [styles.todayPill, pressed ? styles.btnPressed : null]}
               onPress={() => {
-                onJumpToToday();
-                if (isCalendarOpen) dismissCalendar();
+                if (isCalendarOpen) {
+                  // Today re-renders for the new date: wait until the calendar has folded away
+                  pendingRef.current = onJumpToToday;
+                  dismissCalendar();
+                } else {
+                  onJumpToToday();
+                }
               }}
               accessibilityRole="button"
               accessibilityLabel="Return to today"
@@ -371,7 +535,7 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
           accessibilityElementsHidden={isCalendarOpen}
           importantForAccessibility={isCalendarOpen ? 'no-hide-descendants' : 'auto'}
           aria-hidden={isCalendarOpen}
-          onLayout={event => setWeekHeight(event.nativeEvent.layout.height)}
+          onLayout={onWeekLayout}
         >
           <View style={styles.stripRow} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
             {weekDays.map(item => {
@@ -505,83 +669,39 @@ export const DateStripView: React.FC<DateStripViewProps> = ({
           accessibilityElementsHidden={!isCalendarOpen}
           importantForAccessibility={!isCalendarOpen ? 'no-hide-descendants' : 'auto'}
           aria-hidden={!isCalendarOpen}
-          onLayout={event => setMonthHeight(event.nativeEvent.layout.height)}
+          onLayout={onMonthLayout}
         >
-          <View style={styles.modalWeekdaysRow}>
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((initial, index) => (
-              <Text key={index} style={styles.modalWeekdayText}>
-                {initial}
-              </Text>
-            ))}
-          </View>
+          {hasOpened ? (
+            <>
+              <View style={styles.modalWeekdaysRow}>
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((initial, index) => (
+                  <Text key={index} style={styles.modalWeekdayText}>
+                    {initial}
+                  </Text>
+                ))}
+              </View>
 
-          <View style={styles.modalGrid}>
-            {monthGrid.map(cell => {
-              const disabled = cell.isFuture || cell.isBeforeHistory;
-              return (
-                <View key={cell.dateStr} style={styles.modalDaySlot}>
-                  <Pressable
-                    style={[
-                      styles.modalDayCell,
-                      cell.isSelected && styles.modalDayCellSelected,
-                      !cell.isCurrentMonth && styles.modalAdjacentDay,
-                      disabled && styles.modalDayCellFuture,
-                    ]}
-                    disabled={disabled}
-                    focusable={isCalendarOpen && !disabled}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${cell.dayNum} ${MONTH_NAMES[cell.month]} ${cell.year}${cell.isToday ? ', today' : ''}${cell.isFuture ? ', future date' : ''}${cell.isBeforeHistory ? ', before available history' : ''}${!disabled ? `, ${describeProgress(cell.progress)}` : ''}${cell.hasActivity && activityLabel ? `, ${activityLabel}` : ''}`}
-                    accessibilityState={{ disabled, selected: cell.isSelected }}
-                    onPress={() => {
-                      onSelectDate(cell.dateStr);
-                      dismissCalendar();
-                    }}
-                  >
-                    {!disabled && cell.progress > 0 && (
-                      <Svg
-                        width={42}
-                        height={42}
-                        style={styles.modalProgressRing}
-                        pointerEvents="none"
-                      >
-                        <Circle
-                          cx={21}
-                          cy={21}
-                          r={19.5}
-                          fill="none"
-                          stroke={cell.isSelected ? 'rgba(255,255,255,0.25)' : trackColor}
-                          strokeWidth={2.5}
-                        />
-                        <Circle
-                          cx={21}
-                          cy={21}
-                          r={19.5}
-                          fill="none"
-                          stroke={cell.isSelected ? Colors.onPrimary : progressColor}
-                          strokeWidth={2.5}
-                          strokeLinecap="round"
-                          strokeDasharray={`${2 * Math.PI * 19.5} ${2 * Math.PI * 19.5}`}
-                          strokeDashoffset={2 * Math.PI * 19.5 * (1 - cell.progress)}
-                          transform="rotate(-90 21 21)"
-                        />
-                      </Svg>
-                    )}
-                    <Text
-                      style={[
-                        styles.modalDayText,
-                        cell.isSelected && styles.modalDayTextSelected,
-                        cell.isToday && !cell.isSelected && styles.modalDayTextToday,
-                        disabled && styles.modalDayTextFuture,
-                      ]}
-                    >
-                      {cell.dayNum}
-                    </Text>
-                    {cell.isToday && !cell.isSelected && <View style={styles.modalTodayDot} />}
-                  </Pressable>
-                </View>
-              );
-            })}
-          </View>
+              <View style={styles.modalGrid}>
+                {monthGrid.map(cell => (
+                  <MonthDayCell
+                    key={cell.dateStr}
+                    dateStr={cell.dateStr}
+                    dayNum={cell.dayNum}
+                    label={cell.label}
+                    isSelected={cell.isSelected}
+                    isToday={cell.isToday}
+                    isCurrentMonth={cell.isCurrentMonth}
+                    disabled={cell.disabled}
+                    focusable={isCalendarOpen && !cell.disabled}
+                    progress={cell.progress}
+                    trackColor={trackColor}
+                    progressColor={progressColor}
+                    onPressDate={handlePickDate}
+                  />
+                ))}
+              </View>
+            </>
+          ) : null}
           <Text style={styles.calendarLegend}>{legend}</Text>
         </Animated.View>
       </Animated.View>

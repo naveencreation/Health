@@ -7,7 +7,7 @@ import { render, fireEvent, act } from '@testing-library/react-native';
 import { BodyDetail } from '../BodyDetail';
 import { useDailyLog, useGoals } from '@/context';
 import { usePro } from '@/features/subscription/hooks/usePro';
-import { useOptionalOverlay } from '@/navigation/OverlayContext';
+import { useOptionalOverlayActions } from '@/navigation/OverlayContext';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 40, bottom: 20, left: 0, right: 0 }),
@@ -28,7 +28,7 @@ jest.mock('@/context', () => ({ useDailyLog: jest.fn(), useGoals: jest.fn() }));
 jest.mock('@/features/subscription/hooks/usePro', () => ({ usePro: jest.fn() }));
 jest.mock('@/navigation/OverlayContext', () => ({
   ...jest.requireActual('@/navigation/OverlayContext'),
-  useOptionalOverlay: jest.fn(),
+  useOptionalOverlayActions: jest.fn(),
 }));
 
 const TODAY = '2026-11-18'; // Wednesday; the week is Mon 16 - Sun 22
@@ -73,7 +73,7 @@ describe('BodyDetail', () => {
     (useGoals as jest.Mock).mockReturnValue({ userGoals: mockUserGoals });
     setLogs(twoWeighIns);
     (usePro as jest.Mock).mockReturnValue({ isPro: true, activePlanId: 'pro_annual' });
-    (useOptionalOverlay as jest.Mock).mockReturnValue(null);
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue(null);
   });
 
   it('prints the header, the latest reading and the count', async () => {
@@ -125,7 +125,7 @@ describe('BodyDetail', () => {
 
   it('shows the empty message and opens the weigh-in tracker when nothing was recorded', async () => {
     const openModal = jest.fn();
-    (useOptionalOverlay as jest.Mock).mockReturnValue({ openModal });
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue({ openModal });
     setLogs({});
     const screen = await renderPage();
     expect(screen.getByText('No weigh-ins yet.')).toBeTruthy();
@@ -145,7 +145,7 @@ describe('BodyDetail', () => {
 
   it('opens the tracker, goals and BMI overlays from their buttons', async () => {
     const openModal = jest.fn();
-    (useOptionalOverlay as jest.Mock).mockReturnValue({ openModal });
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue({ openModal });
     const screen = await renderPage();
     await fireEvent.press(screen.getByLabelText('Log a new weigh-in'));
     expect(openModal).toHaveBeenLastCalledWith({ type: 'weightTracker' });
@@ -157,7 +157,7 @@ describe('BodyDetail', () => {
 
   it('hides the BMI value without a height and offers to add one', async () => {
     const openModal = jest.fn();
-    (useOptionalOverlay as jest.Mock).mockReturnValue({ openModal });
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue({ openModal });
     (useGoals as jest.Mock).mockReturnValue({
       userGoals: { ...mockUserGoals, heightCm: undefined },
     });
@@ -202,14 +202,9 @@ describe('BodyDetail', () => {
     expect(screen.getByTestId('detail-period-label').props.children).toBe('This week');
   });
 
-  it('opens the coach through the callback and hides the card button without one', async () => {
-    const onOpenCoach = jest.fn();
-    const screen = await renderPage({ onOpenCoach });
-    expect(screen.getByText('Your body reflection')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Reflect with Nomzo'));
-    expect(onOpenCoach).toHaveBeenCalledTimes(1);
-    screen.unmount();
-    const bare = await renderPage();
-    expect(bare.queryByLabelText('Reflect with Nomzo')).toBeNull();
+  it('has no Nomzo card', async () => {
+    const screen = await renderPage();
+    expect(screen.queryByText('A moment with Nomzo')).toBeNull();
+    expect(screen.queryByLabelText('Reflect with Nomzo')).toBeNull();
   });
 });

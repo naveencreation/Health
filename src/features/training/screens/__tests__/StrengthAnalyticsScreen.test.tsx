@@ -146,6 +146,10 @@ describe('StrengthAnalyticsScreen', () => {
 
     expect(getByTestId('strength-analytics-screen')).toBeTruthy();
     expect(getByText('Total sessions')).toBeTruthy();
+    // Charts draw once they know their width
+    await fireEvent(getByTestId('strength-frequency-chart'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 120 } },
+    });
     expect(getAllByText('3').length).toBeGreaterThan(0);
     expect(getByText('Volume, last 3 months')).toBeTruthy();
     expect(getByText('Sessions per week')).toBeTruthy();

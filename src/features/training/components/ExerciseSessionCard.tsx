@@ -9,6 +9,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
+import { Layout } from '@/theme/motion';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { BottomSheet } from '@/components/common/BottomSheet';
@@ -96,23 +98,17 @@ export interface ExerciseSessionCardProps {
 
 interface SetSlotProps {
   setId: string;
-  onSetRowLayout?: (setId: string, y: number) => void;
-  listYRef: React.MutableRefObject<number>;
+  onRowLayout?: (setId: string, y: number) => void;
   children: React.ReactNode;
 }
 
-/** Reports a set row's y without creating a new lambda per row on every render. */
-const SetSlot = React.memo(function SetSlot({
-  setId,
-  onSetRowLayout,
-  listYRef,
-  children,
-}: SetSlotProps) {
+/** Reports a set row's y (within the set list) without a new lambda per row on every render. */
+const SetSlot = React.memo(function SetSlot({ setId, onRowLayout, children }: SetSlotProps) {
   const handleLayout = useCallback(
-    (e: LayoutChangeEvent) => onSetRowLayout?.(setId, listYRef.current + e.nativeEvent.layout.y),
-    [listYRef, onSetRowLayout, setId]
+    (e: LayoutChangeEvent) => onRowLayout?.(setId, e.nativeEvent.layout.y),
+    [onRowLayout, setId]
   );
-  return <View onLayout={onSetRowLayout ? handleLayout : undefined}>{children}</View>;
+  return <View onLayout={onRowLayout ? handleLayout : undefined}>{children}</View>;
 });
 
 function ExerciseSessionCardImpl({
@@ -165,6 +161,8 @@ function ExerciseSessionCardImpl({
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const listYRef = useRef(0);
+  const setCardYRef = useRef(0);
+  const rowYRef = useRef<Record<string, number>>({});
 
   // Exercise note: local state, saved on blur or after a pause in typing, not per keystroke.
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -314,6 +312,24 @@ function ExerciseSessionCardImpl({
     unitRef.current = weightUnit;
     patchRef.current = onPatchSets;
   });
+  // Rows report their y relative to this card: set card offset + list offset + row y. The set card
+  // moves when the rest dock mounts above it, which does not re-lay-out the rows themselves, so
+  // every row is re-reported whenever the card or the list moves.
+  const handleRowLayout = useCallback(
+    (setId: string, y: number) => {
+      rowYRef.current[setId] = y;
+      onSetRowLayout?.(setId, setCardYRef.current + listYRef.current + y);
+    },
+    [onSetRowLayout]
+  );
+  const reportAllRows = useCallback(() => {
+    if (!onSetRowLayout) return;
+    for (const st of setsRef.current) {
+      const y = rowYRef.current[st.id];
+      if (y != null) onSetRowLayout(st.id, setCardYRef.current + listYRef.current + y);
+    }
+  }, [onSetRowLayout]);
+
   const handleStep = useCallback(
     (setId: string, cell: 'primary' | 'secondary', dir: 1 | -1): boolean => {
       const fields = fieldsFor(typeRef.current);
@@ -444,7 +460,15 @@ function ExerciseSessionCardImpl({
 
       {restSlot}
 
-      <View style={styles.setCard} testID="set-table">
+      <Animated.View
+        style={styles.setCard}
+        layout={Layout.reflow()}
+        onLayout={e => {
+          setCardYRef.current = e.nativeEvent.layout.y;
+          reportAllRows();
+        }}
+        testID="set-table"
+      >
         {showColumnHeader ? (
           <View style={styles.colHeaderRow}>
             <Text style={[styles.colHeader, styles.colBadge]}>#</Text>
@@ -468,10 +492,15 @@ function ExerciseSessionCardImpl({
           style={styles.setsList}
           onLayout={e => {
             listYRef.current = e.nativeEvent.layout.y;
+            reportAllRows();
           }}
         >
           {exercise.sets.map((s, idx) => (
-            <SetSlot key={s.id} setId={s.id} onSetRowLayout={onSetRowLayout} listYRef={listYRef}>
+            <SetSlot
+              key={s.id}
+              setId={s.id}
+              onRowLayout={onSetRowLayout ? handleRowLayout : undefined}
+            >
               <SetRow
                 index={idx}
                 set={s}
@@ -525,7 +554,7 @@ function ExerciseSessionCardImpl({
             </PressableScale>
           ) : null}
         </View>
-      </View>
+      </Animated.View>
 
       <ExerciseActionsSheet
         visible={menuOpen}

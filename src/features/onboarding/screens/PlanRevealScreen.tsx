@@ -19,6 +19,17 @@ import {
   planGoalLine,
 } from '../services/onboardingCopy';
 
+/**
+ * The hero calories. The Building plan screen just counted this total up, so it appears at its
+ * final value rather than counting a second time. Kept local so the Text can carry
+ * maxFontSizeMultiplier.
+ */
+const HeroKcal: React.FC<{ value: number }> = ({ value }) => (
+  <Text style={styles.heroNumber} maxFontSizeMultiplier={1.2} testID="plan-hero-kcal">
+    {Math.round(value).toLocaleString('en-US')}
+  </Text>
+);
+
 interface PlanRevealScreenProps {
   plan: CalculatedHealthPlan;
   name?: string;
@@ -115,9 +126,7 @@ export const PlanRevealScreen: React.FC<PlanRevealScreenProps> = ({
               {framing.heroLabel}
             </Text>
             <View style={styles.heroRow}>
-              <Text style={styles.heroNumber} maxFontSizeMultiplier={1.2}>
-                {kcal}
-              </Text>
+              <HeroKcal value={plan.dailyCalorieBudget} />
               <Text style={styles.heroUnit} maxFontSizeMultiplier={1.3}>
                 {framing.kcalUnit}
               </Text>

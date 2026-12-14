@@ -15,7 +15,43 @@ jest.mock('expo-haptics', () => ({
   ImpactFeedbackStyle: { Light: 'light' },
 }));
 
+const mockFireHaptic = jest.fn();
+jest.mock('@/components/motion/haptic', () => ({
+  fireHaptic: (...args: unknown[]) => mockFireHaptic(...args),
+}));
+
 describe('HealthConnectSyncCard', () => {
+  beforeEach(() => mockFireHaptic.mockClear());
+
+  test('fires success when a sync finishes and warning when it fails', async () => {
+    const screen = await render(
+      <HealthConnectSyncCard isConnected loading onConnect={jest.fn()} />
+    );
+    expect(mockFireHaptic).not.toHaveBeenCalled();
+
+    await screen.rerender(
+      <HealthConnectSyncCard
+        isConnected
+        loading={false}
+        syncedCount={500}
+        feedbackMessage="✓ Synced 500 steps"
+        onConnect={jest.fn()}
+      />
+    );
+    expect(mockFireHaptic).toHaveBeenCalledWith('success');
+
+    await screen.rerender(<HealthConnectSyncCard isConnected loading onConnect={jest.fn()} />);
+    await screen.rerender(
+      <HealthConnectSyncCard
+        isConnected
+        loading={false}
+        feedbackMessage="Sync failed"
+        onConnect={jest.fn()}
+      />
+    );
+    expect(mockFireHaptic).toHaveBeenLastCalledWith('warning');
+  });
+
   test('renders 1-tap setup card when disconnected', async () => {
     const mockConnect = jest.fn();
     const { getByText, getByLabelText } = await render(

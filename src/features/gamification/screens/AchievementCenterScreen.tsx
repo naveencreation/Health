@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { Enter } from '@/theme/motion';
+import { useAfterTransition } from '@/components/common/SlideInSubScreen';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { useAuth, useDailyLog, useGoals } from '@/context';
@@ -12,7 +17,7 @@ import {
 } from '../engine/AchievementEvaluator';
 import { BadgeCategory } from '../engine/achievementRules';
 import { useOptionalTraining } from '@/features/training/hooks/useTraining';
-import { haptics } from '@/utils/haptics';
+import { fireHaptic } from '@/components/motion/haptic';
 import {
   SubScreenHeader,
   ProfileButton,
@@ -48,6 +53,16 @@ export const AchievementCenterScreen: React.FC<AchievementCenterScreenProps> = (
   const [celebrationAchievement, setCelebrationAchievement] = useState<EvaluatedAchievement | null>(
     null
   );
+  // A badge unlocked by this check celebrates once the screen has finished sliding in
+  const [pendingCelebration, setPendingCelebration] = useState<EvaluatedAchievement | null>(null);
+  const opened = useAfterTransition();
+  const reducedMotion = useReducedMotionPref();
+  useEffect(() => {
+    if (opened && pendingCelebration) {
+      setCelebrationAchievement(pendingCelebration);
+      setPendingCelebration(null);
+    }
+  }, [opened, pendingCelebration]);
 
   useEffect(() => {
     let isMounted = true;
@@ -69,7 +84,7 @@ export const AchievementCenterScreen: React.FC<AchievementCenterScreenProps> = (
           setEvaluation(result);
           setFailed(false);
           if (result.newlyUnlocked.length > 0) {
-            setCelebrationAchievement(result.newlyUnlocked[0]);
+            setPendingCelebration(result.newlyUnlocked[0]);
           }
         }
       } catch (err) {
@@ -93,8 +108,8 @@ export const AchievementCenterScreen: React.FC<AchievementCenterScreenProps> = (
     return evaluation.allAchievements.filter(a => a.definition.category === selectedCategory);
   }, [evaluation, selectedCategory]);
 
-  const handleSelectTab = async (cat: FilterCategory) => {
-    await haptics.selection();
+  const handleSelectTab = (cat: FilterCategory) => {
+    if (cat !== selectedCategory) fireHaptic('selection');
     setSelectedCategory(cat);
   };
 
@@ -129,71 +144,70 @@ export const AchievementCenterScreen: React.FC<AchievementCenterScreenProps> = (
           />
         </View>
       ) : (
-        <ScrollView
-          style={profileScreenStyles.scroll}
-          contentContainerStyle={profileScreenStyles.content}
-          showsVerticalScrollIndicator={false}
-        >
-          <View
-            style={[profileCard, styles.hero]}
-            accessible
-            accessibilityLabel={`${unlockedCount} of ${totalCount} achievements unlocked, ${overallPercent} percent`}
-          >
-            <Text style={styles.heroLabel}>OVERALL COMPLETION</Text>
-            <View style={styles.heroScoreRow}>
-              <Text style={styles.heroScore}>{unlockedCount}</Text>
-              <Text style={styles.heroTotal}>of {totalCount} unlocked</Text>
-            </View>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${overallPercent}%` }]} />
-            </View>
-          </View>
-
+        <Animated.View style={styles.flex1} entering={reducedMotion ? undefined : Enter.fade()}>
           <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.tabsRow}
-            accessibilityRole="tablist"
+            style={profileScreenStyles.scroll}
+            contentContainerStyle={profileScreenStyles.content}
+            showsVerticalScrollIndicator={false}
           >
-            {CATEGORY_TABS.map(tab => {
-              const isActive = selectedCategory === tab.id;
-              return (
-                <Pressable
-                  key={tab.id}
-                  style={({ pressed }) => [
-                    styles.tab,
-                    isActive && styles.tabActive,
-                    pressed && styles.pressed,
-                  ]}
-                  onPress={() => handleSelectTab(tab.id)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: isActive }}
-                  accessibilityLabel={`Filter by ${tab.label}`}
-                >
-                  <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-                    {tab.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          {filteredAchievements.length === 0 ? (
-            <Text style={styles.centerText}>No badges in this category yet.</Text>
-          ) : (
-            <View style={styles.badgeList}>
-              {filteredAchievements.map(item => (
-                <AchievementBadge
-                  key={item.definition.id}
-                  achievement={item}
-                  onPress={a => {
-                    if (a.isUnlocked) setCelebrationAchievement(a);
-                  }}
-                />
-              ))}
+            <View
+              style={[profileCard, styles.hero]}
+              accessible
+              accessibilityLabel={`${unlockedCount} of ${totalCount} achievements unlocked, ${overallPercent} percent`}
+            >
+              <Text style={styles.heroLabel}>OVERALL COMPLETION</Text>
+              <View style={styles.heroScoreRow}>
+                <Text style={styles.heroScore}>{unlockedCount}</Text>
+                <Text style={styles.heroTotal}>of {totalCount} unlocked</Text>
+              </View>
+              <View style={styles.track}>
+                <View style={[styles.fill, { width: `${overallPercent}%` }]} />
+              </View>
             </View>
-          )}
-        </ScrollView>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.tabsRow}
+              accessibilityRole="tablist"
+            >
+              {CATEGORY_TABS.map(tab => {
+                const isActive = selectedCategory === tab.id;
+                return (
+                  <PressableScale
+                    key={tab.id}
+                    size="small"
+                    style={[styles.tab, isActive && styles.tabActive]}
+                    onPress={() => handleSelectTab(tab.id)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: isActive }}
+                    accessibilityLabel={`Filter by ${tab.label}`}
+                  >
+                    <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+                      {tab.label}
+                    </Text>
+                  </PressableScale>
+                );
+              })}
+            </ScrollView>
+
+            {filteredAchievements.length === 0 ? (
+              <Text style={styles.centerText}>No badges in this category yet.</Text>
+            ) : (
+              <View style={styles.badgeList}>
+                {filteredAchievements.map(item => (
+                  <AchievementBadge
+                    key={item.definition.id}
+                    achievement={item}
+                    onPress={a => {
+                      if (a.isUnlocked) setCelebrationAchievement(a);
+                    }}
+                  />
+                ))}
+              </View>
+            )}
+          </ScrollView>
+        </Animated.View>
       )}
 
       <CelebrationModal
@@ -206,6 +220,7 @@ export const AchievementCenterScreen: React.FC<AchievementCenterScreenProps> = (
 };
 
 const styles = StyleSheet.create({
+  flex1: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
   centerText: {
     fontFamily: Fonts.urbanist.medium,
@@ -244,7 +259,6 @@ const styles = StyleSheet.create({
   tabActive: { backgroundColor: Colors.textPrimary, borderColor: Colors.textPrimary },
   tabText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: Colors.textSlate600 },
   tabTextActive: { color: Colors.textInverse },
-  pressed: { opacity: 0.85 },
   badgeList: { gap: 2 },
 });
 

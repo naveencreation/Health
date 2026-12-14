@@ -1,14 +1,55 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { resolveGoals } from '@/services/domain/goals';
 import { startWeightKg as resolveStartWeightKg } from '@/services/domain/weight';
 import { WEIGHT_KG_RANGE } from '@/services/domain/plan';
 import { View, Text, TextInput, StyleSheet, Pressable, Modal, ScrollView } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { SegmentThumb } from '@/components/motion/SegmentThumb';
+import { fireHaptic } from '@/components/motion/haptic';
+import { useShake } from '@/components/motion/useShake';
 import { Ionicons } from '@expo/vector-icons';
 import { useDailyLog, useGoals } from '@/context';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { displayToKg, kgToDisplay } from '@/utils/units';
+
+const STEP_HIT_SLOP = { top: 3, bottom: 3, left: 3, right: 3 };
+
+interface StepButtonProps {
+  label: string;
+  accessibilityLabel: string;
+  atLimit: boolean;
+  onStep: () => void;
+}
+
+/** A -1.0 / -0.1 / +0.1 / +1.0 button: light haptic per step, a shake and warning at the limit. */
+const StepButton: React.FC<StepButtonProps> = ({ label, accessibilityLabel, atLimit, onStep }) => {
+  const { style: shakeStyle, shake } = useShake();
+  return (
+    <Animated.View style={shakeStyle}>
+      <PressableScale
+        size="small"
+        style={[styles.stepperBtn, atLimit && styles.stepperBtnLimit]}
+        hitSlop={STEP_HIT_SLOP}
+        onPress={() => {
+          if (atLimit) {
+            shake();
+            return;
+          }
+          fireHaptic('light');
+          onStep();
+        }}
+        accessibilityState={{ disabled: atLimit }}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+      >
+        <Text style={styles.stepperBtnText}>{label}</Text>
+      </PressableScale>
+    </Animated.View>
+  );
+};
 
 export interface WeightGoalSettingsModalProps {
   visible: boolean;
@@ -33,19 +74,24 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
   const [startKg, setStartKg] = useState<number>(resolveStartWeightKg(dailyLogs, userGoals));
   const [goalKg, setGoalKg] = useState<number>(resolveGoals(userGoals).targetWeightKg);
 
-  useEffect(() => {
-    if (visible) {
-      setUnit(userGoals.weightUnit || 'kg');
-      setStartKg(resolveStartWeightKg(dailyLogs, userGoals));
-      setGoalKg(resolveGoals(userGoals).targetWeightKg);
-    }
-  }, [
+  // Each opening (or changed saved goals) starts from the saved values. Worked out while
+  // rendering, so the first frame of an opening is already fresh (no stale values, no thumb slide).
+  const syncKey = [
     visible,
     userGoals.weightUnit,
     userGoals.startWeightKg,
     userGoals.currentWeightKg,
     userGoals.targetWeightKg,
-  ]);
+  ].join('|');
+  const [syncedKey, setSyncedKey] = useState(syncKey);
+  if (syncedKey !== syncKey) {
+    setSyncedKey(syncKey);
+    if (visible) {
+      setUnit(userGoals.weightUnit || 'kg');
+      setStartKg(resolveStartWeightKg(dailyLogs, userGoals));
+      setGoalKg(resolveGoals(userGoals).targetWeightKg);
+    }
+  }
 
   const toDisplay = (valKg: number) => kgToDisplay(valKg, unit);
 
@@ -133,7 +179,14 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
     }
   };
 
+  const changeUnit = (next: 'kg' | 'lbs') => {
+    if (next === unit) return;
+    fireHaptic('selection');
+    setUnit(next);
+  };
+
   const handleSave = () => {
+    fireHaptic('success');
     const payload = {
       startWeightKg:
         unit === 'lbs' ? Math.round(startKg * 100) / 100 : Math.round(startKg * 10) / 10,
@@ -181,9 +234,10 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
           >
             <Text style={styles.fieldLabel}>Preferred Unit</Text>
             <View style={styles.unitPillContainer}>
+              <SegmentThumb index={unit === 'kg' ? 0 : 1} count={2} style={styles.unitThumb} />
               <Pressable
-                style={[styles.unitTab, unit === 'kg' && styles.unitTabActive]}
-                onPress={() => setUnit('kg')}
+                style={styles.unitTab}
+                onPress={() => changeUnit('kg')}
                 accessibilityRole="tab"
                 accessibilityLabel="Kilograms"
                 accessibilityState={{ selected: unit === 'kg' }}
@@ -193,8 +247,8 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
                 </Text>
               </Pressable>
               <Pressable
-                style={[styles.unitTab, unit === 'lbs' && styles.unitTabActive]}
-                onPress={() => setUnit('lbs')}
+                style={styles.unitTab}
+                onPress={() => changeUnit('lbs')}
                 accessibilityRole="tab"
                 accessibilityLabel="Pounds"
                 accessibilityState={{ selected: unit === 'lbs' }}
@@ -208,106 +262,66 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
             <Text style={styles.fieldLabel}>Starting Weight</Text>
             <View style={styles.stepperCard}>
               <View style={styles.stepperRow}>
-                <Pressable
-                  style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-                  onPress={() => handleStepStart(-1.0)}
-                  disabled={atMin(startKg)}
-                  accessibilityState={{ disabled: atMin(startKg) }}
-                  accessibilityRole="button"
+                <StepButton
+                  label="-1.0"
                   accessibilityLabel={`Decrease starting weight by 1 ${unit}`}
-                >
-                  <Text style={styles.stepperBtnText}>-1.0</Text>
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-                  onPress={() => handleStepStart(-0.1)}
-                  disabled={atMin(startKg)}
-                  accessibilityState={{ disabled: atMin(startKg) }}
-                  accessibilityRole="button"
+                  atLimit={atMin(startKg)}
+                  onStep={() => handleStepStart(-1.0)}
+                />
+                <StepButton
+                  label="-0.1"
                   accessibilityLabel={`Decrease starting weight by 0.1 ${unit}`}
-                >
-                  <Text style={styles.stepperBtnText}>-0.1</Text>
-                </Pressable>
+                  atLimit={atMin(startKg)}
+                  onStep={() => handleStepStart(-0.1)}
+                />
 
                 {renderValue('start', startKg)}
 
-                <Pressable
-                  style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-                  onPress={() => handleStepStart(0.1)}
-                  disabled={atMax(startKg)}
-                  accessibilityState={{ disabled: atMax(startKg) }}
-                  accessibilityRole="button"
+                <StepButton
+                  label="+0.1"
                   accessibilityLabel={`Increase starting weight by 0.1 ${unit}`}
-                >
-                  <Text style={styles.stepperBtnText}>+0.1</Text>
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-                  onPress={() => handleStepStart(1.0)}
-                  disabled={atMax(startKg)}
-                  accessibilityState={{ disabled: atMax(startKg) }}
-                  accessibilityRole="button"
+                  atLimit={atMax(startKg)}
+                  onStep={() => handleStepStart(0.1)}
+                />
+                <StepButton
+                  label="+1.0"
                   accessibilityLabel={`Increase starting weight by 1 ${unit}`}
-                >
-                  <Text style={styles.stepperBtnText}>+1.0</Text>
-                </Pressable>
+                  atLimit={atMax(startKg)}
+                  onStep={() => handleStepStart(1.0)}
+                />
               </View>
             </View>
 
             <Text style={styles.fieldLabel}>Target Goal Weight</Text>
             <View style={styles.stepperCard}>
               <View style={styles.stepperRow}>
-                <Pressable
-                  style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-                  onPress={() => handleStepGoal(-1.0)}
-                  disabled={atMin(goalKg)}
-                  accessibilityState={{ disabled: atMin(goalKg) }}
-                  accessibilityRole="button"
+                <StepButton
+                  label="-1.0"
                   accessibilityLabel={`Decrease goal weight by 1 ${unit}`}
-                >
-                  <Text style={styles.stepperBtnText}>-1.0</Text>
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-                  onPress={() => handleStepGoal(-0.1)}
-                  disabled={atMin(goalKg)}
-                  accessibilityState={{ disabled: atMin(goalKg) }}
-                  accessibilityRole="button"
+                  atLimit={atMin(goalKg)}
+                  onStep={() => handleStepGoal(-1.0)}
+                />
+                <StepButton
+                  label="-0.1"
                   accessibilityLabel={`Decrease goal weight by 0.1 ${unit}`}
-                >
-                  <Text style={styles.stepperBtnText}>-0.1</Text>
-                </Pressable>
+                  atLimit={atMin(goalKg)}
+                  onStep={() => handleStepGoal(-0.1)}
+                />
 
                 {renderValue('goal', goalKg)}
 
-                <Pressable
-                  style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-                  onPress={() => handleStepGoal(0.1)}
-                  disabled={atMax(goalKg)}
-                  accessibilityState={{ disabled: atMax(goalKg) }}
-                  accessibilityRole="button"
+                <StepButton
+                  label="+0.1"
                   accessibilityLabel={`Increase goal weight by 0.1 ${unit}`}
-                >
-                  <Text style={styles.stepperBtnText}>+0.1</Text>
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
-                  hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
-                  onPress={() => handleStepGoal(1.0)}
-                  disabled={atMax(goalKg)}
-                  accessibilityState={{ disabled: atMax(goalKg) }}
-                  accessibilityRole="button"
+                  atLimit={atMax(goalKg)}
+                  onStep={() => handleStepGoal(0.1)}
+                />
+                <StepButton
+                  label="+1.0"
                   accessibilityLabel={`Increase goal weight by 1 ${unit}`}
-                >
-                  <Text style={styles.stepperBtnText}>+1.0</Text>
-                </Pressable>
+                  atLimit={atMax(goalKg)}
+                  onStep={() => handleStepGoal(1.0)}
+                />
               </View>
             </View>
 
@@ -326,14 +340,15 @@ export const WeightGoalSettingsModal: React.FC<WeightGoalSettingsModalProps> = (
               </Text>
             </View>
 
-            <Pressable
-              style={({ pressed }) => [styles.saveBtn, pressed && styles.saveBtnPressed]}
+            <PressableScale
+              size="large"
+              style={styles.saveBtn}
               onPress={handleSave}
               accessibilityRole="button"
               accessibilityLabel="Save goals"
             >
               <Text style={styles.saveBtnText}>Save Settings</Text>
-            </Pressable>
+            </PressableScale>
           </ScrollView>
         </View>
       </View>
@@ -409,6 +424,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   unitPillContainer: {
+    position: 'relative',
     flexDirection: 'row',
     backgroundColor: Colors.surfaceContainer,
     borderRadius: 10,
@@ -424,7 +440,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  unitTabActive: {
+  unitThumb: {
+    borderRadius: 8,
+    borderCurve: 'continuous',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: Colors.borderSubtle,
@@ -466,6 +484,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     elevation: 0,
     shadowOpacity: 0,
+  },
+  stepperBtnLimit: {
+    opacity: 0.5,
   },
   stepperBtnText: {
     fontSize: 13,
@@ -528,10 +549,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     elevation: 0,
     shadowOpacity: 0,
-  },
-  saveBtnPressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.98 }],
   },
   saveBtnText: {
     fontSize: 16,

@@ -6,10 +6,11 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 import React from 'react';
-import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
+import { render, fireEvent } from '@testing-library/react-native';
 
 import { GoalsScreen } from '../GoalsScreen';
 import { useGoals } from '@/context';
+import { haptics } from '@/utils/haptics';
 
 jest.mock('firebase/firestore', () => ({
   doc: jest.fn(() => ({})),
@@ -68,15 +69,18 @@ jest.mock('react-native-reanimated', () => {
   const ReactNative = require('react-native');
   return {
     __esModule: true,
+    useReducedMotion: () => false,
     default: {
       View: ReactNative.View,
       ScrollView: ReactNative.ScrollView,
+      Text: ReactNative.Text,
       createAnimatedComponent: (Comp: any) => Comp,
     },
     useSharedValue: (value: number) => ({ value }),
     useAnimatedStyle: (factory: () => unknown) => factory(),
     useAnimatedScrollHandler: () => () => {},
     withTiming: (value: number) => value,
+    withSequence: (...values: number[]) => values[values.length - 1],
     interpolate: (_value: number, _input: number[], output: number[]) => output[1],
     Easing: {
       out: (f: any) => f,
@@ -136,5 +140,29 @@ describe('GoalsScreen activity level', () => {
     expect(
       await findByText("Your calorie budget didn't change. Tap a plan above to update it.")
     ).toBeTruthy();
+  });
+
+  it('fires a selection haptic when the activity level changes', async () => {
+    const { getByLabelText } = await render(<GoalsScreen onBack={jest.fn()} />);
+    await fireEvent.press(getByLabelText('Very active'));
+    expect(haptics.selection).toHaveBeenCalledTimes(1);
+  });
+
+  it('shakes with a warning haptic on an invalid save, and fires success on a valid one', async () => {
+    const updateGoals = jest.fn();
+    (useGoals as jest.Mock).mockReturnValue({ userGoals: goals, updateGoals });
+    const { getByLabelText } = await render(<GoalsScreen onBack={jest.fn()} />);
+    const save = () => getByLabelText('Save nutrition and activity goals');
+
+    await fireEvent.changeText(getByLabelText('Daily calorie budget in kilocalories'), '10');
+    await fireEvent.press(save());
+    expect(updateGoals).not.toHaveBeenCalled();
+    expect(haptics.warning).toHaveBeenCalledTimes(1);
+    expect(haptics.success).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(getByLabelText('Daily calorie budget in kilocalories'), '2000');
+    await fireEvent.press(save());
+    expect(updateGoals).toHaveBeenCalledTimes(1);
+    expect(haptics.success).toHaveBeenCalledTimes(1);
   });
 });

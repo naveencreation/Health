@@ -1,41 +1,30 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSequence,
-  SharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
-import { MotionCurves } from '@/theme/motion';
 import { NumberRoll } from '@/components/motion/NumberRoll';
 import { PressableScale } from '@/components/motion/PressableScale';
 import { fireHaptic } from '@/components/motion/haptic';
 import { REPEAT_DELAY_MS, repeatIntervalAt, stepValue } from '@/components/motion/logic';
-import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
+import { useShake } from '@/components/motion/useShake';
 
 export interface StepperProps {
   value: number;
   onChange: (next: number) => void;
   step?: number;
+  /** Ladder: replaces `value + step` when given (limit when the result equals `value` or leaves min/max). */
+  next?: (v: number) => number;
+  /** Ladder: replaces `value - step` when given. */
+  prev?: (v: number) => number;
   min?: number;
   max?: number;
   format?: (val: number) => string;
   size?: 'md' | 'lg';
   accessibilityLabel: string;
   testID?: string;
-}
-
-const SHAKE_PX = 4;
-const SHAKE_MS = 35; // four legs = 140 ms
-
-function playShake(shake: SharedValue<number>) {
-  const leg = (to: number) => withTiming(to, { duration: SHAKE_MS, easing: MotionCurves.easeOut });
-  shake.value = withSequence(leg(SHAKE_PX), leg(-SHAKE_PX), leg(SHAKE_PX / 2), leg(0));
 }
 
 /**
@@ -46,6 +35,8 @@ export const Stepper: React.FC<StepperProps> = ({
   value,
   onChange,
   step = 1,
+  next,
+  prev,
   min = 0,
   max = Number.POSITIVE_INFINITY,
   format,
@@ -53,50 +44,63 @@ export const Stepper: React.FC<StepperProps> = ({
   accessibilityLabel,
   testID,
 }) => {
-  const reduced = useReducedMotionPref();
+  const { style: shakeStyle, shake } = useShake();
   const repeatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentRef = useRef(value);
-  currentRef.current = value;
-  const shake = useSharedValue(0);
+  // True from the first repeat tick to release: a re-render mid-hold must not rewind the repeat
+  const holdingRef = useRef(false);
+  if (!holdingRef.current) currentRef.current = value;
+
+  // While a hold repeats the readout swaps instantly; it rolls once on release
+  const [repeating, setRepeating] = useState(false);
 
   const stopRepeat = useCallback(() => {
     if (repeatTimerRef.current) {
       clearTimeout(repeatTimerRef.current);
       repeatTimerRef.current = null;
     }
+    holdingRef.current = false;
+    setRepeating(false);
   }, []);
 
   // Never leave the auto-repeat timer running after unmount
   useEffect(() => stopRepeat, [stopRepeat]);
 
-  const hitLimit = useCallback(() => {
-    fireHaptic('warning');
-    if (reduced) return;
-    playShake(shake);
-  }, [reduced, shake]);
-
   /** Returns false when the step could not be applied (limit reached). */
-  const applyDelta = useCallback(
-    (delta: number) => {
-      const result = stepValue(currentRef.current, delta, min, max);
-      if (!result.changed) {
-        hitLimit();
+  const applyDir = useCallback(
+    (dir: 1 | -1) => {
+      const current = currentRef.current;
+      const ladder = dir === 1 ? next : prev;
+      let nextValue: number;
+      let ok: boolean;
+      if (ladder) {
+        nextValue = ladder(current);
+        ok = nextValue !== current && nextValue >= min && nextValue <= max;
+      } else {
+        const result = stepValue(current, dir * step, min, max);
+        nextValue = result.value;
+        ok = result.changed;
+      }
+      if (!ok) {
+        shake();
         return false;
       }
       fireHaptic('light');
-      currentRef.current = result.value;
-      onChange(result.value);
+      currentRef.current = nextValue;
+      onChange(nextValue);
       return true;
     },
-    [hitLimit, max, min, onChange]
+    [max, min, next, onChange, prev, shake, step]
   );
 
   const startRepeat = useCallback(
-    (delta: number) => {
+    (dir: 1 | -1) => {
       stopRepeat();
+      holdingRef.current = true;
+      setRepeating(true);
       let tick = 0;
       const run = () => {
-        if (!applyDelta(delta)) {
+        if (!applyDir(dir)) {
           stopRepeat();
           return;
         }
@@ -105,7 +109,7 @@ export const Stepper: React.FC<StepperProps> = ({
       };
       run();
     },
-    [applyDelta, stopRepeat]
+    [applyDir, stopRepeat]
   );
 
   const btnDim = size === 'lg' ? 52 : 48;
@@ -113,12 +117,10 @@ export const Stepper: React.FC<StepperProps> = ({
   const atMax = value >= max;
   const display = format ? format(value) : String(value);
 
-  const rowShake = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
-
   const button = (dir: 1 | -1, atLimit: boolean) => (
     <PressableScale
-      onPress={() => applyDelta(dir * step)}
-      onLongPress={() => startRepeat(dir * step)}
+      onPress={() => applyDir(dir)}
+      onLongPress={() => startRepeat(dir)}
       delayLongPress={REPEAT_DELAY_MS}
       onPressOut={stopRepeat}
       accessibilityRole="button"
@@ -131,10 +133,10 @@ export const Stepper: React.FC<StepperProps> = ({
   );
 
   return (
-    <Animated.View style={[styles.row, rowShake]} testID={testID}>
+    <Animated.View style={[styles.row, shakeStyle]} testID={testID}>
       {button(-1, atMin)}
       <View style={styles.valueBox}>
-        <NumberRoll value={display} style={styles.value} />
+        <NumberRoll value={display} style={styles.value} animate={!repeating} />
       </View>
       {button(1, atMax)}
     </Animated.View>

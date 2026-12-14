@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, LayoutChangeEvent } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
+import { Enter, MotionDurations } from '@/theme/motion';
 import Svg, { Path, Circle, Defs, LinearGradient, Stop, Line } from 'react-native-svg';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
@@ -33,6 +34,12 @@ export const StepCalorieBurnCard: React.FC<StepCalorieBurnCardProps> = ({
   periodDailyAvgCalories,
 }) => {
   const [chartType, setChartType] = useState<ChartType>(defaultChartType);
+  // The fade-in plays for a toggle the user makes, not on the card's first paint
+  const [toggled, setToggled] = useState(false);
+  const handleChartType = (next: ChartType) => {
+    setToggled(true);
+    setChartType(next);
+  };
   const [canvasWidth, setCanvasWidth] = useState<number>(0);
 
   const handleCanvasLayout = (e: LayoutChangeEvent) => {
@@ -116,7 +123,11 @@ export const StepCalorieBurnCard: React.FC<StepCalorieBurnCardProps> = ({
     <View style={styles.cardContainer}>
       <View style={styles.cardHeader}>
         <Text style={styles.cardTitle}>Active Calorie Burn</Text>
-        <ChartTypeToggle chartType={chartType} onChange={setChartType} activeColor={activeColor} />
+        <ChartTypeToggle
+          chartType={chartType}
+          onChange={handleChartType}
+          activeColor={activeColor}
+        />
       </View>
 
       <View style={styles.legendRow}>
@@ -170,7 +181,10 @@ export const StepCalorieBurnCard: React.FC<StepCalorieBurnCardProps> = ({
           )}
 
           {chartType === 'bar' ? (
-            <Animated.View entering={FadeIn.duration(180)} style={styles.barColumnsRow}>
+            <Animated.View
+              entering={toggled ? Enter.fade(MotionDurations.micro) : undefined}
+              style={styles.barColumnsRow}
+            >
               {days.map((day, idx) => {
                 const isSelected = idx === selectedIndex;
                 const barHeight =
@@ -216,7 +230,10 @@ export const StepCalorieBurnCard: React.FC<StepCalorieBurnCardProps> = ({
               })}
             </Animated.View>
           ) : (
-            <Animated.View entering={FadeIn.duration(180)} style={styles.lineAreaContainer}>
+            <Animated.View
+              entering={toggled ? Enter.fade(MotionDurations.micro) : undefined}
+              style={styles.lineAreaContainer}
+            >
               {canvasWidth > 0 && points.length > 0 && (
                 <Svg width={canvasWidth} height={CHART_HEIGHT} style={StyleSheet.absoluteFill}>
                   <Defs>

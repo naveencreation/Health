@@ -8,6 +8,9 @@ import { ReportTimeframe } from '@/services/insights/periodRange';
 import type { ReportPeriod } from '@/hooks/useReportPeriod';
 import { useProGate, ProPaywallModal } from '@/features/subscription';
 import { haptics } from '@/utils/haptics';
+import { SegmentThumb } from '@/components/motion/SegmentThumb';
+import { CrossFade } from '@/components/motion/CrossFade';
+import { DeferUntilOpened } from '@/components/common/SlideInSubScreen';
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
 const TIMEFRAMES: ReportTimeframe[] = ['weekly', 'monthly', 'yearly'];
@@ -86,6 +89,13 @@ export const ReportFrame: React.FC<ReportFrameProps> = ({
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.timeframeSegmentContainer}>
+            {/* The white thumb slides to the active tab instead of jumping */}
+            <SegmentThumb
+              index={Math.max(0, TIMEFRAMES.indexOf(timeframe))}
+              count={TIMEFRAMES.length}
+              inset={2.5}
+              style={styles.timeframeThumb}
+            />
             {TIMEFRAMES.map(tab => {
               const isActive = timeframe === tab;
               const isLocked = isTimeframeLocked(tab);
@@ -93,7 +103,7 @@ export const ReportFrame: React.FC<ReportFrameProps> = ({
               return (
                 <Pressable
                   key={tab}
-                  style={[styles.timeframeTab, isActive && styles.timeframeTabActive]}
+                  style={styles.timeframeTab}
                   onPress={() => handleChangeTimeframe(tab)}
                   accessibilityRole="button"
                   accessibilityLabel={
@@ -157,7 +167,10 @@ export const ReportFrame: React.FC<ReportFrameProps> = ({
             </Pressable>
           </View>
 
-          {children}
+          {/* The charts wait for the slide-in to settle, and dip and fade back in on a period change */}
+          <DeferUntilOpened fallback={<View style={styles.chartsPlaceholder} />}>
+            <CrossFade transitionKey={period.label}>{children}</CrossFade>
+          </DeferUntilOpened>
         </ScrollView>
       </View>
 
@@ -224,7 +237,18 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     padding: 2.5,
     marginBottom: 16,
+    position: 'relative',
   },
+  timeframeThumb: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: Colors.borderWhisper,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  chartsPlaceholder: { minHeight: 420 },
   timeframeTab: {
     flex: 1,
     paddingVertical: 8,
@@ -237,13 +261,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  timeframeTabActive: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: Colors.borderWhisper,
-    shadowOpacity: 0,
-    elevation: 0,
   },
   timeframeTabText: {
     fontFamily: Fonts.urbanist.semiBold,

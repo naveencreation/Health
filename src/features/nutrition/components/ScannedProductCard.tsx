@@ -363,10 +363,7 @@ export function ScannedProductCard({
             <PortionStepper
               value={multiplier}
               unit={`${multiplier === 1 ? 'serving' : 'servings'} · ${grams} g`}
-              onChange={v => {
-                setMultiplier(v);
-                haptics.selection();
-              }}
+              onChange={setMultiplier}
               presets={[...PACKAGED_PORTION.presets]}
               step={PACKAGED_PORTION.step}
               min={PACKAGED_PORTION.min}
@@ -376,13 +373,7 @@ export function ScannedProductCard({
 
           <View>
             <SectionLabel title="Meal" />
-            <MealSwitcher
-              value={selectedMealType}
-              onChange={m => {
-                setSelectedMealType(m);
-                haptics.selection();
-              }}
-            />
+            <MealSwitcher value={selectedMealType} onChange={setSelectedMealType} />
           </View>
         </ScrollView>
 

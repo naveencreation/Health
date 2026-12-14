@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useDeferredValue, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,8 @@ import {
   Platform,
   KeyboardAvoidingView,
   Alert,
+  Keyboard,
+  useWindowDimensions,
 } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { Image } from 'expo-image';
@@ -18,12 +20,15 @@ import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
-import { MotionDurations } from '@/theme/motion';
+import { Enter, Exit, Layout, MotionCurves, MotionDurations } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { FoodItem, MealType, LoggedMealItem } from '@/types';
 import { useFoodData, useDailyLog } from '@/context';
 import { useUndoToast } from '@/hooks/useUndoToast';
-import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
+import { useFrozenWhileClosing, usePresence } from '@/components/motion/usePresence';
+import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FoodIconBadge } from '@/components/common/FoodIconBadge';
 import { getFoodDescription } from '@/data/foodDatabase';
@@ -68,6 +73,8 @@ import {
   formatQty,
 } from '../components/FoodLogUI';
 
+const noop = () => {};
+
 interface FoodLogModalProps {
   visible: boolean;
   mealType: MealType;
@@ -86,6 +93,26 @@ const HIT_SLOP_4 = { top: 4, bottom: 4, left: 4, right: 4 };
 // 38 px tinted trigger + 3 px each side = 44 px target
 const HIT_SLOP_3 = { top: 3, bottom: 3, left: 3, right: 3 };
 
+/** "×N" count; pops in (0.6 to 1) when the food gets logged for the first time while the row is visible. */
+const CountBadge: React.FC<{ label: string; animate: boolean }> = ({ label, animate }) => {
+  const reduced = useReducedMotionPref();
+  const scale = useSharedValue(animate && !reduced ? 0.6 : 1);
+  useEffect(() => {
+    if (animate && !reduced) {
+      scale.value = withTiming(1, {
+        duration: MotionDurations.standard,
+        easing: MotionCurves.decelerate,
+      });
+    }
+  }, [animate, reduced, scale]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <Animated.View style={[styles.countBadge, style]} testID="food-count-badge">
+      <Text style={styles.countBadgeText}>{label}</Text>
+    </Animated.View>
+  );
+};
+
 interface FoodItemRowProps {
   item: FoodItem;
   loggedCount: number;
@@ -98,6 +125,8 @@ interface FoodItemRowProps {
 const FoodItemRow = React.memo<FoodItemRowProps>(
   ({ item, loggedCount, isFirst, isLast, onSelect, onQuickAdd }) => {
     const logged = loggedCount > 0;
+    // Rows that scroll into view already logged never pop; only a first log while on screen does
+    const loggedOnMount = useRef(logged);
     return (
       <View
         style={[
@@ -122,9 +151,10 @@ const FoodItemRow = React.memo<FoodItemRowProps>(
                   {item.name}
                 </Text>
                 {logged ? (
-                  <View style={styles.countBadge}>
-                    <Text style={styles.countBadgeText}>×{formatQty(loggedCount)}</Text>
-                  </View>
+                  <CountBadge
+                    label={`×${formatQty(loggedCount)}`}
+                    animate={!loggedOnMount.current}
+                  />
                 ) : null}
               </View>
               <Text style={ui.rowSubtitle} numberOfLines={1}>
@@ -134,12 +164,10 @@ const FoodItemRow = React.memo<FoodItemRowProps>(
               </Text>
             </View>
           </Pressable>
-          <Pressable
-            style={({ pressed }) => [
-              styles.addBtn,
-              logged && styles.addBtnLogged,
-              pressed && ui.pressed,
-            ]}
+          <PressableScale
+            size="small"
+            haptic="light"
+            style={[styles.addBtn, logged && styles.addBtnLogged]}
             onPress={() => onQuickAdd(item)}
             hitSlop={HIT_SLOP_3}
             accessibilityRole="button"
@@ -150,7 +178,7 @@ const FoodItemRow = React.memo<FoodItemRowProps>(
               size={20}
               color={logged ? Colors.textSlate600 : Colors.primaryDark}
             />
-          </Pressable>
+          </PressableScale>
         </View>
       </View>
     );
@@ -225,20 +253,34 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   const [quantity, setQuantity] = useState(1);
   const [isCustomMode, setIsCustomMode] = useState(false);
 
-  useEffect(() => {
+  // Worked out while rendering (not in an effect after paint), so the first frame of an opening
+  // already shows the fresh state instead of the previous query, filter or detail view.
+  // A fresh opening (from a meal's +) clears the last search; coming back from the scanner keeps it.
+  const [prevVisible, setPrevVisible] = useState(visible);
+  const [prevMealType, setPrevMealType] = useState(mealType);
+  // The food list mounts after the modal has slid in, so the slide is not shared with its first render
+  const [listReady, setListReady] = useState(false);
+  if (prevVisible !== visible || prevMealType !== mealType) {
+    setPrevVisible(visible);
+    setPrevMealType(mealType);
     setSelectedMealType(mealType);
-  }, [mealType, visible]);
-
-  // A fresh opening (from a meal's +) clears the last search; coming back from the scanner keeps it
-  const resumeRef = useRef(resumeSession);
-  resumeRef.current = resumeSession;
+    if (visible && !prevVisible) {
+      setListReady(false);
+      if (!resumeSession) {
+        setSearchQuery('');
+        setSelectedCategory(DEFAULT_FOOD_FILTER);
+        setSelectedFood(null);
+        setQuantity(1);
+      }
+    }
+  }
+  const handleShown = useCallback(() => setListReady(true), []);
   useEffect(() => {
-    if (!visible || resumeRef.current) return;
-    setSearchQuery('');
-    setSelectedCategory(DEFAULT_FOOD_FILTER);
-    setSelectedFood(null);
-    setQuantity(1);
-  }, [visible]);
+    if (!visible || listReady) return;
+    // Backstop when the platform never reports onShow
+    const t = setTimeout(() => setListReady(true), MotionDurations.sheet + 120);
+    return () => clearTimeout(t);
+  }, [visible, listReady]);
 
   const mealTitle = mealLabel(selectedMealType);
   const categoriesList = MEAL_FILTERS[selectedMealType];
@@ -261,46 +303,13 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
     }
   }, [prefillBarcode]);
 
-  const { toast, show: showUndoToast, dismiss: clearToast } = useUndoToast<Toast>();
-  const isReducedMotion = useMotionPreference();
-  const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clearDismissTimer = useCallback(() => {
-    if (dismissTimer.current !== null) clearTimeout(dismissTimer.current);
-    dismissTimer.current = null;
-  }, []);
-  useEffect(() => clearDismissTimer, [clearDismissTimer]);
-
-  const toastSlideAnim = useSharedValue(20);
-  const toastFadeAnim = useSharedValue(0);
-  const toastStyle = useAnimatedStyle(() => ({
-    opacity: toastFadeAnim.value,
-    transform: [{ translateY: toastSlideAnim.value }],
-  }));
-
-  useEffect(() => {
-    if (!toast) return;
-    clearDismissTimer();
-    if (isReducedMotion) {
-      toastSlideAnim.value = 0;
-      toastFadeAnim.value = 1;
-      return;
-    }
-    toastFadeAnim.value = withTiming(1, { duration: MotionDurations.standard });
-    toastSlideAnim.value = withTiming(0, { duration: MotionDurations.standard });
-  }, [toast, toastSlideAnim, toastFadeAnim, isReducedMotion, clearDismissTimer]);
-
-  const handleDismissToast = useCallback(() => {
-    clearDismissTimer();
-    if (isReducedMotion) {
-      clearToast();
-      return;
-    }
-    toastFadeAnim.value = withTiming(0, { duration: MotionDurations.micro });
-    dismissTimer.current = setTimeout(() => {
-      dismissTimer.current = null;
-      clearToast();
-    }, MotionDurations.micro);
-  }, [toastFadeAnim, clearToast, clearDismissTimer, isReducedMotion]);
+  const {
+    toast,
+    visible: toastVisible,
+    show: showUndoToast,
+    dismiss: handleDismissToast,
+  } = useUndoToast<Toast>();
+  const isReducedMotion = useReducedMotionPref();
 
   // Meal target: this meal's share of the day's allowance (budget + burned)
   const mealTarget = mealTargetKcal(allowanceKcal(calorieBudget, caloriesBurned), selectedMealType);
@@ -313,10 +322,9 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
         left >= 0
           ? `${left} left for ${selectedMealType}`
           : `${-left} over for ${selectedMealType}`;
-      clearDismissTimer();
       showUndoToast({ title, detail: `+${addedCals} kcal · ${tail}`, items });
     },
-    [mealTarget, currentMealLogged, selectedMealType, showUndoToast, clearDismissTimer]
+    [mealTarget, currentMealLogged, selectedMealType, showUndoToast]
   );
 
   const handlePickCustomPhoto = async () => {
@@ -343,27 +351,31 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
     }
   };
 
+  // The input stays responsive; the list follows with the deferred query
+  const deferredQuery = useDeferredValue(searchQuery);
   const filteredFoods = useMemo(
     () =>
       filterFoods({
         foods: foodDatabase,
-        query: searchQuery,
+        query: deferredQuery,
         filter: selectedCategory,
         meal: selectedMealType,
         logs: dailyLogs,
         selectedDate,
       }),
-    [foodDatabase, searchQuery, selectedCategory, selectedMealType, dailyLogs, selectedDate]
+    [foodDatabase, deferredQuery, selectedCategory, selectedMealType, dailyLogs, selectedDate]
   );
 
   const handleSelectFood = useCallback((food: FoodItem) => {
+    // The search field sits under the detail view now: drop the keyboard as it slides over
+    Keyboard.dismiss();
     setSelectedFood(food);
     setQuantity(1);
   }, []);
 
   const handleBackFromDetail = useCallback(() => {
+    // The portion is reset when the next food opens, so the closing view keeps its value
     setSelectedFood(null);
-    setQuantity(1);
   }, []);
 
   const handleUndo = () => {
@@ -416,6 +428,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
   }, [yesterdayMealItems, foodDatabase, addMealItem, selectedMealType, showToast]);
 
   const openCustom = useCallback((name = '') => {
+    Keyboard.dismiss();
     setCustomName(name);
     setIsCustomMode(true);
   }, []);
@@ -464,14 +477,16 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
               {yesterdayMealTotalCals} kcal
             </Text>
           </View>
-          <Pressable
-            style={({ pressed }) => [styles.repeatBtn, pressed && ui.pressed]}
+          <PressableScale
+            size="small"
+            haptic="success"
+            style={styles.repeatBtn}
             onPress={handleRepeatYesterdayMeal}
             accessibilityRole="button"
             accessibilityLabel={`Log all of yesterday's ${mealTitle}, ${yesterdayMealTotalCals} calories`}
           >
             <Text style={styles.repeatBtnText}>Log all</Text>
-          </Pressable>
+          </PressableScale>
         </View>
       ) : null}
       {filteredFoods.length > 0 ? <SectionLabel title={listTitle} /> : null}
@@ -711,6 +726,7 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
           <ProfileButton
             label={`Add to ${mealTitle} · ${projectedAddedCals} kcal`}
             variant="primary"
+            haptic="success"
             onPress={handleConfirmLog}
             accessibilityLabel={`Add to ${mealTitle}, ${projectedAddedCals} calories`}
           />
@@ -917,52 +933,74 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
       </View>
 
       {query ? null : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.chipsScroll}
-          contentContainerStyle={styles.chips}
+        <Animated.View
+          entering={isReducedMotion ? undefined : Enter.fade(MotionDurations.micro)}
+          exiting={isReducedMotion ? undefined : Exit.fade(MotionDurations.micro)}
         >
-          {groupFilters(categoriesList).map((cat, index, all) => {
-            const on = selectedCategory === cat.id;
-            const startsCategories = index > 0 && all[index - 1].isTime && !cat.isTime;
-            return (
-              <React.Fragment key={cat.id}>
-                {startsCategories ? <View style={styles.chipDivider} /> : null}
-                <Pressable
-                  style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && ui.pressed]}
-                  onPress={() => setSelectedCategory(cat.id)}
-                  hitSlop={HIT_SLOP_4}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={`Filter by ${cat.label}`}
-                >
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{cat.label}</Text>
-                </Pressable>
-              </React.Fragment>
-            );
-          })}
-        </ScrollView>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chipsScroll}
+            contentContainerStyle={styles.chips}
+          >
+            {groupFilters(categoriesList).map((cat, index, all) => {
+              const on = selectedCategory === cat.id;
+              const startsCategories = index > 0 && all[index - 1].isTime && !cat.isTime;
+              return (
+                <React.Fragment key={cat.id}>
+                  {startsCategories ? <View style={styles.chipDivider} /> : null}
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.chip,
+                      on && styles.chipOn,
+                      pressed && ui.pressed,
+                    ]}
+                    onPress={() => setSelectedCategory(cat.id)}
+                    hitSlop={HIT_SLOP_4}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={`Filter by ${cat.label}`}
+                  >
+                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{cat.label}</Text>
+                  </Pressable>
+                </React.Fragment>
+              );
+            })}
+          </ScrollView>
+        </Animated.View>
       )}
 
-      <FlatList
-        style={styles.flex1}
-        data={filteredFoods}
-        keyExtractor={item => item.id}
-        contentContainerStyle={[styles.listContent, { paddingBottom: 96 + insets.bottom }]}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        showsVerticalScrollIndicator={false}
-        renderItem={renderFoodItem}
-        ListHeaderComponent={renderListHeader()}
-        ListFooterComponent={renderListFooter()}
-        ListEmptyComponent={renderListEmpty()}
-        initialNumToRender={10}
-        maxToRenderPerBatch={10}
-        windowSize={5}
-      />
+      {/* The list glides up into the space the chip row leaves while searching */}
+      <Animated.View style={styles.flex1} layout={isReducedMotion ? undefined : Layout.reflow()}>
+        {listReady ? (
+          <FlatList
+            style={styles.flex1}
+            data={filteredFoods}
+            keyExtractor={item => item.id}
+            contentContainerStyle={[styles.listContent, { paddingBottom: 96 + insets.bottom }]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+            renderItem={renderFoodItem}
+            ListHeaderComponent={renderListHeader()}
+            ListFooterComponent={renderListFooter()}
+            ListEmptyComponent={renderListEmpty()}
+            initialNumToRender={10}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+          />
+        ) : null}
+      </Animated.View>
     </SafeAreaView>
   );
+
+  // The catalog stays mounted under the detail and custom views, which slide over it. The detail
+  // keeps its food while it slides out, and the custom form stays mounted until it has gone.
+  const { width: windowWidth } = useWindowDimensions();
+  const subScreenWidth = Math.min(windowWidth, 480);
+  const detailFood = useFrozenWhileClosing(selectedFood, MotionDurations.emphasized + 80);
+  const customPresence = usePresence(isCustomMode, MotionDurations.emphasized + 80);
+  const catalogCovered = selectedFood !== null || isCustomMode;
 
   return (
     <Modal
@@ -970,19 +1008,40 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
       animationType={isReducedMotion ? 'none' : 'slide'}
       presentationStyle="fullScreen"
       onRequestClose={selectedFood ? handleBackFromDetail : isCustomMode ? closeCustom : onClose}
+      onShow={handleShown}
       statusBarTranslucent={true}
     >
       <StatusBar style="dark" />
       <View style={styles.root} accessibilityViewIsModal aria-modal>
-        {selectedFood
-          ? renderDetail(selectedFood)
-          : isCustomMode
-            ? renderCustomForm()
-            : renderCatalog()}
+        <View
+          style={styles.flex1}
+          accessibilityElementsHidden={catalogCovered}
+          importantForAccessibility={catalogCovered ? 'no-hide-descendants' : 'auto'}
+        >
+          {renderCatalog()}
+        </View>
 
-        {toast ? (
+        {detailFood.value ? (
+          <SlideInSubScreen
+            screenWidth={subScreenWidth}
+            isClosing={selectedFood === null}
+            onClosed={noop}
+          >
+            {renderDetail(detailFood.value)}
+          </SlideInSubScreen>
+        ) : null}
+
+        {customPresence.mounted ? (
+          <SlideInSubScreen screenWidth={subScreenWidth} isClosing={!isCustomMode} onClosed={noop}>
+            {renderCustomForm()}
+          </SlideInSubScreen>
+        ) : null}
+
+        {toastVisible && toast ? (
           <Animated.View
-            style={[styles.toast, { bottom: Math.max(insets.bottom + 12, 20) }, toastStyle]}
+            style={[styles.toast, { bottom: Math.max(insets.bottom + 12, 20) }]}
+            entering={isReducedMotion ? undefined : Enter.rise(MotionDurations.standard)}
+            exiting={isReducedMotion ? undefined : Exit.sink(MotionDurations.standard)}
             accessibilityLiveRegion="polite"
           >
             <Ionicons name="checkmark-circle" size={20} color={Colors.primaryMuted} />
@@ -995,23 +1054,25 @@ const FoodLogModalComponent: React.FC<FoodLogModalProps> = ({
               </Text>
             </View>
             {toast && toast.items.length > 0 ? (
-              <Pressable
-                style={({ pressed }) => [styles.toastBtn, pressed && ui.pressed]}
+              <PressableScale
+                size="small"
+                style={styles.toastBtn}
                 onPress={handleUndo}
                 accessibilityRole="button"
                 accessibilityLabel="Undo food log"
               >
                 <Text style={styles.toastUndo}>Undo</Text>
-              </Pressable>
+              </PressableScale>
             ) : null}
-            <Pressable
-              style={({ pressed }) => [styles.toastClose, pressed && ui.pressed]}
+            <PressableScale
+              size="small"
+              style={styles.toastClose}
               onPress={handleDismissToast}
               accessibilityRole="button"
               accessibilityLabel="Dismiss toast"
             >
               <Ionicons name="close" size={16} color={Colors.textMuted} />
-            </Pressable>
+            </PressableScale>
           </Animated.View>
         ) : null}
       </View>
@@ -1268,6 +1329,7 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     backgroundColor: Colors.inverseSurface,
     elevation: 0,
+    zIndex: 200,
   },
   toastTitle: { fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.textInverse },
   toastDetail: {

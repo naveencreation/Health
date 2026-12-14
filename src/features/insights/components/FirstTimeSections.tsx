@@ -6,7 +6,7 @@ import { InsightsPalette as P } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { CenteredHero } from './CenteredHero';
 import { FreshStartIllustration } from './StateIllustrations';
-import { CoachInfoCard, DarkButton } from './StateParts';
+import { DarkButton } from './StateParts';
 import { SectionTitle, type CardTone } from './OverviewParts';
 import { ControlRadii } from '@/theme/controls';
 
@@ -182,11 +182,6 @@ export const FirstTimeSections: React.FC<FirstTimeSectionsProps> = ({ onLogFirst
       </View>
       <BodyPlaceholder />
     </View>
-
-    <CoachInfoCard
-      title="Nomzo is here for your journey."
-      body="Personal reflections will appear here once you have enough recorded data."
-    />
   </>
 );
 

@@ -1,11 +1,19 @@
-import React from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { ATWATER } from '@/services/domain/nutritionMath';
 import { MEALS } from '@/services/domain/meals';
-import { View, Text, StyleSheet, Pressable, TextInput, TextInputProps } from 'react-native';
+import { View, Text, StyleSheet, TextInput, TextInputProps, LayoutChangeEvent } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { MealType } from '@/types';
+import { NumberRoll } from '@/components/motion/NumberRoll';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { SegmentThumb } from '@/components/motion/SegmentThumb';
+import { fireHaptic } from '@/components/motion/haptic';
+import { useShake } from '@/components/motion/useShake';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 
 /** Shared building blocks for Log food, Snap and log, and the barcode result. */
 
@@ -21,30 +29,86 @@ export const MealSwitcher: React.FC<{
   value: MealType;
   onChange: (meal: MealType) => void;
   showIcons?: boolean;
-}> = ({ value, onChange, showIcons = true }) => (
-  <View style={styles.seg} accessibilityRole="tablist">
-    {MEALS.map(m => {
-      const on = m.id === value;
-      return (
-        <Pressable
-          key={m.id}
-          style={[styles.segItem, on && styles.segItemOn]}
-          onPress={() => onChange(m.id)}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: on }}
-          accessibilityLabel={`Select ${m.label}`}
-        >
-          {showIcons ? (
-            <Ionicons name={m.icon} size={15} color={on ? Colors.primary : Colors.textSecondary} />
-          ) : null}
-          <Text style={[styles.segText, on && styles.segTextOn]} numberOfLines={1}>
-            {m.label}
-          </Text>
-        </Pressable>
-      );
-    })}
-  </View>
-);
+}> = ({ value, onChange, showIcons = true }) => {
+  const activeIndex = Math.max(
+    0,
+    MEALS.findIndex(m => m.id === value)
+  );
+  return (
+    <View style={styles.seg} accessibilityRole="tablist">
+      <SegmentThumb
+        index={activeIndex}
+        count={MEALS.length}
+        inset={3}
+        gap={2}
+        style={styles.segThumb}
+      />
+      {MEALS.map(m => {
+        const on = m.id === value;
+        return (
+          <PressableScale
+            key={m.id}
+            size="small"
+            style={styles.segItem}
+            onPress={() => {
+              if (!on) fireHaptic('selection');
+              onChange(m.id);
+            }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`Select ${m.label}`}
+          >
+            {showIcons ? (
+              <Ionicons
+                name={m.icon}
+                size={15}
+                color={on ? Colors.primary : Colors.textSecondary}
+              />
+            ) : null}
+            <Text style={[styles.segText, on && styles.segTextOn]} numberOfLines={1}>
+              {m.label}
+            </Text>
+          </PressableScale>
+        );
+      })}
+    </View>
+  );
+};
+
+/**
+ * One layer of the budget bar: full width, slid along the clipping track with `translateX`, so
+ * the fill glides to each new value without any layout work.
+ */
+const BudgetFill: React.FC<{ fraction: number; trackWidth: number; color: string }> = ({
+  fraction,
+  trackWidth,
+  color,
+}) => {
+  const reduced = useReducedMotionPref();
+  const progress = useSharedValue(fraction);
+  const width = useSharedValue(trackWidth);
+  useEffect(() => {
+    width.set(trackWidth);
+  }, [trackWidth, width]);
+  useEffect(() => {
+    progress.set(
+      reduced
+        ? fraction
+        : withTiming(fraction, { duration: MotionDurations.fill, easing: MotionCurves.decelerate })
+    );
+  }, [fraction, reduced, progress]);
+  const style = useAnimatedStyle(() => ({
+    // Hidden until the track is measured, so a full bar never shows for a frame
+    opacity: width.value > 0 ? 1 : 0,
+    transform: [{ translateX: (progress.value - 1) * width.value }],
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.barLayer, { backgroundColor: color }, style]}
+    />
+  );
+};
 
 /** Thin meal budget bar: logged part solid, the item being added lighter, overflow amber. */
 export const MealBudgetBar: React.FC<{ logged: number; adding?: number; target: number }> = ({
@@ -52,15 +116,24 @@ export const MealBudgetBar: React.FC<{ logged: number; adding?: number; target: 
   adding = 0,
   target,
 }) => {
+  const [trackWidth, setTrackWidth] = React.useState(0);
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    setTrackWidth(e.nativeEvent.layout.width);
+  }, []);
   const max = Math.max(target, logged + adding, 1);
-  const pct = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%` as const;
+  const frac = (v: number) => Math.max(0, Math.min(1, v / max));
   const over = logged + adding > target;
   return (
-    <View style={styles.bar}>
-      <View style={[styles.barFill, { width: pct(logged) }]} />
+    <View style={styles.bar} onLayout={onLayout}>
+      {/* The "adding" layer reaches the end of the added part; the logged layer sits on top of it */}
       {adding > 0 ? (
-        <View style={[styles.barAdd, over && styles.barOver, { width: pct(adding) }]} />
+        <BudgetFill
+          fraction={frac(logged + adding)}
+          trackWidth={trackWidth}
+          color={over ? Colors.warning : Colors.primaryMuted}
+        />
       ) : null}
+      <BudgetFill fraction={frac(logged)} trackWidth={trackWidth} color={Colors.primary} />
     </View>
   );
 };
@@ -165,42 +238,47 @@ export const PortionStepper: React.FC<{
   formatPreset = v => (v === 0.5 ? '½' : formatQty(v)),
 }) => {
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v * 100) / 100));
+  const { style: shakeStyle, shake } = useShake();
+  const atMin = value <= min;
+  const atMax = value >= max;
+  const press = (dir: 1 | -1) => {
+    if (dir === 1 ? atMax : atMin) {
+      shake();
+      return;
+    }
+    fireHaptic('light');
+    onChange(clamp(value + dir * step));
+  };
   return (
     <View style={[styles.card, styles.stepperCard]}>
-      <View style={styles.stepperRow}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.stepBtn,
-            pressed && styles.pressed,
-            value <= min && styles.disabled,
-          ]}
-          onPress={() => onChange(clamp(value - step))}
-          disabled={value <= min}
+      <Animated.View style={[styles.stepperRow, shakeStyle]}>
+        <PressableScale
+          size="small"
+          style={[styles.stepBtn, atMin && styles.disabled]}
+          onPress={() => press(-1)}
           accessibilityRole="button"
+          accessibilityState={{ disabled: atMin }}
           accessibilityLabel={`Decrease portion by ${step}`}
         >
           <Ionicons name="remove" size={20} color={Colors.textPrimary} />
-        </Pressable>
+        </PressableScale>
         <View style={styles.stepValue} accessibilityLiveRegion="polite">
-          <Text style={styles.stepNumber}>{formatQty(value)}</Text>
+          <NumberRoll value={formatQty(value)} style={styles.stepNumber} />
           <Text style={styles.stepUnit} numberOfLines={1}>
             {unit}
           </Text>
         </View>
-        <Pressable
-          style={({ pressed }) => [
-            styles.stepBtn,
-            pressed && styles.pressed,
-            value >= max && styles.disabled,
-          ]}
-          onPress={() => onChange(clamp(value + step))}
-          disabled={value >= max}
+        <PressableScale
+          size="small"
+          style={[styles.stepBtn, atMax && styles.disabled]}
+          onPress={() => press(1)}
           accessibilityRole="button"
+          accessibilityState={{ disabled: atMax }}
           accessibilityLabel={`Increase portion by ${step}`}
         >
           <Ionicons name="add" size={20} color={Colors.textPrimary} />
-        </Pressable>
-      </View>
+        </PressableScale>
+      </Animated.View>
       <PresetChips value={value} presets={presets} onChange={onChange} format={formatPreset} />
     </View>
   );
@@ -217,16 +295,20 @@ export const PresetChips: React.FC<{
     {presets.map(v => {
       const on = Math.abs(value - v) < 0.001;
       return (
-        <Pressable
+        <PressableScale
           key={v}
-          style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}
-          onPress={() => onChange(v)}
+          size="small"
+          style={[styles.chip, on && styles.chipOn]}
+          onPress={() => {
+            if (!on) fireHaptic('selection');
+            onChange(v);
+          }}
           accessibilityRole="button"
           accessibilityState={{ selected: on }}
           accessibilityLabel={`Select ${formatQty(v)} servings`}
         >
           <Text style={[styles.chipText, on && styles.chipTextOn]}>{format(v)}</Text>
-        </Pressable>
+        </PressableScale>
       );
     })}
   </View>
@@ -318,6 +400,7 @@ const styles = StyleSheet.create({
   overText: { color: Colors.warningDark },
 
   seg: {
+    position: 'relative',
     flexDirection: 'row',
     backgroundColor: Colors.surfaceContainer,
     borderRadius: 10,
@@ -337,7 +420,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  segItemOn: { backgroundColor: Colors.card, borderColor: Colors.borderSubtle },
+  segThumb: {
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+    borderRadius: 8,
+    borderCurve: 'continuous',
+  },
   segText: { fontFamily: Fonts.urbanist.semiBold, fontSize: 13, color: Colors.textSecondary },
   segTextOn: { fontFamily: Fonts.urbanist.bold, color: Colors.textPrimary },
 
@@ -349,9 +438,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     flexDirection: 'row',
   },
-  barFill: { height: '100%', backgroundColor: Colors.primary },
-  barAdd: { height: '100%', backgroundColor: Colors.primaryMuted },
-  barOver: { backgroundColor: Colors.warning },
+  barLayer: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, elevation: 0 },
   impact: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   impactText: { fontFamily: Fonts.urbanist.medium, fontSize: 13, color: Colors.textSecondary },
 

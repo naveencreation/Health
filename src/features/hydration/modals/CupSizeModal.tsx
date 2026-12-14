@@ -1,20 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Modal,
-  ScrollView,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
+import React, { useState, useMemo } from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, Platform } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomSheet } from '@/components/common/BottomSheet';
 import { BEVERAGE_DEFINITIONS, PICKABLE_BEVERAGES, countsTowardWater } from '../services/beverages';
 import {
   CUP_PRESETS_ML,
@@ -72,14 +62,25 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
   onClose,
   onSelect,
 }) => {
-  const insets = useSafeAreaInsets();
   const [selectedSize, setSelectedSize] = useState<number>(currentCupSize);
   const [selectedBeverage, setSelectedBeverage] = useState<string>(currentBeverage);
   const [isCustomMode, setIsCustomMode] = useState<boolean>(false);
   const [customMlInput, setCustomMlInput] = useState<string>('');
   const [customError, setCustomError] = useState<string | null>(null);
 
-  useEffect(() => {
+  // Each opening (or a changed current container) starts from the saved values. Worked out while
+  // rendering, so the first frame of the slide-up is already fresh, and closing leaves them alone.
+  const [synced, setSynced] = useState({
+    visible,
+    cup: currentCupSize,
+    beverage: currentBeverage,
+  });
+  if (
+    synced.visible !== visible ||
+    synced.cup !== currentCupSize ||
+    synced.beverage !== currentBeverage
+  ) {
+    setSynced({ visible, cup: currentCupSize, beverage: currentBeverage });
     if (visible) {
       setSelectedSize(currentCupSize);
       setSelectedBeverage(currentBeverage);
@@ -87,7 +88,7 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
       setCustomMlInput('');
       setCustomError(null);
     }
-  }, [visible, currentCupSize, currentBeverage]);
+  }
 
   const allPresets = useMemo(() => {
     const customList: CupSizeOption[] = customPresets
@@ -140,298 +141,222 @@ export const CupSizeModal: React.FC<CupSizeModalProps> = ({
     BEVERAGE_DEFINITIONS.find(b => b.id === selectedBeverage) || BEVERAGE_DEFINITIONS[0];
 
   return (
-    <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={styles.modalOverlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <Pressable style={styles.backdrop} onPress={onClose} />
-
-        <View style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-          <View style={styles.headerRow}>
-            <Pressable
-              style={({ pressed }) => [styles.closeBtn, pressed && styles.btnPressed]}
-              onPress={onClose}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityRole="button"
-              accessibilityLabel="Close container selector"
-            >
-              <Ionicons name="close" size={24} color={Colors.textPrimary} />
-            </Pressable>
-
-            <Text style={styles.headerTitle}>Container & Beverage</Text>
-
-            <View style={styles.headerPlaceholder} />
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      title="Container & Beverage"
+      scrollable={false}
+    >
+      <View style={styles.sheetContent}>
+        <ScrollView
+          style={styles.scrollArea}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Container Size</Text>
+            <Text style={styles.sectionSubtitle}>Tap to choose volume</Text>
           </View>
 
-          <ScrollView
-            style={styles.scrollArea}
-            contentContainerStyle={styles.scrollContent}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Container Size</Text>
-              <Text style={styles.sectionSubtitle}>Tap to choose volume</Text>
-            </View>
-
-            <View style={styles.gridContainer}>
-              {allPresets.map(preset => {
-                const isSelected = selectedSize === preset.ml && !isCustomMode;
-                return (
-                  <Pressable
-                    key={`preset_${preset.ml}`}
-                    style={({ pressed }) => [styles.gridItem, pressed && styles.btnPressed]}
-                    onPress={() => handleSelectCup(preset.ml)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${preset.label} container size`}
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    <View style={[styles.iconCircle, isSelected && styles.iconCircleSelected]}>
-                      {preset.ml <= 150 ? (
-                        <Ionicons
-                          name="cafe"
-                          size={22}
-                          color={isSelected ? Colors.water : Colors.waterSecondary}
-                        />
-                      ) : preset.ml <= 400 ? (
-                        <MiniGlassSvg fillPercent={preset.ml / 500} />
-                      ) : (
-                        <MaterialCommunityIcons
-                          name="cup"
-                          size={24}
-                          color={isSelected ? Colors.water : Colors.water}
-                        />
-                      )}
-                      {isSelected && (
-                        <View style={styles.selectedBadge}>
-                          <Ionicons name="checkmark" size={10} color={Colors.onPrimary} />
-                        </View>
-                      )}
-                    </View>
-                    <Text style={[styles.itemLabel, isSelected && styles.itemLabelSelected]}>
-                      {preset.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-
-              <Pressable
-                style={({ pressed }) => [styles.gridItem, pressed && styles.btnPressed]}
-                onPress={() => {
-                  setIsCustomMode(!isCustomMode);
-                  setCustomError(null);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Add custom container volume"
-              >
-                <View
-                  style={[
-                    styles.iconCircle,
-                    styles.addCircle,
-                    isCustomMode && styles.iconCircleSelected,
-                  ]}
+          <View style={styles.gridContainer}>
+            {allPresets.map(preset => {
+              const isSelected = selectedSize === preset.ml && !isCustomMode;
+              return (
+                <Pressable
+                  key={`preset_${preset.ml}`}
+                  style={({ pressed }) => [styles.gridItem, pressed && styles.btnPressed]}
+                  onPress={() => handleSelectCup(preset.ml)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${preset.label} container size`}
+                  accessibilityState={{ selected: isSelected }}
                 >
-                  <Ionicons name={isCustomMode ? 'remove' : 'add'} size={26} color={Colors.water} />
-                </View>
-                <Text style={[styles.itemLabel, isCustomMode && styles.itemLabelSelected]}>
-                  {isCustomMode ? 'Cancel' : 'Add New'}
-                </Text>
-              </Pressable>
-            </View>
-
-            {isCustomMode && (
-              <View style={styles.customInputContainer}>
-                <View style={styles.customInputHeader}>
-                  <Text style={styles.customInputTitle}>Enter Custom Amount (mL)</Text>
-                  <Pressable
-                    onPress={() => {
-                      setIsCustomMode(false);
-                      setCustomError(null);
-                    }}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Text style={styles.cancelCustomText}>Cancel</Text>
-                  </Pressable>
-                </View>
-
-                <View style={styles.customInputRow}>
-                  <TextInput
-                    style={[styles.customInput, customError ? styles.customInputError : null]}
-                    accessibilityLabel="Custom container size in millilitres"
-                    placeholder="e.g. 750"
-                    placeholderTextColor={Colors.textMuted}
-                    keyboardType="number-pad"
-                    value={customMlInput}
-                    onChangeText={t => {
-                      setCustomMlInput(t.replace(/[^0-9]/g, ''));
-                      if (customError) setCustomError(null);
-                    }}
-                    maxLength={4}
-                    autoFocus={true}
-                  />
-                  <Pressable
-                    style={({ pressed }) => [styles.applyBtn, pressed && styles.btnPressed]}
-                    onPress={handleApplyCustomMl}
-                  >
-                    <Text style={styles.applyBtnText}>Apply</Text>
-                  </Pressable>
-                </View>
-                {customError && <Text style={styles.errorText}>{customError}</Text>}
-              </View>
-            )}
-
-            <View style={[styles.sectionHeaderRow, { marginTop: 20 }]}>
-              <Text style={styles.sectionTitle}>Beverage Type</Text>
-              <Text style={styles.sectionSubtitle}>{"Select what you're drinking"}</Text>
-            </View>
-
-            <View style={styles.gridContainer}>
-              {PICKABLE_BEVERAGES.map(bev => {
-                const isSelected = selectedBeverage === bev.id;
-                return (
-                  <Pressable
-                    key={`bev_${bev.id}`}
-                    style={({ pressed }) => [styles.gridItem, pressed && styles.btnPressed]}
-                    onPress={() => handleSelectBeverage(bev.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${bev.name} beverage${countsTowardWater(bev.id) ? '' : ", doesn't count toward water"}`}
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    <View
-                      style={[
-                        styles.iconCircle,
-                        isSelected && [
-                          styles.iconCircleSelected,
-                          { borderColor: bev.color, backgroundColor: `${bev.color}15` },
-                        ],
-                      ]}
-                    >
-                      {bev.id === 'water' ? (
-                        <MiniGlassSvg fillPercent={0.75} />
-                      ) : bev.iconFamily === 'ionicons' ? (
-                        <Ionicons
-                          name={bev.iconName}
-                          size={22}
-                          color={isSelected ? bev.color : Colors.textSecondary}
-                        />
-                      ) : (
-                        <MaterialCommunityIcons
-                          name={bev.iconName}
-                          size={22}
-                          color={isSelected ? bev.color : Colors.textSecondary}
-                        />
-                      )}
-                      {isSelected && (
-                        <View style={[styles.selectedBadge, { backgroundColor: bev.color }]}>
-                          <Ionicons name="checkmark" size={10} color={Colors.onPrimary} />
-                        </View>
-                      )}
-                    </View>
-                    <Text
-                      style={[
-                        styles.itemLabel,
-                        isSelected && [styles.itemLabelSelected, { color: bev.color }],
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {bev.name}
-                    </Text>
-                    {!countsTowardWater(bev.id) && (
-                      <Text style={styles.noWaterCaption} numberOfLines={2}>
-                        {"Doesn't count toward water"}
-                      </Text>
+                  <View style={[styles.iconCircle, isSelected && styles.iconCircleSelected]}>
+                    {preset.ml <= 150 ? (
+                      <Ionicons
+                        name="cafe"
+                        size={22}
+                        color={isSelected ? Colors.water : Colors.waterSecondary}
+                      />
+                    ) : preset.ml <= 400 ? (
+                      <MiniGlassSvg fillPercent={preset.ml / 500} />
+                    ) : (
+                      <MaterialCommunityIcons
+                        name="cup"
+                        size={24}
+                        color={isSelected ? Colors.water : Colors.water}
+                      />
                     )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </ScrollView>
+                    {isSelected && (
+                      <View style={styles.selectedBadge}>
+                        <Ionicons name="checkmark" size={10} color={Colors.onPrimary} />
+                      </View>
+                    )}
+                  </View>
+                  <Text style={[styles.itemLabel, isSelected && styles.itemLabelSelected]}>
+                    {preset.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
 
-          <View style={styles.footerContainer}>
             <Pressable
-              style={({ pressed }) => [styles.confirmBtn, pressed && styles.btnPressed]}
-              onPress={handleConfirm}
+              style={({ pressed }) => [styles.gridItem, pressed && styles.btnPressed]}
+              onPress={() => {
+                setIsCustomMode(!isCustomMode);
+                setCustomError(null);
+              }}
               accessibilityRole="button"
-              accessibilityLabel={`Set container to ${selectedSize} mL ${activeBeverage.name}`}
+              accessibilityLabel="Add custom container volume"
             >
-              <Text style={styles.confirmBtnText}>
-                Set Container · {selectedSize} mL {activeBeverage.name}
+              <View
+                style={[
+                  styles.iconCircle,
+                  styles.addCircle,
+                  isCustomMode && styles.iconCircleSelected,
+                ]}
+              >
+                <Ionicons name={isCustomMode ? 'remove' : 'add'} size={26} color={Colors.water} />
+              </View>
+              <Text style={[styles.itemLabel, isCustomMode && styles.itemLabelSelected]}>
+                {isCustomMode ? 'Cancel' : 'Add New'}
               </Text>
-              <Ionicons name="checkmark-circle" size={20} color={Colors.onPrimary} />
             </Pressable>
           </View>
+
+          {isCustomMode && (
+            <View style={styles.customInputContainer}>
+              <View style={styles.customInputHeader}>
+                <Text style={styles.customInputTitle}>Enter Custom Amount (mL)</Text>
+                <Pressable
+                  onPress={() => {
+                    setIsCustomMode(false);
+                    setCustomError(null);
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Text style={styles.cancelCustomText}>Cancel</Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.customInputRow}>
+                <TextInput
+                  style={[styles.customInput, customError ? styles.customInputError : null]}
+                  accessibilityLabel="Custom container size in millilitres"
+                  placeholder="e.g. 750"
+                  placeholderTextColor={Colors.textMuted}
+                  keyboardType="number-pad"
+                  value={customMlInput}
+                  onChangeText={t => {
+                    setCustomMlInput(t.replace(/[^0-9]/g, ''));
+                    if (customError) setCustomError(null);
+                  }}
+                  maxLength={4}
+                  autoFocus={true}
+                />
+                <Pressable
+                  style={({ pressed }) => [styles.applyBtn, pressed && styles.btnPressed]}
+                  onPress={handleApplyCustomMl}
+                >
+                  <Text style={styles.applyBtnText}>Apply</Text>
+                </Pressable>
+              </View>
+              {customError && <Text style={styles.errorText}>{customError}</Text>}
+            </View>
+          )}
+
+          <View style={[styles.sectionHeaderRow, { marginTop: 20 }]}>
+            <Text style={styles.sectionTitle}>Beverage Type</Text>
+            <Text style={styles.sectionSubtitle}>{"Select what you're drinking"}</Text>
+          </View>
+
+          <View style={styles.gridContainer}>
+            {PICKABLE_BEVERAGES.map(bev => {
+              const isSelected = selectedBeverage === bev.id;
+              return (
+                <Pressable
+                  key={`bev_${bev.id}`}
+                  style={({ pressed }) => [styles.gridItem, pressed && styles.btnPressed]}
+                  onPress={() => handleSelectBeverage(bev.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${bev.name} beverage${countsTowardWater(bev.id) ? '' : ", doesn't count toward water"}`}
+                  accessibilityState={{ selected: isSelected }}
+                >
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      isSelected && [
+                        styles.iconCircleSelected,
+                        { borderColor: bev.color, backgroundColor: `${bev.color}15` },
+                      ],
+                    ]}
+                  >
+                    {bev.id === 'water' ? (
+                      <MiniGlassSvg fillPercent={0.75} />
+                    ) : bev.iconFamily === 'ionicons' ? (
+                      <Ionicons
+                        name={bev.iconName}
+                        size={22}
+                        color={isSelected ? bev.color : Colors.textSecondary}
+                      />
+                    ) : (
+                      <MaterialCommunityIcons
+                        name={bev.iconName}
+                        size={22}
+                        color={isSelected ? bev.color : Colors.textSecondary}
+                      />
+                    )}
+                    {isSelected && (
+                      <View style={[styles.selectedBadge, { backgroundColor: bev.color }]}>
+                        <Ionicons name="checkmark" size={10} color={Colors.onPrimary} />
+                      </View>
+                    )}
+                  </View>
+                  <Text
+                    style={[
+                      styles.itemLabel,
+                      isSelected && [styles.itemLabelSelected, { color: bev.color }],
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {bev.name}
+                  </Text>
+                  {!countsTowardWater(bev.id) && (
+                    <Text style={styles.noWaterCaption} numberOfLines={2}>
+                      {"Doesn't count toward water"}
+                    </Text>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </ScrollView>
+
+        <View style={styles.footerContainer}>
+          <Pressable
+            style={({ pressed }) => [styles.confirmBtn, pressed && styles.btnPressed]}
+            onPress={handleConfirm}
+            accessibilityRole="button"
+            accessibilityLabel={`Set container to ${selectedSize} mL ${activeBeverage.name}`}
+          >
+            <Text style={styles.confirmBtnText}>
+              Set Container · {selectedSize} mL {activeBeverage.name}
+            </Text>
+            <Ionicons name="checkmark-circle" size={20} color={Colors.onPrimary} />
+          </Pressable>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </View>
+    </BottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    backgroundColor: Colors.overlayScrim,
-  },
-  backdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  sheetContainer: {
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
-    backgroundColor: Colors.card,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderCurve: 'continuous',
-    maxHeight: '85%',
-    paddingTop: 16,
-    paddingBottom: 16,
-    shadowColor: Colors.shadowColor,
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    elevation: 20,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.surfaceInset,
-  },
-  closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surfaceLow,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-  },
-  headerTitle: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 17,
-    color: Colors.textPrimary,
-    textAlign: 'center',
-  },
-  headerPlaceholder: {
-    width: 38,
-  },
+  sheetContent: { flexShrink: 1, minHeight: 0 },
   scrollArea: {
     flexGrow: 0,
+    flexShrink: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
     paddingBottom: 16,
   },
   sectionHeaderRow: {
@@ -591,7 +516,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   footerContainer: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 0,
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: Colors.surfaceInset,

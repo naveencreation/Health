@@ -1,10 +1,16 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import React, { useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, Path } from 'react-native-svg';
+import Animated, { useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, InsightsCategoryColors, TodayBodyPalette } from '@/theme/colors';
+import { Colors, InsightsCategoryColors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { IconSizes } from '@/theme/icons';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { NumberRoll } from '@/components/motion/NumberRoll';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { ProgressRing } from '@/components/motion/ProgressRing';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 import { BMI_BAR_MAX, BMI_CATEGORIES, BMI_SCALE_MIN } from '@/services/domain/bmi';
 import { fmtShortDate } from '@/utils/format';
 import type { WeightTrendPoint } from '@/features/weight/services/weightTrend';
@@ -14,9 +20,16 @@ const MOVEMENT = InsightsCategoryColors.movement;
 const WATER = InsightsCategoryColors.hydration;
 const BODY = InsightsCategoryColors.body;
 
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+
+const formatPercent = (n: number) => `${n}%`;
+
 const HIT = { top: 8, bottom: 8, left: 8, right: 8 } as const;
 
-/** Header of a tile: icon badge, title and a chevron, one Pressable of at least 44 px. */
+/**
+ * Header of a tile: icon badge and title. With `onPress` it is one Pressable of at least 44 px
+ * with a chevron; without it, a plain section heading (no chevron, not focusable as a button).
+ */
 export const TileHeader: React.FC<{
   testID: string;
   label: string;
@@ -26,51 +39,75 @@ export const TileHeader: React.FC<{
   subtitle?: string;
   titleStyle?: 'tile' | 'column';
   onPress?: () => void;
-}> = ({ testID, label, a11yLabel, icon, badge, subtitle, titleStyle = 'tile', onPress }) => (
-  <Pressable
-    testID={testID}
-    onPress={onPress}
-    hitSlop={HIT}
-    accessibilityRole="button"
-    accessibilityLabel={a11yLabel}
-    style={({ pressed }) => [styles.header, pressed && styles.headerPressed]}
-  >
-    {icon ? <View style={[styles.badge, { backgroundColor: badge }]}>{icon}</View> : null}
-    <View style={styles.headerText}>
-      <Text
-        style={titleStyle === 'column' ? styles.columnTitle : styles.title}
-        numberOfLines={1}
-        maxFontSizeMultiplier={1.2}
-      >
-        {label}
-      </Text>
-      {subtitle ? (
-        <Text style={styles.headerSub} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-          {subtitle}
+}> = ({ testID, label, a11yLabel, icon, badge, subtitle, titleStyle = 'tile', onPress }) => {
+  const content = (
+    <>
+      {icon ? <View style={[styles.badge, { backgroundColor: badge }]}>{icon}</View> : null}
+      <View style={styles.headerText}>
+        <Text
+          style={titleStyle === 'column' ? styles.columnTitle : styles.title}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.2}
+        >
+          {label}
         </Text>
-      ) : null}
-    </View>
-    <Ionicons
-      name="chevron-forward"
-      size={IconSizes.compact}
-      color={Colors.textSecondary}
-      accessibilityElementsHidden
-      importantForAccessibility="no"
-    />
-  </Pressable>
-);
+        {subtitle ? (
+          <Text style={styles.headerSub} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+    </>
+  );
+  if (!onPress) {
+    return (
+      <View
+        testID={testID}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={a11yLabel}
+        style={styles.header}
+      >
+        {content}
+      </View>
+    );
+  }
+  return (
+    <PressableScale
+      size="small"
+      testID={testID}
+      onPress={onPress}
+      hitSlop={HIT}
+      accessibilityRole="button"
+      accessibilityLabel={a11yLabel}
+      style={styles.header}
+    >
+      {content}
+      <Ionicons
+        name="chevron-forward"
+        size={IconSizes.compact}
+        color={Colors.textSecondary}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      />
+    </PressableScale>
+  );
+};
 
 // ---------------------------------------------------------------- Steps
 
 const RING = 52;
 const RING_STROKE = 6;
-const RING_R = (RING - RING_STROKE) / 2;
-const RING_C = 2 * Math.PI * RING_R;
 
-/** % of the step goal; the arc stops at 100% while the text shows the real number. */
-export const StepsRing: React.FC<{ percent: number }> = ({ percent }) => {
+/**
+ * % of the step goal; the arc stops at 100% while the text shows the real number. Reaching the goal
+ * glows once; switching days (`resetKey`) never does.
+ */
+export const StepsRing: React.FC<{ percent: number; resetKey?: string | number }> = ({
+  percent,
+  resetKey,
+}) => {
   const clamped = Math.min(100, Math.max(0, percent));
-  const mid = RING / 2;
   return (
     <View
       style={styles.ring}
@@ -78,34 +115,21 @@ export const StepsRing: React.FC<{ percent: number }> = ({ percent }) => {
       importantForAccessibility="no-hide-descendants"
       testID="today-steps-ring"
     >
-      <Svg width={RING} height={RING} viewBox={`0 0 ${RING} ${RING}`}>
-        <Circle
-          cx={mid}
-          cy={mid}
-          r={RING_R}
-          stroke={MOVEMENT.soft}
-          strokeWidth={RING_STROKE}
-          fill="none"
+      <ProgressRing
+        size={RING}
+        strokeWidth={RING_STROKE}
+        progress={clamped / 100}
+        color={MOVEMENT.accent}
+        trackColor={MOVEMENT.soft}
+        resetKey={resetKey}
+      >
+        <NumberRoll
+          value={percent}
+          format={formatPercent}
+          style={styles.ringText}
+          testID="today-steps-percent"
         />
-        {clamped > 0 ? (
-          <Circle
-            cx={mid}
-            cy={mid}
-            r={RING_R}
-            stroke={MOVEMENT.accent}
-            strokeWidth={RING_STROKE}
-            fill="none"
-            strokeLinecap="round"
-            strokeDasharray={`${(RING_C * clamped) / 100} ${RING_C}`}
-            transform={`rotate(-90 ${mid} ${mid})`}
-          />
-        ) : null}
-      </Svg>
-      <View style={styles.ringCenter} pointerEvents="none">
-        <Text style={styles.ringText} maxFontSizeMultiplier={1.1}>
-          {`${percent}%`}
-        </Text>
-      </View>
+      </ProgressRing>
     </View>
   );
 };
@@ -162,10 +186,26 @@ const GLASS_W = 43;
 const GLASS_H = 57;
 const GLASS_PATH = 'M6 7H43L39 53Q38 58 32 58H17Q11 58 10 53Z';
 
-/** The glass; the liquid level follows `percent`, clamped to 0 to 100. */
+const levelY = (percent: number) => 58 - Math.min(100, Math.max(0, percent)) * 0.51;
+
+/** The glass; the liquid level follows `percent` (clamped to 0 to 100) and glides to each new level. */
 export const WaterGlass: React.FC<{ percent: number }> = ({ percent }) => {
-  const p = Math.min(100, Math.max(0, percent));
-  const y = 58 - p * 0.51;
+  const reduced = useReducedMotionPref();
+  const y = useSharedValue(levelY(percent));
+
+  useEffect(() => {
+    const target = levelY(percent);
+    y.value = reduced
+      ? target
+      : withTiming(target, { duration: MotionDurations.fill, easing: MotionCurves.decelerate });
+  }, [percent, reduced, y]);
+
+  // The wave surface is rebuilt from the animated level so it stays inside the glass clip path.
+  const liquidProps = useAnimatedProps(() => {
+    const level = y.value;
+    return { d: `M3 ${level}Q12 ${level - 4} 24 ${level}T46 ${level}V60H3Z` };
+  });
+
   return (
     <View
       style={styles.glass}
@@ -181,11 +221,7 @@ export const WaterGlass: React.FC<{ percent: number }> = ({ percent }) => {
         </Defs>
         <Path d={GLASS_PATH} fill={Colors.card} stroke={WATER.accent} strokeWidth={1.5} />
         <G clipPath="url(#todayCup)">
-          <Path
-            d={`M3 ${y}Q12 ${y - 4} 24 ${y}T46 ${y}V60H3Z`}
-            fill={WATER.accent}
-            opacity={0.85}
-          />
+          <AnimatedPath animatedProps={liquidProps} fill={WATER.accent} opacity={0.85} />
         </G>
         <Path
           d="M31 17h7m-7 9h6m-6 9h5"
@@ -296,20 +332,16 @@ export const WeightTrend: React.FC<{ points: WeightTrendPoint[] }> = ({ points }
 
 // ---------------------------------------------------------------- BMI scale
 
-const BMI_BAND_COLORS = [
-  TodayBodyPalette.bmiBand0,
-  TodayBodyPalette.bmiBand1,
-  TodayBodyPalette.bmiBand2,
-  TodayBodyPalette.bmiBand3,
-];
-const BMI_SEGMENTS = (['underweight', 'normal', 'overweight', 'obese_1'] as const).map(
-  (id, index) => {
-    const c = BMI_CATEGORIES.find(cat => cat.id === id)!;
-    const from = id === 'underweight' ? BMI_SCALE_MIN : c.minBMI;
-    const to = id === 'obese_1' ? BMI_BAR_MAX : c.maxBMI;
-    return { id, flex: to - from, color: BMI_BAND_COLORS[index] };
-  }
-);
+/**
+ * The standard BMI colours from `BMI_CATEGORIES` (blue, green, yellow, orange). The bands are
+ * decoration next to the written category and the marker, which carry the meaning.
+ */
+const BMI_SEGMENTS = (['underweight', 'normal', 'overweight', 'obese_1'] as const).map(id => {
+  const c = BMI_CATEGORIES.find(cat => cat.id === id)!;
+  const from = id === 'underweight' ? BMI_SCALE_MIN : c.minBMI;
+  const to = id === 'obese_1' ? BMI_BAR_MAX : c.maxBMI;
+  return { id, flex: to - from, color: c.color };
+});
 const BMI_LABELS = [
   { text: '18.5', at: 18.5 },
   { text: '25', at: 25 },
@@ -351,7 +383,6 @@ const styles = StyleSheet.create({
     gap: 8,
     minHeight: 32,
   },
-  headerPressed: { opacity: 0.7 },
   headerText: { flex: 1, minWidth: 0 },
   badge: {
     width: 28,
@@ -380,15 +411,6 @@ const styles = StyleSheet.create({
     color: Colors.textSlate600,
   },
   ring: { width: RING, height: RING, flexShrink: 0 },
-  ringCenter: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   ringText: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 12,

@@ -8,7 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { Fonts, Typography } from '@/theme/typography';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { Enter, Exit, MotionCurves, MotionDurations } from '@/theme/motion';
 import { BottomSheet } from '@/components/common/BottomSheet';
 import { Button } from '@/components/common/Button';
 import { Chip } from '@/components/common/Chip';
@@ -79,13 +79,24 @@ export const RestDock: React.FC<RestDockProps> = ({
   }, [restDoneAtMs]);
 
   const finished = timer.isJustFinished && !timer.isRunning && !doneHidden;
-  if (!timer.isRunning && !finished) return null;
+  const shown = timer.isRunning || finished;
+  // A dock that is already up when this mounts (the exercise changed mid-rest) takes part in the
+  // page's own entrance; only a dock that appears or disappears later animates itself in.
+  const [prevShown, setPrevShown] = useState(shown);
+  const [animateIn, setAnimateIn] = useState(false);
+  if (shown !== prevShown) {
+    setPrevShown(shown);
+    if (shown) setAnimateIn(true);
+  }
+  if (!shown) return null;
 
   return (
     <RestDockBody
       finished={finished}
       remainingSec={timer.remainingSec}
+      remainingMs={timer.remainingMs}
       totalSec={timer.totalSec}
+      animateIn={animateIn}
       exerciseName={exerciseName}
       nextSetLabel={nextSetLabel}
       setsDone={setsDone}
@@ -101,7 +112,10 @@ export const RestDock: React.FC<RestDockProps> = ({
 interface RestDockBodyProps {
   finished: boolean;
   remainingSec: number;
+  /** Exact time left from the end timestamp; drives the drain bar. */
+  remainingMs: number;
   totalSec: number;
+  animateIn: boolean;
   exerciseName?: string;
   nextSetLabel?: string;
   setsDone: number;
@@ -115,7 +129,9 @@ interface RestDockBodyProps {
 const RestDockBody: React.FC<RestDockBodyProps> = ({
   finished,
   remainingSec,
+  remainingMs,
   totalSec,
+  animateIn,
   exerciseName,
   nextSetLabel,
   setsDone,
@@ -126,14 +142,7 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
   vibrate,
 }) => {
   const reducedMotion = useMotionPreference();
-  const enter = useSharedValue(0);
   const doneSV = useSharedValue(finished ? 1 : 0);
-  useEffect(() => {
-    enter.value = withTiming(1, {
-      duration: MotionDurations.sheet,
-      easing: MotionCurves.decelerate,
-    });
-  }, [enter]);
 
   useEffect(() => {
     doneSV.value = withTiming(finished ? 1 : 0, {
@@ -142,10 +151,12 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
     });
   }, [finished, doneSV]);
 
-  const enterStyle = useAnimatedStyle(() => ({
-    opacity: enter.value,
-    transform: reducedMotion ? [] : [{ translateY: (1 - enter.value) * 12 }],
-  }));
+  const entering = animateIn
+    ? reducedMotion
+      ? Enter.fade(MotionDurations.standard)
+      : Enter.rise(MotionDurations.sheet)
+    : undefined;
+  const exiting = Exit.fade();
   const doneStyle = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(doneSV.value, [0, 1], [Colors.card, Colors.successLight]),
   }));
@@ -153,7 +164,10 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
   if (finished) {
     return (
       <Animated.View
-        style={[styles.doneBanner, enterStyle, doneStyle]}
+        key="done"
+        entering={Enter.fade(MotionDurations.standard)}
+        exiting={exiting}
+        style={[styles.doneBanner, doneStyle]}
         accessibilityLiveRegion="polite"
         accessibilityLabel={`Rest done. ${nextSetLabel ?? 'Next set'} ready`}
         testID="rest-done-banner"
@@ -164,7 +178,13 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
   }
 
   return (
-    <Animated.View style={[styles.panel, enterStyle]} testID="rest-dock">
+    <Animated.View
+      key="panel"
+      entering={entering}
+      exiting={exiting}
+      style={styles.panel}
+      testID="rest-dock"
+    >
       <View style={styles.top}>
         <PressableScale
           onPress={() => onAdjust(-15)}
@@ -201,7 +221,7 @@ const RestDockBody: React.FC<RestDockBodyProps> = ({
         {/* The only place the last-3-seconds haptics are enabled, and only when the "vibrate at
             rest end" setting is on. */}
         <RestDrainBar
-          remainingMs={remainingSec * 1000}
+          remainingMs={remainingMs}
           totalMs={totalSec * 1000}
           height={22}
           haptics={vibrate}

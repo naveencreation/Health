@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { PressableScale } from '@/components/motion';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { useAuth } from '@/context';
@@ -94,12 +95,15 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   const mode = history[history.length - 1] || 'welcome';
   const [heroSize, setHeroSize] = useState({ width: 0, height: 0 });
   const [draft, setDraft] = useState<OnboardingDraft | null>(null);
+  const [draftChecked, setDraftChecked] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
     if (mode === 'welcome') {
       loadOnboardingDraft().then(d => {
-        if (isMounted) setDraft(d);
+        if (!isMounted) return;
+        setDraft(d);
+        setDraftChecked(true);
       });
     }
     return () => {
@@ -311,77 +315,86 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               </View>
             </Reveal>
 
-            <Reveal delay={MotionDurations.sheet * 2} style={styles.contentSection}>
-              <Text
-                style={styles.mainHeading}
-                accessibilityRole="header"
-                maxFontSizeMultiplier={1.3}
-              >
-                {hasActiveDraft ? (
-                  draftName ? (
-                    `Welcome back, ${draftName}`
-                  ) : (
-                    'Welcome back'
-                  )
-                ) : (
-                  <>
-                    Your thali, <Text style={styles.mainHeadingAccent}>counted.</Text>
-                  </>
-                )}
-              </Text>
-              <Text style={styles.subHeading} maxFontSizeMultiplier={1.4}>
-                {hasActiveDraft
-                  ? 'Your answers are saved. Pick up where you left off.'
-                  : 'From dal to dosa, log what you really eat and get a calorie plan made for you.'}
-              </Text>
-            </Reveal>
-
-            <Reveal delay={MotionDurations.sheet * 2 + 80} style={styles.ctaSection}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.primaryButton,
-                  pressed ? styles.pressedButton : null,
-                ]}
-                onPress={() => pushMode('onboarding')}
-                testID="btn-welcome-get-started"
-                accessibilityRole="button"
-                accessibilityLabel={hasActiveDraft ? 'Continue setup' : 'Get Started with Nomzo'}
-              >
-                <Text style={styles.primaryButtonText} maxFontSizeMultiplier={1.3}>
-                  {hasActiveDraft ? 'Continue setup' : 'Get started'}
-                </Text>
-                <Ionicons name="arrow-forward" size={18} color={Colors.textInverse} />
-              </Pressable>
-
-              {hasActiveDraft ? (
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.textButton,
-                    pressed ? styles.pressedSubtle : null,
-                  ]}
-                  onPress={handleStartOver}
-                  testID="btn-welcome-start-over"
-                  accessibilityRole="button"
-                  accessibilityLabel="Start over onboarding from the beginning"
-                >
-                  <Text style={styles.startOverButtonText} maxFontSizeMultiplier={1.3}>
-                    Start over
+            {/* Held until the saved-draft lookup resolves, so the headline and buttons are right when they reveal */}
+            {draftChecked ? (
+              <>
+                <Reveal delay={MotionDurations.sheet * 2} style={styles.contentSection}>
+                  <Text
+                    style={styles.mainHeading}
+                    accessibilityRole="header"
+                    maxFontSizeMultiplier={1.3}
+                  >
+                    {hasActiveDraft ? (
+                      draftName ? (
+                        `Welcome back, ${draftName}`
+                      ) : (
+                        'Welcome back'
+                      )
+                    ) : (
+                      <>
+                        Your thali, <Text style={styles.mainHeadingAccent}>counted.</Text>
+                      </>
+                    )}
                   </Text>
-                </Pressable>
-              ) : null}
+                  <Text style={styles.subHeading} maxFontSizeMultiplier={1.4}>
+                    {hasActiveDraft
+                      ? 'Your answers are saved. Pick up where you left off.'
+                      : 'From dal to dosa, log what you really eat and get a calorie plan made for you.'}
+                  </Text>
+                </Reveal>
 
-              <Pressable
-                onPress={() => pushMode('signin')}
-                style={({ pressed }) => [styles.textButton, pressed ? styles.pressedSubtle : null]}
-                testID="btn-welcome-signin"
-                accessibilityRole="button"
-                accessibilityLabel="Sign in to existing account"
-              >
-                <Text style={styles.signInPromptText} maxFontSizeMultiplier={1.3}>
-                  Have an account? <Text style={styles.signInLinkText}>Sign in</Text>
-                </Text>
-              </Pressable>
-            </Reveal>
+                <Reveal delay={MotionDurations.sheet * 2 + 80} style={styles.ctaSection}>
+                  <PressableScale
+                    size="large"
+                    haptic="selection"
+                    style={styles.primaryButton}
+                    onPress={() => pushMode('onboarding')}
+                    testID="btn-welcome-get-started"
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      hasActiveDraft ? 'Continue setup' : 'Get Started with Nomzo'
+                    }
+                  >
+                    <Text style={styles.primaryButtonText} maxFontSizeMultiplier={1.3}>
+                      {hasActiveDraft ? 'Continue setup' : 'Get started'}
+                    </Text>
+                    <Ionicons name="arrow-forward" size={18} color={Colors.textInverse} />
+                  </PressableScale>
+
+                  {hasActiveDraft ? (
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.textButton,
+                        pressed ? styles.pressedSubtle : null,
+                      ]}
+                      onPress={handleStartOver}
+                      testID="btn-welcome-start-over"
+                      accessibilityRole="button"
+                      accessibilityLabel="Start over onboarding from the beginning"
+                    >
+                      <Text style={styles.startOverButtonText} maxFontSizeMultiplier={1.3}>
+                        Start over
+                      </Text>
+                    </Pressable>
+                  ) : null}
+
+                  <Pressable
+                    onPress={() => pushMode('signin')}
+                    style={({ pressed }) => [
+                      styles.textButton,
+                      pressed ? styles.pressedSubtle : null,
+                    ]}
+                    testID="btn-welcome-signin"
+                    accessibilityRole="button"
+                    accessibilityLabel="Sign in to existing account"
+                  >
+                    <Text style={styles.signInPromptText} maxFontSizeMultiplier={1.3}>
+                      Have an account? <Text style={styles.signInLinkText}>Sign in</Text>
+                    </Text>
+                  </Pressable>
+                </Reveal>
+              </>
+            ) : null}
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -392,7 +405,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
     <ScreenTransitionContainer
       transitionKey={mode}
       direction={transitionDirection}
-      duration={220}
+      duration={MotionDurations.screen}
       style={styles.transitionContainer}
     >
       {renderContent()}

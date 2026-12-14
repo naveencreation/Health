@@ -1,7 +1,9 @@
 /** Pieces the sign in, forgot password and Save plan forms share, so they look and behave alike. */
-import React from 'react';
-import { StyleSheet, View, Text, type TextInputProps } from 'react-native';
+import React, { useEffect } from 'react';
+import { StyleSheet, Text, type TextInputProps } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
+import { useShake } from '@/components/motion/useShake';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { mapAuthError, type AuthErrorContext } from '@/context/authAdapter';
@@ -36,14 +38,21 @@ export const passwordInputProps = (
 export const AuthErrorBanner: React.FC<{ message: string; testID?: string }> = ({
   message,
   testID = 'alert-error-box',
-}) => (
-  <View style={styles.banner} accessibilityRole="alert" testID={testID}>
-    <Ionicons name="alert-circle" size={18} color={Colors.dangerDark} />
-    <Text style={styles.text} maxFontSizeMultiplier={1.3}>
-      {message}
-    </Text>
-  </View>
-);
+}) => {
+  const { style: shakeStyle, shake } = useShake();
+  // Warning haptic plus a 4 px shake on mount and whenever the message changes
+  useEffect(() => {
+    if (message) shake();
+  }, [message, shake]);
+  return (
+    <Animated.View style={[styles.banner, shakeStyle]} accessibilityRole="alert" testID={testID}>
+      <Ionicons name="alert-circle" size={18} color={Colors.dangerDark} />
+      <Text style={styles.text} maxFontSizeMultiplier={1.3}>
+        {message}
+      </Text>
+    </Animated.View>
+  );
+};
 
 const styles = StyleSheet.create({
   banner: {

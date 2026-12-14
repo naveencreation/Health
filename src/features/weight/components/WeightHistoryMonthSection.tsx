@@ -1,6 +1,8 @@
 import React from 'react';
 import { StyleSheet, View, Text, GestureResponderEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
+import { Exit, Layout } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { fmtSignedDelta } from '@/utils/format';
@@ -61,14 +63,19 @@ const WeightHistoryMonthSectionBase: React.FC<WeightHistoryMonthSectionProps> = 
 
       <View style={styles.card}>
         {entries.map((entry, index) => (
-          <WeightTimelineRow
+          <Animated.View
             key={entry.id || `entry_${monthKey}_${index}`}
-            item={entry}
-            unit={unit}
-            position={weightTimelinePosition(index, entries.length)}
-            onPressEdit={() => onEdit(entry)}
-            onPressDelete={e => onOpenMenu(entry, e)}
-          />
+            layout={Layout.reflow()}
+            exiting={Exit.fade()}
+          >
+            <WeightTimelineRow
+              item={entry}
+              unit={unit}
+              position={weightTimelinePosition(index, entries.length)}
+              onPressEdit={() => onEdit(entry)}
+              onPressDelete={e => onOpenMenu(entry, e)}
+            />
+          </Animated.View>
         ))}
       </View>
     </View>

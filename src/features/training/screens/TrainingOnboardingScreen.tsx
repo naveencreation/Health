@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +17,21 @@ export interface TrainingOnboardingScreenProps {
   /** Called when the intro is finished or skipped (the flag is already saved). */
   onDone: () => void;
 }
+
+/** New step: fade in while sliding 16 px from the right. */
+const stepDuration = MotionDurations.screen;
+const stepEasing = MotionCurves.easeOut;
+const stepSlideIn = () => {
+  'worklet';
+  const config = { duration: stepDuration, easing: stepEasing };
+  return {
+    initialValues: { opacity: 0, transform: [{ translateX: 16 }] },
+    animations: {
+      opacity: withTiming(1, config),
+      transform: [{ translateX: withTiming(0, config) }],
+    },
+  };
+};
 
 const STEPS = ['welcome', 'places', 'goal'] as const;
 type StepId = (typeof STEPS)[number];
@@ -42,8 +57,6 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
   const step: StepId = STEPS[i];
   const last = i === STEPS.length - 1;
 
-  const prevI = useRef(0);
-  const enter = useSharedValue(1);
   const art = useSharedValue(reduced ? 1 : 0);
 
   useEffect(() => {
@@ -52,24 +65,15 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
       : withTiming(1, { duration: MotionDurations.reveal, easing: MotionCurves.easeOut });
   }, [art, reduced]);
 
-  useEffect(() => {
-    if (prevI.current === i) return;
-    prevI.current = i;
-    if (reduced) {
-      enter.value = 1;
-      return;
-    }
-    enter.value = 0;
-    enter.value = withTiming(1, {
-      duration: MotionDurations.screen,
-      easing: MotionCurves.easeOut,
-    });
-  }, [i, enter, reduced]);
-
-  const stepStyle = useAnimatedStyle(() => ({
-    opacity: enter.value,
-    transform: [{ translateX: (1 - enter.value) * 16 }],
-  }));
+  // A step change is a keyed remount with a layout-animation entrance, so the new step's first
+  // painted frame is already the start of its slide (no frame at the final position first).
+  const [seenI, setSeenI] = useState(0);
+  const [moved, setMoved] = useState(false);
+  if (seenI !== i) {
+    setSeenI(i);
+    setMoved(true);
+  }
+  const stepEntering = moved && !reduced ? stepSlideIn : undefined;
   const artStyle = useAnimatedStyle(() => ({ opacity: art.value }));
 
   const finish = (commit = false) => {
@@ -123,7 +127,7 @@ export const TrainingOnboardingScreen: React.FC<TrainingOnboardingScreenProps> =
           </PressableScale>
         </View>
 
-        <Animated.View style={[styles.flex1, stepStyle]}>
+        <Animated.View key={step} entering={stepEntering} style={styles.flex1}>
           <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
             {step === 'welcome' ? (
               <View style={styles.center}>

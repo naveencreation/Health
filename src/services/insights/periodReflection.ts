@@ -106,8 +106,6 @@ export interface PartialReflectionInput {
 export interface PartialReflection {
   headline: string;
   body: string;
-  /** What the coach card says next to it */
-  coach: { headline: string; body: string };
 }
 
 const COVERAGE_ORDER: CoverageHabit[] = ['steps', 'water', 'calories'];
@@ -124,12 +122,6 @@ const ENTRIES: Record<CoverageHabit, string> = {
   calories: 'food',
 };
 /** "Explore your recorded movement" */
-const COACH_NOUN: Record<CoverageHabit, string> = {
-  steps: 'movement',
-  water: 'hydration',
-  calories: 'meals',
-};
-
 const joinWords = (words: string[]): string =>
   words.length <= 1
     ? (words[0] ?? '')
@@ -156,10 +148,6 @@ export function buildPartialReflection({
     return {
       headline,
       body: 'A few more entries will help complete the picture.',
-      coach: {
-        headline: 'Start with what you know.',
-        body: 'Explore your recorded habits and find a small way to make logging easier.',
-      },
     };
   }
   const when =
@@ -176,9 +164,5 @@ export function buildPartialReflection({
   return {
     headline,
     body: `${first} ${second}`,
-    coach: {
-      headline: 'Start with what you know.',
-      body: `Explore your recorded ${COACH_NOUN[best]} and find a small way to make logging easier.`,
-    },
   };
 }

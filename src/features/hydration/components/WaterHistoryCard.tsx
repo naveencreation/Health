@@ -6,6 +6,8 @@ import { useHydration } from '../hooks/useHydration';
 import { WaterLogEntry } from '@/types';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
+import { MotionDurations } from '@/theme/motion';
+import { useFrozenWhileClosing } from '@/components/motion/usePresence';
 import { waterRowsForDay } from '../services/waterHistory';
 import { WaterTimelineRow, timelinePosition } from './WaterTimelineRow';
 import { WaterEntryEditSheet } from './WaterEntryEditSheet';
@@ -81,6 +83,11 @@ export const WaterHistoryCard: React.FC<WaterHistoryCardProps> = ({ onViewAll, s
   const [editingEntry, setEditingEntry] = useState<WaterLogEntry | null>(null);
 
   const [entryToDelete, setEntryToDelete] = useState<WaterLogEntry | null>(null);
+  // The dialog keeps its amount while it fades out
+  const { value: shownDelete } = useFrozenWhileClosing(
+    entryToDelete,
+    MotionDurations.emphasized + 80
+  );
 
   const handleSaveEdit = (amountMl: number, beverageType: string) => {
     if (!editingEntry) return;
@@ -172,7 +179,7 @@ export const WaterHistoryCard: React.FC<WaterHistoryCardProps> = ({ onViewAll, s
               </View>
               <Text style={styles.deleteConfirmTitle}>Delete Hydration Entry?</Text>
               <Text style={styles.deleteConfirmSubtitle}>
-                This will remove {fmtInt(entryToDelete?.amountMl ?? 0)} mL from the selected day’s
+                This will remove {fmtInt(shownDelete?.amountMl ?? 0)} mL from the selected day’s
                 logged total.
               </Text>
             </View>

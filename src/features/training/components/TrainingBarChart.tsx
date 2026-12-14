@@ -103,13 +103,15 @@ export const TrainingBarChart: React.FC<TrainingBarChartProps> = ({
   accessibilityLabel,
   testID,
 }) => {
-  const [width, setWidth] = useState(300);
+  // Nothing is drawn until the real width is known, so bars never shift sideways while growing
+  const [measuredWidth, setWidth] = useState<number | null>(null);
+  const width = measuredWidth ?? 300;
   const reduced = useReducedMotionPref();
   // Only the bars present at first mount animate; bars added later (a new range) appear instantly
   const [firstKeys] = useState(() => new Set(data.map(d => d.key)));
   const onLayout = (e: LayoutChangeEvent) => {
     const w = Math.round(e.nativeEvent.layout.width);
-    if (w > 0 && w !== width) setWidth(w);
+    if (w > 0 && w !== measuredWidth) setWidth(w);
   };
 
   const plotW = Math.max(40, width - Y_GUTTER);
@@ -137,86 +139,93 @@ export const TrainingBarChart: React.FC<TrainingBarChartProps> = ({
       accessibilityLabel={accessibilityLabel}
       testID={testID}
     >
-      <Svg width={width} height={height} style={styles.svg}>
-        {[0, 0.5, 1].map(f => (
-          <Line
-            key={f}
-            x1={Y_GUTTER}
-            x2={width}
-            y1={y(max * f)}
-            y2={y(max * f)}
-            stroke={Colors.chartGridDashed}
-            strokeWidth={1}
-            strokeDasharray="4,4"
-          />
-        ))}
-        {goal != null && goal > 0 ? (
-          <Line
-            x1={Y_GUTTER}
-            x2={width}
-            y1={y(goal)}
-            y2={y(goal)}
-            stroke={Colors.training}
-            strokeOpacity={0.6}
-            strokeWidth={1}
-            strokeDasharray="6,5"
-          />
-        ) : null}
-        {data.map((d, i) => {
-          const h = d.value > 0 ? Math.max(4, (d.value / max) * plotH) : 3;
-          const solid = d.value > 0 && d.reachedGoal !== false;
-          return (
-            <GrowBar
-              key={d.key}
-              index={i}
-              animate={!reduced && firstKeys.has(d.key)}
-              x={Y_GUTTER + i * slot + (slot - barW) / 2}
-              baseY={TOP_PAD + plotH}
-              width={barW}
-              height={h}
-              fill={
-                d.value === 0
-                  ? Colors.trainingTrack
-                  : solid
-                    ? Colors.training
-                    : Colors.trainingBorder
-              }
-            />
-          );
-        })}
-      </Svg>
+      {measuredWidth != null ? (
+        <>
+          <Svg width={width} height={height} style={styles.svg}>
+            {[0, 0.5, 1].map(f => (
+              <Line
+                key={f}
+                x1={Y_GUTTER}
+                x2={width}
+                y1={y(max * f)}
+                y2={y(max * f)}
+                stroke={Colors.chartGridDashed}
+                strokeWidth={1}
+                strokeDasharray="4,4"
+              />
+            ))}
+            {goal != null && goal > 0 ? (
+              <Line
+                x1={Y_GUTTER}
+                x2={width}
+                y1={y(goal)}
+                y2={y(goal)}
+                stroke={Colors.training}
+                strokeOpacity={0.6}
+                strokeWidth={1}
+                strokeDasharray="6,5"
+              />
+            ) : null}
+            {data.map((d, i) => {
+              const h = d.value > 0 ? Math.max(4, (d.value / max) * plotH) : 3;
+              const solid = d.value > 0 && d.reachedGoal !== false;
+              return (
+                <GrowBar
+                  key={d.key}
+                  index={i}
+                  animate={!reduced && firstKeys.has(d.key)}
+                  x={Y_GUTTER + i * slot + (slot - barW) / 2}
+                  baseY={TOP_PAD + plotH}
+                  width={barW}
+                  height={h}
+                  fill={
+                    d.value === 0
+                      ? Colors.trainingTrack
+                      : solid
+                        ? Colors.training
+                        : Colors.trainingBorder
+                  }
+                />
+              );
+            })}
+          </Svg>
 
-      <Text style={[styles.axis, styles.axisTop]}>{formatValue(max)}</Text>
-      <Text style={[styles.axis, { top: TOP_PAD + plotH - 7 }]}>0</Text>
+          <Text style={[styles.axis, styles.axisTop]}>{formatValue(max)}</Text>
+          <Text style={[styles.axis, { top: TOP_PAD + plotH - 7 }]}>0</Text>
 
-      {data.map((d, i) =>
-        valueLabelIdx.has(i) ? (
-          <Text
-            key={`v-${d.key}`}
-            style={[
-              styles.valueLabel,
-              {
-                left: Y_GUTTER + i * slot + slot / 2 - 28,
-                top: y(d.value) - 16,
-              },
-            ]}
-          >
-            {formatValue(d.value)}
-          </Text>
-        ) : null
-      )}
+          {data.map((d, i) =>
+            valueLabelIdx.has(i) ? (
+              <Text
+                key={`v-${d.key}`}
+                style={[
+                  styles.valueLabel,
+                  {
+                    left: Y_GUTTER + i * slot + slot / 2 - 28,
+                    top: y(d.value) - 16,
+                  },
+                ]}
+              >
+                {formatValue(d.value)}
+              </Text>
+            ) : null
+          )}
 
-      {data.map((d, i) =>
-        xLabelIdx.has(i) ? (
-          <Text
-            key={`x-${d.key}`}
-            numberOfLines={1}
-            style={[styles.xLabel, { left: Y_GUTTER + i * slot + slot / 2 - 30, top: height + 2 }]}
-          >
-            {d.label}
-          </Text>
-        ) : null
-      )}
+          {data.map((d, i) =>
+            xLabelIdx.has(i) ? (
+              <Text
+                key={`x-${d.key}`}
+                numberOfLines={1}
+                style={[
+                  styles.xLabel,
+                  { left: Y_GUTTER + i * slot + slot / 2 - 30, top: height + 2 },
+                ]}
+              >
+                {d.label}
+              </Text>
+            ) : null
+          )}
+        </>
+      ) : null}
     </View>
   );
 };

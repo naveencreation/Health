@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  InteractionManager,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,12 +20,15 @@ import { CountUp } from '@/components/motion/CountUp';
 import { HeadlineReveal } from '@/components/motion/HeadlineReveal';
 import { StaggerIn } from '@/components/motion/StaggerIn';
 import { fireHaptic } from '@/components/motion/haptic';
+import Animated from 'react-native-reanimated';
+import { Enter, MotionDurations } from '@/theme/motion';
 import { Button } from '@/components/common/Button';
 import { Chip } from '@/components/common/Chip';
 import { BIOMETRIC_DEFAULTS } from '@/constants/biometricDefaults';
-import { useOverlay } from '@/navigation/OverlayContext';
+import { useOverlayActions } from '@/navigation/OverlayContext';
 import { sumMeals } from '@/services/domain/nutritionMath';
 import { kgToDisplay, WeightUnit } from '@/utils/units';
+import { BODY_MAP_PATHS } from '../data/bodyMapPaths';
 import { getExerciseCatalog } from '../data/exerciseCatalog';
 import { computeMuscleStats } from '../services/muscleAnalytics';
 import { KcalExplainerSheet } from '../components/KcalExplainerSheet';
@@ -39,6 +50,22 @@ import {
 } from '../types/training.types';
 
 const NOTE_SAVE_DEBOUNCE_MS = 800;
+const BODY_MAP_HEIGHT = 92;
+
+/** The width BodyMap will render at, so its placeholder holds the same space. */
+function bodyMapWidth(sex: 'male' | 'female', side: 'front' | 'back'): number {
+  const data = BODY_MAP_PATHS[sex]?.[side] ?? BODY_MAP_PATHS.male.front;
+  const [, , vbW, vbH] = data.viewBox.split(/\s+/).map(Number);
+  return vbW && vbH
+    ? Math.round((BODY_MAP_HEIGHT * vbW) / vbH)
+    : Math.round(BODY_MAP_HEIGHT * 0.52);
+}
+
+/** Pick the tile's font size from the final text so it never has to be re-fitted while counting. */
+function tileFontSize(finalText: string): number {
+  const n = finalText.length;
+  return n <= 6 ? 22 : n === 7 ? 19 : n === 8 ? 17 : 15;
+}
 
 /** Turns a finished session into a reusable routine (working sets only; warm-ups skipped). */
 function routineFromSession(session: WorkoutSession): Routine {
@@ -83,7 +110,7 @@ const PR_LABELS: Record<PrRecordKind, string> = {
 export const WorkoutCompleteScreen: React.FC = () => {
   const { userGoals } = useGoals();
   const { dailyLogs, todayStr, isDailyLogHydrated, setSelectedDate } = useDailyLog();
-  const { openModal } = useOverlay();
+  const { openModal } = useOverlayActions();
   const {
     saveSession,
     saveRoutine,
@@ -176,13 +203,20 @@ export const WorkoutCompleteScreen: React.FC = () => {
   });
   const [confettiTrigger, setConfettiTrigger] = useState(0);
   const celebratedRef = useRef(false);
+  // The count-ups, headline and stagger own the first frames, and the save + context updates from
+  // finish() land in the same window. The body maps and the confetti wait until that has settled.
+  const [settled, setSettled] = useState(false);
   useEffect(() => {
-    if (!celebrate || celebratedRef.current) return;
+    const handle = InteractionManager.runAfterInteractions(() => setSettled(true));
+    return () => handle.cancel();
+  }, []);
+  useEffect(() => {
+    if (!settled || !celebrate || celebratedRef.current) return;
     celebratedRef.current = true;
     fireHaptic('success');
     fireHaptic('heavy');
     setConfettiTrigger(1);
-  }, [celebrate]);
+  }, [celebrate, settled]);
 
   if (!completedSummary || !session) return null;
 
@@ -292,20 +326,27 @@ export const WorkoutCompleteScreen: React.FC = () => {
               <View style={styles.card} testID="workout-complete-muscles-card">
                 <Text style={styles.cardTitle}>Muscles worked</Text>
                 <View style={styles.bodyMapRow}>
-                  <BodyMap
-                    sex={settings.bodyMapSex ?? 'male'}
-                    side="front"
-                    mode="heat"
-                    heatTiers={heatTiers}
-                    height={92}
-                  />
-                  <BodyMap
-                    sex={settings.bodyMapSex ?? 'male'}
-                    side="back"
-                    mode="heat"
-                    heatTiers={heatTiers}
-                    height={92}
-                  />
+                  {(['front', 'back'] as const).map(side =>
+                    settled ? (
+                      <Animated.View key={side} entering={Enter.fade(MotionDurations.standard)}>
+                        <BodyMap
+                          sex={settings.bodyMapSex ?? 'male'}
+                          side={side}
+                          mode="heat"
+                          heatTiers={heatTiers}
+                          height={BODY_MAP_HEIGHT}
+                        />
+                      </Animated.View>
+                    ) : (
+                      <View
+                        key={side}
+                        style={{
+                          width: bodyMapWidth(settings.bodyMapSex ?? 'male', side),
+                          height: BODY_MAP_HEIGHT,
+                        }}
+                      />
+                    )
+                  )}
                 </View>
                 <View style={styles.muscleChips}>
                   {musclesWorked.map(m => (
@@ -443,7 +484,7 @@ export const WorkoutCompleteScreen: React.FC = () => {
         onToggleAddToBudget={handleToggleAddBack}
         onClose={() => setExplainerVisible(false)}
       />
-      <Confetti trigger={confettiTrigger} />
+      {settled ? <Confetti trigger={confettiTrigger} /> : null}
     </SafeAreaView>
   );
 };
@@ -469,9 +510,12 @@ const StatTile: React.FC<{
       <CountUp
         to={to}
         format={format}
-        style={[styles.tileValue, valueColor ? { color: valueColor } : null]}
+        style={[
+          styles.tileValue,
+          { fontSize: tileFontSize(format(to)) },
+          valueColor ? { color: valueColor } : null,
+        ]}
         numberOfLines={1}
-        adjustsFontSizeToFit
         testID={testID ? `${testID}-value` : undefined}
       />
       {unit ? <Text style={styles.statUnit}> {unit}</Text> : null}

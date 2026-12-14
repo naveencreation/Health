@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ConfirmSheet } from '../sheets/ConfirmSheet';
+import { emulateTimingCallbacks } from '@/components/motion/testing/timingTestUtils';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('@/navigation/OverlayContext', () => ({ useBackHandler: jest.fn() }));
@@ -39,6 +40,8 @@ describe('ConfirmSheet', () => {
 
   it('with holdToConfirm, a tap does nothing and a full hold confirms once', async () => {
     jest.useFakeTimers();
+    // The hold now confirms from the fill's completion callback, which the mock never runs
+    const restore = emulateTimingCallbacks();
     try {
       const onConfirm = jest.fn();
       const { getByTestId } = await renderSheet({ onConfirm, holdToConfirm: true });
@@ -56,6 +59,7 @@ describe('ConfirmSheet', () => {
       });
       expect(onConfirm).toHaveBeenCalledTimes(1);
     } finally {
+      restore();
       jest.useRealTimers();
     }
   });

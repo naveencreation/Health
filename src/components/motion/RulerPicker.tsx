@@ -50,7 +50,8 @@ export const RulerPicker = React.memo(function RulerPicker({
   testID,
 }: RulerPickerProps) {
   const reduced = useReducedMotionPref();
-  const [width, setWidth] = useState(320);
+  // Unknown until the first layout: the strip stays invisible until then, so it never visibly shifts
+  const [width, setWidth] = useState<number | null>(null);
   const count = stepCount(min, max, step);
   const index = indexFromValue(value, min, max, step);
 
@@ -58,7 +59,7 @@ export const RulerPicker = React.memo(function RulerPicker({
     (i: number) => onChange(valueFromIndex(i, min, step)),
     [onChange, min, step]
   );
-  const { ref, onScroll, initialOffset } = useDetentScroll({
+  const { ref, onScroll, initialOffset, scrolling, scrollHandlers } = useDetentScroll({
     count,
     itemSize: TICK_W,
     index,
@@ -88,7 +89,7 @@ export const RulerPicker = React.memo(function RulerPicker({
   );
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
-  const pad = Math.max(0, (width - TICK_W) / 2);
+  const pad = Math.max(0, ((width ?? 0) - TICK_W) / 2);
 
   return (
     <View
@@ -106,14 +107,25 @@ export const RulerPicker = React.memo(function RulerPicker({
       }}
     >
       <View style={styles.valueRow}>
-        <NumberRoll value={value} format={fmt} style={styles.value} minChars={4} />
+        <NumberRoll
+          value={value}
+          format={fmt}
+          style={styles.value}
+          minChars={4}
+          animate={!scrolling}
+        />
         {unit ? <Text style={styles.unit}>{unit}</Text> : null}
       </View>
-      <View style={styles.rulerWrap} onLayout={onLayout}>
+      <View
+        style={styles.rulerWrap}
+        onLayout={onLayout}
+        testID={testID ? `${testID}-ruler` : undefined}
+      >
         <ScrollView
           ref={ref}
           testID={testID ? `${testID}-scroll` : undefined}
           horizontal
+          style={width === null ? styles.unmeasured : undefined}
           showsHorizontalScrollIndicator={false}
           snapToInterval={TICK_W}
           snapToAlignment="start"
@@ -121,6 +133,7 @@ export const RulerPicker = React.memo(function RulerPicker({
           disableIntervalMomentum={reduced}
           scrollEventThrottle={16}
           onScroll={onScroll}
+          {...scrollHandlers}
           contentOffset={{ x: initialOffset, y: 0 }}
           contentContainerStyle={{ paddingHorizontal: pad }}
         >
@@ -133,6 +146,7 @@ export const RulerPicker = React.memo(function RulerPicker({
 });
 
 const styles = StyleSheet.create({
+  unmeasured: { opacity: 0 },
   root: { alignItems: 'stretch' },
   valueRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 4 },
   value: { fontSize: 32, fontFamily: Fonts.urbanist.extraBold, color: Colors.textPrimary },

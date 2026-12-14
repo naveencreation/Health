@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView,
   LayoutChangeEvent,
   Modal,
   Platform,
@@ -12,18 +11,19 @@ import {
   View,
 } from 'react-native';
 import Animated, {
-  Easing,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { useBackHandler } from '@/navigation/OverlayContext';
-import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 
 export interface BottomSheetProps {
   visible: boolean;
@@ -55,13 +55,14 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
-  const reducedMotion = useMotionPreference();
+  const reducedMotion = useReducedMotionPref();
 
   // The Modal stays mounted through the exit animation, then unmounts.
   const [mounted, setMounted] = useState(visible);
   const progress = useSharedValue(0);
   const panelHeight = useSharedValue(screenHeight);
-  const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The panel has been laid out (its real height is known) and is still mounted
+  const laidOutRef = useRef(false);
 
   useBackHandler(visible, () => {
     onClose();
@@ -82,39 +83,40 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     );
   }, [progress, reducedMotion]);
 
+  const finishExit = useCallback(() => {
+    if (visibleRef.current) return;
+    laidOutRef.current = false;
+    setMounted(false);
+  }, []);
+
   useEffect(() => {
-    if (exitTimer.current) {
-      clearTimeout(exitTimer.current);
-      exitTimer.current = null;
-    }
     if (visible) {
       setMounted(true);
-      animateIn();
+      // Normally the open starts from onPanelLayout, so its first frame has the real height. When
+      // the sheet is re-opened during its exit the panel is still laid out and will not report again.
+      if (laidOutRef.current) animateIn();
+      if (Platform.OS !== 'web') return;
       // On web the Modal content mounts in a portal one tick after this effect, so the first
       // animation can run before the panel is attached and its frames are dropped. Replay it
-      // once the panel exists (also from onLayout) so the sheet always ends fully shown.
+      // once the panel exists so the sheet always ends fully shown.
       const replay = setTimeout(() => {
         if (visibleRef.current) animateIn();
       }, 80);
       return () => clearTimeout(replay);
     }
     progress.set(
-      withTiming(0, {
-        duration: reducedMotion ? MotionDurations.instant : EXIT_MS,
-        easing: Easing.in(Easing.cubic),
-      })
+      withTiming(
+        0,
+        {
+          duration: reducedMotion ? MotionDurations.instant : EXIT_MS,
+          easing: MotionCurves.easeIn,
+        },
+        finished => {
+          if (finished) runOnJS(finishExit)();
+        }
+      )
     );
-    exitTimer.current = setTimeout(
-      () => {
-        exitTimer.current = null;
-        setMounted(false);
-      },
-      reducedMotion ? MotionDurations.instant : EXIT_MS
-    );
-    return () => {
-      if (exitTimer.current) clearTimeout(exitTimer.current);
-    };
-  }, [visible, reducedMotion, progress, animateIn]);
+  }, [visible, reducedMotion, progress, animateIn, finishExit]);
 
   // Ignore closes while the exit animation plays, so a double tap cannot fire onClose twice
   const requestClose = useCallback(() => {
@@ -123,8 +125,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   const onPanelLayout = useCallback(
     (e: LayoutChangeEvent) => {
+      const firstLayout = !laidOutRef.current;
+      laidOutRef.current = true;
       panelHeight.set(e.nativeEvent.layout.height);
-      if (visibleRef.current) animateIn();
+      // Start the open once, from the first layout that knows the panel's real height
+      if (firstLayout && visibleRef.current) animateIn();
     },
     [panelHeight, animateIn]
   );
@@ -142,6 +147,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       transparent
       animationType="none"
       statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={requestClose}
     >
       <View
@@ -158,11 +164,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           accessibilityLabel="Close sheet"
           accessibilityRole="button"
         />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.keyboard}
-          pointerEvents="box-none"
-        >
+        <KeyboardAvoidingView behavior="padding" style={styles.keyboard} pointerEvents="box-none">
           <Animated.View
             testID={testID ? `${testID}-panel` : undefined}
             onLayout={onPanelLayout}

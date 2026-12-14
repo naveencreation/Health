@@ -10,6 +10,7 @@ jest.mock('react-native-reanimated', () => {
       View: ReactNative.View,
       createAnimatedComponent: (c: any) => c,
     },
+    useReducedMotion: () => false,
     useSharedValue: (value: number) => ({ value }),
     useAnimatedStyle: (factory: () => unknown) => factory(),
     useAnimatedProps: (factory: () => unknown) => factory(),

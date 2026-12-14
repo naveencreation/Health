@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { isFutureDate } from '@/utils/dateUtils';
 import { StyleSheet, View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
-import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
+import { Enter, Exit, MotionDurations } from '@/theme/motion';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -80,15 +82,16 @@ export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({ onBack }
     <View style={[styles.rootContainer, { paddingTop: 6 }]}>
       <View style={styles.headerContainer}>
         <View style={styles.headerMainRow}>
-          <Pressable
-            style={({ pressed }) => [styles.circleNavBtn, pressed && styles.circleNavBtnPressed]}
+          <PressableScale
+            size="small"
+            style={styles.circleNavBtn}
             onPress={onBack}
             hitSlop={HIT_SLOP_10}
             accessibilityRole="button"
             accessibilityLabel="Back to today dashboard"
           >
             <Ionicons name="chevron-back" size={20} color={Colors.iconNavy} />
-          </Pressable>
+          </PressableScale>
 
           <View style={styles.headerTitleContainer}>
             <Text style={styles.headerTitle} numberOfLines={1}>
@@ -96,15 +99,16 @@ export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({ onBack }
             </Text>
           </View>
 
-          <Pressable
-            style={({ pressed }) => [styles.circleNavBtn, pressed && styles.circleNavBtnPressed]}
+          <PressableScale
+            size="small"
+            style={styles.circleNavBtn}
             onPress={handlePressSettings}
             hitSlop={HIT_SLOP_10}
             accessibilityRole="button"
             accessibilityLabel="Hydration settings and goals"
           >
             <Ionicons name="settings-outline" size={20} color={Colors.iconNavy} />
-          </Pressable>
+          </PressableScale>
         </View>
       </View>
 
@@ -175,11 +179,11 @@ export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({ onBack }
         </SlideInSubScreen>
       )}
 
-      {undoToast && (
-        <View style={[styles.undoToastWrapper, { pointerEvents: 'box-none' as any }]}>
+      <View style={[styles.undoToastWrapper, { pointerEvents: 'box-none' as any }]}>
+        {undoToast && (
           <Animated.View
-            entering={reducedMotion ? undefined : FadeInDown.duration(200)}
-            exiting={reducedMotion ? undefined : FadeOutDown.duration(180)}
+            entering={reducedMotion ? undefined : Enter.rise(MotionDurations.standard)}
+            exiting={reducedMotion ? undefined : Exit.sink(MotionDurations.standard)}
             style={styles.undoToastCard}
           >
             <View style={styles.undoToastInfo}>
@@ -199,8 +203,8 @@ export const WaterTrackerScreen: React.FC<WaterTrackerScreenProps> = ({ onBack }
               <Text style={styles.undoBtnText}>Undo</Text>
             </Pressable>
           </Animated.View>
-        </View>
-      )}
+        )}
+      </View>
     </View>
   );
 };
@@ -231,11 +235,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: 'rgba(15, 23, 42, 0.08)',
-  },
-  circleNavBtnPressed: {
-    opacity: 0.88,
-    backgroundColor: Colors.surfaceLow,
-    transform: [{ scale: 0.985 }],
   },
   headerTitleContainer: {
     flex: 1,

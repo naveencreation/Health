@@ -4,7 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { useBackHandler } from '@/navigation/OverlayContext';
 import { useSubScreenStack } from '@/navigation/useSubScreenStack';
-import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
+import { DeferUntilOpened, SlideInSubScreen } from '@/components/common/SlideInSubScreen';
+import { CrossFade } from '@/components/motion/CrossFade';
 import { HeaderIconButton, SubScreenHeader } from '@/components/profile/ProfileUI';
 import { useTraining } from '../hooks/useTraining';
 import { useTrainingSession } from '../hooks/useTrainingSession';
@@ -550,12 +551,14 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
         importantForAccessibility={hasLayers ? 'no-hide-descendants' : 'auto'}
         accessibilityElementsHidden={hasLayers}
       >
-        {renderScreen(root, {
-          pop: onBack,
-          hideHeader: rootIsTab,
-          backLabel: 'Back to Today',
-          isRoot: true,
-        })}
+        <CrossFade transitionKey={root.route} style={styles.screenArea}>
+          {renderScreen(root, {
+            pop: onBack,
+            hideHeader: rootIsTab,
+            backLabel: 'Back to Today',
+            isRoot: true,
+          })}
+        </CrossFade>
       </View>
 
       {layers.stack.map((key, index) => {
@@ -582,11 +585,14 @@ export const TrainingHubScreen: React.FC<TrainingHubScreenProps> = ({
               style={styles.screenArea}
               importantForAccessibility={isTop ? 'auto' : 'no-hide-descendants'}
             >
-              {renderScreen(entry, {
-                pop: layers.close,
-                hideHeader: false,
-                backLabel: (parent && BACK_LABELS[parent.route]) ?? 'Back',
-              })}
+              {/* Heavy screens mount once the slide has settled, not in the commit that starts it */}
+              <DeferUntilOpened>
+                {renderScreen(entry, {
+                  pop: layers.close,
+                  hideHeader: false,
+                  backLabel: (parent && BACK_LABELS[parent.route]) ?? 'Back',
+                })}
+              </DeferUntilOpened>
             </View>
           </SlideInSubScreen>
         );

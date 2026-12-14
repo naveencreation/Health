@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleProp, StyleSheet, Text, TextStyle } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { MotionCurves } from '@/theme/motion';
+import { Enter, Exit, MotionDurations } from '@/theme/motion';
 import { fireHaptic } from './haptic';
 import { useReducedMotionPref } from './useReducedMotionPref';
 
@@ -20,9 +20,12 @@ export interface CountdownProps {
 }
 
 const TICK_MS = 1000;
-const POP_MS = 300;
 
-/** M20: each number scales 1.2 to 1 and fades in over 300 ms; `light` per number, `medium` on Go. */
+/**
+ * M20: each number scales 1.2 to 1 and fades in over 300 ms; `light` per number, `medium` on Go.
+ * Every number is a keyed view with an `entering` animation (applied before first paint, so a new
+ * number never flashes at rest size), and "Go" fades out when the countdown ends.
+ */
 export const Countdown = React.memo(function Countdown({
   from = 5,
   active,
@@ -33,48 +36,52 @@ export const Countdown = React.memo(function Countdown({
 }: CountdownProps) {
   const reduced = useReducedMotionPref();
   const [n, setN] = useState(from);
-  const p = useSharedValue(1);
+  const runKey = `${active ? 1 : 0}:${from}`;
+  const [seenKey, setSeenKey] = useState(runKey);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
 
-  useEffect(() => {
-    if (!active) {
-      setN(from);
-      return;
-    }
+  // Restart from the top the moment `active` or `from` changes, so no frame shows a stale number
+  if (runKey !== seenKey) {
+    setSeenKey(runKey);
     setN(from);
-    let current = from;
-    const id = setInterval(() => {
-      current -= 1;
-      setN(current);
-      if (current < 0) clearInterval(id);
-    }, TICK_MS);
-    return () => clearInterval(id);
+  }
+
+  useEffect(() => {
+    if (!active) return;
+    // Deadline based, so a late timer does not push every later number back
+    const startedAt = Date.now();
+    let step = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      step += 1;
+      const value = from - step;
+      setN(value);
+      if (value < 0) return;
+      timer = setTimeout(tick, Math.max(0, startedAt + (step + 1) * TICK_MS - Date.now()));
+    };
+    timer = setTimeout(tick, TICK_MS);
+    return () => clearTimeout(timer);
   }, [active, from]);
 
   useEffect(() => {
     if (!active) return;
     if (n >= 1) fireHaptic('light');
     else if (n === 0) fireHaptic('medium');
-    else {
-      onDoneRef.current?.();
-      return;
-    }
-    if (!reduced) {
-      p.value = 0;
-      p.value = withTiming(1, { duration: POP_MS, easing: MotionCurves.decelerate });
-    }
-  }, [n, active, reduced, p]);
-
-  const animated = useAnimatedStyle(() => ({
-    opacity: p.value,
-    transform: [{ scale: 1.2 - 0.2 * p.value }],
-  }));
+    else onDoneRef.current?.();
+  }, [n, active]);
 
   if (!active || n < 0) return null;
+  const isGo = n === 0;
   return (
-    <Animated.View style={animated} testID={testID} accessibilityLiveRegion="polite">
-      <Text style={[styles.text, style]}>{n === 0 ? goLabel : String(n)}</Text>
+    <Animated.View
+      key={n}
+      entering={reduced ? undefined : Enter.pop(MotionDurations.countdownPop)}
+      exiting={reduced || !isGo ? undefined : Exit.fade(MotionDurations.standard)}
+      testID={testID}
+      accessibilityLiveRegion="polite"
+    >
+      <Text style={[styles.text, style]}>{isGo ? goLabel : String(n)}</Text>
     </Animated.View>
   );
 });

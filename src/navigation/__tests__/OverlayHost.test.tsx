@@ -1,7 +1,11 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { render, act, fireEvent, waitFor } from '@testing-library/react-native';
 import { OverlayProvider, useOverlay } from '../OverlayContext';
 import { OverlayHost } from '../OverlayHost';
+
+// The slide-in's own onOpened, which the host passes to the overlay that is arriving
+const mockOpened: { current: (() => void) | undefined } = { current: undefined };
 
 jest.mock('@/features/nutrition/screens/FoodDetailScreen', () => {
   const { Text } = require('react-native');
@@ -63,7 +67,14 @@ jest.mock('@/components', () => {
       visible ? <Text testID="modal-avatar">AvatarPickerModal</Text> : null,
     ConfirmationModal: ({ visible, title }: any) =>
       visible ? <Text testID="modal-confirm">{title}</Text> : null,
-    SlideInSubScreen: ({ children }: any) => <View testID="slide-in-container">{children}</View>,
+    SlideInSubScreen: ({ children, onOpened, zIndex }: any) => {
+      if (onOpened) mockOpened.current = onOpened;
+      return (
+        <View testID="slide-in-container" style={{ zIndex }}>
+          {children}
+        </View>
+      );
+    },
   };
 });
 
@@ -284,5 +295,91 @@ describe('OverlayHost', () => {
     expect(getByTestId('screen-training-hub').props.children.join('')).toBe(
       'TrainingHubScreen:muscleHeatmap'
     );
+  });
+
+  describe('hand-over between overlays', () => {
+    const open = async () => {
+      let overlayContext: any;
+      const view = await render(
+        <OverlayProvider>
+          <HostWrapper onTrigger={ctx => (overlayContext = ctx)} />
+        </OverlayProvider>
+      );
+      return { view, ctx: () => overlayContext };
+    };
+
+    it('keeps the outgoing slide-in under the incoming one until it has opened', async () => {
+      const { view, ctx } = await open();
+      await act(async () => {
+        ctx().openModal({ type: 'stepTracker' });
+      });
+      expect(view.getByTestId('screen-step-tracker')).toBeTruthy();
+
+      await act(async () => {
+        ctx().openModal({ type: 'trainingHub' });
+      });
+      // Both are on screen in the first frame: Today never shows between them
+      expect(view.getByTestId('screen-training-hub')).toBeTruthy();
+      expect(view.getByTestId('screen-step-tracker')).toBeTruthy();
+
+      await act(async () => {
+        mockOpened.current?.();
+      });
+      expect(view.queryByTestId('screen-step-tracker')).toBeNull();
+      expect(view.getByTestId('screen-training-hub')).toBeTruthy();
+    });
+
+    it('drops the outgoing slide-in when the incoming one closes first', async () => {
+      const { view, ctx } = await open();
+      await act(async () => {
+        ctx().openModal({ type: 'stepTracker' });
+      });
+      await act(async () => {
+        ctx().openModal({ type: 'trainingHub' });
+      });
+      await act(async () => {
+        ctx().closeModal();
+      });
+      expect(view.queryByTestId('screen-step-tracker')).toBeNull();
+      expect(view.queryByTestId('screen-training-hub')).toBeNull();
+    });
+
+    it('does not keep an underlay for a first overlay', async () => {
+      const { view, ctx } = await open();
+      await act(async () => {
+        ctx().openModal({ type: 'waterTracker' });
+      });
+      expect(view.getAllByTestId('slide-in-container')).toHaveLength(1);
+    });
+
+    describe('food modals on Android', () => {
+      const originalOS = Platform.OS;
+      beforeEach(() => {
+        jest.useFakeTimers();
+        Platform.OS = 'android';
+      });
+      afterEach(() => {
+        Platform.OS = originalOS;
+        jest.useRealTimers();
+      });
+
+      it('keeps Log food up while the scanner slides over it, then drops it', async () => {
+        const { view, ctx } = await open();
+        await act(async () => {
+          ctx().openModal({ type: 'foodLog', initialMeal: 'lunch' });
+        });
+        await act(async () => {
+          ctx().openModal({ type: 'barcodeScanner', initialMeal: 'lunch' });
+        });
+        expect(view.getByTestId('modal-barcode')).toBeTruthy();
+        expect(view.getByTestId('modal-food-log')).toBeTruthy();
+
+        await act(async () => {
+          jest.advanceTimersByTime(1000);
+        });
+        expect(view.queryByTestId('modal-food-log')).toBeNull();
+        expect(view.getByTestId('modal-barcode')).toBeTruthy();
+      });
+    });
   });
 });

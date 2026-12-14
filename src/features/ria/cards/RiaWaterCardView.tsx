@@ -4,6 +4,7 @@
 
 import React, { useState } from 'react';
 import { WaterCardData } from '@/services/ai/types/ai.types';
+import { CrossFade } from '@/components/motion';
 import { CardHeader, CardShell, CollapsedCard, SmallButton, UndoCountdown } from './RiaCardUI';
 import { fmtInt } from '@/utils/format';
 
@@ -43,24 +44,26 @@ export const RiaWaterCardView: React.FC<RiaWaterCardViewProps> = ({
         subtitle={logged ? 'Added to today' : 'Adds to today'}
         subtitleDone={logged}
         right={
-          logged ? (
-            onUndo && data.undoUntil && data.entryId && data.entryDate ? (
-              <UndoCountdown
-                key={data.undoUntil}
-                undoUntil={data.undoUntil}
-                onUndo={onUndo}
-                what="water"
-                variant="button"
+          <CrossFade transitionKey={logged ? 'logged' : 'proposed'}>
+            {logged ? (
+              onUndo && data.undoUntil && data.entryId && data.entryDate ? (
+                <UndoCountdown
+                  key={data.undoUntil}
+                  undoUntil={data.undoUntil}
+                  onUndo={onUndo}
+                  what="water"
+                  variant="button"
+                />
+              ) : null
+            ) : onConfirm ? (
+              <SmallButton
+                label="Log"
+                icon="add"
+                onPress={() => onConfirm(data.amountMl)}
+                accessibilityLabel={`Log ${data.amountMl} millilitres of water`}
               />
-            ) : null
-          ) : onConfirm ? (
-            <SmallButton
-              label="Log"
-              icon="add"
-              onPress={() => onConfirm(data.amountMl)}
-              accessibilityLabel={`Log ${data.amountMl} millilitres of water`}
-            />
-          ) : null
+            ) : null}
+          </CrossFade>
         }
       />
     </CardShell>

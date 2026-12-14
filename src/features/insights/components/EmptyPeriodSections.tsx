@@ -5,7 +5,7 @@ import { InsightsPalette as P } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { CenteredHero } from './CenteredHero';
 import { CalendarIllustration } from './StateIllustrations';
-import { CoachInfoCard, DarkButton } from './StateParts';
+import { DarkButton } from './StateParts';
 import { SectionTitle } from './OverviewParts';
 import { ControlRadii } from '@/theme/controls';
 
@@ -120,11 +120,6 @@ export const EmptyPeriodSections: React.FC<EmptyPeriodSectionsProps> = ({
         </View>
         <Ionicons name="chevron-forward" size={15} color={P.arrow} />
       </Pressable>
-
-      <CoachInfoCard
-        title="A moment with Nomzo"
-        body="Reflections appear when there is enough recorded data for your selected period."
-      />
     </>
   );
 };

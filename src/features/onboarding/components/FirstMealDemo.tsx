@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, Pressable } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, {
@@ -53,21 +53,35 @@ const SceneLayer: React.FC<{ active: boolean; children: React.ReactNode }> = ({
   );
 };
 
-const ProgressBar: React.FC<{ state: 'done' | 'current' | 'future'; running: boolean }> = ({
-  state,
-  running,
-}) => {
+const ProgressBar: React.FC<{
+  state: 'done' | 'current' | 'future';
+  running: boolean;
+  /** Milliseconds the current scene still has to run, kept by the demo across pauses. */
+  remainingRef: React.RefObject<number>;
+}> = ({ state, running, remainingRef }) => {
   const fill = useSharedValue(state === 'done' ? 1 : 0);
+  // True once this bar has started its scene, so a resume continues instead of restarting
+  const startedRef = useRef(false);
   useEffect(() => {
-    if (state === 'done') fill.set(1);
-    else if (state === 'future') fill.set(0);
-    else if (!running) cancelAnimation(fill);
-    else {
+    if (state === 'done') {
+      fill.set(1);
+      startedRef.current = false;
+    } else if (state === 'future') {
       fill.set(0);
-      fill.set(withTiming(1, { duration: DEMO_SCENE_MS, easing: Easing.linear }));
+      startedRef.current = false;
+    } else if (!running) {
+      cancelAnimation(fill);
+    } else {
+      let duration = remainingRef.current;
+      if (!startedRef.current) {
+        fill.set(0);
+        startedRef.current = true;
+        duration = DEMO_SCENE_MS;
+      }
+      fill.set(withTiming(1, { duration, easing: Easing.linear }));
     }
-  }, [state, running, fill]);
-  const fillStyle = useAnimatedStyle(() => ({ width: `${fill.get() * 100}%` }));
+  }, [state, running, fill, remainingRef]);
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.get() }] }));
   return (
     <View style={styles.barTrack}>
       <View style={styles.barTrackTint} />
@@ -97,7 +111,11 @@ const ScanScene: React.FC<{ active: boolean; reduceMotion: boolean }> = ({
     }
     sweep.set(0);
     sweep.set(
-      withRepeat(withTiming(1, { duration: 1400, easing: MotionCurves.easeInOut }), -1, true)
+      withRepeat(
+        withTiming(1, { duration: MotionDurations.scan, easing: MotionCurves.easeInOut }),
+        -1,
+        true
+      )
     );
   }, [active, reduceMotion, sweep]);
   const sweepStyle = useAnimatedStyle(() => ({
@@ -130,7 +148,7 @@ const SnapScene: React.FC<{ active: boolean; reduceMotion: boolean }> = ({
     if (!active || reduceMotion) return;
     scale.set(
       withDelay(
-        1800,
+        MotionDurations.scan,
         withSequence(
           withTiming(0.8, { duration: MotionDurations.instant }),
           withTiming(1, { duration: MotionDurations.micro })
@@ -167,7 +185,7 @@ const TodayBar: React.FC<{ active: boolean; reduceMotion: boolean }> = ({
       fill.set(0);
       fill.set(
         withDelay(
-          400,
+          MotionDurations.grow,
           withTiming(SAMPLE_FRACTION, {
             duration: MotionDurations.sheet * 3,
             easing: MotionCurves.easeOut,
@@ -176,7 +194,7 @@ const TodayBar: React.FC<{ active: boolean; reduceMotion: boolean }> = ({
       );
     }
   }, [active, reduceMotion, fill]);
-  const style = useAnimatedStyle(() => ({ width: `${fill.get() * 100}%` }));
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.get() }] }));
   return (
     <View style={styles.dayTrack}>
       <Animated.View style={[styles.dayFill, style]} />
@@ -190,10 +208,21 @@ export const FirstMealDemo: React.FC = () => {
   const [paused, setPaused] = useState(false);
   const running = !paused && !reduceMotion;
 
+  // The scene's remaining time survives a pause, so the bars and the scene change stay in step
+  const remainingRef = useRef(DEMO_SCENE_MS);
+  const sceneRef = useRef(scene);
   useEffect(() => {
+    if (sceneRef.current !== scene) {
+      sceneRef.current = scene;
+      remainingRef.current = DEMO_SCENE_MS;
+    }
     if (!running) return;
-    const id = setTimeout(() => setScene(s => (s + 1) % SCENE_COUNT), DEMO_SCENE_MS);
-    return () => clearTimeout(id);
+    const startedAt = Date.now();
+    const id = setTimeout(() => setScene(s => (s + 1) % SCENE_COUNT), remainingRef.current);
+    return () => {
+      clearTimeout(id);
+      remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAt));
+    };
   }, [scene, running]);
 
   const handlePress = () => {
@@ -278,6 +307,7 @@ export const FirstMealDemo: React.FC = () => {
             key={i}
             state={i < scene ? 'done' : i === scene ? 'current' : 'future'}
             running={running}
+            remainingRef={remainingRef}
           />
         ))}
       </View>
@@ -322,8 +352,10 @@ const styles = StyleSheet.create({
     opacity: 0.35,
   },
   barFill: {
+    width: '100%',
     height: '100%',
     backgroundColor: Colors.textInverse,
+    transformOrigin: 'left center',
   },
   demoPill: {
     position: 'absolute',
@@ -475,6 +507,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: Colors.primaryLight,
   },
-  dayFill: { height: '100%', borderRadius: 5, backgroundColor: Colors.primary },
+  dayFill: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: Colors.primary,
+    transformOrigin: 'left center',
+  },
   dayLine: { flexDirection: 'row', justifyContent: 'space-between' },
 });

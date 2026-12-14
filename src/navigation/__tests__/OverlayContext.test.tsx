@@ -1,9 +1,60 @@
 import React from 'react';
 import { Text, Pressable, View, BackHandler } from 'react-native';
 import { render, fireEvent, renderHook, act } from '@testing-library/react-native';
-import { OverlayProvider, useOverlay, useOptionalOverlay } from '../OverlayContext';
+import {
+  OverlayProvider,
+  useOverlay,
+  useOptionalOverlay,
+  useOverlayActions,
+  useOverlayState,
+} from '../OverlayContext';
 
 describe('OverlayContext', () => {
+  it('does not re-render components that only use the actions when an overlay opens', async () => {
+    let actionRenders = 0;
+    let stateRenders = 0;
+    let actions: ReturnType<typeof useOverlayActions> | undefined;
+    const Actions = React.memo(function Actions() {
+      actionRenders += 1;
+      actions = useOverlayActions();
+      return null;
+    });
+    const State = () => {
+      stateRenders += 1;
+      return <Text testID="open">{useOverlayState().activeModal?.type ?? 'none'}</Text>;
+    };
+    const { getByTestId } = await render(
+      <OverlayProvider>
+        <Actions />
+        <State />
+      </OverlayProvider>
+    );
+    const firstActions = actions;
+    const rendersBefore = { action: actionRenders, state: stateRenders };
+
+    await act(async () => {
+      actions?.openModal({ type: 'waterTracker' });
+    });
+    await act(async () => {
+      actions?.closeModal();
+    });
+
+    expect(getByTestId('open').props.children).toBe('none');
+    expect(stateRenders).toBeGreaterThan(rendersBefore.state);
+    expect(actionRenders).toBe(rendersBefore.action);
+    expect(actions).toBe(firstActions);
+  });
+
+  it('keeps useOverlay working as the merge of state and actions', async () => {
+    const { result } = await renderHook(() => useOverlay(), { wrapper: OverlayProvider });
+    expect(typeof result.current.openModal).toBe('function');
+    await act(async () => {
+      result.current.openModal({ type: 'bmi' });
+    });
+    expect(result.current.activeModal?.type).toBe('bmi');
+    expect(result.current.isOpen('bmi')).toBe(true);
+  });
+
   it('throws error when useOverlay is called outside OverlayProvider', async () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
     await expect(async () => {

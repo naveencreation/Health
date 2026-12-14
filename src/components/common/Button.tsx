@@ -1,13 +1,14 @@
-import React from 'react';
-import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
-import { MotionDurations } from '@/theme/motion';
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+import { PressableScale } from '@/components/motion/PressableScale';
+import type { HapticKind } from '@/components/motion/haptic';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
 
 export type ButtonVariant =
   | 'primary'
@@ -30,6 +31,8 @@ export interface ButtonProps {
   fullWidth?: boolean;
   disabled?: boolean;
   loading?: boolean;
+  /** Haptic fired on press (primary actions only). */
+  haptic?: HapticKind;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -70,23 +73,30 @@ export const Button: React.FC<ButtonProps> = ({
   fullWidth = false,
   disabled = false,
   loading = false,
+  haptic,
   accessibilityLabel,
   style,
   testID,
 }) => {
   const palette = VARIANT_STYLES[variant];
   const isDisabled = disabled || loading;
-  const scale = useSharedValue(1);
-  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const reduced = useReducedMotionPref();
+  // 0 = label showing, 1 = spinner showing. The label is never unmounted, so the button's width
+  // is the same in both states.
+  const busy = useSharedValue(loading ? 1 : 0);
+  useEffect(() => {
+    const to = loading ? 1 : 0;
+    busy.value = reduced
+      ? to
+      : withTiming(to, { duration: MotionDurations.micro, easing: MotionCurves.easeInOut });
+  }, [loading, reduced, busy]);
+  const labelFade = useAnimatedStyle(() => ({ opacity: 1 - busy.value }));
+  const spinnerFade = useAnimatedStyle(() => ({ opacity: busy.value }));
 
   return (
-    <AnimatedPressable
-      onPressIn={() => {
-        scale.value = withTiming(0.96, { duration: MotionDurations.instant });
-      }}
-      onPressOut={() => {
-        scale.value = withTiming(1, { duration: MotionDurations.instant });
-      }}
+    <PressableScale
+      size={size === 'sm' ? 'small' : 'large'}
+      haptic={haptic}
       testID={testID}
       disabled={isDisabled}
       onPress={onPress}
@@ -103,29 +113,29 @@ export const Button: React.FC<ButtonProps> = ({
         },
         fullWidth && styles.fullWidth,
         isDisabled && styles.disabled,
-        pressStyle,
         style,
       ]}
     >
+      <Animated.View style={[styles.content, labelFade]}>
+        {icon ? <Ionicons name={icon} size={size === 'sm' ? 16 : 18} color={palette.fg} /> : null}
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.label,
+            size === 'sm' && styles.labelSm,
+            size === 'md' && styles.labelMd,
+            { color: palette.fg },
+          ]}
+        >
+          {label}
+        </Text>
+      </Animated.View>
       {loading ? (
-        <ActivityIndicator size="small" color={palette.fg} />
-      ) : (
-        <>
-          {icon ? <Ionicons name={icon} size={size === 'sm' ? 16 : 18} color={palette.fg} /> : null}
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.label,
-              size === 'sm' && styles.labelSm,
-              size === 'md' && styles.labelMd,
-              { color: palette.fg },
-            ]}
-          >
-            {label}
-          </Text>
-        </>
-      )}
-    </AnimatedPressable>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.spinner, spinnerFade]}>
+          <ActivityIndicator size="small" color={palette.fg} />
+        </Animated.View>
+      ) : null}
+    </PressableScale>
   );
 };
 
@@ -151,6 +161,16 @@ const styles = StyleSheet.create({
   },
   fullWidth: {
     width: '100%',
+  },
+  content: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  spinner: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   disabled: {
     opacity: 0.45,

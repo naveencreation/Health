@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,12 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { KeyboardAvoidingView as ControlledKeyboardAvoidingView } from 'react-native-keyboard-controller';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import {
+  KeyboardAvoidingView as ControlledKeyboardAvoidingView,
+  useReanimatedKeyboardAnimation,
+} from 'react-native-keyboard-controller';
+import { Enter, Exit, MotionDurations } from '@/theme/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -28,6 +33,8 @@ import { FALLBACK_ACTIONS, getContextualActions } from '@/features/ria/services/
 import { recoveryForError } from '@/features/ria/services/errorRecovery';
 import { hasUserMessages as chatHasUserMessages } from '@/features/ria/services/conversations';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { NumberRoll, PressableScale, SegmentThumb, fireHaptic } from '@/components/motion';
+import { BouncingDotsLoader } from '@/components/common/BouncingDotsLoader';
 
 // Rendered as the Ria tab (App mounts it only while that tab is active)
 
@@ -204,6 +211,7 @@ const RiaChatModalComponent: React.FC<{
     streamingText,
     hasApiKey,
     keyCheckError,
+    historyLoaded,
     conversations,
     cardHandlers,
     firstName,
@@ -234,7 +242,25 @@ const RiaChatModalComponent: React.FC<{
 
   const [inputQuery, setInputQuery] = useState('');
   const [showScrollToLatest, setShowScrollToLatest] = useState(false);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  // Mirrors the state so scroll events touch React only when the button must toggle
+  const showScrollToLatestRef = useRef(false);
+  const updateScrollToLatest = useCallback((next: boolean) => {
+    if (showScrollToLatestRef.current === next) return;
+    showScrollToLatestRef.current = next;
+    setShowScrollToLatest(next);
+  }, []);
+  // The first follow after the chat appears is a jump; only later follows animate
+  const didInitialScroll = useRef(false);
+  // Keyboard motion arrives as UI-thread shared values: the composer and the history card move
+  // with the keyboard instead of re-rendering this screen once it has settled
+  const { height: keyboardOffset, progress: keyboardProgress } = useReanimatedKeyboardAnimation();
+  const inputBarStyle = useAnimatedStyle(() => ({
+    paddingBottom: 12 - 4 * keyboardProgress.value,
+  }));
+  const historyCardStyle = useAnimatedStyle(() => ({
+    // The overlay centres the card; half the lift keeps it centred in the space above the keyboard
+    transform: [{ translateY: keyboardOffset.value / 2 - 6 * keyboardProgress.value }],
+  }));
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [showNewConversationConfirm, setShowNewConversationConfirm] = useState(false);
   const [showConversationHistory, setShowConversationHistory] = useState(false);
@@ -268,21 +294,13 @@ const RiaChatModalComponent: React.FC<{
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
-    const showSub = Keyboard.addListener(showEvent, e => {
-      const height = e?.endCoordinates?.height || 0;
-      setKeyboardHeight(height);
+    const showSub = Keyboard.addListener(showEvent, () => {
       scheduleFollow(Platform.OS === 'ios' ? 50 : 100);
-    });
-
-    const hideSub = Keyboard.addListener(hideEvent, () => {
-      setKeyboardHeight(0);
     });
 
     return () => {
       showSub.remove();
-      hideSub.remove();
       clearScrollTimer();
       if (followFrame.current !== null) cancelAnimationFrame(followFrame.current);
     };
@@ -292,7 +310,10 @@ const RiaChatModalComponent: React.FC<{
   const overlay = useOptionalOverlay();
   const activeOverlay = overlay?.activeModal ?? null;
   const onOpenBYOKSetup = useCallback(() => overlay?.openModal({ type: 'byokSetup' }), [overlay]);
-  const onOpenKeyInstructions = useCallback(() => overlay?.openModal({ type: 'byokSetup', initialView: 'instructions' }), [overlay]);
+  const onOpenKeyInstructions = useCallback(
+    () => overlay?.openModal({ type: 'byokSetup', initialView: 'instructions' }),
+    [overlay]
+  );
   useEffect(() => {
     if (activeOverlay === null) refreshKeyStatus();
   }, [activeOverlay, refreshKeyStatus]);
@@ -318,7 +339,7 @@ const RiaChatModalComponent: React.FC<{
 
   const scrollToBottom = () => {
     atBottomRef.current = true;
-    setShowScrollToLatest(false);
+    updateScrollToLatest(false);
     scheduleFollow(50);
   };
 
@@ -389,6 +410,7 @@ const RiaChatModalComponent: React.FC<{
 
   const deleteConversation = async () => {
     if (!conversationActionTarget) return;
+    fireHaptic('medium');
     await chat.deleteConversation(conversationActionTarget.id);
     closeConversationActions();
   };
@@ -400,9 +422,14 @@ const RiaChatModalComponent: React.FC<{
   const minute = currentMinute();
 
   const visibleStreamingText = stripActionBlock(streamingText);
-  const handleRetry = () => {
-    chat.retryLastReply();
-  };
+  // Stable identity so the memoised message rows are not re-rendered by every streamed chunk
+  const retryRef = useRef(chat.retryLastReply);
+  useLayoutEffect(() => {
+    retryRef.current = chat.retryLastReply;
+  });
+  const handleRetry = useCallback(() => {
+    retryRef.current();
+  }, []);
   const canSend = inputQuery.trim().length > 0 && !isStreaming;
   const hasUserMessages = chatHasUserMessages(messages);
   const isNewChat = !hasUserMessages && !isStreaming;
@@ -451,12 +478,21 @@ const RiaChatModalComponent: React.FC<{
     return (
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={[styles.connectContent, compactWelcome && styles.connectContentCompact]}
+        contentContainerStyle={[
+          styles.connectContent,
+          compactWelcome && styles.connectContentCompact,
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.welcomeHero}>
-          <View style={[styles.welcomeAvatarWrap, compactWelcome && styles.welcomeAvatarWrapCompact]}>
-            <Image source={RIA_AVATAR} style={[styles.welcomeAvatar, compactWelcome && styles.welcomeAvatarCompact]} contentFit="contain" />
+          <View
+            style={[styles.welcomeAvatarWrap, compactWelcome && styles.welcomeAvatarWrapCompact]}
+          >
+            <Image
+              source={RIA_AVATAR}
+              style={[styles.welcomeAvatar, compactWelcome && styles.welcomeAvatarCompact]}
+              contentFit="contain"
+            />
           </View>
           <Text style={styles.connectTitle} accessibilityRole="header">
             Meet Nomzo
@@ -483,14 +519,23 @@ const RiaChatModalComponent: React.FC<{
         <View style={[styles.connectSpacer, compactWelcome && styles.connectSpacerCompact]} />
         <View style={[styles.connectCard, compactWelcome && styles.connectCardCompact]}>
           <View style={styles.connectCardHeading}>
-            <View style={styles.connectSparkle}><Ionicons name="sparkles-outline" size={19} color={Colors.primaryDark} /></View>
+            <View style={styles.connectSparkle}>
+              <Ionicons name="sparkles-outline" size={19} color={Colors.primaryDark} />
+            </View>
             <View style={styles.connectCardCopy}>
               <Text style={styles.connectCardTitle}>Set up your AI connection</Text>
-              <Text style={styles.connectCardBody}>A key is a private code from Google that connects Nomzo to Gemini. Create or paste one in the next step.</Text>
+              <Text style={styles.connectCardBody}>
+                A key is a private code from Google that connects Nomzo to Gemini. Create or paste
+                one in the next step.
+              </Text>
             </View>
           </View>
           <Pressable
-            style={({ pressed }) => [styles.primaryBtn, styles.setupPrimaryBtn, pressed ? styles.primaryBtnPressed : null]}
+            style={({ pressed }) => [
+              styles.primaryBtn,
+              styles.setupPrimaryBtn,
+              pressed ? styles.primaryBtnPressed : null,
+            ]}
             onPress={onOpenBYOKSetup}
             accessibilityRole="button"
             accessibilityLabel="Set up Gemini"
@@ -501,10 +546,18 @@ const RiaChatModalComponent: React.FC<{
           <View style={styles.keyNote}>
             <Ionicons name="lock-closed-outline" size={14} color={Colors.textSecondary} />
             <Text style={styles.keyNoteText}>
-              {Platform.OS === 'web' ? 'Your key stays in this browser and connects to Google.' : 'Your key is stored securely on this device and connects to Google.'}
+              {Platform.OS === 'web'
+                ? 'Your key stays in this browser and connects to Google.'
+                : 'Your key is stored securely on this device and connects to Google.'}
             </Text>
           </View>
-          <Pressable onPress={onOpenKeyInstructions} accessibilityRole="button" accessibilityLabel="Learn how to get a Gemini API key" accessibilityHint="Opens step-by-step instructions" style={styles.keyHelp}>
+          <Pressable
+            onPress={onOpenKeyInstructions}
+            accessibilityRole="button"
+            accessibilityLabel="Learn how to get a Gemini API key"
+            accessibilityHint="Opens step-by-step instructions"
+            style={styles.keyHelp}
+          >
             <Text style={styles.keyHelpText}>How to get a key</Text>
             <Ionicons name="arrow-forward" size={15} color={Colors.primaryDeep} />
           </Pressable>
@@ -512,6 +565,9 @@ const RiaChatModalComponent: React.FC<{
       </ScrollView>
     );
   }
+
+  // Saved chat still loading: an empty shell, so the new-chat view never flashes before the timeline
+  if (!historyLoaded) return <View style={styles.screen} />;
 
   return (
     <View style={styles.screen}>
@@ -562,15 +618,23 @@ const RiaChatModalComponent: React.FC<{
           >
             <Ionicons name="today-outline" size={16} color={Colors.textSecondary} />
             <Text style={styles.todayStripLabel}>Today</Text>
-            <Text style={styles.todayStripText}>
-              <Text style={styles.todayStripValue}>{caloriesLeft}</Text> kcal{' '}
-              {isOver ? 'over' : 'left'}
-            </Text>
+            <View style={styles.todayStripItem}>
+              <NumberRoll
+                value={Math.round(Math.abs(remainingCalories))}
+                format={n => n.toLocaleString()}
+                style={[styles.todayStripText, styles.todayStripValue]}
+              />
+              <Text style={styles.todayStripText}> kcal {isOver ? 'over' : 'left'}</Text>
+            </View>
             <View style={styles.todayStripDivider} />
-            <Text style={styles.todayStripText}>
-              Protein <Text style={styles.todayStripValue}>{Math.round(totalProtein)}</Text>/
-              {proteinTarget} g
-            </Text>
+            <View style={styles.todayStripItem}>
+              <Text style={styles.todayStripText}>Protein </Text>
+              <NumberRoll
+                value={Math.round(totalProtein)}
+                style={[styles.todayStripText, styles.todayStripValue]}
+              />
+              <Text style={styles.todayStripText}>/{proteinTarget} g</Text>
+            </View>
           </View>
         ) : null}
 
@@ -589,7 +653,7 @@ const RiaChatModalComponent: React.FC<{
               const distanceFromLatest =
                 contentSize.height - (contentOffset.y + layoutMeasurement.height);
               atBottomRef.current = distanceFromLatest <= 120;
-              setShowScrollToLatest(!isNewChat && !atBottomRef.current);
+              updateScrollToLatest(!isNewChat && !atBottomRef.current);
             }}
             onContentSizeChange={() => {
               if (!isNewChat && atBottomRef.current) {
@@ -598,8 +662,9 @@ const RiaChatModalComponent: React.FC<{
                     followFrame.current = null;
                     if (atBottomRef.current)
                       scrollViewRef.current?.scrollToEnd({
-                        animated: !isStreaming && !reducedMotion,
+                        animated: !isStreaming && !reducedMotion && didInitialScroll.current,
                       });
+                    didInitialScroll.current = true;
                   });
                 }
               }
@@ -627,12 +692,10 @@ const RiaChatModalComponent: React.FC<{
                     {FALLBACK_ACTIONS.map((action, index) => {
                       const tint = STARTER_TINTS[index % STARTER_TINTS.length];
                       return (
-                        <Pressable
+                        <PressableScale
                           key={action.id}
-                          style={({ pressed }) => [
-                            styles.starterCard,
-                            pressed ? styles.starterCardPressed : null,
-                          ]}
+                          size="large"
+                          style={styles.starterCard}
                           onPress={() => handleSendMessage(action.prompt)}
                           accessibilityRole="button"
                           accessibilityLabel={`Ask Nomzo: ${action.label}`}
@@ -641,7 +704,7 @@ const RiaChatModalComponent: React.FC<{
                             <Ionicons name={action.icon} size={18} color={tint.fg} />
                           </View>
                           <Text style={styles.starterText}>{action.label}</Text>
-                        </Pressable>
+                        </PressableScale>
                       );
                     })}
                   </View>
@@ -724,7 +787,7 @@ const RiaChatModalComponent: React.FC<{
                         </View>
                       ) : null}
                       <View style={styles.streamingIndicatorRow} accessibilityLiveRegion="polite">
-                        <View style={styles.streamingStatusDot} />
+                        <BouncingDotsLoader color={Colors.primary} size={5} gap={3} />
                         <Text style={styles.streamingLabel}>
                           {visibleStreamingText ? 'Nomzo is writing…' : 'Nomzo is thinking…'}
                         </Text>
@@ -736,22 +799,33 @@ const RiaChatModalComponent: React.FC<{
             )}
           </ScrollView>
           {showScrollToLatest ? (
-            <Pressable
-              style={({ pressed }) => [
-                styles.scrollLatestButton,
-                pressed ? styles.pressedScrollLatestButton : null,
-              ]}
-              onPress={scrollToBottom}
-              accessibilityRole="button"
-              accessibilityLabel="Scroll to latest message"
+            <Animated.View
+              pointerEvents="box-none"
+              style={StyleSheet.absoluteFill}
+              entering={Enter.fade(MotionDurations.micro)}
+              exiting={Exit.fade(MotionDurations.micro)}
             >
-              <Ionicons name="chevron-down" size={18} color={Colors.textPrimary} />
-            </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.scrollLatestButton,
+                  pressed ? styles.pressedScrollLatestButton : null,
+                ]}
+                onPress={scrollToBottom}
+                accessibilityRole="button"
+                accessibilityLabel="Scroll to latest message"
+              >
+                <Ionicons name="chevron-down" size={18} color={Colors.textPrimary} />
+              </Pressable>
+            </Animated.View>
           ) : null}
         </View>
 
         {isStreaming ? (
-          <View style={styles.stopGeneratingRow}>
+          <Animated.View
+            style={styles.stopGeneratingRow}
+            entering={Enter.fade(MotionDurations.micro)}
+            exiting={Exit.fade(MotionDurations.micro)}
+          >
             <Pressable
               style={({ pressed }) => [styles.stopBtn, pressed ? styles.pressedCloseBtn : null]}
               onPress={chat.stopGenerating}
@@ -761,36 +835,43 @@ const RiaChatModalComponent: React.FC<{
               <Ionicons name="stop-circle-outline" size={16} color={Colors.textSecondary} />
               <Text style={styles.stopBtnText}>Stop</Text>
             </Pressable>
-          </View>
+          </Animated.View>
         ) : null}
 
         {/* Follow-up suggestions (the new-chat view has its own starters) */}
-        {!isNewChat && !isStreaming && inputQuery.length === 0 && !isInputFocused && !showScrollToLatest ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.quickChipsWrapper}
-            contentContainerStyle={styles.quickChipsScroll}
-            keyboardShouldPersistTaps="handled"
+        {!isNewChat &&
+        !isStreaming &&
+        inputQuery.length === 0 &&
+        !isInputFocused &&
+        !showScrollToLatest ? (
+          <Animated.View
+            entering={Enter.fade(MotionDurations.micro)}
+            exiting={Exit.fade(MotionDurations.micro)}
           >
-            {contextualActions.map(chip => (
-              <Pressable
-                key={chip.id}
-                style={({ pressed }) => [
-                  styles.quickChip,
-                  pressed ? styles.pressedQuickChip : null,
-                ]}
-                onPress={() => handleSendMessage(chip.prompt)}
-                accessibilityRole="button"
-                accessibilityLabel={`Ask Nomzo: ${chip.label}`}
-              >
-                <Text style={styles.quickChipText}>{chip.label}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.quickChipsWrapper}
+              contentContainerStyle={styles.quickChipsScroll}
+              keyboardShouldPersistTaps="handled"
+            >
+              {contextualActions.map(chip => (
+                <PressableScale
+                  key={chip.id}
+                  size="small"
+                  style={styles.quickChip}
+                  onPress={() => handleSendMessage(chip.prompt)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ask Nomzo: ${chip.label}`}
+                >
+                  <Text style={styles.quickChipText}>{chip.label}</Text>
+                </PressableScale>
+              ))}
+            </ScrollView>
+          </Animated.View>
         ) : null}
 
-        <View style={[styles.inputBar, keyboardHeight > 0 ? styles.inputBarKeyboard : null]}>
+        <Animated.View style={[styles.inputBar, inputBarStyle]}>
           <View
             style={[styles.composerSurface, isInputFocused ? styles.composerSurfaceFocused : null]}
           >
@@ -819,12 +900,10 @@ const RiaChatModalComponent: React.FC<{
                 onComposerFocusChange?.(false);
               }}
             />
-            <Pressable
-              style={({ pressed }) => [
-                styles.sendBtn,
-                canSend ? styles.sendBtnActive : null,
-                pressed && canSend ? styles.pressedSendBtn : null,
-              ]}
+            <PressableScale
+              size="small"
+              haptic="light"
+              style={[styles.sendBtn, canSend ? styles.sendBtnActive : null]}
               onPress={() => handleSendMessage()}
               disabled={!canSend}
               accessibilityRole="button"
@@ -836,12 +915,16 @@ const RiaChatModalComponent: React.FC<{
                 size={20}
                 color={canSend ? Colors.onPrimary : Colors.textSecondary}
               />
-            </Pressable>
+            </PressableScale>
           </View>
-        </View>
+        </Animated.View>
       </ChatKeyboardAvoidingView>
       {showNewConversationConfirm ? (
-        <View style={styles.confirmOverlay}>
+        <Animated.View
+          style={styles.confirmOverlay}
+          entering={Enter.fade(MotionDurations.emphasized)}
+          exiting={Exit.fade(MotionDurations.emphasized)}
+        >
           <Pressable
             style={styles.confirmBackdrop}
             onPress={() => setShowNewConversationConfirm(false)}
@@ -865,22 +948,21 @@ const RiaChatModalComponent: React.FC<{
               </Pressable>
             </View>
           </View>
-        </View>
+        </Animated.View>
       ) : null}
       {showConversationHistory ? (
         // The screen doesn't shrink for the keyboard (Android edge-to-edge, iOS), so lift the sheet above it
-        <View
-          style={[
-            styles.historyOverlay,
-            keyboardHeight > 0 ? { paddingBottom: keyboardHeight + 12 } : null,
-          ]}
+        <Animated.View
+          style={styles.historyOverlay}
+          entering={Enter.fade(MotionDurations.emphasized)}
+          exiting={Exit.fade(MotionDurations.emphasized)}
         >
           <Pressable
             style={styles.confirmBackdrop}
             onPress={() => setShowConversationHistory(false)}
             accessibilityLabel="Dismiss conversation history"
           />
-          <View style={styles.historyCard} accessibilityViewIsModal>
+          <Animated.View style={[styles.historyCard, historyCardStyle]} accessibilityViewIsModal>
             <View style={styles.historyHeader}>
               <View>
                 <Text style={styles.confirmEyebrow}>NOMZO AI COACH</Text>
@@ -896,11 +978,15 @@ const RiaChatModalComponent: React.FC<{
               </Pressable>
             </View>
             <View style={styles.historyTabs}>
+              <SegmentThumb
+                index={historyTab === 'recent' ? 0 : 1}
+                count={2}
+                inset={0}
+                gap={6}
+                style={styles.historyTabActive}
+              />
               <Pressable
-                style={[
-                  styles.historyTab,
-                  historyTab === 'recent' ? styles.historyTabActive : null,
-                ]}
+                style={styles.historyTab}
                 onPress={() => setHistoryTab('recent')}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: historyTab === 'recent' }}
@@ -915,10 +1001,7 @@ const RiaChatModalComponent: React.FC<{
                 </Text>
               </Pressable>
               <Pressable
-                style={[
-                  styles.historyTab,
-                  historyTab === 'archived' ? styles.historyTabActive : null,
-                ]}
+                style={styles.historyTab}
                 onPress={() => setHistoryTab('archived')}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: historyTab === 'archived' }}
@@ -1013,11 +1096,15 @@ const RiaChatModalComponent: React.FC<{
                 </Text>
               </View>
             )}
-          </View>
-        </View>
+          </Animated.View>
+        </Animated.View>
       ) : null}
       {conversationActionTarget ? (
-        <View style={styles.historyActionOverlay}>
+        <Animated.View
+          style={styles.historyActionOverlay}
+          entering={Enter.fade(MotionDurations.emphasized)}
+          exiting={Exit.fade(MotionDurations.emphasized)}
+        >
           <Pressable
             style={styles.confirmBackdrop}
             onPress={() => {
@@ -1085,7 +1172,7 @@ const RiaChatModalComponent: React.FC<{
               <Text style={styles.confirmCancelText}>Cancel</Text>
             </Pressable>
           </View>
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -1112,7 +1199,15 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   welcomeHero: { alignItems: 'center', paddingTop: 4 },
-  welcomeAvatarWrap: { width: 88, height: 88, borderRadius: 44, backgroundColor: Colors.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
+  welcomeAvatarWrap: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
   welcomeAvatar: { width: 66, height: 66 },
   welcomeAvatarWrapCompact: { width: 66, height: 66, borderRadius: 33, marginBottom: 10 },
   welcomeAvatarCompact: { width: 50, height: 50 },
@@ -1184,7 +1279,14 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   connectCardHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  connectSparkle: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primaryLight },
+  connectSparkle: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primaryLight,
+  },
   connectCardCopy: { flex: 1, gap: 2 },
   connectCardTitle: {
     fontFamily: Fonts.urbanist.bold,
@@ -1207,7 +1309,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   setupPrimaryBtn: { backgroundColor: Colors.primaryDeep },
-  keyHelp: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  keyHelp: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
   keyHelpText: { fontFamily: Fonts.urbanist.bold, fontSize: 14, color: Colors.primaryDeep },
   primaryBtnPressed: {
     opacity: 0.9,
@@ -1302,6 +1410,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: Colors.textSlate600,
   },
+  todayStripItem: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   todayStripValue: {
     fontFamily: Fonts.urbanist.bold,
     color: Colors.textPrimary,
@@ -1374,10 +1483,6 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: Colors.borderWhisper,
-  },
-  starterCardPressed: {
-    backgroundColor: Colors.cardHover,
-    transform: [{ scale: 0.985 }],
   },
   starterIcon: {
     width: 32,
@@ -1578,12 +1683,6 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 8,
   },
-  streamingStatusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.primary,
-  },
   streamingLabel: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 12,
@@ -1649,10 +1748,6 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderCurve: 'continuous',
   },
-  pressedQuickChip: {
-    backgroundColor: Colors.cardHover,
-    transform: [{ scale: 0.98 }],
-  },
   quickChipText: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13,
@@ -1662,9 +1757,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 2,
     paddingBottom: 12,
-  },
-  inputBarKeyboard: {
-    paddingBottom: 8,
   },
   composerSurface: {
     flexDirection: 'row',
@@ -1712,9 +1804,6 @@ const styles = StyleSheet.create({
   },
   sendBtnActive: {
     backgroundColor: Colors.primaryDeep,
-  },
-  pressedSendBtn: {
-    transform: [{ scale: 0.94 }],
   },
   confirmOverlay: {
     ...StyleSheet.absoluteFill,
@@ -1825,17 +1914,23 @@ const styles = StyleSheet.create({
   historyTabs: {
     flexDirection: 'row',
     gap: 6,
-    paddingTop: 12,
+    marginTop: 12,
+    alignSelf: 'flex-start',
+    position: 'relative',
   },
   historyTab: {
     minHeight: 48,
+    width: 84,
     justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: 11,
     borderRadius: 15,
     borderCurve: 'continuous',
   },
   historyTabActive: {
     backgroundColor: '#FFF3EE',
+    borderRadius: 15,
+    borderCurve: 'continuous',
   },
   historyTabText: {
     fontFamily: Fonts.urbanist.medium,

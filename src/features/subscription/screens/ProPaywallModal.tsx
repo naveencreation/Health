@@ -11,7 +11,7 @@ import {
   formatExpiry,
 } from '@/services/payments/paymentService';
 import { usePro } from '../hooks/usePro';
-import { haptics } from '@/utils/haptics';
+import { CrossFade, fireHaptic, useReducedMotionPref } from '@/components/motion';
 import {
   ProfileButton,
   SettingsRow,
@@ -91,8 +91,8 @@ export const ProPaywallModal: React.FC<ProPaywallModalProps> = ({
     };
   }, [visible]);
 
-  const handleSelectPlan = async (id: SubscriptionPlanId) => {
-    await haptics.selection();
+  const handleSelectPlan = (id: SubscriptionPlanId) => {
+    fireHaptic('selection');
     setSelectedPlanId(id);
   };
 
@@ -102,7 +102,7 @@ export const ProPaywallModal: React.FC<ProPaywallModalProps> = ({
     try {
       const res = await purchasePlan(selectedPlanId);
       if (res.success) {
-        await haptics.success();
+        fireHaptic('success');
         setTrialEndsOn(
           selectedPlan.trialDays
             ? new Date(Date.now() + selectedPlan.trialDays * 86400000).toLocaleDateString()
@@ -144,7 +144,11 @@ export const ProPaywallModal: React.FC<ProPaywallModalProps> = ({
     : 'Unlock Nomzo Pro';
 
   const renderMember = (welcome: boolean) => {
-    const planName = welcome ? PLAN_NAMES[selectedPlan.id] : activePlanId ? PLAN_NAMES[activePlanId] : 'Pro';
+    const planName = welcome
+      ? PLAN_NAMES[selectedPlan.id]
+      : activePlanId
+        ? PLAN_NAMES[activePlanId]
+        : 'Pro';
     const planDetail = welcome
       ? trialEndsOn
         ? `Free trial for ${selectedPlan.trialDays} days, then billed on ${trialEndsOn} unless you cancel`
@@ -189,8 +193,8 @@ export const ProPaywallModal: React.FC<ProPaywallModalProps> = ({
           <ProfileButton
             label={welcome ? 'Explore Pro features' : 'Done'}
             variant={welcome ? 'primary' : 'secondary'}
-            onPress={async () => {
-              await haptics.selection();
+            onPress={() => {
+              fireHaptic('selection');
               onClose();
             }}
           />
@@ -199,108 +203,119 @@ export const ProPaywallModal: React.FC<ProPaywallModalProps> = ({
     );
   };
 
+  const reducedMotion = useReducedMotionPref();
+  const viewKey = purchaseSuccess ? 'welcome' : isPro ? 'member' : 'paywall';
+
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType={reducedMotion ? 'none' : 'slide'}
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
       <SafeAreaView style={styles.safeArea}>
-        {purchaseSuccess ? (
-          renderMember(true)
-        ) : isPro ? (
-          renderMember(false)
-        ) : (
-          <View style={styles.page}>
-            <SheetHeader
-              title="Nomzo Pro"
-              subtitle="You're on the free plan"
-              onClose={onClose}
-              closeLabel="Close Paywall"
-            />
-            <ScrollView contentContainerStyle={sheetStyles.body} showsVerticalScrollIndicator={false}>
-              {highlightFeature ? (
-                <View style={styles.highlight}>
-                  <Ionicons name="lock-open-outline" size={16} color={Colors.textSlate700} />
-                  <Text style={styles.highlightText}>Unlocks: {highlightFeature}</Text>
-                </View>
-              ) : null}
-
-              <BenefitsSection title="What you get" />
-
-              <SettingsSection title="Choose a plan">
-                {SUBSCRIPTION_PACKAGES.map(plan => {
-                  const isSelected = selectedPlanId === plan.id;
-                  const detail = [
-                    plan.priceFormatted,
-                    // Skip the per-month figure when it only repeats the price ($4.99 / month)
-                    plan.pricePerMonthFormatted &&
-                    plan.pricePerMonthFormatted.split(' ')[0] !== plan.priceFormatted.split(' ')[0]
-                      ? plan.pricePerMonthFormatted
-                      : null,
-                    plan.trialDays ? `${plan.trialDays}-day free trial` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
-                  return (
-                    <Pressable
-                      key={plan.id}
-                      style={({ pressed }) => [
-                        styles.planRow,
-                        isSelected && styles.planRowSelected,
-                        pressed && styles.pressed,
-                      ]}
-                      onPress={() => handleSelectPlan(plan.id)}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: isSelected, checked: isSelected }}
-                      accessibilityLabel={`${plan.title}, ${detail}${plan.badge ? `, ${plan.badge}` : ''}`}
-                    >
-                      <View style={styles.flex}>
-                        <View style={styles.planTitleRow}>
-                          <Text style={styles.planTitle}>{plan.title}</Text>
-                          {plan.badge ? (
-                            <View style={styles.badge}>
-                              <Text style={styles.badgeText}>{plan.badge}</Text>
-                            </View>
-                          ) : null}
-                        </View>
-                        <Text style={styles.planDetail}>{detail}</Text>
-                      </View>
-                      <View style={[styles.radio, isSelected && styles.radioOn]}>
-                        {isSelected ? <View style={styles.radioDot} /> : null}
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </SettingsSection>
-
-              {statusMessage ? <SheetNotice kind={statusMessage.kind} text={statusMessage.text} /> : null}
-            </ScrollView>
-
-            <View style={[sheetStyles.footer, styles.footer]}>
-              <ProfileButton
-                label={ctaLabel}
-                variant="primary"
-                onPress={handlePurchase}
-                loading={purchasing}
+        <CrossFade transitionKey={viewKey} style={styles.fade}>
+          {purchaseSuccess ? (
+            renderMember(true)
+          ) : isPro ? (
+            renderMember(false)
+          ) : (
+            <View style={styles.page}>
+              <SheetHeader
+                title="Nomzo Pro"
+                subtitle="You're on the free plan"
+                onClose={onClose}
+                closeLabel="Close Paywall"
               />
-              <Pressable
-                style={({ pressed }) => [styles.restore, pressed && styles.pressed]}
-                onPress={handleRestore}
-                disabled={purchasing}
-                accessibilityRole="button"
-                accessibilityLabel="Restore Purchases"
+              <ScrollView
+                contentContainerStyle={sheetStyles.body}
+                showsVerticalScrollIndicator={false}
               >
-                <Text style={styles.restoreText}>Restore purchases</Text>
-              </Pressable>
-              <Text style={styles.terms}>
-                Renews automatically unless you cancel at least 24 hours before the period ends.
-                Cancel any time in Google Play or the App Store.
-              </Text>
+                {highlightFeature ? (
+                  <View style={styles.highlight}>
+                    <Ionicons name="lock-open-outline" size={16} color={Colors.textSlate700} />
+                    <Text style={styles.highlightText}>Unlocks: {highlightFeature}</Text>
+                  </View>
+                ) : null}
+
+                <BenefitsSection title="What you get" />
+
+                <SettingsSection title="Choose a plan">
+                  {SUBSCRIPTION_PACKAGES.map(plan => {
+                    const isSelected = selectedPlanId === plan.id;
+                    const detail = [
+                      plan.priceFormatted,
+                      // Skip the per-month figure when it only repeats the price ($4.99 / month)
+                      plan.pricePerMonthFormatted &&
+                      plan.pricePerMonthFormatted.split(' ')[0] !==
+                        plan.priceFormatted.split(' ')[0]
+                        ? plan.pricePerMonthFormatted
+                        : null,
+                      plan.trialDays ? `${plan.trialDays}-day free trial` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                    return (
+                      <Pressable
+                        key={plan.id}
+                        style={({ pressed }) => [
+                          styles.planRow,
+                          isSelected && styles.planRowSelected,
+                          pressed && styles.pressed,
+                        ]}
+                        onPress={() => handleSelectPlan(plan.id)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: isSelected, checked: isSelected }}
+                        accessibilityLabel={`${plan.title}, ${detail}${plan.badge ? `, ${plan.badge}` : ''}`}
+                      >
+                        <View style={styles.flex}>
+                          <View style={styles.planTitleRow}>
+                            <Text style={styles.planTitle}>{plan.title}</Text>
+                            {plan.badge ? (
+                              <View style={styles.badge}>
+                                <Text style={styles.badgeText}>{plan.badge}</Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          <Text style={styles.planDetail}>{detail}</Text>
+                        </View>
+                        <View style={[styles.radio, isSelected && styles.radioOn]}>
+                          {isSelected ? <View style={styles.radioDot} /> : null}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </SettingsSection>
+
+                {statusMessage ? (
+                  <SheetNotice kind={statusMessage.kind} text={statusMessage.text} />
+                ) : null}
+              </ScrollView>
+
+              <View style={[sheetStyles.footer, styles.footer]}>
+                <ProfileButton
+                  label={ctaLabel}
+                  variant="primary"
+                  onPress={handlePurchase}
+                  loading={purchasing}
+                />
+                <Pressable
+                  style={({ pressed }) => [styles.restore, pressed && styles.pressed]}
+                  onPress={handleRestore}
+                  disabled={purchasing}
+                  accessibilityRole="button"
+                  accessibilityLabel="Restore Purchases"
+                >
+                  <Text style={styles.restoreText}>Restore purchases</Text>
+                </Pressable>
+                <Text style={styles.terms}>
+                  Renews automatically unless you cancel at least 24 hours before the period ends.
+                  Cancel any time in Google Play or the App Store.
+                </Text>
+              </View>
             </View>
-          </View>
-        )}
+          )}
+        </CrossFade>
       </SafeAreaView>
     </Modal>
   );
@@ -311,6 +326,7 @@ const styles = StyleSheet.create({
   // Web shows the app in a 480 px phone frame; keep the sheet inside it
   page: { flex: 1, width: '100%', maxWidth: 480 },
   flex: { flex: 1 },
+  fade: { flex: 1, width: '100%', alignItems: 'center' },
   footer: { paddingBottom: 16 },
   pressed: { opacity: 0.85 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },

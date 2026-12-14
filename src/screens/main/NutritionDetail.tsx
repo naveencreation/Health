@@ -4,8 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InsightsPalette as P, InsightsCategoryColors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { haptics } from '@/utils/haptics';
-import { useOptionalOverlay } from '@/navigation/OverlayContext';
-import { useCoachLauncher } from '@/navigation/CoachLauncherContext';
+import { useOptionalOverlayActions } from '@/navigation/OverlayContext';
 import { ProPaywallModal } from '@/features/subscription';
 import type { ReportTimeframe } from '@/services/insights/periodRange';
 import { useDetailPeriod } from '@/features/insights/hooks/useDetailPeriod';
@@ -15,6 +14,9 @@ import {
 } from '@/features/insights/services/nutritionDetail';
 import { showsAxisLabel, axisText } from '@/features/insights/services/detailShared';
 import { DetailHeader } from '@/features/insights/components/detail/DetailHeader';
+import { CrossFade } from '@/components/motion';
+import Animated from 'react-native-reanimated';
+import { Layout } from '@/theme/motion';
 import { DetailThemeProvider } from '@/features/insights/components/detail/DetailTheme';
 import {
   BigMetric,
@@ -30,7 +32,6 @@ import {
   InsightRow,
   Legend,
   MutedText,
-  ReflectionCard,
   SectionHead,
   SelectionBar,
   SoftNote,
@@ -54,8 +55,6 @@ export interface NutritionDetailProps {
   /** The Insights screen's timeframe; the page opens on the same period */
   initialTimeframe?: ReportTimeframe;
   onClose: () => void;
-  /** Opens the coach tab; falls back to the app's launcher, and the button hides without either */
-  onOpenCoach?: () => void;
 }
 
 /** A recorded 0 kcal still draws a short solid bar instead of the dashed "no entry" stub. */
@@ -68,12 +67,9 @@ export const NutritionDetail: React.FC<NutritionDetailProps> = ({
   initialPeriodOffset,
   initialTimeframe = 'weekly',
   onClose,
-  onOpenCoach,
 }) => {
   const insets = useSafeAreaInsets();
-  const overlay = useOptionalOverlay();
-  const launcher = useCoachLauncher();
-  const openCoach = onOpenCoach ?? launcher;
+  const overlay = useOptionalOverlayActions();
   const p = useDetailPeriod(initialPeriodOffset, initialTimeframe);
   const { range, prevRange, timeframe, dailyLogs, userGoals, todayStr } = p;
 
@@ -119,163 +115,156 @@ export const NutritionDetail: React.FC<NutritionDetailProps> = ({
             onToday={p.goToCurrent}
           />
 
-          <DetailHero testID="detail-hero">
-            <HeroTop
-              eyebrow="YOUR NUTRITION AT A GLANCE"
-              tag={detail.hasData && detail.limited ? 'Limited data' : null}
-            />
-            <SpaceBetween>
-              <View style={styles.flex}>
-                <BigMetric value={detail.avgText} unit="kcal" />
-                <MutedText>Daily logged average</MutedText>
-              </View>
-              <BowlArt />
-            </SpaceBetween>
-            {detail.goalText ? (
-              <SpaceBetween style={styles.goalRow}>
-                <MutedText>Daily calorie goal</MutedText>
-                <Chip text={detail.goalText} />
-              </SpaceBetween>
-            ) : null}
-            <HeroDivider />
-            <HeroHeadline headline={detail.headline} body={detail.body} />
-            {detail.hasData ? (
-              <>
-                <CoverageSegments flags={detail.coverage.flags} />
-                <SpaceBetween style={styles.afterDots}>
-                  <MutedText small>Logging coverage</MutedText>
-                  <StrongSmall>{detail.coverage.text}</StrongSmall>
+          <Animated.View layout={Layout.reflow()}>
+            <CrossFade transitionKey={`${p.timeframe}-${p.periodOffset}`}>
+              <DetailHero testID="detail-hero">
+                <HeroTop
+                  eyebrow="YOUR NUTRITION AT A GLANCE"
+                  tag={detail.hasData && detail.limited ? 'Limited data' : null}
+                />
+                <SpaceBetween>
+                  <View style={styles.flex}>
+                    <BigMetric value={detail.avgText} unit="kcal" />
+                    <MutedText>Daily logged average</MutedText>
+                  </View>
+                  <BowlArt />
                 </SpaceBetween>
-              </>
-            ) : p.isCurrent && overlay ? (
-              <View style={styles.action}>
-                <DarkButton
-                  label="Log a meal"
-                  onPress={() => overlay.openModal({ type: 'foodLog' })}
-                  testID="detail-log-meal"
-                />
-              </View>
-            ) : null}
-          </DetailHero>
-
-          {detail.hasData ? (
-            <>
-              <SectionHead
-                title="Your calorie pattern"
-                subtitle="See what you recorded, day by day."
-              />
-              <DetailCard>
-                <CardTitleRow title={chart.title} unit={chart.unit} />
-                {chart.zoneText ? <Text style={styles.zone}>{chart.zoneText}</Text> : null}
-                <DetailBarChart
-                  view={NUTRITION_CHART}
-                  axis={chart.axis}
-                  goal={detail.goal ?? 0}
-                  goalLabel={detail.goal ? 'Goal zone' : undefined}
-                  goalBand={chart.band}
-                  bars={bars}
-                  selected={p.selected}
-                  onSelect={i => {
-                    haptics.selection();
-                    p.setSelected(p.selected === i ? null : i);
-                  }}
-                  testID="nutrition-chart"
-                  accessibilityLabel={`Recorded calories per ${bucketNoun}; missing entries shown separately`}
-                />
-                <Legend
-                  items={[
-                    { label: 'Recorded', kind: 'solid', color: N.accent },
-                    ...(chart.band
-                      ? [{ label: 'Goal zone', kind: 'solid' as const, color: N.soft }]
-                      : []),
-                    { label: 'No entry', kind: 'dashedBox' },
-                  ]}
-                />
-                <SelectionBar text={selectedReadout ?? chart.tapHint} testID="detail-selection" />
-                <SoftNote text={chart.note} />
-              </DetailCard>
-
-              <SectionHead
-                title="What's on your plate"
-                subtitle="Average macros across logged days."
-              />
-              <DetailCard testID="detail-macros">
-                <CardTitleRow
-                  title="Macronutrient balance"
-                  unit={macros.shares ? 'Energy share' : undefined}
-                />
-                {macros.hasMacros ? (
-                  <>
-                    {macros.shares ? <MacroBar rows={macros.rows} /> : null}
-                    <View style={styles.rule} />
-                    {macros.rows.map((r, i) => (
-                      <MacroRowView key={r.key} row={r} last={i === macros.rows.length - 1} />
-                    ))}
-                    <SoftNote text="Macro targets are shown for reference. Incomplete entries can make these averages unreliable." />
-                  </>
-                ) : (
-                  <SoftNote text="No macronutrients were recorded with these entries, so there is no balance to show." />
-                )}
-              </DetailCard>
-
-              <SectionHead
-                title="A closer look"
-                subtitle="The story behind your recorded numbers."
-              />
-              <View style={styles.pair}>
-                <FactTile
-                  label={detail.highestLabel}
-                  value={detail.highest?.value ?? '—'}
-                  unit="kcal"
-                  caption={detail.highest?.caption ?? ''}
-                  testID="detail-highest"
-                />
-                <FactTile
-                  tint
-                  label={detail.lowestLabel}
-                  value={detail.lowest?.value ?? '—'}
-                  unit="kcal"
-                  caption={detail.lowest?.caption ?? 'Needs more records'}
-                  testID="detail-lowest"
-                />
-              </View>
-              <DetailCard style={styles.full}>
-                {detail.zone ? (
-                  <InsightRow
-                    icon="calendar-outline"
-                    title="Recorded days in goal zone"
-                    caption="Not a measure of actual intake"
-                    value={detail.zone.text}
-                    testID="detail-zone"
-                  />
+                {detail.goalText ? (
+                  <SpaceBetween style={styles.goalRow}>
+                    <MutedText>Daily calorie goal</MutedText>
+                    <Chip text={detail.goalText} />
+                  </SpaceBetween>
                 ) : null}
-                <InsightRow
-                  icon="trending-up-outline"
-                  title={detail.comparisonTitle}
-                  caption={detail.comparison.caption}
-                  value={detail.comparison.value}
-                  last
-                  testID="detail-comparison"
-                />
-              </DetailCard>
-            </>
-          ) : null}
+                <HeroDivider />
+                <HeroHeadline headline={detail.headline} body={detail.body} />
+                {detail.hasData ? (
+                  <>
+                    <CoverageSegments flags={detail.coverage.flags} />
+                    <SpaceBetween style={styles.afterDots}>
+                      <MutedText small>Logging coverage</MutedText>
+                      <StrongSmall>{detail.coverage.text}</StrongSmall>
+                    </SpaceBetween>
+                  </>
+                ) : p.isCurrent && overlay ? (
+                  <View style={styles.action}>
+                    <DarkButton
+                      label="Log a meal"
+                      onPress={() => overlay.openModal({ type: 'foodLog' })}
+                      testID="detail-log-meal"
+                    />
+                  </View>
+                ) : null}
+              </DetailHero>
 
-          <ReflectionCard
-            subtitle="Your nutrition reflection"
-            headline={detail.ria.headline}
-            body={detail.ria.body}
-            onPress={
-              openCoach
-                ? () => {
-                    haptics.selection();
-                    openCoach();
-                  }
-                : undefined
-            }
-          />
+              {detail.hasData ? (
+                <>
+                  <SectionHead
+                    title="Your calorie pattern"
+                    subtitle="See what you recorded, day by day."
+                  />
+                  <DetailCard>
+                    <CardTitleRow title={chart.title} unit={chart.unit} />
+                    {chart.zoneText ? <Text style={styles.zone}>{chart.zoneText}</Text> : null}
+                    <DetailBarChart
+                      view={NUTRITION_CHART}
+                      axis={chart.axis}
+                      goal={detail.goal ?? 0}
+                      goalLabel={detail.goal ? 'Goal zone' : undefined}
+                      goalBand={chart.band}
+                      bars={bars}
+                      selected={p.selected}
+                      onSelect={i => {
+                        haptics.selection();
+                        p.setSelected(p.selected === i ? null : i);
+                      }}
+                      testID="nutrition-chart"
+                      accessibilityLabel={`Recorded calories per ${bucketNoun}; missing entries shown separately`}
+                    />
+                    <Legend
+                      items={[
+                        { label: 'Recorded', kind: 'solid', color: N.accent },
+                        ...(chart.band
+                          ? [{ label: 'Goal zone', kind: 'solid' as const, color: N.soft }]
+                          : []),
+                        { label: 'No entry', kind: 'dashedBox' },
+                      ]}
+                    />
+                    <SelectionBar
+                      text={selectedReadout ?? chart.tapHint}
+                      testID="detail-selection"
+                    />
+                    <SoftNote text={chart.note} />
+                  </DetailCard>
 
-          <Text style={styles.endnote}>Progress, not perfection.</Text>
+                  <SectionHead
+                    title="What's on your plate"
+                    subtitle="Average macros across logged days."
+                  />
+                  <DetailCard testID="detail-macros">
+                    <CardTitleRow
+                      title="Macronutrient balance"
+                      unit={macros.shares ? 'Energy share' : undefined}
+                    />
+                    {macros.hasMacros ? (
+                      <>
+                        {macros.shares ? <MacroBar rows={macros.rows} /> : null}
+                        <View style={styles.rule} />
+                        {macros.rows.map((r, i) => (
+                          <MacroRowView key={r.key} row={r} last={i === macros.rows.length - 1} />
+                        ))}
+                        <SoftNote text="Macro targets are shown for reference. Incomplete entries can make these averages unreliable." />
+                      </>
+                    ) : (
+                      <SoftNote text="No macronutrients were recorded with these entries, so there is no balance to show." />
+                    )}
+                  </DetailCard>
+
+                  <SectionHead
+                    title="A closer look"
+                    subtitle="The story behind your recorded numbers."
+                  />
+                  <View style={styles.pair}>
+                    <FactTile
+                      label={detail.highestLabel}
+                      value={detail.highest?.value ?? '—'}
+                      unit="kcal"
+                      caption={detail.highest?.caption ?? ''}
+                      testID="detail-highest"
+                    />
+                    <FactTile
+                      tint
+                      label={detail.lowestLabel}
+                      value={detail.lowest?.value ?? '—'}
+                      unit="kcal"
+                      caption={detail.lowest?.caption ?? 'Needs more records'}
+                      testID="detail-lowest"
+                    />
+                  </View>
+                  <DetailCard style={styles.full}>
+                    {detail.zone ? (
+                      <InsightRow
+                        icon="calendar-outline"
+                        title="Recorded days in goal zone"
+                        caption="Not a measure of actual intake"
+                        value={detail.zone.text}
+                        testID="detail-zone"
+                      />
+                    ) : null}
+                    <InsightRow
+                      icon="trending-up-outline"
+                      title={detail.comparisonTitle}
+                      caption={detail.comparison.caption}
+                      value={detail.comparison.value}
+                      last
+                      testID="detail-comparison"
+                    />
+                  </DetailCard>
+                </>
+              ) : null}
+
+              <Text style={styles.endnote}>Progress, not perfection.</Text>
+            </CrossFade>
+          </Animated.View>
         </ScrollView>
 
         <ProPaywallModal

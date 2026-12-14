@@ -1,10 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { InsightsPalette as P } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
+import { PressableScale } from '@/components/motion';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -89,7 +90,8 @@ export const CardErrorState: React.FC<{
         {"Couldn't load"}
       </Text>
       <Text style={styles.copy}>{`Your ${noun} summary is temporarily unavailable.`}</Text>
-      <Pressable
+      <PressableScale
+        size="small"
         onPress={onRetry}
         accessibilityRole="button"
         accessibilityLabel={`Try again, ${noun}`}
@@ -99,7 +101,7 @@ export const CardErrorState: React.FC<{
       >
         <Ionicons name="refresh" size={15} color={P.retryText} />
         <Text style={styles.retryText}>Try again</Text>
-      </Pressable>
+      </PressableScale>
     </View>
   );
 };

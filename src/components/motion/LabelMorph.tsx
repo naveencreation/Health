@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { LayoutChangeEvent, StyleProp, StyleSheet, Text, TextStyle, View } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import React, { useState } from 'react';
+import { StyleProp, StyleSheet, Text, TextStyle, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { Enter, Exit, MotionDurations } from '@/theme/motion';
 import { useReducedMotionPref } from './useReducedMotionPref';
 
 export interface LabelMorphProps {
@@ -12,7 +12,13 @@ export interface LabelMorphProps {
   testID?: string;
 }
 
-/** M16: old label fades out, new fades in, and the width animates (180 ms). Instant when reduced. */
+/**
+ * M16: old label fades out and the new one fades in (180 ms). Instant when reduced.
+ *
+ * Each label is its own keyed layer with Reanimated `entering` / `exiting`, which run before the
+ * first painted frame, so the new label never flashes at full opacity. An invisible in-flow
+ * sizer holds the layout at the new label's width (no per-frame width animation).
+ */
 export const LabelMorph = React.memo(function LabelMorph({
   label,
   style,
@@ -22,68 +28,39 @@ export const LabelMorph = React.memo(function LabelMorph({
   const flat = StyleSheet.flatten(style) ?? {};
   const lineHeight = flat.lineHeight ?? Math.round((flat.fontSize ?? 15) * 1.3);
 
-  const [previous, setPrevious] = useState<string | null>(null);
-  const shown = useRef(label);
-  const width = useSharedValue(-1);
-  const mix = useSharedValue(1);
+  // The first label appears without a transition; every later one fades in
+  const [initial] = useState(label);
+  const [changed, setChanged] = useState(false);
+  if (!changed && label !== initial) setChanged(true);
+  const animated = changed && !reduced;
 
-  useEffect(() => {
-    if (shown.current === label) return;
-    const old = shown.current;
-    shown.current = label;
-    if (reduced) return;
-    setPrevious(old);
-    mix.value = 0;
-    mix.value = withTiming(1, {
-      duration: MotionDurations.standard,
-      easing: MotionCurves.easeInOut,
-    });
-    const t = setTimeout(() => setPrevious(null), MotionDurations.standard + 20);
-    return () => clearTimeout(t);
-  }, [label, reduced, mix]);
-
-  const onMeasure = (e: LayoutChangeEvent) => {
-    const w = Math.ceil(e.nativeEvent.layout.width);
-    width.value =
-      width.value < 0 || reduced
-        ? w
-        : withTiming(w, { duration: MotionDurations.standard, easing: MotionCurves.easeInOut });
-  };
-
-  const containerStyle = useAnimatedStyle(() => (width.value >= 0 ? { width: width.value } : {}));
-  const inStyle = useAnimatedStyle(() => ({ opacity: mix.value }));
-  const outStyle = useAnimatedStyle(() => ({ opacity: 1 - mix.value }));
   const textStyle = [styles.text, style, { lineHeight }];
 
   return (
-    <Animated.View style={[{ height: lineHeight }, containerStyle]} testID={testID}>
-      {/* Hidden measurer: reports the natural width of the current label */}
-      <View
-        style={styles.measure}
-        pointerEvents="none"
+    <View style={{ height: lineHeight }} testID={testID}>
+      <Text
+        style={[textStyle, styles.sizer]}
+        numberOfLines={1}
         importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
       >
-        <Text style={textStyle} onLayout={onMeasure} numberOfLines={1}>
-          {label}
-        </Text>
-      </View>
-      {previous !== null ? (
-        <Animated.Text style={[textStyle, styles.abs, outStyle]} numberOfLines={1}>
-          {previous}
-        </Animated.Text>
-      ) : null}
+        {label}
+      </Text>
       <Animated.Text
-        style={[textStyle, styles.abs, previous !== null ? inStyle : null]}
+        key={label}
+        entering={animated ? Enter.fade(MotionDurations.standard) : undefined}
+        exiting={animated ? Exit.fade(MotionDurations.standard) : undefined}
+        style={[textStyle, styles.abs]}
         numberOfLines={1}
       >
         {label}
       </Animated.Text>
-    </Animated.View>
+    </View>
   );
 });
 
 const styles = StyleSheet.create({
   text: { fontFamily: Fonts.urbanist.bold, fontSize: 15, color: Colors.textPrimary },
   abs: { position: 'absolute', left: 0, top: 0 },
-  measure: { position: 'absolute', opacity: 0, flexDirection: 'row', left: 0, top: 0 },
+  sizer: { opacity: 0 },
 });

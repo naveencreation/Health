@@ -1,6 +1,8 @@
 import React from 'react';
 import { StyleSheet, View, Text, Pressable, GestureResponderEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
+import { Enter, Exit, Layout } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { StepLogEntry } from '@/types';
@@ -54,7 +56,7 @@ const StepHistoryDaySectionBase: React.FC<StepHistoryDaySectionProps> = ({
         )} min · ${fmtInt(dayTotalCalories)} kcal · ${dayTotalDistance.toFixed(1)} km`}
       </Text>
 
-      <View style={styles.dayCard}>
+      <Animated.View style={styles.dayCard} layout={Layout.reflow()}>
         {entries.length === 0 ? (
           <View style={styles.dayEmptyRow}>
             <Text style={styles.dayEmptyText}>No step sessions for this date</Text>
@@ -78,12 +80,20 @@ const StepHistoryDaySectionBase: React.FC<StepHistoryDaySectionProps> = ({
                       : 'middle';
 
               return (
-                <StepTimelineRow
+                // The rows past the fifth fade in and out with "Show more"; the card and the rows
+                // under them glide (Reanimated layout, not LayoutAnimation, which flickers here)
+                <Animated.View
                   key={entry.id || `session_${index}`}
-                  entry={entry}
-                  position={position}
-                  onPressMenu={e => onOpenMenu(entry, dateStr, e)}
-                />
+                  layout={Layout.reflow()}
+                  entering={index >= 5 ? Enter.fade() : undefined}
+                  exiting={index >= 5 ? Exit.fade() : undefined}
+                >
+                  <StepTimelineRow
+                    entry={entry}
+                    position={position}
+                    onPressMenu={e => onOpenMenu(entry, dateStr, e)}
+                  />
+                </Animated.View>
               );
             })}
 
@@ -114,7 +124,7 @@ const StepHistoryDaySectionBase: React.FC<StepHistoryDaySectionProps> = ({
             )}
           </>
         )}
-      </View>
+      </Animated.View>
     </View>
   );
 };

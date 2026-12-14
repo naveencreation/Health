@@ -1,5 +1,8 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { View, StyleSheet } from 'react-native';
+import Animated, { withTiming } from 'react-native-reanimated';
+import { Exit, MotionCurves, MotionDurations } from '@/theme/motion';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 import { useBackHandler } from '@/navigation/OverlayContext';
 import { NameInputScreen } from './NameInputScreen';
 import { GoalSelectionScreen } from './GoalSelectionScreen';
@@ -48,6 +51,19 @@ import { NotificationService, NotificationScheduler } from '@/services/notificat
 import { useAuth } from '@/context';
 import { Colors } from '@/theme/colors';
 
+/** A step slides in 24 px from the side it came from (forward from the right) while fading in. */
+const stepEnter = (direction: 1 | -1) => () => {
+  'worklet';
+  const config = { duration: MotionDurations.screen, easing: MotionCurves.easeOut };
+  return {
+    initialValues: { opacity: 0, transform: [{ translateX: 24 * direction }] },
+    animations: {
+      opacity: withTiming(1, config),
+      transform: [{ translateX: withTiming(0, config) }],
+    },
+  };
+};
+
 export interface OnboardingWizardScreenProps {
   onComplete: (data: OnboardingCompleteData) => void | Promise<void>;
   onBackToWelcome?: () => void;
@@ -63,6 +79,22 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
 }) => {
   const [stepHistory, setStepHistory] = useState<OnboardingStep[]>([initialStep]);
   const currentStep = stepHistory[stepHistory.length - 1];
+  const reducedMotion = useReducedMotionPref();
+  // Direction of the last move, derived during render so the new step's first frame already slides
+  const [travel, setTravel] = useState<{
+    step: OnboardingStep;
+    length: number;
+    direction: 1 | -1;
+    moved: boolean;
+  }>({ step: currentStep, length: 1, direction: 1, moved: false });
+  if (travel.step !== currentStep) {
+    setTravel({
+      step: currentStep,
+      length: stepHistory.length,
+      direction: stepHistory.length >= travel.length ? 1 : -1,
+      moved: true,
+    });
+  }
   const [answers, setAnswers] = useState<OnboardingAnswers>(() =>
     initialAnswers(initialBiometrics)
   );
@@ -360,7 +392,18 @@ export const OnboardingWizardScreen: React.FC<OnboardingWizardScreenProps> = ({
     ),
   };
 
-  return <View style={styles.container}>{views[currentStep]()}</View>;
+  return (
+    <View style={styles.container}>
+      <Animated.View
+        key={currentStep}
+        style={styles.page}
+        entering={travel.moved && !reducedMotion ? stepEnter(travel.direction) : undefined}
+        exiting={reducedMotion ? undefined : Exit.fade(MotionDurations.micro)}
+      >
+        {views[currentStep]()}
+      </Animated.View>
+    </View>
+  );
 };
 
 const styles = StyleSheet.create({
@@ -371,6 +414,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     backgroundColor: Colors.background,
   },
+  page: { flex: 1 },
 });
 
 export default OnboardingWizardScreen;

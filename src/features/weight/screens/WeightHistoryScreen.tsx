@@ -1,16 +1,10 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { useBackHandler } from '@/navigation/OverlayContext';
-import {
-  StyleSheet,
-  View,
-  Text,
-  Pressable,
-  FlatList,
-  Platform,
-  GestureResponderEvent,
-} from 'react-native';
+import { StyleSheet, View, Text, Pressable, Platform, GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
+import { DeferUntilOpened } from '@/components/common/SlideInSubScreen';
+import { Enter, Exit, Layout, MotionDurations } from '@/theme/motion';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { Ionicons } from '@expo/vector-icons';
 import { IconSizes, ActionIcons } from '@/theme/icons';
@@ -224,21 +218,25 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
         </View>
       </View>
 
-      <FlatList
-        style={styles.scrollArea}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 24 }]}
-        showsVerticalScrollIndicator={false}
-        data={monthGroups}
-        keyExtractor={keyExtractor}
-        renderItem={renderMonth}
-        ListEmptyComponent={
-          <EmptyWeightHistoryIllustration onAdd={() => setIsAddModalVisible(true)} />
-        }
-        initialNumToRender={4}
-        maxToRenderPerBatch={4}
-        windowSize={7}
-        removeClippedSubviews={Platform.OS === 'android'}
-      />
+      {/* The list mounts once the slide-in has settled */}
+      <DeferUntilOpened fallback={<View style={styles.scrollArea} />}>
+        <Animated.FlatList
+          itemLayoutAnimation={reducedMotion ? undefined : Layout.reflow()}
+          style={styles.scrollArea}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 24 }]}
+          showsVerticalScrollIndicator={false}
+          data={monthGroups}
+          keyExtractor={keyExtractor}
+          renderItem={renderMonth}
+          ListEmptyComponent={
+            <EmptyWeightHistoryIllustration onAdd={() => setIsAddModalVisible(true)} />
+          }
+          initialNumToRender={4}
+          maxToRenderPerBatch={4}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
+        />
+      </DeferUntilOpened>
 
       <EntryActionPopover
         look={ENTRY_POPOVER_LOOKS.weight}
@@ -268,16 +266,16 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
         <LogWeightModal visible={true} onClose={() => setIsAddModalVisible(false)} />
       )}
 
-      {undoToast && (
-        <View
-          style={[
-            styles.undoToastWrapper,
-            { bottom: insets.bottom + 16, pointerEvents: 'box-none' as any },
-          ]}
-        >
+      <View
+        style={[
+          styles.undoToastWrapper,
+          { bottom: insets.bottom + 16, pointerEvents: 'box-none' as any },
+        ]}
+      >
+        {undoToast && (
           <Animated.View
-            entering={reducedMotion ? undefined : FadeInDown.duration(200)}
-            exiting={reducedMotion ? undefined : FadeOutDown.duration(180)}
+            entering={reducedMotion ? undefined : Enter.rise(MotionDurations.standard)}
+            exiting={reducedMotion ? undefined : Exit.sink(MotionDurations.standard)}
             style={styles.undoToastCard}
           >
             <View style={styles.undoToastInfo}>
@@ -297,8 +295,8 @@ export const WeightHistoryScreen: React.FC<WeightHistoryScreenProps> = ({
               <Text style={styles.undoBtnText}>Undo</Text>
             </Pressable>
           </Animated.View>
-        </View>
-      )}
+        )}
+      </View>
     </View>
   );
 };

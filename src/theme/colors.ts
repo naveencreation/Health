@@ -420,11 +420,7 @@ export const InsightsPalette = {
   bodyArtNeedle: Colors.weightDark,
   bodyArtFoot: Colors.weightBorder,
   bodyArtPlant: Colors.protein,
-  // BMI band bar: four neutral-to-warm fills (labels and the marker carry the meaning)
-  bodyBmiBand0: Colors.borderInset,
-  bodyBmiBand1: Colors.carbsLight,
-  bodyBmiBand2: Colors.stepsTrack,
-  bodyBmiBand3: Colors.primaryMuted,
+  // BMI band bar marker (the bands use the standard BMI colours from services/domain/bmi)
   bodyBmiPointer: Colors.textPrimary,
 } as const;
 
@@ -487,8 +483,8 @@ export const InsightsCategoryColors: Record<InsightsCategory, InsightsCategoryTh
 
 /**
  * The Today "Body & activity" section. Steps, water and weight take their colours from
- * `InsightsCategoryColors`; this holds only what those do not cover: the indigo training hero
- * and the four BMI scale bands. Contrast pairs are asserted in `todayBodyPalette.test.ts`.
+ * `InsightsCategoryColors`; this holds only what those do not cover: the indigo training hero.
+ * Contrast pairs are asserted in `todayBodyPalette.test.ts`.
  */
 export const TodayBodyPalette = {
   // Training hero: deep indigo surface, white headline, light indigo for the rest
@@ -509,10 +505,4 @@ export const TodayBodyPalette = {
   heroArtPlateBig: '#E0E7FF',
   heroArtPlateSmall: '#818CF8',
   heroArtSpark: '#C7D2FE',
-  // BMI scale: underweight, normal, overweight, obese. One rose ramp (the body colour family),
-  // each band at least 3:1 on white; the marker and the labels carry the meaning.
-  bmiBand0: '#F25C77',
-  bmiBand1: '#E11D48',
-  bmiBand2: '#BE123C',
-  bmiBand3: '#881337',
 } as const;

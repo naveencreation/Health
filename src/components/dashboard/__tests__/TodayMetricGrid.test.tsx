@@ -136,15 +136,32 @@ describe('TodayMetricGrid', () => {
     const { getByTestId, getByText, queryByTestId } = await render(
       <TodayMetricGrid {...handlers()} />
     );
+    const now = jest.spyOn(Date, 'now');
+    now.mockReturnValue(1000);
     await fireEvent.press(getByTestId('today-water-quick-add'));
     expect(mockAddWater).toHaveBeenCalledWith(250);
     expect(mockHapticLight).toHaveBeenCalledTimes(1);
     expect(getByText('Added 250 mL')).toBeTruthy();
+    expect(getByTestId('today-water-chip')).toBeTruthy();
 
+    now.mockReturnValue(2000);
     await fireEvent.press(getByTestId('today-water-undo'));
+    now.mockRestore();
     expect(mockAddWater).toHaveBeenLastCalledWith(-250);
     expect(queryByTestId('today-water-undo')).toBeNull();
     expect(getByTestId('today-water-quick-add')).toBeTruthy();
+  });
+
+  it('ignores an Undo tap that lands right after the quick add (a double tap on +)', async () => {
+    const { getByTestId } = await render(<TodayMetricGrid {...handlers()} />);
+    const now = jest.spyOn(Date, 'now');
+    now.mockReturnValue(1000);
+    await fireEvent.press(getByTestId('today-water-quick-add'));
+    now.mockReturnValue(1100);
+    await fireEvent.press(getByTestId('today-water-undo'));
+    now.mockRestore();
+    expect(mockAddWater).toHaveBeenCalledTimes(1);
+    expect(mockAddWater).toHaveBeenCalledWith(250);
   });
 
   it('does not add water on a future day', async () => {
@@ -206,8 +223,15 @@ describe('TodayMetricGrid', () => {
     expect(getByText('30 Sep', { includeHiddenElements: true })).toBeTruthy();
     expect(queryByTestId('today-weight-empty')).toBeNull();
     await fireEvent.press(getByTestId('today-log-weight'));
-    await fireEvent.press(getByTestId('today-body-header'));
+    await fireEvent.press(getByTestId('today-tile-weight'));
     expect(h.onOpenWeight).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the Body measurements title as a heading with no chevron of its own', async () => {
+    const { getByTestId } = await render(<TodayMetricGrid {...handlers()} />);
+    const header = getByTestId('today-body-header');
+    expect(header.props.accessibilityRole).toBe('header');
+    expect(header.props.onPress).toBeUndefined();
   });
 
   it('shows the empty trend state with no weigh-ins', async () => {

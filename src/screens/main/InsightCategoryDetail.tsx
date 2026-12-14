@@ -14,8 +14,6 @@ export interface InsightCategoryDetailProps {
   /** The Insights screen's timeframe; the details page opens on the same period */
   initialTimeframe?: ReportTimeframe;
   onClose: () => void;
-  /** Opens the coach tab; each page falls back to the app launcher and hides the button without one */
-  onOpenCoach?: () => void;
 }
 
 /**
@@ -27,7 +25,6 @@ export const InsightCategoryDetail: React.FC<InsightCategoryDetailProps> = ({
   initialPeriodOffset,
   initialTimeframe = 'weekly',
   onClose,
-  onOpenCoach,
 }) => {
   if (category === 'hydration') {
     return (
@@ -35,7 +32,6 @@ export const InsightCategoryDetail: React.FC<InsightCategoryDetailProps> = ({
         initialPeriodOffset={initialPeriodOffset}
         initialTimeframe={initialTimeframe}
         onClose={onClose}
-        onOpenCoach={onOpenCoach}
       />
     );
   }
@@ -45,7 +41,6 @@ export const InsightCategoryDetail: React.FC<InsightCategoryDetailProps> = ({
         initialPeriodOffset={initialPeriodOffset}
         initialTimeframe={initialTimeframe}
         onClose={onClose}
-        onOpenCoach={onOpenCoach}
       />
     );
   }
@@ -55,7 +50,6 @@ export const InsightCategoryDetail: React.FC<InsightCategoryDetailProps> = ({
         initialPeriodOffset={initialPeriodOffset}
         initialTimeframe={initialTimeframe}
         onClose={onClose}
-        onOpenCoach={onOpenCoach}
       />
     );
   }
@@ -64,7 +58,6 @@ export const InsightCategoryDetail: React.FC<InsightCategoryDetailProps> = ({
       initialPeriodOffset={initialPeriodOffset}
       initialTimeframe={initialTimeframe}
       onClose={onClose}
-      onOpenCoach={onOpenCoach}
     />
   );
 };

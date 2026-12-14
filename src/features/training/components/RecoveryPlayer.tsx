@@ -3,13 +3,12 @@ import { Modal, StyleSheet, Text, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { Ionicons } from '@expo/vector-icons';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
-import { PressableScale, ProgressRing, fireHaptic } from '@/components/motion';
+import { PressableScale, fireHaptic } from '@/components/motion';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { toDateString } from '@/utils/dateUtils';
 import { usePhaseRun } from '../hooks/usePhaseRun';
 import { clock } from '../services/circuitMath';
-import { phaseProgress } from '../services/phaseClock';
 import {
   RECOVERY_KINDS,
   RecoverySetup,
@@ -20,6 +19,7 @@ import {
 import { RecoveryEntry, newLocalId } from '../services/trainingLocal';
 import { FeelPicker } from './RecoverySetupSheet';
 import { PfButton } from './ProfileKit';
+import { PhaseRing } from './PhaseRing';
 
 const TONE = {
   heat: { text: 'HEAT', color: Colors.primary },
@@ -59,13 +59,15 @@ export const RecoveryPlayer: React.FC<RecoveryPlayerProps> = ({
   const finalize = () => {
     if (savedOnce.current) return;
     savedOnce.current = true;
+    // The live clock, not the 1 Hz render state
+    const live = run.getClock();
     const entry = entryFromRun(
       setup,
       phases,
-      c.index,
-      Math.round(c.leftMs / 1000),
-      Math.round(c.extraMs / 1000),
-      Math.round(c.elapsedMs / 1000),
+      live.index,
+      Math.round(live.leftMs / 1000),
+      Math.round(live.extraMs / 1000),
+      Math.round(live.elapsedMs / 1000),
       toDateString(),
       idRef.current
     );
@@ -148,8 +150,14 @@ export const RecoveryPlayer: React.FC<RecoveryPlayerProps> = ({
               <Text style={styles.title}>{k.name}</Text>
             </View>
             <View style={styles.center}>
-              <ProgressRing
-                progress={phaseProgress(c, specs)}
+              <PhaseRing
+                phaseKey={c.index}
+                epoch={run.epoch}
+                running={!run.paused && !c.done}
+                durMs={specs[c.index]?.durMs ?? 0}
+                open={Boolean(specs[c.index]?.open)}
+                getLeftMs={() => run.getClock().leftMs}
+                leftMs={c.leftMs}
                 size={248}
                 strokeWidth={14}
                 color={tone.color}
@@ -162,7 +170,7 @@ export const RecoveryPlayer: React.FC<RecoveryPlayerProps> = ({
                 <Text style={styles.time} testID="recovery-time">
                   {over ? `+${clock(Math.round(c.extraMs / 1000))}` : clock(leftSec)}
                 </Text>
-              </ProgressRing>
+              </PhaseRing>
               {setup.rounds > 1 && ph ? (
                 <Text style={styles.meta}>{`Round ${ph.round + 1} of ${setup.rounds}`}</Text>
               ) : null}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, act } from '@testing-library/react-native';
 import { HeroWeightCard } from '../HeroWeightCard';
 import { formatTime12h } from '@/utils/format';
 import { Colors } from '@/theme/colors';
@@ -37,10 +37,16 @@ jest.mock('@/context', () => ({
   useGoals: () => ({ userGoals: mockGoals }),
 }));
 
+const mockFireHaptic = jest.fn();
+jest.mock('@/components/motion/haptic', () => ({
+  fireHaptic: (...args: unknown[]) => mockFireHaptic(...args),
+}));
+
 const entry = (id: string, weightKg: number, loggedAt: string) => ({ id, weightKg, loggedAt });
 
 describe('HeroWeightCard', () => {
   beforeEach(() => {
+    mockFireHaptic.mockClear();
     mockGoals = {
       currentWeightKg: 90,
       startWeightKg: 90,
@@ -168,5 +174,47 @@ describe('HeroWeightCard', () => {
     const { getByLabelText } = await render(<HeroWeightCard onOpenUpdateModal={onOpen} />);
     await fireEvent.press(getByLabelText('Log weigh-in'));
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  test('reaching the goal after mount fires success once; starting at the goal does not', async () => {
+    jest.useFakeTimers();
+    const screen = await render(<HeroWeightCard />);
+    expect(mockFireHaptic).not.toHaveBeenCalledWith('success');
+
+    mockLogs = {
+      [mockToday]: { weightKg: 79, weightEntries: [entry('c', 79, '2026-10-04T09:00:00Z')] },
+    };
+    await screen.rerender(<HeroWeightCard />);
+    expect(screen.getByText('Goal reached')).toBeTruthy();
+    // The celebration waits for the weigh-in sheet to be gone
+    expect(mockFireHaptic).not.toHaveBeenCalledWith('success');
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+    });
+    expect(mockFireHaptic.mock.calls.filter(c => c[0] === 'success')).toHaveLength(1);
+    jest.useRealTimers();
+
+    mockFireHaptic.mockClear();
+    await render(<HeroWeightCard />);
+    expect(mockFireHaptic).not.toHaveBeenCalledWith('success');
+  });
+
+  test('holdCelebration keeps the burst back until the sheet is gone', async () => {
+    jest.useFakeTimers();
+    const screen = await render(<HeroWeightCard holdCelebration />);
+    mockLogs = {
+      [mockToday]: { weightKg: 79, weightEntries: [entry('c', 79, '2026-10-04T09:00:00Z')] },
+    };
+    await screen.rerender(<HeroWeightCard holdCelebration />);
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(mockFireHaptic).not.toHaveBeenCalledWith('success');
+    await screen.rerender(<HeroWeightCard holdCelebration={false} />);
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+    });
+    expect(mockFireHaptic.mock.calls.filter(c => c[0] === 'success')).toHaveLength(1);
+    jest.useRealTimers();
   });
 });

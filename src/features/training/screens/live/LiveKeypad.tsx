@@ -11,6 +11,8 @@ export interface KeypadTarget {
 }
 
 export interface LiveKeypadProps {
+  /** False slides the sheet out; the caller keeps `target` and `exercise` until it is gone. Default true. */
+  visible?: boolean;
   target: KeypadTarget;
   exercise: SessionExercise;
   history: WorkoutSession[];
@@ -101,6 +103,7 @@ function initialValueFor(
 }
 
 export const LiveKeypad: React.FC<LiveKeypadProps> = ({
+  visible = true,
   target,
   exercise,
   history,
@@ -187,7 +190,7 @@ export const LiveKeypad: React.FC<LiveKeypadProps> = ({
 
   return (
     <NumericKeypadSheet
-      visible
+      visible={visible}
       title={`Set ${setIndex + 1} · ${fieldWord}`}
       subtitle={exercise.name}
       field={target.field}

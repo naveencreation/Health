@@ -7,8 +7,9 @@ import {
   Pressable,
   Platform,
   Keyboard,
-  KeyboardAvoidingView,
+  KeyboardAvoidingView as NativeKeyboardAvoidingView,
 } from 'react-native';
+import { KeyboardAvoidingView as ControlledKeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -19,6 +20,11 @@ import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { haptics } from '@/utils/haptics';
 import { OnboardingHeader } from '../components/OnboardingHeader';
 import { RiaReplyBubble, RiaReplyName } from '../components/RiaReplyBubble';
+
+// Keyboard-controller moves the content with the keyboard on Android (RN's height mode resizes
+// after the keyboard has finished); RN's padding mode elsewhere
+const KeyboardAvoidingView =
+  Platform.OS === 'android' ? ControlledKeyboardAvoidingView : NativeKeyboardAvoidingView;
 
 const RIA_AVATAR = require('../../../../assets/ria_avatar.webp');
 const GREETING_DELAY_MS = 800;
@@ -87,10 +93,7 @@ export const NameInputScreen: React.FC<NameInputScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.flex}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.flex}>
         <Pressable
           style={styles.flex}
           disabled={!submitted}

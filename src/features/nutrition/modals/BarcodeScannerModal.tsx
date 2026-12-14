@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { allowanceKcal } from '@/services/domain/nutritionMath';
 import { DEFAULT_MEAL } from '@/services/domain/meals';
 import { View, Text, StyleSheet, Modal, Pressable, ActivityIndicator, Linking } from 'react-native';
@@ -6,7 +6,10 @@ import { CameraView } from 'expo-camera';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
+import { Enter, Exit, MotionDurations } from '@/theme/motion';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 import { Fonts } from '@/theme/typography';
 import { MealType } from '@/types';
 import { NormalizedFoodItem, normalizedFoodToFoodItem } from '../services/barcodeTypes';
@@ -15,6 +18,7 @@ import { useNutrition } from '../hooks/useNutrition';
 import { ProfileButton, SheetHeader } from '@/components/profile/ProfileUI';
 import { ScannedProductCard } from '../components/ScannedProductCard';
 import { haptics } from '@/utils/haptics';
+import { emitBarcodeAdded } from '../services/barcodeAddEvents';
 
 interface BarcodeScannerModalProps {
   visible: boolean;
@@ -61,6 +65,23 @@ export function BarcodeScannerModal({
     else reset();
   }, [visible, scanAgain, reset]);
 
+  const reducedMotion = useReducedMotionPref();
+  // The camera starts after the modal has finished sliding in, so its start-up is not shared with
+  // the slide. Worked out while rendering, so each opening begins without it.
+  const [prevVisible, setPrevVisible] = useState(visible);
+  const [cameraReady, setCameraReady] = useState(false);
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (visible) setCameraReady(false);
+  }
+  const handleShown = useCallback(() => setCameraReady(true), []);
+  useEffect(() => {
+    if (!visible || cameraReady) return;
+    // Backstop when the platform never reports onShow
+    const t = setTimeout(() => setCameraReady(true), MotionDurations.sheet + 120);
+    return () => clearTimeout(t);
+  }, [visible, cameraReady]);
+
   const handleClose = () => {
     haptics.selection();
     reset();
@@ -77,8 +98,9 @@ export function BarcodeScannerModal({
   const handleAddMeal = (mealType: MealType, product: NormalizedFoodItem, multiplier: number) => {
     // One serving per quantity unit; the converter scales per-100 g values
     const foodItem = normalizedFoodToFoodItem(product);
-    addMealItem(mealType, foodItem, multiplier);
+    const added = addMealItem(mealType, foodItem, multiplier);
     handleClose();
+    if (added) emitBarcodeAdded(added);
   };
 
   const handleManualEntry = (code: string) => {
@@ -100,13 +122,19 @@ export function BarcodeScannerModal({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType={reducedMotion ? 'none' : 'slide'}
       presentationStyle="fullScreen"
       onRequestClose={handleBack}
+      onShow={handleShown}
       statusBarTranslucent={true}
     >
-      <StatusBar style={permission?.granted && !isSheetOpen ? 'light' : 'dark'} />
-      {!permission?.granted ? (
+      <StatusBar
+        style={(permission == null || permission.granted) && !isSheetOpen ? 'light' : 'dark'}
+      />
+      {permission == null ? (
+        // The permission is not known yet: stay dark (no light "access needed" flash before the camera)
+        <View style={styles.dark} />
+      ) : !permission.granted ? (
         <SafeAreaView style={styles.light} edges={['top']}>
           <SheetHeader
             title="Scan packaged food"
@@ -145,18 +173,25 @@ export function BarcodeScannerModal({
         </SafeAreaView>
       ) : (
         <View style={styles.dark}>
-          <CameraView
-            style={StyleSheet.absoluteFill}
-            facing="back"
-            enableTorch={isTorchOn}
-            barcodeScannerSettings={{
-              barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'qr', 'code128', 'code39'],
-            }}
-            onBarcodeScanned={isScanningLocked || isSheetOpen ? undefined : handleBarcodeScanned}
-          />
+          {cameraReady ? (
+            <CameraView
+              style={StyleSheet.absoluteFill}
+              facing="back"
+              enableTorch={isTorchOn}
+              barcodeScannerSettings={{
+                barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'qr', 'code128', 'code39'],
+              }}
+              onBarcodeScanned={isScanningLocked || isSheetOpen ? undefined : handleBarcodeScanned}
+            />
+          ) : null}
 
           {!isSheetOpen ? (
-            <>
+            <Animated.View
+              style={StyleSheet.absoluteFill}
+              pointerEvents="box-none"
+              entering={reducedMotion ? undefined : Enter.fade(MotionDurations.standard)}
+              exiting={reducedMotion ? undefined : Exit.fade(MotionDurations.standard)}
+            >
               <View style={StyleSheet.absoluteFill} pointerEvents="none">
                 <View style={styles.mask} />
                 <View style={styles.cutoutRow}>
@@ -220,9 +255,13 @@ export function BarcodeScannerModal({
                   />
                 </Pressable>
               </View>
-            </>
+            </Animated.View>
           ) : (
-            <View style={styles.sheet}>
+            <Animated.View
+              style={styles.sheet}
+              entering={reducedMotion ? undefined : Enter.rise(MotionDurations.sheet)}
+              exiting={reducedMotion ? undefined : Exit.fade(MotionDurations.micro)}
+            >
               <ScannedProductCard
                 product={scannedProduct}
                 error={scanError}
@@ -235,7 +274,7 @@ export function BarcodeScannerModal({
                 mealCalories={mealCalories}
                 allowance={mealCalories ? allowanceKcal(calorieBudget, caloriesBurned) : undefined}
               />
-            </View>
+            </Animated.View>
           )}
         </View>
       )}

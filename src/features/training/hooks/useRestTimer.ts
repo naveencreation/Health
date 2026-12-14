@@ -10,6 +10,8 @@ export interface UseRestTimerInput {
 
 export interface UseRestTimerResult {
   remainingSec: number;
+  /** Exact time left, from the end timestamp (sampled on the 500 ms tick). */
+  remainingMs: number;
   totalSec: number;
   progress: number; // 0..1 remaining fraction
   isRunning: boolean;
@@ -68,6 +70,7 @@ export function useRestTimer(input: UseRestTimerInput): UseRestTimerResult {
 
   const remainingSec =
     restEndsAtMs != null ? Math.max(0, Math.ceil((restEndsAtMs - nowMs) / 1000)) : 0;
+  const remainingMs = restEndsAtMs != null ? Math.max(0, restEndsAtMs - nowMs) : 0;
   const isRunning = restEndsAtMs != null && remainingSec > 0;
   const totalSec = Math.max(1, restDurationSec || 90);
   const progress = isRunning ? Math.min(1, Math.max(0, remainingSec / totalSec)) : 0;
@@ -76,6 +79,7 @@ export function useRestTimer(input: UseRestTimerInput): UseRestTimerResult {
 
   return {
     remainingSec,
+    remainingMs,
     totalSec,
     progress,
     isRunning,

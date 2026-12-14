@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -11,6 +11,8 @@ import {
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { haptics } from '@/utils/haptics';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { fireHaptic } from '@/components/motion/haptic';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 
@@ -35,6 +37,16 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
   onOpenSettings,
   style,
 }) => {
+  // A sync finished (loading true to false): success buzz, or a warning when it ended in an error
+  const wasLoadingRef = useRef(loading);
+  useEffect(() => {
+    if (wasLoadingRef.current && !loading) {
+      if (feedbackMessage?.startsWith('✓')) fireHaptic('success');
+      else if (feedbackMessage) fireHaptic('warning');
+    }
+    wasLoadingRef.current = loading;
+  }, [loading, feedbackMessage]);
+
   const handleConnectPress = () => {
     haptics.impactLight();
     onConnect();
@@ -73,8 +85,9 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
               </View>
             ) : null}
 
-            <Pressable
-              style={({ pressed }) => [styles.syncIconBtn, pressed && styles.btnPressed]}
+            <PressableScale
+              size="small"
+              style={styles.syncIconBtn}
               onPress={handleConnectPress}
               disabled={loading}
               accessibilityRole="button"
@@ -85,7 +98,7 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
               ) : (
                 <Ionicons name="sync-outline" size={18} color="#0F172A" />
               )}
-            </Pressable>
+            </PressableScale>
           </View>
         </Pressable>
 
@@ -117,12 +130,9 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
           </Text>
         </View>
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.setupBtn,
-            pressed && styles.btnPressed,
-            loading && styles.btnDisabled,
-          ]}
+        <PressableScale
+          size="small"
+          style={[styles.setupBtn, loading && styles.btnDisabled]}
           onPress={handleConnectPress}
           disabled={loading}
           accessibilityRole="button"
@@ -136,7 +146,7 @@ export const HealthConnectSyncCard: React.FC<HealthConnectSyncCardProps> = ({
               <Ionicons name="arrow-forward" size={13} color="#FFFFFF" />
             </>
           )}
-        </Pressable>
+        </PressableScale>
       </View>
 
       {feedbackMessage ? <Text style={styles.feedbackNoticeText}>{feedbackMessage}</Text> : null}

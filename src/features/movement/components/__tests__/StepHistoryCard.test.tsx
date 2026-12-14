@@ -3,22 +3,6 @@ import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { StepHistoryCard } from '../StepHistoryCard';
 import { StepLogEntry } from '@/types';
 
-jest.mock('react-native-reanimated', () => {
-  const ReactNative = require('react-native');
-  return {
-    __esModule: true,
-    default: {
-      View: ReactNative.View,
-      createAnimatedComponent: (c: any) => c,
-    },
-    useSharedValue: (value: number) => ({ value }),
-    useAnimatedStyle: (factory: () => unknown) => factory(),
-    useAnimatedProps: (factory: () => unknown) => factory(),
-    FadeIn: { duration: () => ({}) },
-    FadeOut: { duration: () => ({}) },
-  };
-});
-
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',
 }));

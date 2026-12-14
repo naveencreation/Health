@@ -1,21 +1,24 @@
 import React, { useState, useMemo, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InsightsPalette as P } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { useDailyLog, useGoals } from '@/context';
 import { haptics } from '@/utils/haptics';
+import { CrossFade } from '@/components/motion';
+import { Layout } from '@/theme/motion';
 import { buildPeriodRange, type ReportTimeframe } from '@/services/insights/periodRange';
 import { buildMetricSeries } from '@/features/insights';
 import type { InsightMetric } from '@/services/insights/metricSeries.types';
-import { SlideInSubScreen } from '@/components/common/SlideInSubScreen';
+import { SlideInSubScreen, DeferUntilOpened } from '@/components/common/SlideInSubScreen';
 import { useSubScreenStack } from '@/navigation/useSubScreenStack';
-import { useOptionalOverlay } from '@/navigation/OverlayContext';
+import { useOptionalOverlayActions } from '@/navigation/OverlayContext';
 import { useOptionalTraining } from '@/features/training/hooks/useTraining';
 import { useWeight } from '@/features/weight';
 import { buildJourneyTrack } from '@/features/weight/services/journeyTrack';
 import { useProGate, ProPaywallModal } from '@/features/subscription';
-import { useScrollRestore } from '@/hooks/useScrollRestore';
+import { useScrollRestoreProps } from '@/hooks/useScrollRestore';
 import { useIsOffline } from '@/hooks/useIsOffline';
 import { findLastSavedAt, formatLastSaved } from '@/services/insights/lastSaved';
 import { countSessionsInDates } from '@/services/insights/workoutCount';
@@ -50,7 +53,6 @@ import { HydrationCard } from '@/features/insights/components/HydrationCard';
 import { MovementCard } from '@/features/insights/components/MovementCard';
 import { TrainingCard } from '@/features/insights/components/TrainingCard';
 import { BodyWeightCard } from '@/features/insights/components/BodyWeightCard';
-import { CoachCard } from '@/features/insights/components/CoachCard';
 import { FirstTimeSections } from '@/features/insights/components/FirstTimeSections';
 import { EmptyPeriodSections } from '@/features/insights/components/EmptyPeriodSections';
 import { GoalBanner, PartialNotice } from '@/features/insights/components/StateParts';
@@ -68,8 +70,6 @@ export interface AnalyticsScreenProps {
   scrollRef?: React.RefObject<ScrollView | null>;
   initialScrollOffset?: number;
   onScrollPositionChange?: (offset: number) => void;
-  /** Opens the Nomzo coach tab; the coach card is hidden without it */
-  onOpenCoach?: () => void;
   /** First-time state: takes the user to where entries are logged (the Today tab) */
   onLogFirstEntry?: () => void;
   /** Opens My goals; used by the goals-missing banner and every Set goal link */
@@ -111,7 +111,6 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
   scrollRef,
   initialScrollOffset = 0,
   onScrollPositionChange,
-  onOpenCoach,
   onLogFirstEntry,
   onOpenGoals,
   onOpenToday,
@@ -143,7 +142,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
 
   const internalScrollRef = useRef<ScrollView>(null);
   const activeScrollRef = scrollRef ?? internalScrollRef;
-  const handleScroll = useScrollRestore(
+  const scrollRestoreProps = useScrollRestoreProps(
     activeScrollRef,
     initialScrollOffset,
     onScrollPositionChange
@@ -160,6 +159,8 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
     haptics.selection();
     setTimeframe(tf);
     setPeriodOffset(0);
+    // A taller or shorter period would otherwise clamp the offset abruptly
+    activeScrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
   const changePeriod = (delta: number) => {
@@ -185,7 +186,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
   );
 
   // Workouts live in the training module: open its progress screen (the Movement page is steps only)
-  const overlay = useOptionalOverlay();
+  const overlay = useOptionalOverlayActions();
   const openTraining = useCallback(() => {
     if (!overlay) {
       openDetails('steps');
@@ -257,12 +258,10 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
     [overviewState, timeframe, periodOffset, todayStr, dailyLogs, sessionList]
   );
   const openGoals = () => {
-    haptics.selection();
     onOpenGoals?.();
   };
   const viewLatest = () => {
     if (latestOffset === null) return;
-    haptics.selection();
     setPeriodOffset(latestOffset);
   };
   const openToday = onOpenToday
@@ -409,8 +408,7 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
           { paddingBottom: Math.max(insets.bottom + 16, 96) },
         ]}
         showsVerticalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
+        {...scrollRestoreProps}
       >
         <OverviewHeader
           timeframe={timeframe}
@@ -428,253 +426,244 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
 
         {offline && !isLoading ? <OfflineBanner /> : null}
 
-        {isLoading ? (
-          <InsightsSkeleton
-            timeframe={timeframe}
-            eyebrow={HERO_EYEBROW[timeframe]}
-            showTraining={Boolean(training)}
-            showCoach={Boolean(onOpenCoach)}
-          />
-        ) : overviewState === 'first-time' ? (
-          <FirstTimeSections onLogFirstEntry={onLogFirstEntry} />
-        ) : overviewState === 'empty-period' ? (
-          <EmptyPeriodSections
-            periodWord={periodWord}
-            within={withinPhrase(timeframe, range.allDates, range.label)}
-            hasTraining={Boolean(training)}
-            onViewLatest={latestOffset === null ? null : viewLatest}
-            onChooseDate={isCurrent ? null : goToCurrent}
-            onOpenPast={openToday}
-          />
-        ) : (
-          <>
-            <ReflectionHero
-              eyebrow={offline ? SAVED_EYEBROW[timeframe] : HERO_EYEBROW[timeframe]}
-              headline={
-                partialReflection
-                  ? partialReflection.headline
-                  : goalsMissing
-                    ? 'Find your own rhythm.'
-                    : reflection.headline
-              }
-              body={
-                partialReflection
-                  ? partialReflection.body
-                  : goalsMissing
-                    ? 'Your recorded habits tell a story, even before you choose your targets.'
-                    : reflection.body
-              }
-              illustration={
-                partialReflection
-                  ? 'journal'
-                  : goalsMissing
-                    ? 'compass'
-                    : timeframe === 'monthly'
-                      ? 'plant'
-                      : timeframe === 'yearly'
-                        ? 'mountain'
-                        : 'path'
-              }
-              note={
-                offline
-                  ? 'Based on your last saved records'
-                  : partialReflection
-                    ? 'A reflection based on available records'
-                    : undefined
-              }
-              compactHeadline={Boolean(partialReflection)}
-            />
-            {lastSaved ? <LastSavedRow label={formatLastSaved(lastSaved)} /> : null}
-            {isPartial ? <PartialNotice periodWord={periodWord} /> : null}
-            {goalsMissing ? (
-              <GoalBanner setCount={goals.setCount} total={goals.total} onExplore={openGoals} />
-            ) : null}
-
-            {monthData && monthWeight ? (
-              <MonthSections
-                data={monthData}
-                isCurrent={isCurrent}
-                resetKey={`${timeframe}-${periodOffset}`}
-                weight={{ ...monthWeight, formatValue: fmtWeight }}
-                onOpenDetails={openDetails}
-                onOpenTraining={openTraining}
+        <Animated.View layout={Layout.reflow()}>
+          <CrossFade transitionKey={`${isLoading ? 'sk' : 'ok'}-${timeframe}-${periodOffset}`}>
+            {isLoading ? (
+              <InsightsSkeleton
+                timeframe={timeframe}
+                eyebrow={HERO_EYEBROW[timeframe]}
+                showTraining={Boolean(training)}
               />
-            ) : yearData && yearWeight ? (
-              <YearSections
-                data={yearData}
-                isCurrent={isCurrent}
-                resetKey={`${timeframe}-${periodOffset}`}
-                weight={{ ...yearWeight, formatValue: fmtWeight }}
-                onSelectMonth={openMonth}
-                onOpenDetails={openDetails}
-                onOpenTraining={openTraining}
+            ) : overviewState === 'first-time' ? (
+              <FirstTimeSections onLogFirstEntry={onLogFirstEntry} />
+            ) : overviewState === 'empty-period' ? (
+              <EmptyPeriodSections
+                periodWord={periodWord}
+                within={withinPhrase(timeframe, range.allDates, range.label)}
+                hasTraining={Boolean(training)}
+                onViewLatest={latestOffset === null ? null : viewLatest}
+                onChooseDate={isCurrent ? null : goToCurrent}
+                onOpenPast={openToday}
               />
             ) : (
               <>
-                <SectionTitle
-                  title="Everyday balance"
-                  subtitle={
-                    goalsMissing
-                      ? 'Understand your daily habits, at your pace.'
-                      : 'The little things that shape your health.'
+                <ReflectionHero
+                  eyebrow={offline ? SAVED_EYEBROW[timeframe] : HERO_EYEBROW[timeframe]}
+                  headline={
+                    partialReflection
+                      ? partialReflection.headline
+                      : goalsMissing
+                        ? 'Find your own rhythm.'
+                        : reflection.headline
                   }
-                />
-                <View style={styles.grid}>
-                  <InsightCardBoundary
-                    card="nutrition"
-                    compact
-                    style={styles.flex}
-                    resetKey={`${timeframe}-${periodOffset}`}
-                  >
-                    <NutritionCard
-                      key={`nutrition-${timeframe}-${periodOffset}`}
-                      avg={calories.summary?.avg ?? null}
-                      goal={calories.goal}
-                      values={calories.values}
-                      days={range.days}
-                      bucketNoun={bucketNoun}
-                      partial={isPartial}
-                      onSetGoal={goalsMissing && !goals.configured.calories ? openGoals : undefined}
-                      onPress={() => openDetails('calories')}
-                    />
-                  </InsightCardBoundary>
-                  <InsightCardBoundary
-                    card="hydration"
-                    compact
-                    style={styles.flex}
-                    resetKey={`${timeframe}-${periodOffset}`}
-                  >
-                    <HydrationCard
-                      avgMl={water.summary?.avg ?? null}
-                      goalMl={water.goal}
-                      loggedBuckets={loggedCount(water.values)}
-                      totalBuckets={range.days.length}
-                      bucketNoun={bucketNoun}
-                      partial={isPartial}
-                      noGoal={
-                        goalsMissing && !goals.configured.water
-                          ? {
-                              values: water.values,
-                              labels: range.days.map(d => d.axisLabel),
-                              onSetGoal: openGoals,
-                            }
-                          : undefined
-                      }
-                      onPress={() => openDetails('water')}
-                    />
-                  </InsightCardBoundary>
-                </View>
-
-                <SectionTitle title="Keep moving" subtitle="Every movement adds up." />
-                <InsightCardBoundary card="movement" resetKey={`${timeframe}-${periodOffset}`}>
-                  <MovementCard
-                    avg={steps.summary?.avg ?? null}
-                    goal={steps.goal}
-                    hitFlags={
-                      goalsMissing && !goals.configured.steps
-                        ? steps.values.map(v => (v ?? 0) > 0)
-                        : stepHits
-                    }
-                    loggedBuckets={loggedCount(steps.values)}
-                    mode={timeframe === 'weekly' ? 'segments' : 'arc'}
-                    ringCaption={timeframe === 'yearly' ? 'Goal months' : 'Goal days'}
-                    caption={
-                      isPartial
-                        ? `Daily average · ${loggedCount(steps.values)}/${range.days.length} days`
+                  body={
+                    partialReflection
+                      ? partialReflection.body
+                      : goalsMissing
+                        ? 'Your recorded habits tell a story, even before you choose your targets.'
+                        : reflection.body
+                  }
+                  illustration={
+                    partialReflection
+                      ? 'journal'
+                      : goalsMissing
+                        ? 'compass'
+                        : timeframe === 'monthly'
+                          ? 'plant'
+                          : timeframe === 'yearly'
+                            ? 'mountain'
+                            : 'path'
+                  }
+                  note={
+                    offline
+                      ? 'Based on your last saved records'
+                      : partialReflection
+                        ? 'A reflection based on available records'
                         : undefined
-                    }
-                    onSetGoal={goalsMissing && !goals.configured.steps ? openGoals : undefined}
-                    onPress={() => openDetails('steps')}
-                  />
-                </InsightCardBoundary>
-                {trainingOverview ? (
-                  <InsightCardBoundary card="training" resetKey={`${timeframe}-${periodOffset}`}>
-                    <TrainingCard
-                      count={trainingCount}
-                      overview={
-                        goalsMissing && !goals.configured.workouts
-                          ? {
-                              ...trainingOverview,
-                              label: `Workouts ${isCurrent ? 'this' : 'that'} ${periodWord}`,
-                            }
-                          : trainingOverview
-                      }
-                      onSetGoal={goalsMissing && !goals.configured.workouts ? openGoals : undefined}
-                      onPress={openTraining}
-                    />
-                  </InsightCardBoundary>
+                  }
+                  compactHeadline={Boolean(partialReflection)}
+                />
+                {lastSaved ? <LastSavedRow label={formatLastSaved(lastSaved)} /> : null}
+                {isPartial ? <PartialNotice periodWord={periodWord} /> : null}
+                {goalsMissing ? (
+                  <GoalBanner setCount={goals.setCount} total={goals.total} onExplore={openGoals} />
                 ) : null}
 
-                <SectionTitle title="Your journey" subtitle="Look beyond the everyday numbers." />
-                <InsightCardBoundary card="body" resetKey={`${timeframe}-${periodOffset}`}>
-                  {lastKnownWeight ? (
-                    <LastKnownWeightCard
-                      periodWord={periodWord}
-                      value={lastKnownWeight.value}
-                      unit={u}
-                      dateLabel={lastKnownWeight.dateLabel}
-                      goalLabel={lastKnownWeight.goalLabel}
-                      onPress={() => openDetails('weight')}
-                    />
-                  ) : goalsMissing && !goals.configured.weight ? (
-                    <NoGoalWeightCard
-                      current={
-                        wt.hasRecordedWeight
-                          ? {
-                              text: wt.displayCurrentWeight,
-                              unit: u,
-                              lastLabel: wt.lastWeighInLabel,
-                            }
-                          : null
+                {monthData && monthWeight ? (
+                  <MonthSections
+                    data={monthData}
+                    isCurrent={isCurrent}
+                    resetKey={`${timeframe}-${periodOffset}`}
+                    weight={{ ...monthWeight, formatValue: fmtWeight }}
+                    onOpenDetails={openDetails}
+                    onOpenTraining={openTraining}
+                  />
+                ) : yearData && yearWeight ? (
+                  <YearSections
+                    data={yearData}
+                    isCurrent={isCurrent}
+                    resetKey={`${timeframe}-${periodOffset}`}
+                    weight={{ ...yearWeight, formatValue: fmtWeight }}
+                    onSelectMonth={openMonth}
+                    onOpenDetails={openDetails}
+                    onOpenTraining={openTraining}
+                  />
+                ) : (
+                  <>
+                    <SectionTitle
+                      title="Everyday balance"
+                      subtitle={
+                        goalsMissing
+                          ? 'Understand your daily habits, at your pace.'
+                          : 'The little things that shape your health.'
                       }
-                      points={periodWeighIns}
-                      onSetGoal={openGoals}
-                      onPress={() => openDetails('weight')}
                     />
-                  ) : (
-                    <BodyWeightCard
-                      current={
-                        wt.hasRecordedWeight
-                          ? {
-                              text: wt.displayCurrentWeight,
-                              unit: u,
-                              lastLabel: wt.lastWeighInLabel,
-                            }
-                          : null
-                      }
-                      change={weightChangeText}
-                      track={journey}
-                      formatValue={fmtWeight}
-                      onPress={() => openDetails('weight')}
+                    <View style={styles.grid}>
+                      <InsightCardBoundary
+                        card="nutrition"
+                        compact
+                        style={styles.flex}
+                        resetKey={`${timeframe}-${periodOffset}`}
+                      >
+                        <NutritionCard
+                          key={`nutrition-${timeframe}-${periodOffset}`}
+                          avg={calories.summary?.avg ?? null}
+                          goal={calories.goal}
+                          values={calories.values}
+                          days={range.days}
+                          bucketNoun={bucketNoun}
+                          partial={isPartial}
+                          onSetGoal={
+                            goalsMissing && !goals.configured.calories ? openGoals : undefined
+                          }
+                          onPress={() => openDetails('calories')}
+                        />
+                      </InsightCardBoundary>
+                      <InsightCardBoundary
+                        card="hydration"
+                        compact
+                        style={styles.flex}
+                        resetKey={`${timeframe}-${periodOffset}`}
+                      >
+                        <HydrationCard
+                          avgMl={water.summary?.avg ?? null}
+                          goalMl={water.goal}
+                          loggedBuckets={loggedCount(water.values)}
+                          totalBuckets={range.days.length}
+                          bucketNoun={bucketNoun}
+                          partial={isPartial}
+                          noGoal={
+                            goalsMissing && !goals.configured.water
+                              ? {
+                                  values: water.values,
+                                  labels: range.days.map(d => d.axisLabel),
+                                  onSetGoal: openGoals,
+                                }
+                              : undefined
+                          }
+                          onPress={() => openDetails('water')}
+                        />
+                      </InsightCardBoundary>
+                    </View>
+
+                    <SectionTitle title="Keep moving" subtitle="Every movement adds up." />
+                    <InsightCardBoundary card="movement" resetKey={`${timeframe}-${periodOffset}`}>
+                      <MovementCard
+                        avg={steps.summary?.avg ?? null}
+                        goal={steps.goal}
+                        hitFlags={
+                          goalsMissing && !goals.configured.steps
+                            ? steps.values.map(v => (v ?? 0) > 0)
+                            : stepHits
+                        }
+                        loggedBuckets={loggedCount(steps.values)}
+                        mode={timeframe === 'weekly' ? 'segments' : 'arc'}
+                        ringCaption={timeframe === 'yearly' ? 'Goal months' : 'Goal days'}
+                        caption={
+                          isPartial
+                            ? `Daily average · ${loggedCount(steps.values)}/${range.days.length} days`
+                            : undefined
+                        }
+                        onSetGoal={goalsMissing && !goals.configured.steps ? openGoals : undefined}
+                        onPress={() => openDetails('steps')}
+                      />
+                    </InsightCardBoundary>
+                    {trainingOverview ? (
+                      <InsightCardBoundary
+                        card="training"
+                        resetKey={`${timeframe}-${periodOffset}`}
+                      >
+                        <TrainingCard
+                          count={trainingCount}
+                          overview={
+                            goalsMissing && !goals.configured.workouts
+                              ? {
+                                  ...trainingOverview,
+                                  label: `Workouts ${isCurrent ? 'this' : 'that'} ${periodWord}`,
+                                }
+                              : trainingOverview
+                          }
+                          onSetGoal={
+                            goalsMissing && !goals.configured.workouts ? openGoals : undefined
+                          }
+                          onPress={openTraining}
+                        />
+                      </InsightCardBoundary>
+                    ) : null}
+
+                    <SectionTitle
+                      title="Your journey"
+                      subtitle="Look beyond the everyday numbers."
                     />
-                  )}
-                </InsightCardBoundary>
+                    <InsightCardBoundary card="body" resetKey={`${timeframe}-${periodOffset}`}>
+                      {lastKnownWeight ? (
+                        <LastKnownWeightCard
+                          periodWord={periodWord}
+                          value={lastKnownWeight.value}
+                          unit={u}
+                          dateLabel={lastKnownWeight.dateLabel}
+                          goalLabel={lastKnownWeight.goalLabel}
+                          onPress={() => openDetails('weight')}
+                        />
+                      ) : goalsMissing && !goals.configured.weight ? (
+                        <NoGoalWeightCard
+                          current={
+                            wt.hasRecordedWeight
+                              ? {
+                                  text: wt.displayCurrentWeight,
+                                  unit: u,
+                                  lastLabel: wt.lastWeighInLabel,
+                                }
+                              : null
+                          }
+                          points={periodWeighIns}
+                          onSetGoal={openGoals}
+                          onPress={() => openDetails('weight')}
+                        />
+                      ) : (
+                        <BodyWeightCard
+                          current={
+                            wt.hasRecordedWeight
+                              ? {
+                                  text: wt.displayCurrentWeight,
+                                  unit: u,
+                                  lastLabel: wt.lastWeighInLabel,
+                                }
+                              : null
+                          }
+                          change={weightChangeText}
+                          track={journey}
+                          formatValue={fmtWeight}
+                          onPress={() => openDetails('weight')}
+                        />
+                      )}
+                    </InsightCardBoundary>
+                  </>
+                )}
               </>
             )}
-
-            {onOpenCoach ? (
-              <CoachCard
-                periodWord={periodWord}
-                timeframe={timeframe}
-                offline={offline}
-                override={
-                  partialReflection
-                    ? partialReflection.coach
-                    : goalsMissing
-                      ? {
-                          headline: 'Your goals, your pace.',
-                          body: 'Explore your recorded patterns and decide which habits you want to focus on.',
-                        }
-                      : undefined
-                }
-                onPress={() => {
-                  haptics.selection();
-                  onOpenCoach();
-                }}
-              />
-            ) : null}
-          </>
-        )}
+          </CrossFade>
+        </Animated.View>
 
         <Text style={styles.endnote}>Progress, not perfection.</Text>
       </ScrollView>
@@ -689,12 +678,14 @@ const AnalyticsScreenComponent: React.FC<AnalyticsScreenProps> = ({
           screenWidth={Math.min(screenWidth, 480)}
           zIndex={300}
         >
-          <InsightCategoryDetail
-            category={DETAIL_CATEGORY[detailMetric]}
-            initialPeriodOffset={periodOffset}
-            initialTimeframe={timeframe}
-            onClose={detailStack.close}
-          />
+          <DeferUntilOpened fallback={<View style={styles.detailShell} />}>
+            <InsightCategoryDetail
+              category={DETAIL_CATEGORY[detailMetric]}
+              initialPeriodOffset={periodOffset}
+              initialTimeframe={timeframe}
+              onClose={detailStack.close}
+            />
+          </DeferUntilOpened>
         </SlideInSubScreen>
       ) : null}
 
@@ -715,6 +706,7 @@ const styles = StyleSheet.create({
   scrollContent: { paddingHorizontal: 20, paddingTop: 14 },
   grid: { flexDirection: 'row', gap: 10 },
   flex: { flex: 1 },
+  detailShell: { flex: 1, backgroundColor: P.pageBg },
   endnote: {
     textAlign: 'center',
     fontFamily: Fonts.urbanist.regular,

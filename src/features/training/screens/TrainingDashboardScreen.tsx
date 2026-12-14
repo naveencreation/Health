@@ -454,7 +454,7 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
             }}
           />
         </View>
-        <StaggerIn style={styles.stack} testID="dashboard-stack">
+        <StaggerIn style={styles.stack} playKey="training-dashboard" testID="dashboard-stack">
           {/* 2. Hero */}
           <View style={styles.heroCard} testID="dashboard-hero" accessibilityLabel={hero.key}>
             {heroMuscles.length > 0 ? (
@@ -564,12 +564,22 @@ export const TrainingDashboardScreen: React.FC<TrainingDashboardScreenProps> = (
             )}
             <View style={styles.stat}>
               <Text style={styles.statKey}>SETS</Text>
-              <CountUp to={weekStats.sets} style={styles.statVal} testID="dashboard-stat-sets" />
+              <CountUp
+                to={weekStats.sets}
+                playKey="training-dash-sets"
+                style={styles.statVal}
+                testID="dashboard-stat-sets"
+              />
             </View>
             {weekStats.prs > 0 ? (
               <View style={styles.stat}>
                 <Text style={styles.statKey}>PRS</Text>
-                <CountUp to={weekStats.prs} style={styles.statVal} testID="dashboard-stat-prs" />
+                <CountUp
+                  to={weekStats.prs}
+                  playKey="training-dash-prs"
+                  style={styles.statVal}
+                  testID="dashboard-stat-prs"
+                />
               </View>
             ) : null}
             <View

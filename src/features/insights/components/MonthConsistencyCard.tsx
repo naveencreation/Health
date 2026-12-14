@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { InsightsPalette as P } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import {
@@ -13,6 +14,8 @@ import { MONTH_NAMES, SHORT_MONTHS, parseDateString } from '@/utils/dateUtils';
 import { CardDivider } from './OverviewParts';
 import { HabitFilterTabs, HabitLegend, HabitStats, habitShades } from './ConsistencyParts';
 import { ControlRadii } from '@/theme/controls';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { CrossFade, fireHaptic, useReducedMotionPref } from '@/components/motion';
 
 export interface MonthConsistencyCardProps {
   calendar: MonthCalendar;
@@ -36,6 +39,20 @@ const habitNames = (cell: CalendarCell): string[] =>
     Boolean
   ) as string[];
 
+/** The selected-day outline: fades in over 140 ms (instant under reduced motion). */
+const DayOutline: React.FC<{ selected: boolean }> = ({ selected }) => {
+  const reduced = useReducedMotionPref();
+  const opacity = useSharedValue(selected ? 1 : 0);
+  React.useEffect(() => {
+    const to = selected ? 1 : 0;
+    opacity.value = reduced
+      ? to
+      : withTiming(to, { duration: MotionDurations.micro, easing: MotionCurves.easeOut });
+  }, [selected, reduced, opacity]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return <Animated.View pointerEvents="none" style={[styles.dayOutline, style]} />;
+};
+
 export const MonthConsistencyCard: React.FC<MonthConsistencyCardProps> = ({
   calendar,
   daysInMonth,
@@ -44,6 +61,7 @@ export const MonthConsistencyCard: React.FC<MonthConsistencyCardProps> = ({
   const [filter, setFilter] = useState<HabitFilter>('all');
   const shades = habitShades(filter);
   const [note, setNote] = useState(NOTE);
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const first = parseDateString(calendar.cells[0]?.dateStr ?? '');
   const monthName = MONTH_NAMES[first.getMonth()];
   const monthShort = SHORT_MONTHS[first.getMonth()];
@@ -67,6 +85,7 @@ export const MonthConsistencyCard: React.FC<MonthConsistencyCardProps> = ({
         onChange={f => {
           setFilter(f);
           setNote(NOTE);
+          setSelectedDay(null);
         }}
       />
       <View style={styles.grid}>
@@ -95,6 +114,8 @@ export const MonthConsistencyCard: React.FC<MonthConsistencyCardProps> = ({
                   }
                   disabled={!cell.flags}
                   onPress={() => {
+                    fireHaptic('selection');
+                    setSelectedDay(cell.day);
                     const names = habitNames(cell);
                     setNote(
                       `${cell.day} ${monthShort} · ${names.length ? `${names.join(', ')} recorded` : 'Nothing recorded'}`
@@ -102,6 +123,7 @@ export const MonthConsistencyCard: React.FC<MonthConsistencyCardProps> = ({
                   }}
                   style={[styles.day, { backgroundColor: fillFor(level, filter) }]}
                 >
+                  <DayOutline selected={selectedDay === cell.day} />
                   <Text
                     style={[
                       styles.dayText,
@@ -130,9 +152,11 @@ export const MonthConsistencyCard: React.FC<MonthConsistencyCardProps> = ({
               ]
         }
       />
-      <Text style={styles.note} testID="insights-cal-note">
-        {note}
-      </Text>
+      <CrossFade transitionKey={note}>
+        <Text style={styles.note} testID="insights-cal-note">
+          {note}
+        </Text>
+      </CrossFade>
       <CardDivider style={styles.divider} />
       <HabitStats
         stats={[
@@ -189,6 +213,18 @@ const styles = StyleSheet.create({
     minHeight: 28,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 6,
+    borderCurve: 'continuous',
+    elevation: 0,
+  },
+  dayOutline: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderWidth: 1.5,
+    borderColor: P.textStrong,
     borderRadius: 6,
     borderCurve: 'continuous',
     elevation: 0,

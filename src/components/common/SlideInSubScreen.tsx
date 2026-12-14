@@ -1,5 +1,12 @@
-import React, { useEffect, useRef, useCallback } from 'react';
-import { StyleSheet, Platform, ViewStyle, StyleProp, AccessibilityInfo } from 'react-native';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { StyleSheet, Platform, ViewStyle, StyleProp } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -8,28 +15,63 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { MotionDurations, MotionCurves } from '@/theme/motion';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 
 export interface SlideInSubScreenProps {
   children: React.ReactNode;
   isClosing: boolean;
   onClosed: () => void;
+  /** Fires once, when the slide-in has finished (immediately under reduced motion). */
+  onOpened?: () => void;
   screenWidth: number;
   zIndex?: number;
   style?: StyleProp<ViewStyle>;
 }
 
+// Outside any SlideInSubScreen there is no transition to wait for
+const OpenedContext = createContext(true);
+
+/**
+ * False while the enclosing SlideInSubScreen slides in, true once it has settled. Screens use it
+ * to hold back heavy children (charts, long lists) so React does not commit them mid-slide.
+ */
+export function useAfterTransition(): boolean {
+  return useContext(OpenedContext);
+}
+
+export interface DeferUntilOpenedProps {
+  /** Rendered in place of the children during the slide-in (a skeleton, or nothing). */
+  fallback?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+/** Renders `children` only after the enclosing SlideInSubScreen has finished sliding in. */
+export const DeferUntilOpened: React.FC<DeferUntilOpenedProps> = ({
+  fallback = null,
+  children,
+}) => {
+  const opened = useAfterTransition();
+  return <>{opened ? children : fallback}</>;
+};
+
 export const SlideInSubScreen: React.FC<SlideInSubScreenProps> = ({
   children,
   isClosing,
   onClosed,
+  onOpened,
   screenWidth,
   zIndex = 100,
   style,
 }) => {
+  const reduced = useReducedMotionPref();
   const translateX = useSharedValue(screenWidth);
-  // Latest onClosed without restarting the close animation when the parent re-renders
+  const [opened, setOpened] = useState(false);
+  const openedRef = useRef(false);
+  // Latest callbacks without restarting an animation when the parent re-renders
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
+  const onOpenedRef = useRef(onOpened);
+  onOpenedRef.current = onOpened;
   // Latest isClosing for animation callbacks, which run after the render that started them
   const isClosingRef = useRef(isClosing);
   isClosingRef.current = isClosing;
@@ -42,77 +84,65 @@ export const SlideInSubScreen: React.FC<SlideInSubScreenProps> = ({
     if (isClosingRef.current && runId === closeRunRef.current) onClosedRef.current();
   }, []);
 
-  useEffect(() => {
+  const markOpened = useCallback(() => {
+    if (openedRef.current || isClosingRef.current) return;
+    openedRef.current = true;
+    setOpened(true);
+    onOpenedRef.current?.();
+  }, []);
+
+  // Layout effect: the first painted frame is already the start of the slide
+  useLayoutEffect(() => {
     if (isClosingRef.current) return;
-    let isMounted = true;
-    const slideIn = () => {
-      translateX.value = withTiming(0, {
-        duration: MotionDurations.screen,
-        easing: MotionCurves.easeOut,
-      });
-    };
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(reduced => {
-        if (!isMounted) return;
+    if (reduced) {
+      translateX.value = 0;
+      markOpened();
+      return;
+    }
+    translateX.value = withTiming(
+      0,
+      { duration: MotionDurations.screen, easing: MotionCurves.easeOut },
+      finished => {
+        if (finished) runOnJS(markOpened)();
+      }
+    );
+    // Backstop if the completion callback never reaches JS (a cancelled run, a test renderer)
+    const backstop = setTimeout(markOpened, MotionDurations.screen + 150);
+    return () => clearTimeout(backstop);
+  }, [screenWidth, reduced, translateX, markOpened]);
+
+  useLayoutEffect(() => {
+    if (!isClosing) {
+      // Re-opened while closing: slide back in from wherever it is
+      if (wasClosingRef.current) {
+        wasClosingRef.current = false;
+        ++closeRunRef.current;
         if (reduced) {
           translateX.value = 0;
         } else {
-          slideIn();
-        }
-      })
-      .catch(() => {
-        if (isMounted) slideIn();
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [screenWidth, translateX]);
-
-  useEffect(() => {
-    if (!isClosing) {
-      // Re-opened while closing: slide back in
-      if (wasClosingRef.current) {
-        wasClosingRef.current = false;
-        const runId = ++closeRunRef.current;
-        const resume = (reduced: boolean) => {
-          if (isClosingRef.current || runId !== closeRunRef.current) return;
-          translateX.value = reduced ? 0 : withTiming(0, {
+          translateX.value = withTiming(0, {
             duration: MotionDurations.screen,
             easing: MotionCurves.easeOut,
           });
-        };
-        AccessibilityInfo.isReduceMotionEnabled().then(resume).catch(() => resume(true));
+        }
       }
       return;
     }
     wasClosingRef.current = true;
     const runId = ++closeRunRef.current;
-    const slideOut = () => {
-      translateX.value = withTiming(
-        screenWidth,
-        { duration: MotionDurations.emphasized, easing: MotionCurves.easeIn },
-        () => {
-          runOnJS(handleCloseEnd)(runId);
-        }
-      );
-    };
-    // Re-opened (or restarted) before the reduce-motion lookup resolved: nothing left to slide out
-    const isCurrentRun = () => isClosingRef.current && runId === closeRunRef.current;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(reduced => {
-        if (!isCurrentRun()) return;
-        if (reduced) {
-          translateX.value = screenWidth;
-          handleCloseEnd(runId);
-        } else {
-          slideOut();
-        }
-      })
-      .catch(() => {
-        if (isCurrentRun()) slideOut();
-      });
-  }, [isClosing, screenWidth, translateX, handleCloseEnd]);
+    if (reduced) {
+      translateX.value = screenWidth;
+      handleCloseEnd(runId);
+      return;
+    }
+    translateX.value = withTiming(
+      screenWidth,
+      { duration: MotionDurations.emphasized, easing: MotionCurves.easeIn },
+      () => {
+        runOnJS(handleCloseEnd)(runId);
+      }
+    );
+  }, [isClosing, screenWidth, reduced, translateX, handleCloseEnd]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
@@ -120,7 +150,7 @@ export const SlideInSubScreen: React.FC<SlideInSubScreenProps> = ({
 
   return (
     <Animated.View style={[styles.subScreenContainer, { zIndex }, animatedStyle, style]}>
-      {children}
+      <OpenedContext.Provider value={opened}>{children}</OpenedContext.Provider>
     </Animated.View>
   );
 };

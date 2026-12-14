@@ -46,6 +46,8 @@ export interface DropletVisualizerProps {
   width?: number;
   height?: number;
   showHalo?: boolean;
+  /** Selected date: changing it moves the level without a slosh. */
+  resetKey?: string | number;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -56,6 +58,7 @@ export const DropletVisualizer = forwardRef(function DropletVisualizer(
     width = 76,
     height = 96,
     showHalo = false,
+    resetKey,
     style,
   }: DropletVisualizerProps,
   ref: React.ForwardedRef<DropletVisualizerRef>
@@ -100,21 +103,30 @@ export const DropletVisualizer = forwardRef(function DropletVisualizer(
   }, []);
 
   const prevWaterRef = useRef(currentWater);
+  const prevTargetRef = useRef(calculateBaseY(currentWater));
+  const prevKeyRef = useRef(resetKey);
   useEffect(() => {
-    if (prevWaterRef.current !== currentWater) {
-      const direction = currentWater > prevWaterRef.current ? 'up' : 'down';
-      prevWaterRef.current = currentWater;
+    const target = calculateBaseY(currentWater);
+    // A different day (resetKey) moves the level but never sloshes: only the user's own adds do
+    const dayChanged = prevKeyRef.current !== resetKey;
+    prevKeyRef.current = resetKey;
+    const waterChanged = prevWaterRef.current !== currentWater;
+    const direction = currentWater > prevWaterRef.current ? 'up' : 'down';
+    prevWaterRef.current = currentWater;
+    // The level follows every change of its target, a new goal included, so it never snaps
+    // while the gauge arc glides
+    if (prevTargetRef.current !== target) {
+      prevTargetRef.current = target;
       animatedWaterLevel.value = reducedMotion
-        ? calculateBaseY(currentWater)
-        : withTiming(calculateBaseY(currentWater), {
-            duration: MotionDurations.standard,
-            easing: MotionCurves.easeOut,
+        ? target
+        : withTiming(target, {
+            duration: MotionDurations.fill,
+            easing: MotionCurves.decelerate,
           });
-      triggerSlosh(direction);
-    } else {
-      animatedWaterLevel.value = calculateBaseY(currentWater);
     }
-  }, [currentWater, maxWater, reducedMotion]);
+    if (waterChanged && !dayChanged) triggerSlosh(direction);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentWater, maxWater, reducedMotion, resetKey]);
 
   const bgAnimatedProps = useAnimatedProps(() => {
     'worklet';

@@ -1,10 +1,12 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { InsightsPalette as P, InsightsCategoryColors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { BMI_CATEGORIES } from '@/services/domain/bmi';
 import { TileIcon } from './DetailParts';
+import { PressableScale } from '@/components/motion';
 import type {
   BodyAxis,
   BodyAxisLabel,
@@ -343,7 +345,10 @@ export const JourneyTrackView: React.FC<{
 
 // ---- BMI band bar ----
 
-const BAND_COLORS = [P.bodyBmiBand0, P.bodyBmiBand1, P.bodyBmiBand2, P.bodyBmiBand3];
+// The standard BMI colours (blue, green, yellow, orange); the labels and the marker carry the meaning
+const BAND_COLORS = (['underweight', 'normal', 'overweight', 'obese_1'] as const).map(
+  id => BMI_CATEGORIES.find(c => c.id === id)!.color
+);
 
 export const BmiBand: React.FC<{
   markerFraction: number;
@@ -385,7 +390,8 @@ export const BodyLink: React.FC<{ label: string; onPress: () => void; testID: st
   onPress,
   testID,
 }) => (
-  <Pressable
+  <PressableScale
+    size="small"
     onPress={onPress}
     hitSlop={LINK_HIT}
     accessibilityRole="button"
@@ -395,7 +401,7 @@ export const BodyLink: React.FC<{ label: string; onPress: () => void; testID: st
   >
     <Text style={styles.linkText}>{label}</Text>
     <Ionicons name="chevron-forward" size={13} color={B.strong} />
-  </Pressable>
+  </PressableScale>
 );
 
 export const JournalRow: React.FC<{

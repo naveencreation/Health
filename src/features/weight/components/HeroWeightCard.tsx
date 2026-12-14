@@ -1,12 +1,17 @@
-import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, StyleProp, ViewStyle } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, StyleProp, ViewStyle, LayoutChangeEvent } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useWeight } from '../hooks/useWeight';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { MotionCurves, MotionDurations, PressScale, PressedOpacity } from '@/theme/motion';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { Confetti } from '@/components/motion/Confetti';
+import { NumberRoll } from '@/components/motion/NumberRoll';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { fireHaptic } from '@/components/motion/haptic';
+import { usePopIn } from '@/hooks/usePopIn';
 import { kgToDisplay } from '@/utils/units';
 import { toDateString } from '@/utils/dateUtils';
 import { fmtShortDate } from '@/utils/format';
@@ -16,8 +21,22 @@ export interface HeroWeightCardProps {
   onOpenUpdateModal?: () => void;
   /** Opens the goal settings; the status pill and the goal label call it */
   onPressGoal?: () => void;
+  /**
+   * True while a sheet covers the card (the weigh-in sheet). A goal reached meanwhile celebrates
+   * once it has gone, so the burst is not played behind it.
+   */
+  holdCelebration?: boolean;
   style?: StyleProp<ViewStyle>;
 }
+
+/** The goal pill pops in (0.6 to 1 over 180 ms) when the goal is reached after mount. */
+const PopWrap: React.FC<{ animate: boolean; children: React.ReactNode }> = ({
+  animate,
+  children,
+}) => {
+  const popStyle = usePopIn(animate);
+  return <Animated.View style={popStyle}>{children}</Animated.View>;
+};
 
 const PILL_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 const GOAL_HIT_SLOP = { top: 14, bottom: 14, left: 10, right: 10 };
@@ -26,6 +45,7 @@ const GOAL_HIT_SLOP = { top: 14, bottom: 14, left: 10, right: 10 };
 export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({
   onOpenUpdateModal,
   onPressGoal,
+  holdCelebration = false,
   style,
 }) => {
   const {
@@ -55,7 +75,9 @@ export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({
   const pastGoal = fmt(pastGoalKg);
   const totalChange = fmt(totalChangeKg);
   const sinceText = (deltaSinceLabel ?? '').replace(/^since\s+/i, '');
-  const weighedText = lastWeighInTime ? `${lastWeighInLabel}, ${lastWeighInTime}` : lastWeighInLabel;
+  const weighedText = lastWeighInTime
+    ? `${lastWeighInLabel}, ${lastWeighInTime}`
+    : lastWeighInLabel;
   // Colour says whether the change helps the goal; the icon shows the actual direction
   const deltaColor = deltaTowardGoal ? Colors.weightLoss : Colors.weight;
 
@@ -75,58 +97,83 @@ export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({
     ? `Weight trend, ${trendPoints.length} weigh-ins since ${fmtShortDate(trendPoints[0].date)}, now ${displayCurrentWeight} ${unit}`
     : '';
 
-  // Progress fill
-  const progress = useSharedValue(progressPercent);
+  // Progress fill: a full-width bar slid along the clipping track with translateX (no layout per
+  // frame), at the same fill duration and curve as the other bars. The dot rides its end.
+  const progress = useSharedValue(progressPercent / 100);
+  const trackWidth = useSharedValue(0);
   useEffect(() => {
+    const target = progressPercent / 100;
     progress.value = reducedMotion
-      ? progressPercent
-      : withTiming(progressPercent, {
+      ? target
+      : withTiming(target, {
           duration: MotionDurations.fill,
-          easing: MotionCurves.easeOut,
+          easing: MotionCurves.decelerate,
         });
   }, [progressPercent, reducedMotion, progress]);
-  const fillStyle = useAnimatedStyle(() => ({ width: `${progress.value}%` }));
-
-  // Button press feedback
-  const pressed = useSharedValue(0);
-  const buttonStyle = useAnimatedStyle(() => ({
-    opacity: reducedMotion ? 1 - pressed.value * (1 - PressedOpacity) : 1,
-    transform: [{ scale: reducedMotion ? 1 : 1 - pressed.value * (1 - PressScale.large) }],
+  const onTrackLayout = useCallback(
+    (e: LayoutChangeEvent) => trackWidth.set(e.nativeEvent.layout.width),
+    [trackWidth]
+  );
+  // Hidden until the track is measured, so a full bar never shows for a frame
+  const fillStyle = useAnimatedStyle(() => ({
+    opacity: trackWidth.value > 0 ? 1 : 0,
+    transform: [{ translateX: (progress.value - 1) * trackWidth.value }],
   }));
-  const setPressed = (v: number) => {
-    pressed.value = withTiming(v, { duration: MotionDurations.instant });
-  };
+  const dotStyle = useAnimatedStyle(() => ({
+    opacity: trackWidth.value > 0 ? 1 : 0,
+    transform: [{ translateX: progress.value * trackWidth.value }],
+  }));
+
+  // Goal reached after mount: one success haptic and a modest confetti burst
+  const [reachedAtMount] = useState(goalReached);
+  const prevReached = useRef(goalReached);
+  const [confetti, setConfetti] = useState(0);
+  const [celebrationPending, setCelebrationPending] = useState(false);
+  useEffect(() => {
+    if (!prevReached.current && goalReached) setCelebrationPending(true);
+    prevReached.current = goalReached;
+  }, [goalReached]);
+  // The weigh-in sheet is still covering (or sliding off) the card when the goal flips: wait for
+  // it to be gone, then play the burst
+  useEffect(() => {
+    if (!celebrationPending || holdCelebration) return;
+    const t = setTimeout(() => {
+      setCelebrationPending(false);
+      fireHaptic('success');
+      setConfetti(c => c + 1);
+    }, MotionDurations.emphasized + 60);
+    return () => clearTimeout(t);
+  }, [celebrationPending, holdCelebration]);
+
+  const goalPill = (
+    <PressableScale
+      size="small"
+      onPress={onPressGoal}
+      hitSlop={PILL_HIT_SLOP}
+      accessibilityRole="button"
+      accessibilityLabel={`Goal weight ${displayTargetWeight} ${unit}. Edit goal`}
+      style={[styles.pill, goalReached ? styles.pillReached : styles.pillToGo]}
+    >
+      {goalReached ? (
+        <>
+          <Ionicons name="checkmark-circle" size={14} color={Colors.successDark} />
+          <Text style={[styles.pillText, { color: Colors.successDark }]}>Goal reached</Text>
+        </>
+      ) : (
+        <Text style={[styles.pillText, { color: Colors.weight }]}>{`${toGo} ${unit} to go`}</Text>
+      )}
+    </PressableScale>
+  );
 
   return (
     <View style={[styles.root, style]}>
       <View style={styles.topRow}>
         <Text style={styles.eyebrow}>Current weight</Text>
-        <Pressable
-          onPress={onPressGoal}
-          hitSlop={PILL_HIT_SLOP}
-          accessibilityRole="button"
-          accessibilityLabel={`Goal weight ${displayTargetWeight} ${unit}. Edit goal`}
-          style={({ pressed: p }) => [
-            styles.pill,
-            goalReached ? styles.pillReached : styles.pillToGo,
-            p && styles.pressed,
-          ]}
-        >
-          {goalReached ? (
-            <>
-              <Ionicons name="checkmark-circle" size={14} color={Colors.successDark} />
-              <Text style={[styles.pillText, { color: Colors.successDark }]}>Goal reached</Text>
-            </>
-          ) : (
-            <Text
-              style={[styles.pillText, { color: Colors.weight }]}
-            >{`${toGo} ${unit} to go`}</Text>
-          )}
-        </Pressable>
+        {goalReached ? <PopWrap animate={!reachedAtMount}>{goalPill}</PopWrap> : goalPill}
       </View>
 
       <View style={styles.numberRow}>
-        <Text style={styles.number}>{displayCurrentWeight}</Text>
+        <NumberRoll value={displayCurrentWeight} style={styles.number} />
         <Text style={styles.unit}>{unit}</Text>
       </View>
 
@@ -182,48 +229,58 @@ export const HeroWeightCard: React.FC<HeroWeightCardProps> = ({
           accessibilityRole="progressbar"
           accessibilityLabel="Progress to goal weight"
           accessibilityValue={{ min: 0, max: 100, now: progressPercent }}
+          onLayout={onTrackLayout}
         >
-          <Animated.View style={[styles.fill, fillStyle]}>
-            <View style={styles.dot} />
-          </Animated.View>
+          <View style={styles.clip} pointerEvents="none">
+            <Animated.View style={[styles.fill, fillStyle]} />
+          </View>
+          <Animated.View style={[styles.dot, dotStyle]} pointerEvents="none" />
         </View>
         <View style={styles.journeyRow}>
           <Text style={styles.endLabel}>{`Start ${displayStartWeight}`}</Text>
-          <Pressable
+          <PressableScale
+            size="small"
             onPress={onPressGoal}
             hitSlop={GOAL_HIT_SLOP}
             accessibilityRole="button"
             accessibilityLabel="Edit goal weight"
-            style={({ pressed: p }) => [styles.goalLabel, p && styles.pressed]}
+            style={styles.goalLabel}
           >
             <Ionicons name="flag-outline" size={13} color={Colors.textSecondary} />
             <Text style={styles.endLabel}>{`Goal ${displayTargetWeight}`}</Text>
-          </Pressable>
+          </PressableScale>
         </View>
       </View>
 
-      <Animated.View style={[styles.buttonWrap, buttonStyle]}>
-        <Pressable
-          onPress={onOpenUpdateModal}
-          onPressIn={() => setPressed(1)}
-          onPressOut={() => setPressed(0)}
-          accessibilityRole="button"
-          accessibilityLabel="Log weigh-in"
-          style={styles.button}
-        >
-          <Ionicons name="add" size={20} color={Colors.onPrimary} />
-          <Text style={styles.buttonText}>Log weigh-in</Text>
-        </Pressable>
-      </Animated.View>
+      <PressableScale
+        size="large"
+        haptic="selection"
+        onPress={onOpenUpdateModal}
+        accessibilityRole="button"
+        accessibilityLabel="Log weigh-in"
+        style={styles.button}
+      >
+        <Ionicons name="add" size={20} color={Colors.onPrimary} />
+        <Text style={styles.buttonText}>Log weigh-in</Text>
+      </PressableScale>
+
+      <Confetti trigger={confetti} count={24} />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   root: {
-    paddingHorizontal: 20,
+    marginHorizontal: 16,
     marginTop: 8,
     marginBottom: 4,
+    padding: 16,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.borderWhisper,
+    elevation: 0,
   },
   topRow: {
     flexDirection: 'row',
@@ -251,7 +308,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.bold,
     fontSize: 12,
   },
-  pressed: { opacity: PressedOpacity },
   numberRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -317,15 +373,24 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.weightLight,
     justifyContent: 'center',
   },
+  clip: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
   fill: {
     height: 4,
     borderRadius: 2,
     backgroundColor: Colors.weight,
-    justifyContent: 'center',
   },
   dot: {
     position: 'absolute',
-    right: -6,
+    left: -6,
+    top: -4,
     width: 12,
     height: 12,
     borderRadius: 6,
@@ -344,10 +409,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
-  buttonWrap: {
-    marginTop: 18,
-  },
   button: {
+    marginTop: 18,
     height: 48,
     borderRadius: 12,
     borderCurve: 'continuous',

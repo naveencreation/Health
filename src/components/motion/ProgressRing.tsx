@@ -16,6 +16,10 @@ export interface ProgressRingProps {
   trackColor?: string;
   /** Centre content. */
   children?: React.ReactNode;
+  /** Completion glow and `success` haptic at 100% (default true). */
+  pulse?: boolean;
+  /** When this changes the new progress is the baseline and never pulses (e.g. selected date). */
+  resetKey?: string | number;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -28,10 +32,12 @@ export const ProgressRing = React.memo(function ProgressRing({
   color = Colors.training,
   trackColor = Colors.trainingTrack,
   children,
+  pulse = true,
+  resetKey,
   style,
   testID,
 }: ProgressRingProps) {
-  const glow = useCompletionPulse(progress);
+  const glow = useCompletionPulse(pulse ? progress : 0, resetKey);
   return (
     <View
       testID={testID}
@@ -71,6 +77,10 @@ export interface ProgressFillProps {
   height?: number;
   color?: string;
   trackColor?: string;
+  /** Completion glow and `success` haptic at 100% (default true). */
+  pulse?: boolean;
+  /** When this changes the new progress is the baseline and never pulses (e.g. selected date). */
+  resetKey?: string | number;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -81,10 +91,12 @@ export const ProgressFill = React.memo(function ProgressFill({
   height = 8,
   color = Colors.training,
   trackColor = Colors.trainingTrack,
+  pulse = true,
+  resetKey,
   style,
   testID,
 }: ProgressFillProps) {
-  const glow = useCompletionPulse(progress);
+  const glow = useCompletionPulse(pulse ? progress : 0, resetKey, 'bar');
   return (
     <View
       testID={testID}

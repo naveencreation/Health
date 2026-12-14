@@ -1,11 +1,32 @@
-import React, { useRef, useImperativeHandle, forwardRef } from 'react';
+import React, { useRef, useState, useImperativeHandle, forwardRef } from 'react';
+import Animated from 'react-native-reanimated';
+import { usePopIn } from '@/hooks/usePopIn';
 import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useDailyLog } from '@/context';
 import { useMovement } from '../hooks/useMovement';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { fmtInt } from '@/utils/format';
+import { NumberRoll } from '@/components/motion/NumberRoll';
 import { StepGaugeVisualizer, StepGaugeVisualizerRef } from './StepGaugeVisualizer';
+
+const formatOfGoal = (n: number) => `${n}% of goal`;
+
+/** "Goal Smashed!" pill: pops in when the goal is reached after mount (no haptic; the gauge pulse owns it). */
+const GoalPill: React.FC<{ animate: boolean; percent: number; resetKey?: string }> = ({
+  animate,
+  percent,
+  resetKey,
+}) => {
+  const popStyle = usePopIn(animate, resetKey);
+  return (
+    <Animated.View style={[styles.celebrationPill, popStyle]}>
+      <Ionicons name="sparkles" size={12} color="#B45309" />
+      <Text style={styles.celebrationText}>Goal Smashed! ({percent}%)</Text>
+    </Animated.View>
+  );
+};
 
 export interface HeroStepCardRef {
   triggerSquish: () => void;
@@ -26,6 +47,7 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
       activeMinutes,
     } = useMovement();
 
+    const { selectedDate } = useDailyLog();
     const gaugeRef = useRef<StepGaugeVisualizerRef>(null);
 
     useImperativeHandle(ref, () => ({
@@ -33,6 +55,11 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
     }));
 
     const isGoalMet = currentSteps >= goalSteps && goalSteps > 0;
+    // Whether the goal was already met when this day came into view; reset on a date change so a
+    // day that is already complete never pops its pill
+    const [metBaseline, setMetBaseline] = useState({ date: selectedDate, met: isGoalMet });
+    if (metBaseline.date !== selectedDate) setMetBaseline({ date: selectedDate, met: isGoalMet });
+    const goalMetAtMount = metBaseline.met;
     const percentOfGoal = goalSteps > 0 ? Math.round((currentSteps / goalSteps) * 100) : 0;
 
     return (
@@ -40,13 +67,14 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
         <View style={styles.cardHeader}>
           <Text style={styles.cardEyebrow}>DAILY STEP GOAL</Text>
           {isGoalMet ? (
-            <View style={styles.celebrationPill}>
-              <Ionicons name="sparkles" size={12} color="#B45309" />
-              <Text style={styles.celebrationText}>Goal Smashed! ({percentOfGoal}%)</Text>
-            </View>
+            <GoalPill animate={!goalMetAtMount} percent={percentOfGoal} resetKey={selectedDate} />
           ) : (
             <View style={styles.progressPill}>
-              <Text style={styles.progressPillText}>{percentOfGoal}% of goal</Text>
+              <NumberRoll
+                value={percentOfGoal}
+                format={formatOfGoal}
+                style={styles.progressPillText}
+              />
             </View>
           )}
         </View>
@@ -57,6 +85,7 @@ export const HeroStepCard = forwardRef<HeroStepCardRef, HeroStepCardProps>(
           maxSteps={goalSteps}
           activeColor={Colors.steps}
           onPressGoal={onOpenGoalModal}
+          resetKey={selectedDate}
         />
 
         <View style={styles.divider} />

@@ -7,6 +7,8 @@ import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { fmtInt } from '@/utils/format';
 import { openHealthSettings } from '@/features/health';
+import { Stepper } from '@/components/common/Stepper';
+import { fireHaptic } from '@/components/motion/haptic';
 
 // Same bounds as the step field in My goals (services/domain/goalsForm)
 export const STEP_GOAL_MIN = 500;
@@ -34,6 +36,7 @@ export const StepSettingsModal: React.FC<StepSettingsModalProps> = ({ visible, o
   }, [visible, savedGoal]);
 
   const handleSave = () => {
+    fireHaptic('success');
     updateGoals({ stepGoal: editingGoal });
     onClose();
   };
@@ -56,38 +59,17 @@ export const StepSettingsModal: React.FC<StepSettingsModalProps> = ({ visible, o
 
           <Text style={styles.sectionLabel}>Daily step goal</Text>
           <View style={styles.stepper}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.stepperBtn,
-                pressed && styles.btnPressed,
-                editingGoal <= STEP_GOAL_MIN && styles.stepperBtnDisabled,
-              ]}
-              onPress={() => setEditingGoal(g => clampStepGoal(g - STEP_GOAL_STEP))}
-              disabled={editingGoal <= STEP_GOAL_MIN}
-              accessibilityRole="button"
-              accessibilityLabel={`Decrease step goal by ${STEP_GOAL_STEP} steps`}
-            >
-              <Ionicons name="remove" size={22} color={Colors.steps} />
-            </Pressable>
-
-            <View style={styles.valueBox}>
-              <Text style={styles.valueText}>{fmtInt(editingGoal)}</Text>
-              <Text style={styles.unitText}>steps</Text>
-            </View>
-
-            <Pressable
-              style={({ pressed }) => [
-                styles.stepperBtn,
-                pressed && styles.btnPressed,
-                editingGoal >= STEP_GOAL_MAX && styles.stepperBtnDisabled,
-              ]}
-              onPress={() => setEditingGoal(g => clampStepGoal(g + STEP_GOAL_STEP))}
-              disabled={editingGoal >= STEP_GOAL_MAX}
-              accessibilityRole="button"
-              accessibilityLabel={`Increase step goal by ${STEP_GOAL_STEP} steps`}
-            >
-              <Ionicons name="add" size={22} color={Colors.steps} />
-            </Pressable>
+            <Stepper
+              value={editingGoal}
+              onChange={v => setEditingGoal(clampStepGoal(v))}
+              step={STEP_GOAL_STEP}
+              min={STEP_GOAL_MIN}
+              max={STEP_GOAL_MAX}
+              format={fmtInt}
+              size="lg"
+              accessibilityLabel={`step goal by ${STEP_GOAL_STEP} steps`}
+            />
+            <Text style={styles.unitText}>steps</Text>
           </View>
 
           <View style={styles.presetsRow}>
@@ -182,7 +164,8 @@ const styles = StyleSheet.create({
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 8,
     backgroundColor: Colors.surfaceLow,
     borderRadius: 10,
     borderCurve: 'continuous',
@@ -190,31 +173,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.borderInset,
     marginBottom: 14,
-  },
-  stepperBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    backgroundColor: Colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.borderInset,
-    elevation: 0,
-  },
-  stepperBtnDisabled: {
-    opacity: 0.4,
-  },
-  valueBox: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-  },
-  valueText: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 28,
-    color: Colors.textPrimary,
   },
   unitText: {
     fontFamily: Fonts.urbanist.medium,

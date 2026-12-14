@@ -12,6 +12,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { PressableScale } from '@/components/motion/PressableScale';
+import type { HapticKind } from '@/components/motion/haptic';
 
 /** Shared building blocks for the Profile tab and every Profile sub-screen. */
 
@@ -32,14 +34,15 @@ export const SubScreenHeader: React.FC<SubScreenHeaderProps> = ({
 }) => (
   // App.tsx already applies the top safe-area inset
   <View style={styles.header}>
-    <Pressable
-      style={({ pressed }) => [styles.circleBtn, pressed && styles.pressed]}
+    <PressableScale
+      size="small"
+      style={styles.circleBtn}
       onPress={onBack}
       accessibilityRole="button"
       accessibilityLabel={backLabel}
     >
       <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
-    </Pressable>
+    </PressableScale>
     <View style={styles.headerText}>
       <Text style={styles.headerTitle} numberOfLines={1} accessibilityRole="header">
         {title}
@@ -60,15 +63,16 @@ export const HeaderIconButton: React.FC<{
   label: string;
   onPress: () => void;
 }> = ({ icon, label, onPress }) => (
-  <Pressable
-    style={({ pressed }) => [styles.circleBtn, pressed && styles.pressed]}
+  <PressableScale
+    size="small"
+    style={styles.circleBtn}
     onPress={onPress}
     hitSlop={2}
     accessibilityRole="button"
     accessibilityLabel={label}
   >
     <Ionicons name={icon} size={20} color={Colors.textPrimary} />
-  </Pressable>
+  </PressableScale>
 );
 
 export const SettingsSection: React.FC<{
@@ -177,6 +181,8 @@ export const ProfileButton: React.FC<{
   disabled?: boolean;
   /** Shows a spinner in place of the label and blocks presses. */
   loading?: boolean;
+  /** Haptic fired on press (primary actions only). */
+  haptic?: HapticKind;
   accessibilityLabel?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
@@ -189,6 +195,7 @@ export const ProfileButton: React.FC<{
   variant = 'secondary',
   disabled,
   loading,
+  haptic,
   accessibilityLabel,
   testID,
   style,
@@ -203,13 +210,14 @@ export const ProfileButton: React.FC<{
       ? Colors.dangerDark
       : Colors.textPrimary;
   return (
-    <Pressable
-      style={({ pressed }) => [
+    <PressableScale
+      size="large"
+      haptic={haptic}
+      style={[
         styles.button,
         variant === 'primary' && styles.buttonPrimary,
         variant === 'dark' && styles.buttonDark,
         variant === 'danger' && styles.buttonDanger,
-        pressed && styles.pressed,
         (disabled || loading) && styles.disabled,
         style,
         disabled && !loading && disabledStyle,
@@ -224,11 +232,17 @@ export const ProfileButton: React.FC<{
       {loading ? (
         <ActivityIndicator size="small" color={textColor} />
       ) : (
-        <Text style={[styles.buttonText, { color: disabled && disabledTextColor ? disabledTextColor : textColor }]} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+        <Text
+          style={[
+            styles.buttonText,
+            { color: disabled && disabledTextColor ? disabledTextColor : textColor },
+          ]}
+          maxFontSizeMultiplier={maxFontSizeMultiplier}
+        >
           {label}
         </Text>
       )}
-    </Pressable>
+    </PressableScale>
   );
 };
 
@@ -240,10 +254,21 @@ export const SheetHeader: React.FC<{
   closeLabel?: string;
   allowTitleWrap?: boolean;
   subtitleStyle?: StyleProp<TextStyle>;
-}> = ({ title, subtitle, onClose, closeLabel = 'Close', allowTitleWrap = false, subtitleStyle }) => (
+}> = ({
+  title,
+  subtitle,
+  onClose,
+  closeLabel = 'Close',
+  allowTitleWrap = false,
+  subtitleStyle,
+}) => (
   <View style={styles.sheetHeader}>
     <View style={styles.headerText}>
-      <Text style={styles.headerTitle} numberOfLines={allowTitleWrap ? undefined : 1} accessibilityRole="header">
+      <Text
+        style={styles.headerTitle}
+        numberOfLines={allowTitleWrap ? undefined : 1}
+        accessibilityRole="header"
+      >
         {title}
       </Text>
       {subtitle ? <Text style={[styles.headerSubtitle, subtitleStyle]}>{subtitle}</Text> : null}
@@ -477,6 +502,5 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 12,
   },
-  pressed: { opacity: 0.85 },
   disabled: { opacity: 0.5 },
 });

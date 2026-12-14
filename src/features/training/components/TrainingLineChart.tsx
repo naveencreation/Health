@@ -64,18 +64,21 @@ export const TrainingLineChart: React.FC<TrainingLineChartProps> = ({
   accessibilityLabel,
   testID,
 }) => {
-  const [width, setWidth] = useState(300);
+  // Nothing is drawn until the real width is known, so the line never changes length mid-draw
+  const [measuredWidth, setWidth] = useState<number | null>(null);
+  const width = measuredWidth ?? 300;
+  const measured = measuredWidth != null;
   const reduced = useReducedMotionPref();
   const draw = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || !measured) return;
     draw.value = withTiming(1, { duration: DRAW_MS, easing: MotionCurves.decelerate });
-    // First view only
+    // First view only: starts once, when the first measure arrives
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [measured]);
   const onLayout = (e: LayoutChangeEvent) => {
     const w = Math.round(e.nativeEvent.layout.width);
-    if (w > 0 && w !== width) setWidth(w);
+    if (w > 0 && w !== measuredWidth) setWidth(w);
   };
 
   const plotW = Math.max(40, width - Y_GUTTER - PAD);
@@ -121,73 +124,80 @@ export const TrainingLineChart: React.FC<TrainingLineChartProps> = ({
       accessibilityLabel={accessibilityLabel}
       testID={testID}
     >
-      <Svg width={width} height={height} style={styles.abs}>
-        {[lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1].map((v, i) => (
-          <Line
-            key={i}
-            x1={Y_GUTTER}
-            x2={width - PAD}
-            y1={y(v)}
-            y2={y(v)}
-            stroke={Colors.chartGridDashed}
-            strokeWidth={1}
-            strokeDasharray="4,4"
-          />
-        ))}
-        <AnimatedPolyline
-          animatedProps={lineProps}
-          strokeDasharray={[totalLen, totalLen]}
-          fill="none"
-          stroke={Colors.training}
-          strokeWidth={2.5}
-          strokeLinejoin="round"
-          points={coords.map(c => `${c[0]},${c[1]}`).join(' ')}
-        />
-        <AnimatedG animatedProps={dotProps}>
-          {points.map((p, i) => (
-            <Circle
-              key={p.key}
-              cx={x(i)}
-              cy={y(p.value)}
-              r={i === selectedIndex ? 6 : 3.5}
-              fill={i === selectedIndex ? Colors.training : Colors.card}
+      {measured ? (
+        <>
+          <Svg width={width} height={height} style={styles.abs}>
+            {[lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1].map((v, i) => (
+              <Line
+                key={i}
+                x1={Y_GUTTER}
+                x2={width - PAD}
+                y1={y(v)}
+                y2={y(v)}
+                stroke={Colors.chartGridDashed}
+                strokeWidth={1}
+                strokeDasharray="4,4"
+              />
+            ))}
+            <AnimatedPolyline
+              animatedProps={lineProps}
+              strokeDasharray={[totalLen, totalLen]}
+              fill="none"
               stroke={Colors.training}
-              strokeWidth={2}
+              strokeWidth={2.5}
+              strokeLinejoin="round"
+              points={coords.map(c => `${c[0]},${c[1]}`).join(' ')}
             />
-          ))}
-        </AnimatedG>
-      </Svg>
+            <AnimatedG animatedProps={dotProps}>
+              {points.map((p, i) => (
+                <Circle
+                  key={p.key}
+                  cx={x(i)}
+                  cy={y(p.value)}
+                  r={i === selectedIndex ? 6 : 3.5}
+                  fill={i === selectedIndex ? Colors.training : Colors.card}
+                  stroke={Colors.training}
+                  strokeWidth={2}
+                />
+              ))}
+            </AnimatedG>
+          </Svg>
 
-      <Text style={[styles.axis, { top: y(max) - 7 }]}>{formatValue(max)}</Text>
-      {max !== min ? (
-        <Text style={[styles.axis, { top: y(min) - 7 }]}>{formatValue(min)}</Text>
+          <Text style={[styles.axis, { top: y(max) - 7 }]}>{formatValue(max)}</Text>
+          {max !== min ? (
+            <Text style={[styles.axis, { top: y(min) - 7 }]}>{formatValue(min)}</Text>
+          ) : null}
+
+          {points.map((p, i) =>
+            xLabelIdx.has(i) ? (
+              <Text
+                key={`x-${p.key}`}
+                numberOfLines={1}
+                style={[styles.xLabel, { left: x(i) - 32, top: height + 2 }]}
+              >
+                {p.label}
+              </Text>
+            ) : null
+          )}
+
+          <Pressable
+            onPress={handlePress}
+            style={[styles.abs, { width, height }]}
+            accessibilityRole="adjustable"
+            accessibilityLabel={
+              sel ? `${sel.label}, ${formatValue(sel.value)}` : accessibilityLabel
+            }
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+            onAccessibilityAction={e => {
+              if (e.nativeEvent.actionName === 'increment')
+                onSelect(Math.min(points.length - 1, selectedIndex + 1));
+              if (e.nativeEvent.actionName === 'decrement')
+                onSelect(Math.max(0, selectedIndex - 1));
+            }}
+            testID={testID ? `${testID}-touch` : undefined}
+          />
+        </>
       ) : null}
-
-      {points.map((p, i) =>
-        xLabelIdx.has(i) ? (
-          <Text
-            key={`x-${p.key}`}
-            numberOfLines={1}
-            style={[styles.xLabel, { left: x(i) - 32, top: height + 2 }]}
-          >
-            {p.label}
-          </Text>
-        ) : null
-      )}
-
-      <Pressable
-        onPress={handlePress}
-        style={[styles.abs, { width, height }]}
-        accessibilityRole="adjustable"
-        accessibilityLabel={sel ? `${sel.label}, ${formatValue(sel.value)}` : accessibilityLabel}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={e => {
-          if (e.nativeEvent.actionName === 'increment')
-            onSelect(Math.min(points.length - 1, selectedIndex + 1));
-          if (e.nativeEvent.actionName === 'decrement') onSelect(Math.max(0, selectedIndex - 1));
-        }}
-        testID={testID ? `${testID}-touch` : undefined}
-      />
     </View>
   );
 };

@@ -73,7 +73,12 @@ export const pillTextColor = (hex: string): string => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? Colors.textPrimary : Colors.onPrimary;
 };
 
-export const BMIGaugeCard: React.FC<BMIGaugeCardProps> = ({ weightKg, heightCm, embedded = false, style }) => {
+export const BMIGaugeCard: React.FC<BMIGaugeCardProps> = ({
+  weightKg,
+  heightCm,
+  embedded = false,
+  style,
+}) => {
   const safeWeight =
     typeof weightKg === 'number' && weightKg > 0 ? weightKg : BIOMETRIC_DEFAULTS.currentWeightKg;
   // Callers render the gauge only when a height is on file; BMI is never computed from an invented one
@@ -90,7 +95,7 @@ export const BMIGaugeCard: React.FC<BMIGaugeCardProps> = ({ weightKg, heightCm, 
     needleAngle.value = reducedMotion
       ? targetAngle
       : withTiming(targetAngle, {
-          duration: MotionDurations.sheet,
+          duration: MotionDurations.fill,
           easing: MotionCurves.decelerate,
         });
   }, [targetAngle, reducedMotion, needleAngle]);

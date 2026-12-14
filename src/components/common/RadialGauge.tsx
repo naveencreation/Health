@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, StyleProp, ViewStyle } from 'react-native';
 import Svg, { Circle, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
-import Animated, { useSharedValue, useAnimatedProps, withSpring } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedProps, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { NumberRoll } from '@/components/motion/NumberRoll';
+import { useCompletionPulse } from '@/components/motion/useCompletionPulse';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -17,6 +20,7 @@ const RADIUS = 120;
 const STROKE_WIDTH = 26;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const TOTAL_ARC_LENGTH = 0.75 * CIRCUMFERENCE;
+const GLOW_RADIUS = RADIUS + STROKE_WIDTH / 2;
 const NUM_TICKS = 15;
 const TICK_R_OUTER = 94;
 const TICK_LENGTH = 7;
@@ -56,6 +60,8 @@ export interface RadialGaugeProps {
   onPressGoal?: () => void;
   /** Colour of the unfilled arc (defaults to the neutral inset surface) */
   trackColor?: string;
+  /** When this changes (for example the selected date) a complete gauge never pulses. */
+  resetKey?: string | number;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -68,16 +74,21 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
   center,
   onPressGoal,
   trackColor = Colors.surfaceInset,
+  resetKey,
   style,
 }) => {
   const targetProgress = Math.min(1, Math.max(0, value / Math.max(1, max)));
   const animatedProgress = useSharedValue(targetProgress);
-  const isReducedMotion = useMotionPreference();
+  const isReducedMotion = useReducedMotionPref();
+  const glow = useCompletionPulse(targetProgress, resetKey);
 
   useEffect(() => {
     animatedProgress.value = isReducedMotion
       ? targetProgress
-      : withSpring(targetProgress, { damping: 18, stiffness: 85 });
+      : withTiming(targetProgress, {
+          duration: MotionDurations.fill,
+          easing: MotionCurves.decelerate,
+        });
   }, [targetProgress, animatedProgress, isReducedMotion]);
 
   const animatedArcProps = useAnimatedProps(() => {
@@ -85,7 +96,8 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
     const progress = animatedProgress.value;
     return {
       strokeDashoffset: CIRCUMFERENCE - progress * TOTAL_ARC_LENGTH,
-      opacity: progress > 0.005 ? 1 : 0,
+      // Fades in over the first 2% so the round cap never pops
+      opacity: Math.min(1, progress / 0.02),
     };
   });
 
@@ -107,6 +119,10 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
 
   return (
     <View style={[styles.rootContainer, style]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.glow, { backgroundColor: gradient.from }, glow]}
+      />
       <Svg width={GAUGE_CANVAS_SIZE} height={GAUGE_CANVAS_SIZE} style={styles.svgCanvas}>
         <Defs>
           <LinearGradient id={gradient.id} x1="0" y1="1" x2="1" y2="0">
@@ -187,15 +203,14 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
       </Pressable>
 
       <View style={[styles.readoutContainer, { top: readout.top }]}>
-        <Text
+        <NumberRoll
+          value={readout.value}
           style={[
             styles.largeMetricNumber,
             { fontSize: readout.valueFontSize, lineHeight: readout.valueLineHeight },
           ]}
           numberOfLines={1}
-        >
-          {readout.value}
-        </Text>
+        />
 
         <Pressable
           style={({ pressed }) => [styles.goalSubtitleRow, pressed && styles.goalSubtitlePressed]}
@@ -231,6 +246,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
     alignSelf: 'center',
+  },
+  glow: {
+    position: 'absolute',
+    left: CX - GLOW_RADIUS,
+    top: CY - GLOW_RADIUS,
+    width: GLOW_RADIUS * 2,
+    height: GLOW_RADIUS * 2,
+    borderRadius: GLOW_RADIUS,
+    elevation: 0,
   },
   svgCanvas: {
     position: 'absolute',

@@ -4,13 +4,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
-import {
-  Countdown,
-  PressableScale,
-  ProgressRing,
-  fireHaptic,
-  useReducedMotionPref,
-} from '@/components/motion';
+import { Countdown, PressableScale, fireHaptic, useReducedMotionPref } from '@/components/motion';
 import { Colors } from '@/theme/colors';
 import { ControlRadii } from '@/theme/controls';
 import { Fonts } from '@/theme/typography';
@@ -18,10 +12,10 @@ import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { getCatalogExerciseById } from '../data/exerciseCatalog';
 import { usePhaseRun } from '../hooks/usePhaseRun';
 import { buildCircuitPhases, clock, phaseExerciseIndex } from '../services/circuitMath';
-import { phaseProgress } from '../services/phaseClock';
 import type { Circuit } from '../services/trainingLocal';
 import { ExerciseArt } from './ExerciseArt';
 import { PfButton } from './ProfileKit';
+import { PhaseRing } from './PhaseRing';
 
 export const DIM_AFTER_MS = 4000;
 
@@ -65,7 +59,9 @@ export const CircuitPlayer: React.FC<CircuitPlayerProps> = ({
   const finishOnce = () => {
     if (saved.current) return;
     saved.current = true;
-    if (sec >= 5) onFinished(sec);
+    // The live clock, not the 1 Hz render state, so a stop mid-second counts the exact time
+    const exactSec = Math.round(run.getClock().elapsedMs / 1000);
+    if (exactSec >= 5) onFinished(exactSec);
   };
   useEffect(() => {
     if (c.done) finishOnce();
@@ -181,8 +177,13 @@ export const CircuitPlayer: React.FC<CircuitPlayerProps> = ({
                   })}
                 </View>
                 <View style={styles.center}>
-                  <ProgressRing
-                    progress={phase ? phaseProgress(c, specs) : 0}
+                  <PhaseRing
+                    phaseKey={c.index}
+                    epoch={run.epoch}
+                    running={!run.paused && !c.done}
+                    durMs={specs[c.index]?.durMs ?? 0}
+                    getLeftMs={() => run.getClock().leftMs}
+                    leftMs={c.leftMs}
                     size={240}
                     strokeWidth={14}
                     color={label.color}
@@ -193,7 +194,7 @@ export const CircuitPlayer: React.FC<CircuitPlayerProps> = ({
                     <Text style={styles.time} testID="circuit-time">
                       {leftSec >= 60 ? clock(leftSec) : String(leftSec)}
                     </Text>
-                  </ProgressRing>
+                  </PhaseRing>
                 </View>
                 <View style={styles.exCard}>
                   <ExerciseArt

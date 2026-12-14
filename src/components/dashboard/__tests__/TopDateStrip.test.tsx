@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { TopDateStrip } from '../TopDateStrip';
 import { toDateString, parseDateString, SHORT_DAY_NAMES } from '@/utils/dateUtils';
 
@@ -154,7 +154,9 @@ describe('TopDateStrip (Option C: Controlled Rolling Window)', () => {
     const { getByLabelText, queryByTestId } = await render(<TopDateStrip />);
     await fireEvent.press(getByLabelText(/Change month/));
     await fireEvent.press(getByLabelText('Return to today'));
-    expect(mockSetSelectedDate).toHaveBeenCalledWith('2026-11-30');
+    // The date changes once the calendar has folded away, not while it collapses
+    expect(mockSetSelectedDate).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockSetSelectedDate).toHaveBeenCalledWith('2026-11-30'));
     expect(queryByTestId('calendar-panel')).toBeNull();
   });
 

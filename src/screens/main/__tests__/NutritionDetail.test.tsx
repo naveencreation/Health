@@ -7,8 +7,7 @@ import { render, fireEvent } from '@testing-library/react-native';
 import { NutritionDetail } from '../NutritionDetail';
 import { useDailyLog, useGoals } from '@/context';
 import { usePro } from '@/features/subscription/hooks/usePro';
-import { useOptionalOverlay } from '@/navigation/OverlayContext';
-import { CoachLauncherProvider } from '@/navigation/CoachLauncherContext';
+import { useOptionalOverlayActions } from '@/navigation/OverlayContext';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 40, bottom: 20, left: 0, right: 0 }),
@@ -29,7 +28,7 @@ jest.mock('@/context', () => ({ useDailyLog: jest.fn(), useGoals: jest.fn() }));
 jest.mock('@/features/subscription/hooks/usePro', () => ({ usePro: jest.fn() }));
 jest.mock('@/navigation/OverlayContext', () => ({
   ...jest.requireActual('@/navigation/OverlayContext'),
-  useOptionalOverlay: jest.fn(),
+  useOptionalOverlayActions: jest.fn(),
 }));
 
 const TODAY = '2026-11-18'; // Wednesday; the week is Mon 16 - Sun 22
@@ -71,7 +70,7 @@ describe('NutritionDetail', () => {
     (useGoals as jest.Mock).mockReturnValue({ userGoals: mockUserGoals });
     setLogs(weekLogs);
     (usePro as jest.Mock).mockReturnValue({ isPro: true, activePlanId: 'pro_annual' });
-    (useOptionalOverlay as jest.Mock).mockReturnValue(null);
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue(null);
   });
 
   it('prints the hero average, goal and coverage', async () => {
@@ -144,7 +143,7 @@ describe('NutritionDetail', () => {
 
   it('hides the macro balance and offers a log action when nothing is recorded', async () => {
     const openModal = jest.fn();
-    (useOptionalOverlay as jest.Mock).mockReturnValue({ openModal });
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue({ openModal });
     setLogs({});
     const screen = await renderPage();
     expect(screen.getByText('Nothing recorded yet.')).toBeTruthy();
@@ -153,23 +152,9 @@ describe('NutritionDetail', () => {
     expect(openModal).toHaveBeenCalledWith({ type: 'foodLog' });
   });
 
-  it('opens the coach through the callback and the launcher, and hides the button without one', async () => {
-    const onOpenCoach = jest.fn();
-    let screen = await renderPage({ onOpenCoach });
-    expect(screen.getByText('Your nutrition reflection')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Reflect with Nomzo'));
-    expect(onOpenCoach).toHaveBeenCalledTimes(1);
-
-    const launch = jest.fn();
-    screen = await render(
-      <CoachLauncherProvider onOpenCoach={launch}>
-        <NutritionDetail initialPeriodOffset={0} onClose={jest.fn()} />
-      </CoachLauncherProvider>
-    );
-    await fireEvent.press(screen.getAllByLabelText('Reflect with Nomzo')[0]);
-    expect(launch).toHaveBeenCalledTimes(1);
-
-    screen = await renderPage();
+  it('has no Nomzo card', async () => {
+    const screen = await renderPage();
+    expect(screen.queryByText('A moment with Nomzo')).toBeNull();
     expect(screen.queryByLabelText('Reflect with Nomzo')).toBeNull();
   });
 

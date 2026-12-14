@@ -1,8 +1,12 @@
-import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 
 export interface OnboardingHeaderProps {
   onBack?: () => void;
@@ -31,6 +35,33 @@ export interface OnboardingHeaderProps {
 
 const HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
+interface BarState {
+  sectionIndex: number;
+  sectionProgress?: number;
+}
+
+/** The previous step's bar, so the next step's header (a fresh mount) fills from there. */
+let lastBar: BarState | null = null;
+
+const segmentFraction = (index: number, bar: BarState): number => {
+  if (index < bar.sectionIndex) return 1;
+  if (index === bar.sectionIndex) return Math.max(0, Math.min(1, bar.sectionProgress ?? 1));
+  return 0;
+};
+
+/** One segment: starts at the previous step's fill and animates to this step's. */
+const SegmentFill: React.FC<{ from: number; to: number }> = ({ from, to }) => {
+  const reduced = useReducedMotionPref();
+  const fill = useSharedValue(from);
+  useEffect(() => {
+    fill.value = reduced
+      ? to
+      : withTiming(to, { duration: MotionDurations.fill, easing: MotionCurves.decelerate });
+  }, [to, reduced, fill]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
+  return <Animated.View style={[styles.segmentFill, style]} />;
+};
+
 export const OnboardingHeader: React.FC<OnboardingHeaderProps> = ({
   onBack,
   onSkip,
@@ -51,12 +82,18 @@ export const OnboardingHeader: React.FC<OnboardingHeaderProps> = ({
         )
       : 0;
 
+  const [prevBar] = useState<BarState | null>(() => lastBar);
+  useEffect(() => {
+    if (sectionIndex !== undefined) lastBar = { sectionIndex, sectionProgress };
+  }, [sectionIndex, sectionProgress]);
+
   return (
     <View style={styles.wrapper} testID={testID}>
       <View style={styles.headerBar}>
         {onBack ? (
-          <Pressable
-            style={({ pressed }) => [styles.backButton, pressed ? styles.btnPressedSubtle : null]}
+          <PressableScale
+            size="small"
+            style={styles.backButton}
             onPress={onBack}
             hitSlop={HIT_SLOP}
             accessibilityRole="button"
@@ -64,7 +101,7 @@ export const OnboardingHeader: React.FC<OnboardingHeaderProps> = ({
             testID={`${testID}-back`}
           >
             <Ionicons name="arrow-back" size={20} color={Colors.textPrimary} />
-          </Pressable>
+          </PressableScale>
         ) : null}
 
         {showProgressBar && sectionIndex !== undefined ? (
@@ -75,13 +112,8 @@ export const OnboardingHeader: React.FC<OnboardingHeaderProps> = ({
             testID={`${testID}-progress`}
           >
             {Array.from({ length: totalSections }).map((_, index) => {
-              const isCompleted = index < sectionIndex;
-              const isActive = index === sectionIndex;
-              const progressPct = isCompleted
-                ? '100%'
-                : isActive
-                  ? `${Math.max(0, Math.min(100, Math.round((sectionProgress ?? 1) * 100)))}%`
-                  : '0%';
+              const to = segmentFraction(index, { sectionIndex, sectionProgress });
+              const from = prevBar ? segmentFraction(index, prevBar) : to;
 
               return (
                 <View
@@ -89,7 +121,7 @@ export const OnboardingHeader: React.FC<OnboardingHeaderProps> = ({
                   style={styles.segmentBackground}
                   testID={`${testID}-segment-${index}`}
                 >
-                  <View style={[styles.segmentFill, { width: progressPct as any }]} />
+                  <SegmentFill from={from} to={to} />
                 </View>
               );
             })}
@@ -101,16 +133,17 @@ export const OnboardingHeader: React.FC<OnboardingHeaderProps> = ({
         {rightElement ? (
           rightElement
         ) : onSkip ? (
-          <Pressable
+          <PressableScale
+            size="small"
             onPress={onSkip}
             hitSlop={HIT_SLOP}
             accessibilityRole="button"
             accessibilityLabel="Skip this step"
             testID={`${testID}-skip`}
-            style={({ pressed }) => [styles.skipButton, pressed ? styles.btnPressedSubtle : null]}
+            style={styles.skipButton}
           >
             <Text style={styles.skipButtonText}>Skip</Text>
-          </Pressable>
+          </PressableScale>
         ) : stepText && !showProgressBar ? (
           <View style={styles.stepBadge}>
             <Text style={styles.stepIndicatorText}>{stepText}</Text>
@@ -144,9 +177,11 @@ const styles = StyleSheet.create({
     borderColor: Colors.borderSubtle,
     elevation: 0,
   },
-  btnPressedSubtle: {
-    opacity: 0.88,
-    transform: [{ scale: 0.985 }],
+  segmentFill: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: Colors.primary,
+    borderRadius: 3,
+    transformOrigin: 'left center',
   },
   spacer: {
     flex: 1,
@@ -188,10 +223,5 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: Colors.borderInset,
     overflow: 'hidden',
-  },
-  segmentFill: {
-    height: '100%',
-    backgroundColor: Colors.primary,
-    borderRadius: 3,
   },
 });

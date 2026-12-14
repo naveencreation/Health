@@ -1,9 +1,10 @@
 import React from 'react';
-import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
+import { PressableScale } from '@/components/motion/PressableScale';
 
 export type ChipTone =
   'neutral' | 'training' | 'trainingSolid' | 'primary' | 'protein' | 'warn' | 'error' | 'muted';
@@ -92,14 +93,16 @@ export const Chip: React.FC<ChipProps> = ({
   }
 
   return (
-    <Pressable
+    <PressableScale
       testID={testID}
+      size="small"
+      haptic="selection"
       onPress={onPress}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={label}
       hitSlop={hitTarget ? undefined : CHIP_HIT_SLOP}
       accessibilityState={accessibilityRole === 'checkbox' ? { checked: selected } : { selected }}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         hitTarget && styles.hitTarget,
         {
@@ -107,12 +110,11 @@ export const Chip: React.FC<ChipProps> = ({
           borderColor: palette.border,
           borderRadius: radius,
         },
-        pressed && styles.pressed,
         style,
       ]}
     >
       {content}
-    </Pressable>
+    </PressableScale>
   );
 };
 
@@ -130,10 +132,6 @@ const styles = StyleSheet.create({
   hitTarget: {
     minHeight: 44,
     paddingHorizontal: 12,
-  },
-  pressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.97 }],
   },
   label: {
     fontFamily: Fonts.urbanist.semiBold,

@@ -11,8 +11,10 @@ jest.mock('@expo/vector-icons', () => ({
 jest.mock('@/utils/haptics', () => ({
   haptics: {
     selection: jest.fn(),
+    warning: jest.fn(),
   },
 }));
+import { haptics } from '@/utils/haptics';
 
 const press = async (el: Parameters<typeof fireEvent.press>[0]) => {
   await act(async () => {
@@ -69,8 +71,11 @@ describe('StrugglesScreen (S4)', () => {
 
     const protein = getByTestId('struggle-chip-protein');
     expect(protein.props.accessibilityState.disabled).toBe(true);
+    (haptics.warning as jest.Mock).mockClear();
     await press(protein);
     expect(getByText('3 of 3 picked')).toBeTruthy();
+    // A press on a locked chip shakes the counter with a warning haptic
+    expect(haptics.warning).toHaveBeenCalledTimes(1);
 
     await press(getByTestId('struggles-continue-button'));
     expect(onContinue).toHaveBeenCalledWith(['portions', 'home_cooked', 'late_snacking']);

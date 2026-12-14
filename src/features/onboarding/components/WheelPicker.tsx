@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityActionEvent,
   Platform,
@@ -41,6 +41,52 @@ type WebKeyEvent = { key: string; preventDefault: () => void };
 
 // Web has no momentum events, so it settles sooner; native waits out the platform's own snap.
 const SNAP_IDLE_MS = Platform.OS === 'web' ? 120 : 180;
+
+/**
+ * Rows within this many items of the centre get the animated perspective / colour style; the rest
+ * are plain text in the style the animation would give them there, so a 375-row wheel costs
+ * about 21 animated rows per frame instead of 375.
+ */
+const ANIMATED_WINDOW = 10;
+
+interface StaticItemProps {
+  label: number;
+  itemHeight: number;
+  /** -1 above the centre, 1 below it: the side decides which way the row is tilted. */
+  side: -1 | 1;
+  onPress: (index: number) => void;
+  index: number;
+}
+
+/** A row far from the centre, in the exact look WheelItem gives it at 3+ rows away. */
+const StaticItem = React.memo(function StaticItem({
+  label,
+  itemHeight,
+  side,
+  onPress,
+  index,
+}: StaticItemProps) {
+  return (
+    <Pressable
+      onPress={() => onPress(index)}
+      style={[styles.item, { height: itemHeight }]}
+      accessible={false}
+    >
+      <View
+        style={{
+          opacity: 0.12,
+          transform: [
+            { perspective: 600 },
+            { rotateX: `${side * 3 * -22}deg` },
+            { scale: 1 - 3 * 0.09 },
+          ],
+        }}
+      >
+        <Text style={[styles.itemText, styles.itemTextFar]}>{label}</Text>
+      </View>
+    </Pressable>
+  );
+});
 
 interface WheelItemProps {
   label: number;
@@ -108,6 +154,11 @@ export const WheelPicker: React.FC<WheelPickerProps> = ({
   const isLaidOut = useRef(false);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const valueRef = useRef(value);
+  // Latest onChange, so the callbacks below keep one identity while the parent re-renders
+  const onChangeRef = useRef(onChange);
+  useLayoutEffect(() => {
+    onChangeRef.current = onChange;
+  });
   // Index a programmatic jump (tap, keys, a11y) is rolling to; detents are silent until it lands.
   const targetRef = useRef<number | null>(null);
   // Last value the wheel itself reported, so the sync effect never fights a live scroll.
@@ -120,6 +171,10 @@ export const WheelPicker: React.FC<WheelPickerProps> = ({
   const values = useMemo(() => Array.from({ length: count }, (_, i) => min + i), [min, count]);
   const lastIndex = count - 1;
   const clampIndex = useCallback((i: number) => Math.max(0, Math.min(lastIndex, i)), [lastIndex]);
+  // Index the animated window is centred on
+  const [centerIndex, setCenterIndex] = useState(() =>
+    Math.max(0, Math.min(count - 1, value - min))
+  );
 
   const scrollToIndex = useCallback(
     (index: number, animated: boolean) => {
@@ -138,6 +193,7 @@ export const WheelPicker: React.FC<WheelPickerProps> = ({
   // Live value + detent tick, called from the UI-thread reaction.
   const emitIndex = useCallback(
     (index: number) => {
+      setCenterIndex(index);
       if (targetRef.current !== null) {
         if (index === targetRef.current) targetRef.current = null;
         return;
@@ -146,9 +202,9 @@ export const WheelPicker: React.FC<WheelPickerProps> = ({
       if (next === valueRef.current) return;
       haptics.selection();
       emittedRef.current = next;
-      onChange(next);
+      onChangeRef.current(next);
     },
-    [min, onChange]
+    [min]
   );
 
   // Programmatic jump: report the final value once, then roll there silently.
@@ -158,13 +214,13 @@ export const WheelPicker: React.FC<WheelPickerProps> = ({
       const next = min + i;
       if (next !== valueRef.current) {
         haptics.selection();
-        onChange(next);
+        onChangeRef.current(next);
       }
       if (clampIndex(Math.round(scrollY.value / itemHeight)) === i) return;
       targetRef.current = i;
       scrollToIndex(i, !reduceMotion);
     },
-    [clampIndex, min, onChange, scrollY, itemHeight, scrollToIndex, reduceMotion]
+    [clampIndex, min, scrollY, itemHeight, scrollToIndex, reduceMotion]
   );
 
   useAnimatedReaction(
@@ -205,9 +261,30 @@ export const WheelPicker: React.FC<WheelPickerProps> = ({
     }, SNAP_IDLE_MS);
   }, [clampIndex, scrollToIndex, scrollY, itemHeight, reduceMotion]);
 
-  const onScroll = useAnimatedScrollHandler(event => {
-    scrollY.value = event.contentOffset.y;
-    scheduleOnRN(snapAfterIdle);
+  const cancelSnap = useCallback(() => {
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = null;
+  }, []);
+
+  // Web has no drag or momentum events: re-arm the snap timer on every scroll event there.
+  // Native arms it only when a drag or its momentum ends, so scrolling costs no bridge calls.
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: event => {
+      scrollY.value = event.contentOffset.y;
+      if (Platform.OS === 'web') scheduleOnRN(snapAfterIdle);
+    },
+    onBeginDrag: () => {
+      scheduleOnRN(cancelSnap);
+    },
+    onEndDrag: () => {
+      scheduleOnRN(snapAfterIdle);
+    },
+    onMomentumBegin: () => {
+      scheduleOnRN(cancelSnap);
+    },
+    onMomentumEnd: () => {
+      scheduleOnRN(snapAfterIdle);
+    },
   });
 
   const step = useCallback(
@@ -274,16 +351,27 @@ export const WheelPicker: React.FC<WheelPickerProps> = ({
         contentContainerStyle={{ paddingVertical: pad }}
         testID={testID}
       >
-        {values.map((v, i) => (
-          <WheelItem
-            key={v}
-            label={v}
-            index={i}
-            itemHeight={itemHeight}
-            scrollY={scrollY}
-            onPress={jumpTo}
-          />
-        ))}
+        {values.map((v, i) =>
+          Math.abs(i - centerIndex) <= ANIMATED_WINDOW ? (
+            <WheelItem
+              key={v}
+              label={v}
+              index={i}
+              itemHeight={itemHeight}
+              scrollY={scrollY}
+              onPress={jumpTo}
+            />
+          ) : (
+            <StaticItem
+              key={v}
+              label={v}
+              index={i}
+              itemHeight={itemHeight}
+              side={i < centerIndex ? -1 : 1}
+              onPress={jumpTo}
+            />
+          )
+        )}
       </Animated.ScrollView>
     </View>
   );
@@ -323,4 +411,5 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.extraBold,
     fontSize: 26,
   },
+  itemTextFar: { color: Colors.textMuted },
 });

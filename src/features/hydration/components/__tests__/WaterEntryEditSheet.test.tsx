@@ -19,11 +19,12 @@ describe('WaterEntryEditSheet', () => {
     expect(screen.getByText('250')).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText('Increase 50 mL'));
-    expect(screen.getByText('300')).toBeTruthy();
+    // The value rolls digit by digit for a moment, so read it by its label
+    expect(screen.getByLabelText('300')).toBeTruthy();
 
     await screen.rerender(<WaterEntryEditSheet {...props} entry={null} />);
 
     await screen.rerender(<WaterEntryEditSheet {...props} entry={entry} />);
-    expect(screen.getByText('250')).toBeTruthy();
+    expect(screen.getByLabelText('250')).toBeTruthy();
   });
 });

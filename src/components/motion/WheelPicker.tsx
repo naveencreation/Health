@@ -22,6 +22,23 @@ export interface WheelPickerProps {
   testID?: string;
 }
 
+/** One wheel row. Memoized, so a detent change only re-renders the rows whose `active` flipped. */
+const Row = React.memo(function Row({
+  label,
+  active,
+  itemHeight,
+}: {
+  label: string;
+  active: boolean;
+  itemHeight: number;
+}) {
+  return (
+    <View style={{ height: itemHeight, justifyContent: 'center' }}>
+      <Text style={[styles.item, active ? styles.itemActive : null]}>{label}</Text>
+    </View>
+  );
+});
+
 /** M5: vertical wheel (age, height, time). Same engine as RulerPicker. */
 export const WheelPicker = React.memo(function WheelPicker({
   min,
@@ -48,7 +65,7 @@ export const WheelPicker = React.memo(function WheelPicker({
     (i: number) => onChange(valueFromIndex(i, min, step)),
     [onChange, min, step]
   );
-  const { ref, onScroll, initialOffset } = useDetentScroll({
+  const { ref, onScroll, initialOffset, scrollHandlers } = useDetentScroll({
     count,
     itemSize: itemHeight,
     index,
@@ -60,11 +77,12 @@ export const WheelPicker = React.memo(function WheelPicker({
   const items = useMemo(
     () =>
       Array.from({ length: count }, (_, i) => (
-        <View key={i} style={{ height: itemHeight, justifyContent: 'center' }}>
-          <Text style={[styles.item, i === index ? styles.itemActive : null]}>
-            {fmt(valueFromIndex(i, min, step))}
-          </Text>
-        </View>
+        <Row
+          key={i}
+          label={fmt(valueFromIndex(i, min, step))}
+          active={i === index}
+          itemHeight={itemHeight}
+        />
       )),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fmt is derived from `format`
     [count, itemHeight, index, min, step, format]
@@ -99,6 +117,7 @@ export const WheelPicker = React.memo(function WheelPicker({
         disableIntervalMomentum={reduced}
         scrollEventThrottle={16}
         onScroll={onScroll}
+        {...scrollHandlers}
         contentOffset={{ x: 0, y: initialOffset }}
         contentContainerStyle={{ paddingVertical: pad }}
       >

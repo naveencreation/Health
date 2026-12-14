@@ -9,6 +9,12 @@ jest.mock('../../hooks/useStartWorkout', () => ({
   useStartWorkout: () => ({ start: (o: unknown) => mockStartWorkout(o) }),
 }));
 
+// Layer bodies mount after the slide in the app; the tests drive navigation synchronously
+jest.mock('@/components/common/SlideInSubScreen', () => ({
+  ...jest.requireActual('@/components/common/SlideInSubScreen'),
+  DeferUntilOpened: ({ children }: { children: React.ReactNode }) => children,
+}));
+
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: () => null,
 }));

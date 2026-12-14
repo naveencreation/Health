@@ -1,10 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '@/theme/typography';
 import { EvaluatedAchievement } from '../engine/AchievementEvaluator';
-import { TIER_COLORS, BadgeTier } from '../engine/achievementRules';
-import { haptics } from '@/utils/haptics';
+import { TIER_COLORS } from '../engine/achievementRules';
 
 export interface AchievementBadgeProps {
   achievement: EvaluatedAchievement;
@@ -15,18 +15,18 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({ achievement,
   const { definition, isUnlocked, progressPercent, currentProgress, maxProgress } = achievement;
   const tierColor = TIER_COLORS[definition.tier] || TIER_COLORS.bronze;
 
-  const handlePress = async () => {
-    await haptics.selection();
-    if (onPress) onPress(achievement);
+  const handlePress = () => {
+    onPress?.(achievement);
   };
 
   return (
-    <Pressable
-      style={({ pressed }) => [
+    <PressableScale
+      size="large"
+      haptic={isUnlocked ? 'selection' : undefined}
+      style={[
         styles.card,
         isUnlocked ? styles.unlockedCard : styles.lockedCard,
         { borderColor: isUnlocked ? tierColor.border : 'rgba(15, 23, 42, 0.06)' },
-        pressed && styles.cardPressed,
       ]}
       onPress={handlePress}
       accessibilityRole="button"
@@ -100,7 +100,7 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({ achievement,
           </Text>
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 };
 
@@ -121,10 +121,6 @@ const styles = StyleSheet.create({
   lockedCard: {
     backgroundColor: '#FAFAFA',
     opacity: 0.85,
-  },
-  cardPressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.99 }],
   },
   iconDisc: {
     width: 48,

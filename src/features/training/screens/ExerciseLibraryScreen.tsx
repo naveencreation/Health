@@ -292,6 +292,21 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
   }, [muscles]);
 
   // Same active filters as the list, so By area counts match what the list shows for that area
+  const pickMode = mode === 'pick';
+  // Stable renderItem plus a memoised group: a fling or a selection change only re-renders the
+  // groups whose props actually changed.
+  const renderGroup = useCallback(
+    ({ item }: { item: ExerciseGroup }) => (
+      <LibraryGroup
+        item={item}
+        pickMode={pickMode}
+        selectedIds={selectedIds}
+        onPress={handleRowPress}
+      />
+    ),
+    [handleRowPress, pickMode, selectedIds]
+  );
+
   const countFor = useCallback(
     (ms: MuscleId[]) =>
       countExercisesForMuscles(allExercises, ms, {
@@ -514,28 +529,7 @@ export const ExerciseLibraryScreen: React.FC<ExerciseLibraryScreenProps> = ({
             mode === 'pick' && selectedIds.length > 0 && styles.listWithStickyBar,
           ]}
           ListHeaderComponent={listHeader}
-          renderItem={({ item }) => (
-            <View style={styles.group} testID={`library-group-${item.muscle}`}>
-              <View style={styles.groupHead}>
-                <Text style={styles.sectionCap}>{item.label.toUpperCase()}</Text>
-                <Text style={styles.groupCount}>{item.items.length}</Text>
-              </View>
-              <View style={styles.groupCard}>
-                {item.items.map((ex, i) => (
-                  <ExerciseRow
-                    key={ex.id}
-                    testID={`library-row-${ex.id}`}
-                    exercise={ex}
-                    grouped
-                    divider={i > 0}
-                    pickMode={mode === 'pick'}
-                    selected={selectedIds.includes(ex.id)}
-                    onPress={handleRowPress}
-                  />
-                ))}
-              </View>
-            </View>
-          )}
+          renderItem={renderGroup}
         />
       )}
 
@@ -750,6 +744,43 @@ const AreaCard: React.FC<{
     </Text>
   </PressableScale>
 );
+
+interface LibraryGroupProps {
+  item: ExerciseGroup;
+  pickMode: boolean;
+  selectedIds: string[];
+  onPress: React.ComponentProps<typeof ExerciseRow>['onPress'];
+}
+
+const LibraryGroup = React.memo(function LibraryGroup({
+  item,
+  pickMode,
+  selectedIds,
+  onPress,
+}: LibraryGroupProps) {
+  return (
+    <View style={styles.group} testID={`library-group-${item.muscle}`}>
+      <View style={styles.groupHead}>
+        <Text style={styles.sectionCap}>{item.label.toUpperCase()}</Text>
+        <Text style={styles.groupCount}>{item.items.length}</Text>
+      </View>
+      <View style={styles.groupCard}>
+        {item.items.map((ex, i) => (
+          <ExerciseRow
+            key={ex.id}
+            testID={`library-row-${ex.id}`}
+            exercise={ex}
+            grouped
+            divider={i > 0}
+            pickMode={pickMode}
+            selected={selectedIds.includes(ex.id)}
+            onPress={onPress}
+          />
+        ))}
+      </View>
+    </View>
+  );
+});
 
 const styles = StyleSheet.create({
   root: {

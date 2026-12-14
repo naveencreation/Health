@@ -7,23 +7,7 @@ import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { StepTrackerScreen } from '../StepTrackerScreen';
 import * as health from '@/features/health';
 
-jest.mock('react-native-reanimated', () => {
-  const ReactNative = require('react-native');
-  return {
-    __esModule: true,
-    default: {
-      View: ReactNative.View,
-      ScrollView: ReactNative.ScrollView,
-      createAnimatedComponent: (c: any) => c,
-    },
-    useSharedValue: (value: number) => ({ value }),
-    useAnimatedStyle: (factory: () => unknown) => factory(),
-    useAnimatedProps: (factory: () => unknown) => factory(),
-    withSequence: (...args: any[]) => args[0],
-    withTiming: (value: number) => value,
-    withSpring: (value: number) => value,
-  };
-});
+// react-native-reanimated: the global mock in jest.setup.js
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',

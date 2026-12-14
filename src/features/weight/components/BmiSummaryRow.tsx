@@ -1,8 +1,10 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
+import { bmiTagColors } from '@/services/domain/bmi';
 import { useWeight } from '../hooks/useWeight';
 
 export interface BmiSummaryRowProps {
@@ -21,16 +23,13 @@ export const BmiSummaryRow: React.FC<BmiSummaryRowProps> = ({
   const { bmi, bmiCategory } = useWeight();
   const hasBmi = bmi !== null && bmiCategory !== null;
   const value = hasBmi ? bmi.toFixed(1) : null;
+  const tag = bmiTagColors(bmiCategory?.color ?? Colors.textSecondary);
 
   return (
-    <Pressable
+    <PressableScale
+      size="large"
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        variant === 'plain' && styles.rowPlain,
-        pressed && styles.pressed,
-        style,
-      ]}
+      style={[styles.row, variant === 'plain' && styles.rowPlain, style]}
       accessibilityRole="button"
       accessibilityLabel={
         hasBmi
@@ -43,9 +42,13 @@ export const BmiSummaryRow: React.FC<BmiSummaryRowProps> = ({
       {hasBmi ? (
         <>
           <Text style={styles.value}>{value}</Text>
-          <Text style={[styles.category, { color: bmiCategory.color }]} numberOfLines={1}>
-            {bmiCategory.name}
-          </Text>
+          <View style={styles.categoryCell}>
+            <View style={[styles.categoryTag, { backgroundColor: tag.bg }]}>
+              <Text style={[styles.category, { color: tag.text }]} numberOfLines={1}>
+                {bmiCategory.name}
+              </Text>
+            </View>
+          </View>
         </>
       ) : (
         <Text style={styles.empty} numberOfLines={1}>
@@ -55,7 +58,7 @@ export const BmiSummaryRow: React.FC<BmiSummaryRowProps> = ({
       <View style={styles.chevron}>
         <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
       </View>
-    </Pressable>
+    </PressableScale>
   );
 };
 
@@ -86,9 +89,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.borderWhisper,
   },
-  pressed: {
-    opacity: 0.88,
-  },
   label: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 14,
@@ -99,10 +99,19 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: Colors.textPrimary,
   },
-  category: {
+  categoryCell: {
     flex: 1,
+    alignItems: 'flex-start',
+  },
+  categoryTag: {
+    paddingVertical: 2,
+    paddingHorizontal: 7,
+    borderRadius: 5,
+    borderCurve: 'continuous',
+  },
+  category: {
     fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 14,
+    fontSize: 13,
   },
   empty: {
     flex: 1,

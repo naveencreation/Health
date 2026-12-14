@@ -160,7 +160,7 @@ describe('BottomNavBar Component', () => {
     expect(innerStyle.height).toBe(64);
   });
 
-  it('configures center Scan FAB with 52x52 dimensions, 26 radius, 3px white halo, and restrained shadow', async () => {
+  it('configures center Scan FAB with 52x52 dimensions, 26 radius, 3px white halo, and no shadow', async () => {
     const { findByTestId } = await render(
       <BottomNavBar activeTab="today" onTabChange={jest.fn()} />
     );
@@ -176,8 +176,8 @@ describe('BottomNavBar Component', () => {
     expect(fabStyle.backgroundColor).toBe(Colors.accentLime);
     expect(fabStyle.borderWidth).toBe(3);
     expect(fabStyle.borderColor).toBe('#FFFFFF');
-    // Restrained neutral elevation, not green shadow
-    expect(fabStyle.shadowColor).toBe('#0F172A');
-    expect(fabStyle.shadowOpacity).toBe(0.08);
+    // No shadow or elevation: a scaled circle would redraw it every frame
+    expect(fabStyle.elevation).toBe(0);
+    expect(fabStyle.shadowOpacity).toBeUndefined();
   });
 });

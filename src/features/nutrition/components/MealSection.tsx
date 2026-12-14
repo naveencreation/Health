@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { MealCard } from './MealCard';
 import { MealType } from '@/types';
@@ -24,10 +24,19 @@ interface MealSectionProps {
   title?: string;
 }
 
-const MealSectionComponent: React.FC<MealSectionProps> = ({ onAddFood, onOpenFood, title = 'Daily Meals' }) => {
+const MealSectionComponent: React.FC<MealSectionProps> = ({
+  onAddFood,
+  onOpenFood,
+  title = 'Daily Meals',
+}) => {
   const { mealsByType, calorieBudget, caloriesBurned, date } = useNutrition();
   // Split the same allowance the hero card uses: budget + burned
   const allowance = allowanceKcal(calorieBudget, caloriesBurned);
+  // One stable callback for all four cards, so a memoized MealCard is not re-rendered by it
+  const handleOpenFood = useCallback(
+    (itemId: string) => onOpenFood?.(itemId, date),
+    [onOpenFood, date]
+  );
 
   return (
     <View style={styles.container}>
@@ -37,15 +46,17 @@ const MealSectionComponent: React.FC<MealSectionProps> = ({ onAddFood, onOpenFoo
         const meal = MEAL_BY_ID[id];
         return (
           <MealCard
-            key={`${date}-${id}`}
+            // Keyed by slot only: a date change updates the cards in place instead of remounting them
+            key={id}
             mealType={id}
             title={meal.label}
             recommendedCals={mealTarget(allowance, id)}
             imageSource={MEAL_ICONS[id]}
             iconFallback={meal.emoji}
             items={mealsByType[id]}
+            date={date}
             onAddPress={onAddFood}
-            onOpenFood={onOpenFood ? itemId => onOpenFood(itemId, date) : undefined}
+            onOpenFood={onOpenFood ? handleOpenFood : undefined}
           />
         );
       })}

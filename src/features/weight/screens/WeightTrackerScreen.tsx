@@ -1,7 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
+import { Enter, Exit, MotionDurations } from '@/theme/motion';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import { Ionicons } from '@expo/vector-icons';
 import { ActionIcons } from '@/theme/icons';
@@ -128,6 +129,7 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
         bounces={true}
       >
         <HeroWeightCard
+          holdCelebration={isLogModalVisible}
           onPressGoal={handlePressSettings}
           onOpenUpdateModal={() => {
             setEditingItem(null);
@@ -135,7 +137,7 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
           }}
         />
 
-        <BmiSummaryRow variant="plain" onPress={() => subScreens.open('bmi')} />
+        <BmiSummaryRow onPress={() => subScreens.open('bmi')} />
 
         <WeightHistoryCard
           onEditEntry={handleEditEntry}
@@ -182,8 +184,8 @@ export const WeightTrackerScreen: React.FC<WeightTrackerScreenProps> = ({ onBack
 
       {undoToast && (
         <Animated.View
-          entering={reducedMotion ? undefined : FadeInDown.duration(200)}
-          exiting={reducedMotion ? undefined : FadeOutDown.duration(200)}
+          entering={reducedMotion ? undefined : Enter.rise(MotionDurations.standard)}
+          exiting={reducedMotion ? undefined : Exit.sink(MotionDurations.standard)}
           style={[styles.toastContainer, { bottom: insets.bottom + 20 }]}
         >
           <View style={styles.toastCard}>

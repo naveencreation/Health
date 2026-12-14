@@ -6,11 +6,13 @@ import {
   TextInput,
   Pressable,
   ScrollView,
-  KeyboardAvoidingView,
+  KeyboardAvoidingView as NativeKeyboardAvoidingView,
   Platform,
   Modal,
 } from 'react-native';
+import { KeyboardAvoidingView as ControlledKeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated, {
+  runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -22,6 +24,7 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { useAuth, useDailyLog } from '@/context';
 import { ProfileButton, sheetStyles, sheetSurface } from '@/components/profile/ProfileUI';
+import { PressableScale } from '@/components/motion';
 import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { countGuestLoggedDays } from '@/utils/guestData';
 import { mapAuthError } from '@/context/authAdapter';
@@ -34,6 +37,11 @@ import {
   authCatchMessage,
   passwordInputProps,
 } from '@/features/onboarding/components/AuthUI';
+
+// Keyboard-controller moves the content with the keyboard on Android (RN's height mode resizes
+// after the keyboard has finished); RN's padding mode elsewhere
+const KeyboardAvoidingView =
+  Platform.OS === 'android' ? ControlledKeyboardAvoidingView : NativeKeyboardAvoidingView;
 
 interface SignInScreenProps {
   onBack: () => void;
@@ -68,6 +76,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
 
   useEffect(() => {
     if (!sheetOpen) return;
+    closingRef.current = false;
     progress.set(
       reduceMotion
         ? 1
@@ -75,8 +84,14 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
     );
   }, [sheetOpen, reduceMotion, progress]);
 
+  const closingRef = useRef(false);
   const closeSheet = (after?: () => void) => {
+    if (closingRef.current) return;
+    closingRef.current = true;
     const finish = () => {
+      // Re-opened meanwhile, or already finished by the backstop
+      if (!closingRef.current) return;
+      closingRef.current = false;
       setSheetOpen(false);
       after?.();
     };
@@ -84,10 +99,18 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
       finish();
       return;
     }
+    // The close ends with the animation, not a timer: re-opening cancels it (finished is false)
     progress.set(
-      withTiming(0, { duration: MotionDurations.emphasized, easing: MotionCurves.easeIn })
+      withTiming(
+        0,
+        { duration: MotionDurations.emphasized, easing: MotionCurves.easeIn },
+        finished => {
+          if (finished) runOnJS(finish)();
+        }
+      )
     );
-    setTimeout(finish, MotionDurations.emphasized);
+    // Backstop if the completion callback never reaches JS (a test renderer)
+    setTimeout(finish, MotionDurations.emphasized + 150);
   };
 
   const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
@@ -127,7 +150,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
 
         <KeyboardAvoidingView
           style={styles.flexOne}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
         >
           <ScrollView
@@ -266,12 +289,10 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               </View>
             </View>
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.submitButton,
-                pressed ? styles.pressedButton : null,
-                loading ? styles.disabledButton : null,
-              ]}
+            <PressableScale
+              size="large"
+              haptic="selection"
+              style={[styles.submitButton, loading ? styles.disabledButton : null]}
               onPress={() => handleLogin()}
               disabled={loading}
               testID="btn-signin-submit"
@@ -283,7 +304,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               ) : (
                 <Text style={styles.submitButtonText}>Sign in</Text>
               )}
-            </Pressable>
+            </PressableScale>
 
             {onSwitchToRegister ? (
               <View style={styles.footerRow}>

@@ -27,7 +27,7 @@ let mockPrs: any[] = [
 ];
 
 jest.mock('@/navigation/OverlayContext', () => ({
-  useOverlay: () => ({ openModal: mockOpenModal }),
+  useOverlayActions: () => ({ openModal: mockOpenModal }),
   useBackHandler: jest.fn(),
 }));
 

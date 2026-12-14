@@ -26,7 +26,7 @@ const mockOpenModal = jest.fn();
 let mockOverlayEnabled = false;
 
 jest.mock('@/navigation/OverlayContext', () => ({
-  useOptionalOverlay: () => (mockOverlayEnabled ? { openModal: mockOpenModal } : null),
+  useOptionalOverlayActions: () => (mockOverlayEnabled ? { openModal: mockOpenModal } : null),
   useBackHandler: jest.fn(),
 }));
 
@@ -63,28 +63,12 @@ jest.mock('expo-haptics', () => ({
   },
 }));
 
-jest.mock('react-native-reanimated', () => {
-  const ReactNative = require('react-native');
-  return {
-    __esModule: true,
-    default: {
-      View: ReactNative.View,
-    },
-    useSharedValue: (value: number) => ({
-      value,
-      set(v: number) {
-        this.value = v;
-      },
-    }),
-    useAnimatedStyle: (factory: () => unknown) => factory(),
-    withTiming: (value: number) => value,
-    Easing: {
-      out: () => () => {},
-      in: () => () => {},
-      cubic: () => {},
-    },
-  };
-});
+// react-native-reanimated: the global mock in jest.setup.js
+
+const mockFireHaptic = jest.fn();
+jest.mock('@/components/motion/haptic', () => ({
+  fireHaptic: (...args: unknown[]) => mockFireHaptic(...args),
+}));
 
 describe('MovementTrackerCard', () => {
   beforeEach(() => {
@@ -248,5 +232,43 @@ describe('MovementTrackerCard', () => {
       sessionId: 's1',
     });
     expect(mockRemoveWorkout).not.toHaveBeenCalled();
+  });
+
+  test('removing a workout offers Undo, which logs it again', async () => {
+    const { getByLabelText, getByText } = await render(<MovementTrackerCard />);
+
+    await fireEvent.press(getByLabelText('Remove workout Brisk Walk'));
+    expect(mockRemoveWorkout).toHaveBeenCalledWith('act-1');
+    expect(getByText('Removed Brisk Walk')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Undo'));
+    expect(mockAddWorkout).toHaveBeenCalledWith('Brisk Walk', 30, 130);
+  });
+
+  test('logging a quick workout offers Undo, which removes it', async () => {
+    const { getByLabelText, getByText } = await render(<MovementTrackerCard />);
+
+    await fireEvent.press(getByLabelText('Log workout'));
+    await fireEvent.press(getByLabelText('Log Brisk Walk workout'));
+    expect(mockAddWorkout).toHaveBeenCalledWith('Brisk Walk', 30, 130);
+    expect(getByText('Logged Brisk Walk')).toBeTruthy();
+
+    // The mocked log already holds a "Brisk Walk" (act-1): Undo removes the newest one with the name
+    await fireEvent.press(getByLabelText('Undo'));
+    expect(mockRemoveWorkout).toHaveBeenCalledWith('act-1');
+  });
+
+  test('saving a workout fires success and an invalid form fires warning', async () => {
+    const { getByLabelText } = await render(<MovementTrackerCard />);
+
+    await fireEvent.press(getByLabelText('Log workout'));
+    await fireEvent.press(getByLabelText('Save custom workout'));
+    expect(mockFireHaptic).toHaveBeenCalledWith('warning');
+    expect(mockAddWorkout).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(getByLabelText('Workout name'), 'Rowing');
+    await fireEvent.press(getByLabelText('Save custom workout'));
+    expect(mockFireHaptic).toHaveBeenCalledWith('success');
+    expect(mockAddWorkout).toHaveBeenCalledWith('Rowing', 30, 150);
   });
 });

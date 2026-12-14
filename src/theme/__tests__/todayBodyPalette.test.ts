@@ -32,12 +32,6 @@ describe('Today body palette', () => {
     expect(contrast(P.heroArtLeaf, P.heroArtHillBack)).toBeGreaterThanOrEqual(3);
   });
 
-  it('draws the BMI bands at 3:1 or more on white', () => {
-    for (const band of [P.bmiBand0, P.bmiBand1, P.bmiBand2, P.bmiBand3]) {
-      expect(contrast(band, Colors.card)).toBeGreaterThanOrEqual(3);
-    }
-  });
-
   it('reads the water card text on its tint', () => {
     const w = InsightsCategoryColors.hydration;
     expect(contrast(w.strong, w.tint)).toBeGreaterThanOrEqual(4.5);

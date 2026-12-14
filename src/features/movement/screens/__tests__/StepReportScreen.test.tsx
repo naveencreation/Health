@@ -5,21 +5,7 @@ import React from 'react';
 import { render, fireEvent, waitFor, cleanup } from '@testing-library/react-native';
 import { StepReportScreen } from '../StepReportScreen';
 
-jest.mock('react-native-reanimated', () => {
-  const ReactNative = require('react-native');
-  return {
-    __esModule: true,
-    default: {
-      View: ReactNative.View,
-      createAnimatedComponent: (c: any) => c,
-    },
-    useSharedValue: (value: number) => ({ value }),
-    useAnimatedStyle: (factory: () => unknown) => factory(),
-    useAnimatedProps: (factory: () => unknown) => factory(),
-    FadeIn: { duration: () => ({}) },
-    FadeOut: { duration: () => ({}) },
-  };
-});
+// react-native-reanimated: the global mock in jest.setup.js
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',

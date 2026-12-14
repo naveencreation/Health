@@ -1,9 +1,9 @@
-import React, { useEffect } from 'react';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import React from 'react';
+import Animated from 'react-native-reanimated';
 import { StyleSheet, Text, View } from 'react-native';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { Enter, Exit, MotionDurations } from '@/theme/motion';
 import { PressableScale } from '@/components/motion/PressableScale';
 import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 
@@ -15,7 +15,7 @@ export interface UndoToastProps {
   testID?: string;
 }
 
-/** Calm snackbar with an Undo action; pair it with `useUndoToast`. M13: slides up 12 px and fades. */
+/** Calm snackbar with an Undo action; pair it with `useUndoToast`. M13: rises 12 px and fades in, sinks and fades out when the caller unmounts it. */
 export const UndoToast: React.FC<UndoToastProps> = ({
   message,
   onUndo,
@@ -23,20 +23,14 @@ export const UndoToast: React.FC<UndoToastProps> = ({
   testID = 'undo-toast',
 }) => {
   const reduced = useReducedMotionPref();
-  const enter = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => {
-    enter.value = withTiming(1, {
-      duration: MotionDurations.standard,
-      easing: MotionCurves.decelerate,
-    });
-  }, [enter]);
-  const enterStyle = useAnimatedStyle(() => ({
-    opacity: enter.value,
-    transform: reduced ? [] : [{ translateY: (1 - enter.value) * 12 }],
-  }));
   return (
     <View style={[styles.wrap, { bottom: bottomOffset }]} pointerEvents="box-none" testID={testID}>
-      <Animated.View style={[styles.card, enterStyle]} accessibilityLiveRegion="polite">
+      <Animated.View
+        style={styles.card}
+        entering={reduced ? undefined : Enter.rise(MotionDurations.standard)}
+        exiting={reduced ? undefined : Exit.sink(MotionDurations.standard)}
+        accessibilityLiveRegion="polite"
+      >
         <Text style={styles.text} numberOfLines={2}>
           {message}
         </Text>

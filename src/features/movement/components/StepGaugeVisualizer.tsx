@@ -22,6 +22,8 @@ export interface StepGaugeVisualizerProps {
   maxSteps: number;
   activeColor?: string;
   onPressGoal?: () => void;
+  /** Selected date; changing it never triggers the completion pulse. */
+  resetKey?: string | number;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -30,7 +32,7 @@ const SHOE_HEIGHT = 60;
 const GRADIENT_END_COLOR = '#FB923C';
 
 export const StepGaugeVisualizer = forwardRef<StepGaugeVisualizerRef, StepGaugeVisualizerProps>(
-  ({ currentSteps, maxSteps, activeColor = '#EA580C', onPressGoal, style }, ref) => {
+  ({ currentSteps, maxSteps, activeColor = '#EA580C', onPressGoal, resetKey, style }, ref) => {
     const shoeScale = useSharedValue(1);
     const reducedMotion = useMotionPreference();
 
@@ -81,6 +83,7 @@ export const StepGaugeVisualizer = forwardRef<StepGaugeVisualizerRef, StepGaugeV
           ),
         }}
         onPressGoal={onPressGoal}
+        resetKey={resetKey}
         style={style}
       />
     );

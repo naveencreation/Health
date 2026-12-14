@@ -8,12 +8,20 @@ import {
   TextInput,
   Modal,
   ScrollView,
-  KeyboardAvoidingView,
   Platform,
   TouchableWithoutFeedback,
   Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated from 'react-native-reanimated';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { Enter, Exit, Layout, MotionDurations } from '@/theme/motion';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
+import { NumberRoll } from '@/components/motion/NumberRoll';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { SegmentThumb } from '@/components/motion/SegmentThumb';
+import { fireHaptic } from '@/components/motion/haptic';
+import { useShake } from '@/components/motion/useShake';
 import { Ionicons } from '@expo/vector-icons';
 import { IconSizes, ActionIcons } from '@/theme/icons';
 import { useDailyLog, useGoals } from '@/context';
@@ -51,6 +59,8 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
   onClose,
 }) => {
   const insets = useSafeAreaInsets();
+  const { style: shakeStyle, shake } = useShake();
+  const reducedMotion = useReducedMotionPref();
   const {
     dailyLogs,
     selectedDate,
@@ -273,14 +283,24 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
   const handleStep = useCallback(
     (deltaInCurrentUnit: number) => {
       setIsManualInput(false);
+      // A step that would go past the limit does nothing but shake the number
+      const minKg = 20;
+      const maxKg = 300;
+      const atLimit =
+        deltaInCurrentUnit > 0
+          ? (unit === 'kg' ? weightKg : kgToDisplay(weightKg, 'lbs')) >=
+            (unit === 'kg' ? maxKg : 660)
+          : (unit === 'kg' ? weightKg : kgToDisplay(weightKg, 'lbs')) <=
+            (unit === 'kg' ? minKg : 44);
+      if (atLimit) {
+        shake();
+        return;
+      }
+      fireHaptic('light');
       if (unit === 'kg') {
-        setWeightKg(prev => {
-          const next = Math.max(
-            20,
-            Math.min(300, Math.round((prev + deltaInCurrentUnit) * 10) / 10)
-          );
-          return next;
-        });
+        setWeightKg(prev =>
+          Math.max(minKg, Math.min(maxKg, Math.round((prev + deltaInCurrentUnit) * 10) / 10))
+        );
       } else {
         setWeightKg(prev => {
           const currentLbs = kgToDisplay(prev, 'lbs');
@@ -290,12 +310,13 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
         });
       }
     },
-    [unit]
+    [unit, weightKg, shake]
   );
 
   const handleToggleUnit = (newUnit: 'kg' | 'lbs') => {
     if (newUnit === unit) return;
     if (isManualInput && !finishManualInput()) return;
+    fireHaptic('selection');
     setUnit(newUnit);
     setIsManualInput(false);
     // Display-only: the saved unit preference changes in weight settings, not here
@@ -338,6 +359,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
   const handleSave = () => {
     if (isManualInput && !finishManualInput()) return;
     Keyboard.dismiss();
+    fireHaptic('success');
     const finalNote = selectedTag
       ? customNote
         ? `${selectedTag} • ${customNote}`
@@ -432,7 +454,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
       >
         <KeyboardAvoidingView
           style={styles.keyboardContainer}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
         >
           <View style={styles.headerBar}>
@@ -477,7 +499,10 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-            <View style={[styles.dateRibbonRow, isKeyboardOpen && styles.dateRibbonRowCompact]}>
+            <Animated.View
+              style={[styles.dateRibbonRow, isKeyboardOpen && styles.dateRibbonRowCompact]}
+              layout={reducedMotion ? undefined : Layout.reflow()}
+            >
               <Pressable
                 style={[styles.dateChip, activeDate === todayStr && styles.dateChipActive]}
                 hitSlop={CHIP_HIT_SLOP}
@@ -530,17 +555,21 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
                   {customDateChipLabel}
                 </Text>
               </Pressable>
-            </View>
+            </Animated.View>
 
-            <View style={[styles.heroCard, isKeyboardOpen && styles.heroCardCompact]}>
+            <Animated.View
+              style={[styles.heroCard, isKeyboardOpen && styles.heroCardCompact]}
+              layout={reducedMotion ? undefined : Layout.reflow()}
+            >
               <View
                 style={[
                   styles.unitPillContainer,
                   isKeyboardOpen && styles.unitPillContainerCompact,
                 ]}
               >
+                <SegmentThumb index={unit === 'kg' ? 0 : 1} count={2} style={styles.unitThumb} />
                 <Pressable
-                  style={[styles.unitTab, unit === 'kg' && styles.unitTabActive]}
+                  style={styles.unitTab}
                   hitSlop={CHIP_HIT_SLOP}
                   onPress={() => handleToggleUnit('kg')}
                   accessibilityRole="tab"
@@ -552,7 +581,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
                   </Text>
                 </Pressable>
                 <Pressable
-                  style={[styles.unitTab, unit === 'lbs' && styles.unitTabActive]}
+                  style={styles.unitTab}
                   hitSlop={CHIP_HIT_SLOP}
                   onPress={() => handleToggleUnit('lbs')}
                   accessibilityRole="tab"
@@ -593,33 +622,37 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
                   </Pressable>
                 </View>
               ) : (
-                <Pressable
-                  style={styles.heroDisplayRow}
-                  onPress={() => {
-                    setManualText(formattedDisplay);
-                    setIsManualInput(true);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tap to type weight numerically"
-                >
-                  <Text
-                    style={[styles.heroNumberText, isKeyboardOpen && styles.heroNumberTextCompact]}
+                <Animated.View style={shakeStyle}>
+                  <Pressable
+                    style={styles.heroDisplayRow}
+                    onPress={() => {
+                      setManualText(formattedDisplay);
+                      setIsManualInput(true);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Tap to type weight numerically"
                   >
-                    {formattedDisplay}
-                  </Text>
-                  <Text
-                    style={[styles.heroUnitLabel, isKeyboardOpen && styles.heroUnitLabelCompact]}
-                  >
-                    {unit}
-                  </Text>
-                  <View style={styles.editPencilBadge}>
-                    <Ionicons
-                      name={ActionIcons.edit}
-                      size={IconSizes.compact}
-                      color={Colors.textMuted}
+                    <NumberRoll
+                      value={formattedDisplay}
+                      style={[
+                        styles.heroNumberText,
+                        isKeyboardOpen && styles.heroNumberTextCompact,
+                      ]}
                     />
-                  </View>
-                </Pressable>
+                    <Text
+                      style={[styles.heroUnitLabel, isKeyboardOpen && styles.heroUnitLabelCompact]}
+                    >
+                      {unit}
+                    </Text>
+                    <View style={styles.editPencilBadge}>
+                      <Ionicons
+                        name={ActionIcons.edit}
+                        size={IconSizes.compact}
+                        color={Colors.textMuted}
+                      />
+                    </View>
+                  </Pressable>
+                </Animated.View>
               )}
 
               {goalDiffHint && (
@@ -636,53 +669,67 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
 
               {/* Micro Steppers Bar (Hidden when keyboard is active to prevent squishing) */}
               {!isKeyboardOpen && (
-                <View style={styles.steppersContainer}>
+                <Animated.View
+                  style={styles.steppersContainer}
+                  entering={reducedMotion ? undefined : Enter.fade(MotionDurations.micro)}
+                  exiting={reducedMotion ? undefined : Exit.fade(MotionDurations.micro)}
+                >
                   <View style={styles.stepperGroup}>
-                    <Pressable
-                      style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                    <PressableScale
+                      size="small"
+                      style={styles.stepperBtn}
                       onPress={() => handleStep(-1.0)}
                       accessibilityRole="button"
                       accessibilityLabel={`Decrease by 1 ${unit}`}
                     >
                       <Text style={styles.stepperBtnLabel}>-1.0</Text>
-                    </Pressable>
-                    <Pressable
-                      style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                    </PressableScale>
+                    <PressableScale
+                      size="small"
+                      style={styles.stepperBtn}
                       onPress={() => handleStep(-0.1)}
                       accessibilityRole="button"
                       accessibilityLabel={`Decrease by 0.1 ${unit}`}
                     >
                       <Text style={styles.stepperBtnLabel}>-0.1</Text>
-                    </Pressable>
+                    </PressableScale>
                   </View>
 
                   <View style={styles.stepperDivider} />
 
                   <View style={styles.stepperGroup}>
-                    <Pressable
-                      style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                    <PressableScale
+                      size="small"
+                      style={styles.stepperBtn}
                       onPress={() => handleStep(0.1)}
                       accessibilityRole="button"
                       accessibilityLabel={`Increase by 0.1 ${unit}`}
                     >
                       <Text style={styles.stepperBtnLabel}>+0.1</Text>
-                    </Pressable>
-                    <Pressable
-                      style={({ pressed }) => [styles.stepperBtn, pressed && styles.btnPressed]}
+                    </PressableScale>
+                    <PressableScale
+                      size="small"
+                      style={styles.stepperBtn}
                       onPress={() => handleStep(1.0)}
                       accessibilityRole="button"
                       accessibilityLabel={`Increase by 1 ${unit}`}
                     >
                       <Text style={styles.stepperBtnLabel}>+1.0</Text>
-                    </Pressable>
+                    </PressableScale>
                   </View>
-                </View>
+                </Animated.View>
               )}
-            </View>
+            </Animated.View>
 
-            <View style={[styles.contextCard, isKeyboardOpen && styles.contextCardCompact]}>
+            <Animated.View
+              style={[styles.contextCard, isKeyboardOpen && styles.contextCardCompact]}
+              layout={reducedMotion ? undefined : Layout.reflow()}
+            >
               <Text style={styles.contextLabel}>CONTEXT (OPTIONAL)</Text>
-              <View style={[styles.tagsGrid, isKeyboardOpen && styles.tagsGridCompact]}>
+              <Animated.View
+                style={[styles.tagsGrid, isKeyboardOpen && styles.tagsGridCompact]}
+                layout={reducedMotion ? undefined : Layout.reflow()}
+              >
                 {QUICK_TAGS.map(tag => {
                   const isSelected = selectedTag === tag;
                   return (
@@ -700,7 +747,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
                     </Pressable>
                   );
                 })}
-              </View>
+              </Animated.View>
 
               <View style={styles.noteInputRow}>
                 <Ionicons
@@ -721,7 +768,7 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
                   onSubmitEditing={Keyboard.dismiss}
                 />
               </View>
-            </View>
+            </Animated.View>
           </ScrollView>
 
           {weightError ? (
@@ -732,15 +779,14 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
               {weightError}
             </Text>
           ) : null}
-          <View
+          <Animated.View
             style={[styles.bottomCtaContainer, isKeyboardOpen && styles.bottomCtaContainerCompact]}
+
+            layout={reducedMotion ? undefined : Layout.reflow()}
           >
-            <Pressable
-              style={({ pressed }) => [
-                styles.saveCtaBtn,
-                isKeyboardOpen && styles.saveCtaBtnCompact,
-                pressed && styles.saveCtaBtnPressed,
-              ]}
+            <PressableScale
+              size="large"
+              style={[styles.saveCtaBtn, isKeyboardOpen && styles.saveCtaBtnCompact]}
               onPress={handleSave}
               accessibilityRole="button"
               accessibilityLabel="Save Weigh-In"
@@ -748,8 +794,8 @@ export const LogWeightScreen: React.FC<LogWeightScreenProps> = ({
               <Text style={styles.saveCtaBtnText}>
                 {targetEntryId ? 'Update Weigh-In' : 'Save Weigh-In'}
               </Text>
-            </Pressable>
-          </View>
+            </PressableScale>
+          </Animated.View>
         </KeyboardAvoidingView>
 
         <Modal
@@ -971,6 +1017,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   unitPillContainer: {
+    position: 'relative',
     flexDirection: 'row',
     backgroundColor: Colors.surfaceInset,
     borderRadius: 10,
@@ -979,16 +1026,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   unitTab: {
-    paddingHorizontal: 18,
+    width: 64,
     minHeight: 36,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,
   },
-  unitTabActive: {
+  unitThumb: {
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.borderWhisper,
+    borderRadius: 8,
   },
   unitTabText: {
     fontSize: 13,
@@ -1181,10 +1229,6 @@ const styles = StyleSheet.create({
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  saveCtaBtnPressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.985 }],
   },
   saveCtaBtnText: {
     fontSize: 16,

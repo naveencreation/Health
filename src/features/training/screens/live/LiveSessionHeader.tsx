@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
-  Easing,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -10,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { PressableScale } from '@/components/motion/PressableScale';
 import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
@@ -60,7 +60,7 @@ const StatusDot: React.FC<{ running: boolean }> = ({ running }) => {
       return;
     }
     pulse.value = withRepeat(
-      withTiming(0.35, { duration: 800, easing: Easing.inOut(Easing.quad) }),
+      withTiming(0.35, { duration: MotionDurations.pulse, easing: MotionCurves.easeInOut }),
       -1,
       true
     );

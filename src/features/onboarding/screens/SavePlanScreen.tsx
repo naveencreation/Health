@@ -6,18 +6,19 @@ import {
   TextInput,
   Pressable,
   ScrollView,
-  KeyboardAvoidingView,
+  KeyboardAvoidingView as NativeKeyboardAvoidingView,
   Platform,
   Modal,
   Linking,
 } from 'react-native';
+import { KeyboardAvoidingView as ControlledKeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
-import { MotionDurations } from '@/theme/motion';
+import { Enter, MotionDurations } from '@/theme/motion';
 import { haptics } from '@/utils/haptics';
 import { BouncingDotsLoader } from '@/components/common/BouncingDotsLoader';
 import { OnboardingHeader } from '../components/OnboardingHeader';
@@ -34,6 +35,11 @@ import { clearOnboardingDraft, type OnboardingDraftFields } from '../services/on
 import { planFraming, planGoalLine } from '../services/onboardingCopy';
 import { checkNewPassword, isExistingPasswordLongEnough } from '@/services/domain/passwordPolicy';
 import { auth } from '@/services/firebase';
+
+// Keyboard-controller moves the content with the keyboard on Android (RN's height mode resizes
+// after the keyboard has finished); RN's padding mode elsewhere
+const KeyboardAvoidingView =
+  Platform.OS === 'android' ? ControlledKeyboardAvoidingView : NativeKeyboardAvoidingView;
 
 export interface SavePlanScreenProps {
   name?: string;
@@ -230,10 +236,7 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
           testID="header-save-plan"
         />
 
-        <KeyboardAvoidingView
-          style={styles.flexOne}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
+        <KeyboardAvoidingView style={styles.flexOne} behavior="padding">
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
@@ -444,35 +447,40 @@ export const SavePlanScreen: React.FC<SavePlanScreenProps> = ({
       <Modal
         visible={showFounderNote}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={handleProceedToNext}
       >
-        <Pressable
-          style={styles.scrim}
-          onPress={handleProceedToNext}
-          accessibilityRole="button"
-          accessibilityLabel="Continue"
-          testID="founder-note-backdrop"
+        <Animated.View
+          style={StyleSheet.absoluteFill}
+          entering={reduceMotion ? undefined : Enter.fade(MotionDurations.sheet)}
         >
-          <Animated.View
-            entering={reduceMotion ? undefined : FadeInDown.duration(MotionDurations.sheet)}
-            style={styles.note}
+          <Pressable
+            style={styles.scrim}
+            onPress={handleProceedToNext}
+            accessibilityRole="button"
+            accessibilityLabel="Continue"
+            testID="founder-note-backdrop"
           >
-            <Text style={styles.noteBadge}>A QUICK NOTE FROM THE MAKER</Text>
-            <Text style={styles.noteTitle}>{displayName ? `Hi ${displayName},` : 'Hi,'}</Text>
-            <Text style={styles.noteBody}>
-              Thanks for trusting Nomzo with your food. I built it because tracking nutrition should
-              take seconds, not minutes.
-            </Text>
-            <Text style={styles.noteBody}>
-              Your plan is saved. Tell me what’s missing as you go.
-            </Text>
-            <Text style={styles.noteSig}>
-              — Naveen <Text style={styles.noteRole}>· Founder, Nomzo</Text>
-            </Text>
-            <Text style={styles.noteTap}>Tap anywhere to continue</Text>
-          </Animated.View>
-        </Pressable>
+            <Animated.View
+              entering={reduceMotion ? undefined : Enter.rise(MotionDurations.sheet)}
+              style={styles.note}
+            >
+              <Text style={styles.noteBadge}>A QUICK NOTE FROM THE MAKER</Text>
+              <Text style={styles.noteTitle}>{displayName ? `Hi ${displayName},` : 'Hi,'}</Text>
+              <Text style={styles.noteBody}>
+                Thanks for trusting Nomzo with your food. I built it because tracking nutrition
+                should take seconds, not minutes.
+              </Text>
+              <Text style={styles.noteBody}>
+                Your plan is saved. Tell me what’s missing as you go.
+              </Text>
+              <Text style={styles.noteSig}>
+                — Naveen <Text style={styles.noteRole}>· Founder, Nomzo</Text>
+              </Text>
+              <Text style={styles.noteTap}>Tap anywhere to continue</Text>
+            </Animated.View>
+          </Pressable>
+        </Animated.View>
       </Modal>
     </SafeAreaView>
   );

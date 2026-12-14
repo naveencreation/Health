@@ -1,19 +1,21 @@
-import React, { useState, useCallback } from 'react';
-import { StyleSheet, ScrollView, View } from 'react-native';
-import Animated, {
-  useSharedValue,
-  useAnimatedScrollHandler,
-  runOnJS,
-} from 'react-native-reanimated';
+import React, { useCallback, useEffect } from 'react';
+import { StyleSheet, ScrollView } from 'react-native';
+import Animated, { useSharedValue, useAnimatedScrollHandler } from 'react-native-reanimated';
 import { Header, TopDateStrip, TodayMetricGrid } from '@/components';
 import { HeroCalorieCard, MealSection } from '@/features/nutrition';
 import { TrainingTodayCard, useOptionalTrainingSession } from '@/features/training';
 import { PILL_HEIGHT } from '@/features/training/components/ActiveWorkoutPill';
 import { MealType } from '@/types';
-import { DEFAULT_MEAL, mealForHour } from '@/services/domain/meals';
-import { useOverlay } from '@/navigation/OverlayContext';
-import { useScrollRestore } from '@/hooks/useScrollRestore';
+import { useDailyLog } from '@/context';
+import { UndoToast } from '@/features/training/components/UndoToast';
+import { useUndoToast } from '@/hooks/useUndoToast';
+import { subscribeBarcodeAdded } from '@/features/nutrition/services/barcodeAddEvents';
+import { DEFAULT_MEAL, mealForHour, mealLabel } from '@/services/domain/meals';
+import { useOverlayActions } from '@/navigation/OverlayContext';
+import { OverlayCoverView } from '@/navigation/OverlayCoverView';
+import { useScrollRestoreProps } from '@/hooks/useScrollRestore';
 import { Colors } from '@/theme/colors';
+import { MotionDurations } from '@/theme/motion';
 
 interface TodayScreenProps {
   onSignInPress?: () => void;
@@ -31,9 +33,9 @@ const TodayScreenComponent: React.FC<TodayScreenProps> = ({
   initialScrollOffset = 0,
   onScrollPositionChange,
 }) => {
-  const { openModal, activeModal } = useOverlay();
-  // Behind an open overlay the page is out of reach for screen readers and keyboard focus
-  const covered = Boolean(activeModal);
+  // Actions only: opening an overlay must not re-render this screen. OverlayCoverView below
+  // hides the page from screen readers behind an open overlay.
+  const { openModal } = useOverlayActions();
   // While a workout draft exists the floating pill covers the bottom of the list.
   const hasWorkoutDraft = Boolean(useOptionalTrainingSession()?.draft);
   const openFoodLog = useCallback(
@@ -62,38 +64,57 @@ const TodayScreenComponent: React.FC<TodayScreenProps> = ({
     [openModal]
   );
 
-  // Scroll tracking for in-place morphing header
-  const scrollY = useSharedValue(0);
-  const isScrolledSV = useSharedValue(false);
-  const [isScrolled, setIsScrolled] = useState(false);
+  // A barcode add closes the scanner straight onto Today: offer an undo for it here
+  const { removeMealItem } = useDailyLog();
+  const addedToast = useUndoToast<{ id: string; message: string }>();
+  const showAdded = addedToast.show;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = subscribeBarcodeAdded(item => {
+      // The scanner is still sliding down when this fires: wait so the toast's entrance is seen
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        showAdded({
+          id: item.id,
+          message: `Added ${item.name} to ${mealLabel(item.mealType)}`,
+        });
+      }, MotionDurations.sheet);
+    });
+    return () => {
+      unsubscribe();
+      if (timer) clearTimeout(timer);
+    };
+  }, [showAdded]);
+  const handleUndoAdded = useCallback(() => {
+    if (!addedToast.toast) return;
+    removeMealItem(addedToast.toast.id);
+    addedToast.dismiss();
+  }, [addedToast, removeMealItem]);
 
-  const handleScrollEnd = useScrollRestore(scrollRef, initialScrollOffset, onScrollPositionChange);
+  // Scroll tracking for the in-place morphing header. Seeded from the restored offset so a tab
+  // returned to mid-scroll paints with the header already collapsed. The header turns the offset
+  // into its own collapsed state, so crossing the threshold does not re-render this screen.
+  const scrollY = useSharedValue(initialScrollOffset);
 
-  // 60fps UI-thread scroll handler; JS state only flips on threshold crossing
+  const scrollRestoreProps = useScrollRestoreProps(
+    scrollRef,
+    initialScrollOffset,
+    onScrollPositionChange
+  );
+
+  // 60fps UI-thread scroll handler
   const handleScroll = useAnimatedScrollHandler({
     onScroll: event => {
       scrollY.value = event.contentOffset.y;
-      const y = event.contentOffset.y;
-      if (y > 35 && !isScrolledSV.value) {
-        isScrolledSV.value = true;
-        runOnJS(setIsScrolled)(true);
-      } else if (y <= 35 && isScrolledSV.value) {
-        isScrolledSV.value = false;
-        runOnJS(setIsScrolled)(false);
-      }
     },
   });
 
   return (
-    <View
-      style={styles.container}
-      accessibilityElementsHidden={covered}
-      importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
-      aria-hidden={covered}
-    >
+    <OverlayCoverView style={styles.container}>
       <Header
         scrollY={scrollY}
-        isScrolled={isScrolled}
+        initialScrollOffset={initialScrollOffset}
         onSearchPress={handleSearchPress}
         onNotificationsPress={handleNotificationsPress}
         onAvatarPress={handleAvatarPress}
@@ -110,8 +131,7 @@ const TodayScreenComponent: React.FC<TodayScreenProps> = ({
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={handleScroll}
-        onMomentumScrollEnd={handleScrollEnd}
-        onScrollEndDrag={handleScrollEnd}
+        {...scrollRestoreProps}
       >
         <TopDateStrip />
 
@@ -128,7 +148,14 @@ const TodayScreenComponent: React.FC<TodayScreenProps> = ({
           onEditGoal={handleEditGoal}
         />
       </Animated.ScrollView>
-    </View>
+      {addedToast.visible && addedToast.toast ? (
+        <UndoToast
+          testID="today-added-toast"
+          message={addedToast.toast.message}
+          onUndo={handleUndoAdded}
+        />
+      ) : null}
+    </OverlayCoverView>
   );
 };
 

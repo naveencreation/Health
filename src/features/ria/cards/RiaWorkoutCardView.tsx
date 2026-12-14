@@ -5,6 +5,7 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
 import { Button } from '@/components/common/Button';
+import { fireHaptic } from '@/components/motion';
 import { useOptionalTraining } from '@/features/training/hooks/useTraining';
 import { useOptionalStartWorkout } from '@/features/training/hooks/useStartWorkout';
 import { CardHeader, CardShell, CardText as Text } from './RiaCardUI';
@@ -65,6 +66,7 @@ export const RiaWorkoutCardView: React.FC<RiaWorkoutCardViewProps> = ({
       updatedAt: new Date().toISOString(),
     });
     setSavedRoutine(true);
+    fireHaptic('success');
   };
 
   return (
@@ -84,11 +86,10 @@ export const RiaWorkoutCardView: React.FC<RiaWorkoutCardViewProps> = ({
       <View style={styles.list}>
         {data.exercises.slice(0, 6).map((ex, i) => (
           <View key={`${ex.exerciseId}-${i}`} style={styles.row}>
-            <Text style={styles.exName}>
-              {ex.name}
-            </Text>
+            <Text style={styles.exName}>{ex.name}</Text>
             <Text style={styles.exMeta}>
-              {ex.sets} {ex.sets === 1 ? 'set' : 'sets'} × {ex.reps}{/s$/i.test(String(ex.reps).trim()) ? '' : ' reps'} · {ex.restSec} sec rest
+              {ex.sets} {ex.sets === 1 ? 'set' : 'sets'} × {ex.reps}
+              {/s$/i.test(String(ex.reps).trim()) ? '' : ' reps'} · {ex.restSec} sec rest
             </Text>
           </View>
         ))}

@@ -6,6 +6,8 @@ import { Colors } from '@/theme/colors';
 import { EvaluatedAchievement } from '../engine/AchievementEvaluator';
 import { TIER_COLORS } from '../engine/achievementRules';
 import { haptics } from '@/utils/haptics';
+import { MotionDurations } from '@/theme/motion';
+import { useFrozenWhileClosing } from '@/components/motion/usePresence';
 import { ProfileButton, dialogCard, sheetStyles } from '@/components/profile/ProfileUI';
 
 export interface CelebrationModalProps {
@@ -25,14 +27,16 @@ export const CelebrationModal: React.FC<CelebrationModalProps> = ({
     }
   }, [visible, achievement]);
 
-  if (!achievement) return null;
+  // The dialog keeps its badge while it fades out (the parent clears it the moment it closes)
+  const { value: shown } = useFrozenWhileClosing(achievement, MotionDurations.emphasized + 80);
+  if (!shown) return null;
 
-  const { definition } = achievement;
+  const { definition } = shown;
   const tierColor = TIER_COLORS[definition.tier] || TIER_COLORS.bronze;
   const tierLabel = definition.tier.charAt(0).toUpperCase() + definition.tier.slice(1);
 
-  const handleClose = async () => {
-    await haptics.impactMedium();
+  // No second haptic here: the unlock already fired `success`
+  const handleClose = () => {
     onClose();
   };
 
@@ -63,7 +67,9 @@ export const CelebrationModal: React.FC<CelebrationModalProps> = ({
           </View>
 
           {/* Tier colours are too light for text, so the label stays slate on the tier tint */}
-          <View style={[styles.tier, { backgroundColor: tierColor.bg, borderColor: tierColor.border }]}>
+          <View
+            style={[styles.tier, { backgroundColor: tierColor.bg, borderColor: tierColor.border }]}
+          >
             <Text style={styles.tierText}>{tierLabel}</Text>
           </View>
 

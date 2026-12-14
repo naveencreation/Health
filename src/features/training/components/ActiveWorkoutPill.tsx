@@ -80,7 +80,11 @@ export const ActiveWorkoutPill: React.FC<ActiveWorkoutPillProps> = ({ hidden = f
       pulse.value = 1;
       return;
     }
-    pulse.value = withRepeat(withTiming(0.35, { duration: 900 }), -1, true);
+    pulse.value = withRepeat(
+      withTiming(0.35, { duration: MotionDurations.pulse, easing: MotionCurves.easeInOut }),
+      -1,
+      true
+    );
     return () => cancelAnimation(pulse);
   }, [visible, reducedMotion, pulse]);
 

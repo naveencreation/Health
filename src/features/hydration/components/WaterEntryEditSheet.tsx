@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ActionIcons, IconSizes } from '@/theme/icons';
+import { BottomSheet } from '@/components/common/BottomSheet';
+import { Stepper } from '@/components/common/Stepper';
+import { useFrozenWhileClosing } from '@/components/motion/usePresence';
+import { MotionDurations } from '@/theme/motion';
+import { fireHaptic } from '@/components/motion/haptic';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { formatTime12h } from '@/utils/format';
@@ -42,7 +45,6 @@ export const WaterEntryEditSheet: React.FC<WaterEntryEditSheetProps> = ({
   onSave,
   onClose,
 }) => {
-  const insets = useSafeAreaInsets();
   const isCard = variant === 'card';
   const [volume, setVolume] = useState<number>(300);
   const [beverage, setBeverage] = useState<string>('water');
@@ -58,209 +60,145 @@ export const WaterEntryEditSheet: React.FC<WaterEntryEditSheetProps> = ({
     }
   }
 
+  // The logged time keeps its value while the sheet slides out (entry is null by then)
+  const { value: shownEntry } = useFrozenWhileClosing(entry, MotionDurations.emphasized + 80);
+
   // Only the card sheet had press feedback on its small controls
   const pressedStyle = isCard ? styles.btnPressed : undefined;
 
   return (
-    <Modal visible={!!entry} transparent={true} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
-        <View
-          style={[
-            styles.sheet,
-            isCard ? [styles.sheetCard, { paddingBottom: 32 + insets.bottom }] : styles.sheetScreen,
-          ]}
-        >
-          <View style={styles.handle} />
-
-          <View style={[styles.headerRow, isCard ? styles.headerRowCard : styles.headerRowScreen]}>
-            {isCard ? (
-              <View>
-                <Text style={styles.title}>Edit Water Entry</Text>
-                <Text style={styles.subtitle}>
-                  Logged at {formatTime12h(entry?.loggedAt ?? new Date(), FALLBACK_TIME)}
-                </Text>
-              </View>
-            ) : (
+    <BottomSheet visible={!!entry} onClose={onClose} scrollable={false}>
+      <View style={styles.sheet}>
+        <View style={[styles.headerRow, isCard ? styles.headerRowCard : styles.headerRowScreen]}>
+          {isCard ? (
+            <View>
               <Text style={styles.title}>Edit Water Entry</Text>
-            )}
-            <Pressable
-              style={({ pressed }) => [styles.closeBtn, pressed && pressedStyle]}
-              onPress={onClose}
-              hitSlop={isCard ? CLOSE_HIT_SLOP : undefined}
-              accessibilityRole="button"
-              accessibilityLabel="Close edit modal"
-            >
-              <Ionicons name="close" size={20} color={Colors.textSecondary} />
-            </Pressable>
-          </View>
-
-          <View style={styles.stepperContainer}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.stepperBtn,
-                isCard ? styles.stepperBtnCard : styles.stepperBtnScreen,
-                pressed && pressedStyle,
-              ]}
-              onPress={() => setVolume(v => Math.max(MIN_VOLUME_ML, v - VOLUME_STEP_ML))}
-              accessibilityRole="button"
-              accessibilityLabel="Decrease 50 mL"
-            >
-              <Ionicons name={ActionIcons.remove} size={IconSizes.standard} color={Colors.water} />
-            </Pressable>
-            <View style={styles.stepperValueBox}>
-              <Text style={styles.stepperValueText}>{volume}</Text>
-              <Text style={styles.stepperUnitText}>mL</Text>
+              <Text style={styles.subtitle}>
+                Logged at {formatTime12h(shownEntry?.loggedAt ?? new Date(), FALLBACK_TIME)}
+              </Text>
             </View>
-            <Pressable
-              style={({ pressed }) => [
-                styles.stepperBtn,
-                isCard ? styles.stepperBtnCard : styles.stepperBtnScreen,
-                pressed && pressedStyle,
-              ]}
-              onPress={() => setVolume(v => Math.min(MAX_VOLUME_ML, v + VOLUME_STEP_ML))}
-              accessibilityRole="button"
-              accessibilityLabel="Increase 50 mL"
-            >
-              <Ionicons name={ActionIcons.add} size={IconSizes.standard} color={Colors.water} />
-            </Pressable>
-          </View>
-
-          <View style={[styles.presetChipsRow, isCard && styles.presetChipsRowWrap]}>
-            {VOLUME_PRESETS_ML.map(preset => {
-              const isActive = volume === preset;
-              return (
-                <Pressable
-                  key={`edit_preset_${preset}`}
-                  style={({ pressed }) => [
-                    styles.presetChip,
-                    !isCard && styles.presetChipScreen,
-                    isActive && styles.presetChipActive,
-                    pressed && pressedStyle,
-                  ]}
-                  onPress={() => setVolume(preset)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Set to ${preset} mL`}
-                  accessibilityState={{ selected: isActive }}
-                >
-                  <Text style={[styles.presetChipText, isActive && styles.presetChipTextActive]}>
-                    {preset} mL
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View style={styles.sectionRow}>
-            <Text style={styles.sectionLabel}>Beverage Type</Text>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.beverageChipsRow}
-          >
-            {BEVERAGE_DEFINITIONS.filter(b => !b.legacy || b.id === beverage).map(bev => {
-              const isSelected = beverage === bev.id;
-              return (
-                <Pressable
-                  key={`edit_bev_${bev.id}`}
-                  style={({ pressed }) => [
-                    styles.beverageChip,
-                    isCard ? styles.beverageChipCard : styles.beverageChipScreen,
-                    isSelected && [
-                      styles.beverageChipSelected,
-                      { borderColor: bev.color, backgroundColor: `${bev.color}15` },
-                    ],
-                    pressed && styles.btnPressed,
-                  ]}
-                  onPress={() => setBeverage(bev.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${bev.name} beverage`}
-                  accessibilityState={{ selected: isSelected }}
-                >
-                  {renderBeverageIconElement(bev.id, 16)}
-                  <Text
-                    style={[
-                      styles.beverageChipText,
-                      isSelected && [styles.beverageChipTextSelected, { color: bev.color }],
-                    ]}
-                  >
-                    {bev.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-          {!countsTowardWater(beverage) && (
-            <Text style={styles.noWaterNote}>{"Doesn't count toward water"}</Text>
+          ) : (
+            <Text style={styles.title}>Edit Water Entry</Text>
           )}
-
           <Pressable
-            style={({ pressed }) => [
-              styles.saveBtn,
-              isCard ? styles.saveBtnCard : styles.saveBtnScreen,
-              pressed && styles.btnPressed,
-            ]}
-            onPress={() => {
-              if (entry) onSave(volume, beverage);
-            }}
+            style={({ pressed }) => [styles.closeBtn, pressed && pressedStyle]}
+            onPress={onClose}
+            hitSlop={isCard ? CLOSE_HIT_SLOP : undefined}
             accessibilityRole="button"
-            accessibilityLabel="Save Changes"
+            accessibilityLabel="Close edit modal"
           >
-            <Text
-              style={[styles.saveBtnText, isCard ? styles.saveTextCard : styles.saveTextScreen]}
-            >
-              Save Changes
-            </Text>
+            <Ionicons name="close" size={20} color={Colors.textSecondary} />
           </Pressable>
         </View>
+
+        <View style={styles.stepperContainer}>
+          <Stepper
+            value={volume}
+            onChange={setVolume}
+            step={VOLUME_STEP_ML}
+            min={MIN_VOLUME_ML}
+            max={MAX_VOLUME_ML}
+            size="lg"
+            accessibilityLabel="50 mL"
+          />
+          <Text style={styles.stepperUnitText}>mL</Text>
+        </View>
+
+        <View style={[styles.presetChipsRow, isCard && styles.presetChipsRowWrap]}>
+          {VOLUME_PRESETS_ML.map(preset => {
+            const isActive = volume === preset;
+            return (
+              <Pressable
+                key={`edit_preset_${preset}`}
+                style={({ pressed }) => [
+                  styles.presetChip,
+                  !isCard && styles.presetChipScreen,
+                  isActive && styles.presetChipActive,
+                  pressed && pressedStyle,
+                ]}
+                onPress={() => setVolume(preset)}
+                accessibilityRole="button"
+                accessibilityLabel={`Set to ${preset} mL`}
+                accessibilityState={{ selected: isActive }}
+              >
+                <Text style={[styles.presetChipText, isActive && styles.presetChipTextActive]}>
+                  {preset} mL
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={styles.sectionRow}>
+          <Text style={styles.sectionLabel}>Beverage Type</Text>
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.beverageChipsRow}
+        >
+          {BEVERAGE_DEFINITIONS.filter(b => !b.legacy || b.id === beverage).map(bev => {
+            const isSelected = beverage === bev.id;
+            return (
+              <Pressable
+                key={`edit_bev_${bev.id}`}
+                style={({ pressed }) => [
+                  styles.beverageChip,
+                  isCard ? styles.beverageChipCard : styles.beverageChipScreen,
+                  isSelected && [
+                    styles.beverageChipSelected,
+                    { borderColor: bev.color, backgroundColor: `${bev.color}15` },
+                  ],
+                  pressed && styles.btnPressed,
+                ]}
+                onPress={() => setBeverage(bev.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`${bev.name} beverage`}
+                accessibilityState={{ selected: isSelected }}
+              >
+                {renderBeverageIconElement(bev.id, 16)}
+                <Text
+                  style={[
+                    styles.beverageChipText,
+                    isSelected && [styles.beverageChipTextSelected, { color: bev.color }],
+                  ]}
+                >
+                  {bev.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {!countsTowardWater(beverage) && (
+          <Text style={styles.noWaterNote}>{"Doesn't count toward water"}</Text>
+        )}
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.saveBtn,
+            isCard ? styles.saveBtnCard : styles.saveBtnScreen,
+            pressed && styles.btnPressed,
+          ]}
+          onPress={() => {
+            if (!entry) return;
+            fireHaptic('success');
+            onSave(volume, beverage);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Save Changes"
+        >
+          <Text style={[styles.saveBtnText, isCard ? styles.saveTextCard : styles.saveTextScreen]}>
+            Save Changes
+          </Text>
+        </Pressable>
       </View>
-    </Modal>
+    </BottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    backgroundColor: Colors.overlayScrim,
-  },
-  backdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  sheet: {
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
-    backgroundColor: Colors.card,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderCurve: 'continuous',
-    paddingTop: 12,
-    paddingHorizontal: 20,
-  },
-  sheetCard: { elevation: 0 },
-  sheetScreen: {
-    paddingBottom: 32,
-    shadowColor: Colors.shadowColor,
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    elevation: 20,
-  },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.borderInset,
-    alignSelf: 'center',
-    marginBottom: 14,
-  },
+  // The shared sheet supplies the panel, handle and scrim; this keeps the content's own inset
+  sheet: { paddingHorizontal: 4, paddingBottom: 8 },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -291,27 +229,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 20,
+    gap: 8,
     marginVertical: 12,
-  },
-  stepperBtn: {
-    backgroundColor: Colors.waterLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.waterBorder,
-  },
-  stepperBtnCard: { width: 44, height: 44, borderRadius: 22 },
-  stepperBtnScreen: { width: 42, height: 42, borderRadius: 10, borderCurve: 'continuous' },
-  stepperValueBox: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-  },
-  stepperValueText: {
-    fontFamily: Fonts.urbanist.bold,
-    fontSize: 36,
-    color: Colors.textPrimary,
   },
   stepperUnitText: {
     fontFamily: Fonts.urbanist.semiBold,

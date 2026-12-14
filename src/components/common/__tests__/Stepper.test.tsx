@@ -83,4 +83,57 @@ describe('Stepper', () => {
     // 5 -> 6 -> 7 -> 8 reaches the max, then the repeat stops
     expect(onChange.mock.calls.map(c => c[0])).toEqual([6, 7, 8]);
   });
+
+  it('uses next/prev ladders instead of the fixed step', async () => {
+    const ladder = [30, 45, 60, 90, 120];
+    const onChange = jest.fn();
+    const next = (v: number) => ladder[Math.min(ladder.length - 1, ladder.indexOf(v) + 1)];
+    const prev = (v: number) => ladder[Math.max(0, ladder.indexOf(v) - 1)];
+    const view = await render(
+      <Stepper
+        value={60}
+        next={next}
+        prev={prev}
+        min={30}
+        max={120}
+        onChange={onChange}
+        accessibilityLabel="Rest"
+      />
+    );
+    await fireEvent.press(view.getByLabelText('Increase Rest'));
+    expect(onChange).toHaveBeenLastCalledWith(90);
+    await view.rerender(
+      <Stepper
+        value={60}
+        next={next}
+        prev={prev}
+        min={30}
+        max={120}
+        onChange={onChange}
+        accessibilityLabel="Rest"
+      />
+    );
+    await fireEvent.press(view.getByLabelText('Decrease Rest'));
+    expect(onChange).toHaveBeenLastCalledWith(45);
+  });
+
+  it('warns when a ladder result equals the value or leaves min/max', async () => {
+    const onChange = jest.fn();
+    (haptics.warning as jest.Mock).mockClear();
+    const view = await render(
+      <Stepper
+        value={120}
+        next={() => 150}
+        prev={v => v}
+        min={30}
+        max={120}
+        onChange={onChange}
+        accessibilityLabel="Rest"
+      />
+    );
+    await fireEvent.press(view.getByLabelText('Increase Rest'));
+    await fireEvent.press(view.getByLabelText('Decrease Rest'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(haptics.warning).toHaveBeenCalledTimes(2);
+  });
 });

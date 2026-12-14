@@ -7,6 +7,7 @@ import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { haptics } from '@/utils/haptics';
+import { SegmentThumb } from '@/components/motion';
 import { OnboardingHeader } from '../components/OnboardingHeader';
 import { WheelPicker } from '../components/WheelPicker';
 import {
@@ -86,6 +87,14 @@ export const HeightSelectionScreen: React.FC<HeightSelectionScreenProps> = ({
           </Text>
 
           <View style={styles.segmentTrack} accessibilityRole="radiogroup">
+            <SegmentThumb
+              index={Math.max(
+                0,
+                UNIT_OPTIONS.findIndex(o => o.id === unit)
+              )}
+              count={UNIT_OPTIONS.length}
+              style={styles.segmentThumb}
+            />
             {UNIT_OPTIONS.map(opt => {
               const checked = unit === opt.id;
               return (
@@ -93,7 +102,7 @@ export const HeightSelectionScreen: React.FC<HeightSelectionScreenProps> = ({
                   key={opt.id}
                   onPress={() => pickUnit(opt.id)}
                   hitSlop={{ top: 2, bottom: 2 }}
-                  style={[styles.segment, checked && styles.segmentSelected]}
+                  style={styles.segment}
                   accessibilityRole="radio"
                   accessibilityState={{ checked, selected: checked }}
                   accessibilityLabel={opt.id === 'cm' ? 'Centimetres' : 'Feet and inches'}
@@ -214,6 +223,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderCurve: 'continuous',
     backgroundColor: Colors.surfaceInset,
+    position: 'relative',
   },
   segment: {
     flex: 1,
@@ -226,9 +236,12 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     elevation: 0,
   },
-  segmentSelected: {
+  segmentThumb: {
     backgroundColor: Colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.borderSubtle,
+    borderRadius: 8,
+    borderCurve: 'continuous',
   },
   segmentText: {
     fontFamily: Fonts.urbanist.bold,

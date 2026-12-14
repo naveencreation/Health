@@ -5,11 +5,14 @@
 
 import { ATWATER } from '@/services/domain/nutritionMath';
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { View, Text as RNText, TextProps, StyleSheet, Pressable } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { PressableScale, useReducedMotionPref, type HapticKind } from '@/components/motion';
 import { slotLabel } from '@/services/domain/meals';
 
 // The web preview ignores the phone's font-size setting; capping growth keeps rows from
@@ -120,15 +123,14 @@ export const SmallButton: React.FC<{
   variant?: 'primary' | 'secondary';
   icon?: keyof typeof Ionicons.glyphMap;
   accessibilityLabel?: string;
-}> = ({ label, onPress, variant = 'primary', icon, accessibilityLabel }) => {
+  haptic?: HapticKind;
+}> = ({ label, onPress, variant = 'primary', icon, accessibilityLabel, haptic }) => {
   const primary = variant === 'primary';
   return (
-    <Pressable
-      style={({ pressed }) => [
-        ui.small,
-        primary ? ui.smallPrimary : ui.smallSecondary,
-        pressed && ui.pressed,
-      ]}
+    <PressableScale
+      size="small"
+      haptic={haptic}
+      style={[ui.small, primary ? ui.smallPrimary : ui.smallSecondary]}
       onPress={onPress}
       hitSlop={4}
       accessibilityRole="button"
@@ -140,7 +142,7 @@ export const SmallButton: React.FC<{
       <Text style={[ui.smallText, { color: primary ? Colors.onPrimary : Colors.textPrimary }]}>
         {label}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 };
 
@@ -170,27 +172,52 @@ export const UndoCountdown: React.FC<{
   const label = `Undo · ${left}s`;
   const a11y = `Undo ${what}, ${left} seconds left`;
   return variant === 'button' ? (
-    <SmallButton label={label} variant="secondary" onPress={onUndo} accessibilityLabel={a11y} />
+    <SmallButton
+      label={label}
+      variant="secondary"
+      onPress={onUndo}
+      accessibilityLabel={a11y}
+      haptic="light"
+    />
   ) : (
-    <Pressable
-      style={({ pressed }) => [ui.undo, pressed && ui.pressed]}
+    <PressableScale
+      size="small"
+      haptic="light"
+      style={ui.undo}
       onPress={onUndo}
       hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel={a11y}
     >
       <Text style={ui.undoText}>{label}</Text>
-    </Pressable>
+    </PressableScale>
   );
 };
 
-export const DoneBar: React.FC<{ label: string; children?: React.ReactNode }> = ({
+/** The done check pops in from 0.6 to 1 over MotionDurations.ring (no motion when reduced). */
+const PopCheck: React.FC<{ pop?: boolean }> = ({ pop = true }) => {
+  const reduced = useReducedMotionPref();
+  const scale = useSharedValue(reduced || !pop ? 1 : 0.6);
+  useEffect(() => {
+    if (reduced || !pop) return;
+    scale.value = withTiming(1, { duration: MotionDurations.ring, easing: MotionCurves.easeOut });
+  }, [reduced, pop, scale]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <Animated.View style={style}>
+      <Ionicons name="checkmark-circle" size={18} color={Colors.primaryDeep} />
+    </Animated.View>
+  );
+};
+
+export const DoneBar: React.FC<{ label: string; children?: React.ReactNode; pop?: boolean }> = ({
   label,
   children,
+  pop = true,
 }) => (
   <View style={ui.done} accessibilityLiveRegion="polite">
     <View style={ui.doneLeft}>
-      <Ionicons name="checkmark-circle" size={18} color={Colors.primaryDeep} />
+      <PopCheck pop={pop} />
       <Text style={ui.doneText}>{label}</Text>
     </View>
     {children}
@@ -309,7 +336,6 @@ export const MacroBars: React.FC<{
 
 export const ui = StyleSheet.create({
   flex1: { flex: 1, minWidth: 0 },
-  pressed: { opacity: 0.85 },
   card: {
     backgroundColor: Colors.card,
     borderRadius: 10,
@@ -375,7 +401,12 @@ export const ui = StyleSheet.create({
   divider: { height: 1, backgroundColor: Colors.borderWhisper },
   // Wraps so "Not now" drops under the main button on narrow phones instead of squeezing it
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  mainButton: { flexGrow: 1, flexBasis: 160, backgroundColor: Colors.primaryDeep, borderColor: Colors.primaryDeep },
+  mainButton: {
+    flexGrow: 1,
+    flexBasis: 160,
+    backgroundColor: Colors.primaryDeep,
+    borderColor: Colors.primaryDeep,
+  },
   // Grows to the full row when it wraps under the main button
   secondaryButton: { flexGrow: 1 },
   small: {

@@ -1,11 +1,12 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { IconSizes, ActionIcons } from '@/theme/icons';
 import { haptics } from '@/utils/haptics';
+import { PressableScale } from '@/components/motion/PressableScale';
 
 export type TabType = 'today' | 'ria' | 'analytics' | 'profile';
 
@@ -31,7 +32,6 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
   };
 
   const handleCameraPress = () => {
-    haptics.impactMedium().catch(() => {});
     if (onOpenFoodVision) onOpenFoodVision();
   };
 
@@ -47,8 +47,9 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
       ]}
     >
       <View testID="bar-content" style={styles.barContent}>
-        <Pressable
-          style={({ pressed }) => [styles.tabButton, pressed ? styles.pressedTab : null]}
+        <PressableScale
+          size="small"
+          style={styles.tabButton}
           onPress={() => handleTabPress('today')}
           accessibilityRole="tab"
           accessibilityLabel="Today"
@@ -62,10 +63,11 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
           <Text style={[styles.tabLabel, activeTab === 'today' ? styles.tabLabelActive : null]}>
             Today
           </Text>
-        </Pressable>
+        </PressableScale>
 
-        <Pressable
-          style={({ pressed }) => [styles.tabButton, pressed ? styles.pressedTab : null]}
+        <PressableScale
+          size="small"
+          style={styles.tabButton}
           onPress={() => handleTabPress('ria')}
           accessibilityRole="tab"
           accessibilityLabel="Nomzo, nutrition coach"
@@ -79,22 +81,25 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
           <Text style={[styles.tabLabel, activeTab === 'ria' ? styles.tabLabelActive : null]}>
             Nomzo
           </Text>
-        </Pressable>
+        </PressableScale>
 
         <View style={styles.centerFabAnchor}>
-          <Pressable
+          <PressableScale
             testID="center-scan-fab"
-            style={({ pressed }) => [styles.centerFab, pressed ? styles.fabPressed : null]}
+            size="small"
+            haptic="medium"
+            style={styles.centerFab}
             onPress={handleCameraPress}
             accessibilityRole="button"
             accessibilityLabel="Snap and analyze meal with Nomzo AI"
           >
             <Ionicons name={ActionIcons.navScan} size={IconSizes.prominent} color="#FFFFFF" />
-          </Pressable>
+          </PressableScale>
         </View>
 
-        <Pressable
-          style={({ pressed }) => [styles.tabButton, pressed ? styles.pressedTab : null]}
+        <PressableScale
+          size="small"
+          style={styles.tabButton}
           onPress={() => handleTabPress('analytics')}
           accessibilityRole="tab"
           accessibilityLabel="Insights and Trends"
@@ -110,10 +115,11 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
           <Text style={[styles.tabLabel, activeTab === 'analytics' ? styles.tabLabelActive : null]}>
             Insights
           </Text>
-        </Pressable>
+        </PressableScale>
 
-        <Pressable
-          style={({ pressed }) => [styles.tabButton, pressed ? styles.pressedTab : null]}
+        <PressableScale
+          size="small"
+          style={styles.tabButton}
           onPress={() => handleTabPress('profile')}
           accessibilityRole="tab"
           accessibilityLabel="Profile and Goals"
@@ -127,7 +133,7 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
           <Text style={[styles.tabLabel, activeTab === 'profile' ? styles.tabLabelActive : null]}>
             Profile
           </Text>
-        </Pressable>
+        </PressableScale>
       </View>
     </View>
   );
@@ -157,10 +163,6 @@ const styles = StyleSheet.create({
     height: '100%',
     paddingVertical: 4,
   },
-  pressedTab: {
-    opacity: 0.88,
-    transform: [{ scale: 0.98 }],
-  },
   tabLabel: {
     fontFamily: Fonts.urbanist.medium,
     fontSize: 11,
@@ -189,16 +191,9 @@ const styles = StyleSheet.create({
     bottom: 16,
     borderWidth: 3,
     borderColor: '#FFFFFF',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+    // No elevation or shadow: a scaled circle redraws its shadow every frame and squares off on Android
+    elevation: 0,
     zIndex: 502,
-  },
-  fabPressed: {
-    opacity: 0.92,
-    transform: [{ scale: 0.96 }],
   },
 });
 

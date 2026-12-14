@@ -6,26 +6,33 @@ import {
   Platform,
   useWindowDimensions,
   AppState,
-  Keyboard,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
-import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { KeyboardProvider, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Font from 'expo-font';
 
-import { useSharedValue, withTiming, runOnJS } from 'react-native-reanimated';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  runOnJS,
+} from 'react-native-reanimated';
 import { HealthProvider } from '@/context/HealthContext';
 import { useAuth, useGoals, useDailyLog } from '@/context';
 import {
   OverlayProvider,
-  CoachLauncherProvider,
-  useOverlay,
+  OverlayCoverView,
+  useOverlayActions,
+  useOverlayState,
   useBackHandler,
   OverlayHost,
+  FoodDetailLayer,
 } from '@/navigation';
 import { Colors } from '@/theme/colors';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
 import {
   NotificationService,
   NotificationScheduler,
@@ -49,6 +56,7 @@ import { trainingReminderWeekdays } from '@/features/training/services/schedule'
 import { WelcomeScreen, TodayScreen, AnalyticsScreen, ProfileScreen } from '@/screens';
 
 import { BottomNavBar, TabType, ErrorBoundary, AppLoadingScreen, RiaChatModal } from '@/components';
+import { BASE_BAR_HEIGHT } from '@/components/navigation/BottomNavBar';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -72,138 +80,20 @@ function loadWebFonts() {
   }).catch(() => {});
 }
 
-function MainApp() {
+/**
+ * Plans the OS reminders from today's log, goals and the training schedule. It owns those
+ * subscriptions so a water tap or an overlay opening does not re-render MainApp and the active tab.
+ */
+const NotificationSyncer: React.FC = () => {
   const { userGoals } = useGoals();
   const { dailyLogs, todayStr } = useDailyLog();
-  const { isAuthenticated, isAuthLoading, currentUser } = useAuth();
-  const { activeModal, openModal, closeModal } = useOverlay();
-  const { draft, draftHydrated, expand, minimize } = useTrainingSession();
+  const { isAuthenticated, currentUser } = useAuth();
   const { activeProgram, isHydrated } = useTraining();
   const scheduledTrainingWeekdays = useMemo(
     () => trainingReminderWeekdays(activeProgram),
     [activeProgram]
   );
   const skippedTrainingDate = activeProgram?.skippedDate;
-  const [activeTab, setActiveTab] = useState<TabType>('today');
-  // Insights asks Profile to open My goals as it mounts
-  const [openGoalsInProfile, setOpenGoalsInProfile] = useState(false);
-
-  // Ref mirrors activeTab so callbacks never need activeTab in deps
-  const activeTabRef = useRef<TabType>('today');
-  const scrollOffsetsRef = useRef<Record<'today' | 'analytics' | 'profile', number>>({
-    today: 0,
-    analytics: 0,
-    profile: 0,
-  });
-  const todayScrollRef = useRef<ScrollView>(null);
-  const analyticsScrollRef = useRef<ScrollView>(null);
-  const profileScrollRef = useRef<ScrollView>(null);
-
-  // Keep refs in sync with state & log screen view
-  useEffect(() => {
-    activeTabRef.current = activeTab;
-    Monitoring.logScreenView(activeTab);
-  }, [activeTab]);
-
-  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
-  const [isComposerFocused, setIsComposerFocused] = useState(false);
-  const [isRiaSheetOpen, setIsRiaSheetOpen] = useState(false);
-  useEffect(() => {
-    if (activeTab !== 'ria') setIsComposerFocused(false);
-  }, [activeTab]);
-  useEffect(() => {
-    const showSub = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-      () => setIsKeyboardVisible(true)
-    );
-    const hideSub = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-      () => {
-        setIsKeyboardVisible(false);
-        setIsComposerFocused(false);
-      }
-    );
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
-
-  // Read through a ref so the notification listener is not re-subscribed on every draft change
-  const draftRef = useRef(draft);
-  useEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
-
-  const draftHydratedRef = useRef(draftHydrated);
-  useEffect(() => {
-    draftHydratedRef.current = draftHydrated;
-  }, [draftHydrated]);
-  // A rest_done tap that arrived before the saved draft was read (cold start)
-  const deferredRestDoneRef = useRef<NotificationResponse | null>(null);
-
-  // Identifier of the last routed tap; stops the launch response being routed twice
-  const lastRoutedIdRef = useRef<string | null>(null);
-  const routeNotification = useCallback(
-    (response: NotificationResponse) => {
-      lastRoutedIdRef.current = response.notification.request.identifier;
-      const target = resolveNotificationTarget(response.notification.request.content.data);
-      if (!target) return;
-      if (
-        target.screen === 'training' &&
-        target.mode === 'rest_done' &&
-        !draftHydratedRef.current
-      ) {
-        deferredRestDoneRef.current = response;
-        return;
-      }
-      const resumesLiveWorkout =
-        target.screen === 'training' && target.mode === 'rest_done' && Boolean(draftRef.current);
-      // The expanded live layer covers everything below it: get it out of the way first
-      if (!resumesLiveWorkout && draftRef.current) minimize();
-      switch (target.screen) {
-        case 'foodVision':
-          openModal({ type: 'foodVision', initialMeal: target.mealSlot });
-          break;
-        case 'water':
-          openModal({ type: 'waterTracker' });
-          break;
-        case 'weight':
-          openModal({ type: 'weightTracker' });
-          break;
-        case 'today':
-          setActiveTab('today');
-          break;
-        case 'training':
-          if (resumesLiveWorkout) {
-            expand();
-          } else {
-            openModal({ type: 'trainingHub' });
-          }
-          break;
-      }
-    },
-    [expand, minimize, openModal]
-  );
-
-  useEffect(() => {
-    if (!draftHydrated || !deferredRestDoneRef.current) return;
-    const deferred = deferredRestDoneRef.current;
-    deferredRestDoneRef.current = null;
-    // draftRef is synced in an effect that runs before this one (declared earlier)
-    routeNotification(deferred);
-  }, [draftHydrated, routeNotification]);
-
-  // Initialize native notifications & listen for user notification interactions (Tap Routing)
-  useEffect(() => {
-    NotificationService.initialize();
-
-    const subscription = NotificationService.addResponseListener(routeNotification);
-
-    return () => {
-      subscription.remove();
-    };
-  }, [routeNotification]);
 
   // Plan reminders from today's log, not the date being browsed
   const todayLog = dailyLogs[todayStr];
@@ -261,6 +151,246 @@ function MainApp() {
       appStateSub.remove();
     };
   }, [syncNotifications]);
+
+  return null;
+};
+
+interface NotificationRouterProps {
+  /** Cold start from a reminder tap: route once the main app (not Welcome/loading) is showing */
+  canRouteLaunch: boolean;
+  onShowToday: () => void;
+}
+
+/**
+ * Routes notification taps. It owns the training-draft subscription, so draft edits during a
+ * workout do not re-render MainApp.
+ */
+const NotificationRouter: React.FC<NotificationRouterProps> = ({ canRouteLaunch, onShowToday }) => {
+  const { openModal } = useOverlayActions();
+  const { draft, draftHydrated, expand, minimize } = useTrainingSession();
+
+  // Read through a ref so the notification listener is not re-subscribed on every draft change
+  const draftRef = useRef(draft);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  const draftHydratedRef = useRef(draftHydrated);
+  useEffect(() => {
+    draftHydratedRef.current = draftHydrated;
+  }, [draftHydrated]);
+  // A rest_done tap that arrived before the saved draft was read (cold start)
+  const deferredRestDoneRef = useRef<NotificationResponse | null>(null);
+
+  // Identifier of the last routed tap; stops the launch response being routed twice
+  const lastRoutedIdRef = useRef<string | null>(null);
+  const routeNotification = useCallback(
+    (response: NotificationResponse) => {
+      lastRoutedIdRef.current = response.notification.request.identifier;
+      const target = resolveNotificationTarget(response.notification.request.content.data);
+      if (!target) return;
+      if (
+        target.screen === 'training' &&
+        target.mode === 'rest_done' &&
+        !draftHydratedRef.current
+      ) {
+        deferredRestDoneRef.current = response;
+        return;
+      }
+      const resumesLiveWorkout =
+        target.screen === 'training' && target.mode === 'rest_done' && Boolean(draftRef.current);
+      // The expanded live layer covers everything below it: get it out of the way first
+      if (!resumesLiveWorkout && draftRef.current) minimize();
+      switch (target.screen) {
+        case 'foodVision':
+          openModal({ type: 'foodVision', initialMeal: target.mealSlot });
+          break;
+        case 'water':
+          openModal({ type: 'waterTracker' });
+          break;
+        case 'weight':
+          openModal({ type: 'weightTracker' });
+          break;
+        case 'today':
+          onShowToday();
+          break;
+        case 'training':
+          if (resumesLiveWorkout) {
+            expand();
+          } else {
+            openModal({ type: 'trainingHub' });
+          }
+          break;
+      }
+    },
+    [expand, minimize, openModal, onShowToday]
+  );
+
+  useEffect(() => {
+    if (!draftHydrated || !deferredRestDoneRef.current) return;
+    const deferred = deferredRestDoneRef.current;
+    deferredRestDoneRef.current = null;
+    // draftRef is synced in an effect that runs before this one (declared earlier)
+    routeNotification(deferred);
+  }, [draftHydrated, routeNotification]);
+
+  // Initialize native notifications & listen for user notification interactions (Tap Routing)
+  useEffect(() => {
+    NotificationService.initialize();
+
+    const subscription = NotificationService.addResponseListener(routeNotification);
+
+    return () => {
+      subscription.remove();
+    };
+  }, [routeNotification]);
+
+  useEffect(() => {
+    if (!canRouteLaunch) return;
+    NotificationService.getLaunchResponse().then(r => {
+      if (r && r.notification.request.identifier !== lastRoutedIdRef.current) routeNotification(r);
+    });
+  }, [canRouteLaunch, routeNotification]);
+
+  return null;
+};
+
+/** Hides the floating workout pill while a full-screen camera or detail overlay is open. */
+const WorkoutPillGate: React.FC = () => {
+  const { activeModal } = useOverlayState();
+  return (
+    <ActiveWorkoutPill
+      hidden={
+        activeModal?.type === 'foodVision' ||
+        activeModal?.type === 'barcodeScanner' ||
+        activeModal?.type === 'foodDetail'
+      }
+    />
+  );
+};
+
+/** Dims the tab bar with the Ria sheet's own timing, and swallows its taps while the sheet is up. */
+const TabBarScrim: React.FC<{ open: boolean }> = ({ open }) => {
+  const progress = useSharedValue(0);
+  const [mounted, setMounted] = useState(open);
+  // Adjusted while rendering so the first frame already has the scrim in the tree
+  if (open && !mounted) setMounted(true);
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+  const finishExit = useCallback(() => {
+    if (!openRef.current) setMounted(false);
+  }, []);
+  useEffect(() => {
+    if (open) {
+      progress.set(
+        withTiming(1, { duration: MotionDurations.sheet, easing: MotionCurves.decelerate })
+      );
+      return;
+    }
+    progress.set(
+      withTiming(
+        0,
+        { duration: MotionDurations.emphasized, easing: MotionCurves.easeIn },
+        finished => {
+          if (finished) runOnJS(finishExit)();
+        }
+      )
+    );
+  }, [open, progress, finishExit]);
+  const style = useAnimatedStyle(() => ({ opacity: progress.value }));
+  if (!mounted) return null;
+  return (
+    <Animated.View
+      style={[styles.tabBarScrim, style]}
+      pointerEvents={open ? 'auto' : 'none'}
+      accessible={false}
+    />
+  );
+};
+
+interface TabBarHostProps {
+  activeTab: TabType;
+  isRiaSheetOpen: boolean;
+  onTabChange: (tab: TabType) => void;
+}
+
+/**
+ * The bottom bar. It stays mounted for the whole session (food detail slides over it), and on
+ * the Nomzo tab it slides away in step with the keyboard so the composer settles on the keyboard.
+ */
+const TabBarHost: React.FC<TabBarHostProps> = ({ activeTab, isRiaSheetOpen, onTabChange }) => {
+  const { openModal } = useOverlayActions();
+  const { draft, minimize } = useTrainingSession();
+  const insets = useSafeAreaInsets();
+  const { progress } = useReanimatedKeyboardAnimation();
+  const fullHeight = BASE_BAR_HEIGHT + insets.bottom;
+  const collapsesWithKeyboard = activeTab === 'ria';
+
+  const handleOpenFoodVision = useCallback(() => {
+    if (draft) minimize();
+    openModal({ type: 'foodVision' });
+  }, [draft, minimize, openModal]);
+
+  // The bar's top edge rides the shrinking container, so it slides down with the keyboard
+  const shellStyle = useAnimatedStyle(() => {
+    const p = collapsesWithKeyboard ? progress.value : 0;
+    return {
+      height: fullHeight * (1 - p),
+      pointerEvents: p > 0.5 ? 'none' : 'auto',
+    };
+  });
+
+  return (
+    <OverlayCoverView coveredBy={modal => modal.type === 'foodDetail'}>
+      <Animated.View style={[styles.tabBarShell, shellStyle]}>
+        <View>
+          <BottomNavBar
+            activeTab={activeTab}
+            onTabChange={onTabChange}
+            onOpenFoodVision={handleOpenFoodVision}
+          />
+          {/* Nomzo's history and confirm sheets dim the tab bar too and swallow its taps */}
+          {activeTab === 'ria' ? <TabBarScrim open={isRiaSheetOpen} /> : null}
+        </View>
+      </Animated.View>
+    </OverlayCoverView>
+  );
+};
+
+// The tabs mount once the brand reveal has finished (the flame glide ends at about 680 ms), so
+// their first render does not stutter it; the loading screen then shows until 950 ms.
+const LOADER_REVEAL_MS = 700;
+const LOADER_MIN_DISPLAY_MS = 950;
+
+function MainApp() {
+  const { isAuthenticated, isAuthLoading } = useAuth();
+  const { closeModal } = useOverlayActions();
+  const [activeTab, setActiveTab] = useState<TabType>('today');
+  // Insights asks Profile to open My goals as it mounts
+  const [openGoalsInProfile, setOpenGoalsInProfile] = useState(false);
+
+  // Ref mirrors activeTab so callbacks never need activeTab in deps
+  const activeTabRef = useRef<TabType>('today');
+  const scrollOffsetsRef = useRef<Record<'today' | 'analytics' | 'profile', number>>({
+    today: 0,
+    analytics: 0,
+    profile: 0,
+  });
+  const todayScrollRef = useRef<ScrollView>(null);
+  const analyticsScrollRef = useRef<ScrollView>(null);
+  const profileScrollRef = useRef<ScrollView>(null);
+
+  // Keep refs in sync with state & log screen view
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+    Monitoring.logScreenView(activeTab);
+  }, [activeTab]);
+
+  const [isRiaSheetOpen, setIsRiaSheetOpen] = useState(false);
+
+  const handleShowToday = useCallback(() => setActiveTab('today'), []);
 
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'welcome' | 'signin'>('signin');
@@ -402,10 +532,12 @@ function MainApp() {
     setAuthModalVisible(false);
   }, []);
 
-  const handleOpenFoodVision = useCallback(() => {
-    if (draft) minimize();
-    openModal({ type: 'foodVision' });
-  }, [draft, minimize, openModal]);
+  const handleOpenProfile = useCallback(() => handleTabChange('profile'), [handleTabChange]);
+  const handleOpenToday = useCallback(() => handleTabChange('today'), [handleTabChange]);
+  const handleOpenGoals = useCallback(() => {
+    setOpenGoalsInProfile(true);
+    handleTabChange('profile');
+  }, [handleTabChange]);
 
   const handleCloseAuthModal = useCallback(() => setAuthModalVisible(false), []);
   const handleOnboardingStart = useCallback(() => setIsOnboardingActive(true), []);
@@ -413,19 +545,17 @@ function MainApp() {
 
   const isDataReady = !isAuthLoading;
 
-  // The tabs mount only after the brand reveal (600 ms) so their first render does not stutter it;
-  // the loading screen shows for at least 950 ms before it dissolves.
   const [isContentMounted, setIsContentMounted] = useState(false);
   const [minDisplayElapsed, setMinDisplayElapsed] = useState(false);
 
   useEffect(() => {
     const mountTimer = setTimeout(() => {
       setIsContentMounted(true);
-    }, 600);
+    }, LOADER_REVEAL_MS);
 
     const displayTimer = setTimeout(() => {
       setMinDisplayElapsed(true);
-    }, 950);
+    }, LOADER_MIN_DISPLAY_MS);
 
     return () => {
       clearTimeout(mountTimer);
@@ -442,23 +572,21 @@ function MainApp() {
     isAuthenticated &&
     !authModalVisible &&
     !isOnboardingActive;
-  useEffect(() => {
-    if (!canRouteLaunch) return;
-    NotificationService.getLaunchResponse().then(r => {
-      if (r && r.notification.request.identifier !== lastRoutedIdRef.current) routeNotification(r);
-    });
-  }, [canRouteLaunch, routeNotification]);
 
   const loaderOpacity = useSharedValue(1);
   const [isOverlayMounted, setIsOverlayMounted] = useState(true);
 
   useEffect(() => {
     if (isAppReady && isOverlayMounted) {
-      loaderOpacity.value = withTiming(0, { duration: 300 }, finished => {
-        if (finished) {
-          runOnJS(setIsOverlayMounted)(false);
+      loaderOpacity.value = withTiming(
+        0,
+        { duration: MotionDurations.sheet, easing: MotionCurves.easeOut },
+        finished => {
+          if (finished) {
+            runOnJS(setIsOverlayMounted)(false);
+          }
         }
-      });
+      );
     }
   }, [isAppReady, isOverlayMounted, loaderOpacity]);
 
@@ -493,32 +621,21 @@ function MainApp() {
                 initialScrollOffset={scrollOffsetsRef.current.today}
                 onScrollPositionChange={saveTodayScrollOffset}
                 onSignInPress={handleOpenSignIn}
-                onOpenProfile={() => handleTabChange('profile')}
+                onOpenProfile={handleOpenProfile}
               />
             )}
 
-            {activeTab === 'ria' && (
-              <RiaChatModal
-                onComposerFocusChange={setIsComposerFocused}
-                onSheetOpenChange={setIsRiaSheetOpen}
-              />
-            )}
+            {activeTab === 'ria' && <RiaChatModal onSheetOpenChange={setIsRiaSheetOpen} />}
 
             {activeTab === 'analytics' && (
-              <CoachLauncherProvider onOpenCoach={() => handleTabChange('ria')}>
-                <AnalyticsScreen
-                  scrollRef={analyticsScrollRef}
-                  initialScrollOffset={scrollOffsetsRef.current.analytics}
-                  onScrollPositionChange={saveAnalyticsScrollOffset}
-                  onOpenCoach={() => handleTabChange('ria')}
-                  onLogFirstEntry={() => handleTabChange('today')}
-                  onOpenToday={() => handleTabChange('today')}
-                  onOpenGoals={() => {
-                    setOpenGoalsInProfile(true);
-                    handleTabChange('profile');
-                  }}
-                />
-              </CoachLauncherProvider>
+              <AnalyticsScreen
+                scrollRef={analyticsScrollRef}
+                initialScrollOffset={scrollOffsetsRef.current.analytics}
+                onScrollPositionChange={saveAnalyticsScrollOffset}
+                onLogFirstEntry={handleOpenToday}
+                onOpenToday={handleOpenToday}
+                onOpenGoals={handleOpenGoals}
+              />
             )}
 
             {activeTab === 'profile' && (
@@ -536,30 +653,16 @@ function MainApp() {
             <OverlayHost screenWidth={screenWidth} />
           </View>
 
-          <ActiveWorkoutPill
-            hidden={
-              activeModal?.type === 'foodVision' ||
-              activeModal?.type === 'barcodeScanner' ||
-              activeModal?.type === 'foodDetail'
-            }
-          />
+          <WorkoutPillGate />
 
-          {/* Bottom Navigation: hidden while typing to Ria so the composer sits on the keyboard */}
-          {activeModal?.type === 'foodDetail' ||
-          (activeTab === 'ria' && (isKeyboardVisible || isComposerFocused)) ? null : (
-            <View>
-              <BottomNavBar
-                activeTab={activeTab}
-                onTabChange={handleTabChange}
-                onOpenFoodVision={handleOpenFoodVision}
-              />
-              {/* Nomzo's history and confirm sheets dim the tab bar too and swallow its taps */}
-              {activeTab === 'ria' && isRiaSheetOpen ? (
-                <View style={styles.tabBarScrim} accessible={false} />
-              ) : null}
-            </View>
-          )}
+          {/* Bottom navigation: stays mounted; food detail covers it, and it follows the keyboard on the Nomzo tab */}
+          <TabBarHost
+            activeTab={activeTab}
+            isRiaSheetOpen={isRiaSheetOpen}
+            onTabChange={handleTabChange}
+          />
         </SafeAreaView>
+        <FoodDetailLayer screenWidth={screenWidth} />
         <FirstMealWalkthrough activeTab={activeTab} onOpenRia={() => handleTabChange('ria')} />
         <LiveSessionLayer />
         <StartConflictHost />
@@ -569,6 +672,8 @@ function MainApp() {
 
   return (
     <View style={styles.rootContainer}>
+      <NotificationSyncer />
+      <NotificationRouter canRouteLaunch={canRouteLaunch} onShowToday={handleShowToday} />
       {isContentMounted && renderContent()}
       {isOverlayMounted && (
         <AppLoadingScreen fadeAnim={loaderOpacity} pointerEvents={isAppReady ? 'none' : 'auto'} />
@@ -615,6 +720,9 @@ const styles = StyleSheet.create({
   tabBarScrim: {
     ...StyleSheet.absoluteFill,
     backgroundColor: Colors.overlayScrim,
+  },
+  tabBarShell: {
+    overflow: 'hidden',
   },
   rootContainer: {
     flex: 1,

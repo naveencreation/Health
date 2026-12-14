@@ -11,6 +11,7 @@ import { Fonts } from '@/theme/typography';
 import type { HabitFilter } from '@/services/insights/habitConsistency';
 import { haptics } from '@/utils/haptics';
 import { ControlRadii } from '@/theme/controls';
+import { SegmentThumb } from '@/components/motion';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -61,6 +62,16 @@ export const HabitFilterTabs: React.FC<{
   onChange: (f: HabitFilter) => void;
 }> = ({ value, onChange }) => (
   <View style={styles.tabs} accessibilityRole="tablist" accessibilityLabel="Habit filter">
+    <SegmentThumb
+      index={Math.max(
+        0,
+        FILTERS.findIndex(f => f.id === value)
+      )}
+      count={FILTERS.length}
+      inset={4}
+      gap={4}
+      style={styles.tabThumb}
+    />
     {FILTERS.map(f => {
       const selected = f.id === value;
       return (
@@ -76,7 +87,7 @@ export const HabitFilterTabs: React.FC<{
             onChange(f.id);
           }}
           hitSlop={CHIP_HIT}
-          style={[styles.tab, selected && styles.tabSelected]}
+          style={styles.tab}
         >
           <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{f.label}</Text>
         </Pressable>
@@ -130,6 +141,7 @@ const styles = StyleSheet.create({
     borderRadius: ControlRadii.segmentedTrack,
     borderCurve: 'continuous',
     marginVertical: 13,
+    position: 'relative',
     elevation: 0,
   },
   tab: {
@@ -141,7 +153,7 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     elevation: 0,
   },
-  tabSelected: { backgroundColor: P.card },
+  tabThumb: { backgroundColor: P.card, borderRadius: 8, borderCurve: 'continuous' },
   tabText: { fontFamily: Fonts.urbanist.regular, fontSize: 11, color: P.foot },
   tabTextSelected: { fontFamily: Fonts.urbanist.bold, color: P.tabActiveText },
   legend: {

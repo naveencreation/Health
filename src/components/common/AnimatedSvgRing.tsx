@@ -1,17 +1,10 @@
 import React, { useEffect } from 'react';
-import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 import Svg, { Circle } from 'react-native-svg';
-import Animated, {
-  useSharedValue,
-  useAnimatedProps,
-  withTiming,
-  Easing,
-} from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedProps, withTiming } from 'react-native-reanimated';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-
-/** Module-level so the default is referentially stable across renders (effect dep). */
-const DEFAULT_EASING = Easing.out(Easing.cubic);
 
 interface AnimatedSvgRingProps {
   size: number;
@@ -20,7 +13,7 @@ interface AnimatedSvgRingProps {
   strokeColor: string;
   backgroundColor?: string;
   duration?: number;
-  /** Easing curve; defaults to cubic ease-out. */
+  /** Defaults to MotionDurations.fill; easing defaults to MotionCurves.decelerate. */
   easing?: (t: number) => number;
 }
 
@@ -30,8 +23,8 @@ export const AnimatedSvgRing: React.FC<AnimatedSvgRingProps> = ({
   progress,
   strokeColor,
   backgroundColor = 'rgba(15, 23, 42, 0.08)',
-  duration = 450,
-  easing = DEFAULT_EASING,
+  duration = MotionDurations.fill,
+  easing = MotionCurves.decelerate,
 }) => {
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -39,7 +32,7 @@ export const AnimatedSvgRing: React.FC<AnimatedSvgRingProps> = ({
   const targetOffset = circumference * (1 - clampedProgress);
 
   const animatedOffset = useSharedValue(targetOffset);
-  const isReducedMotion = useMotionPreference();
+  const isReducedMotion = useReducedMotionPref();
 
   useEffect(() => {
     if (isReducedMotion) {

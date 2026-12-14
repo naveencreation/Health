@@ -5,14 +5,14 @@ import {
   Text,
   Modal,
   Pressable,
-  FlatList,
   Platform,
   GestureResponderEvent,
-  LayoutAnimation,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
+import { Layout } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { DailyLog, StepLogEntry } from '@/types';
@@ -45,11 +45,15 @@ const NO_LOGS: Record<string, DailyLog> = {};
 
 const keyExtractor = (d: StepDayGroup) => d.dateStr;
 
-const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> = ({
+const StepHistoryModalContent: React.FC<
+  Omit<StepHistoryModalProps, 'visible'> & { isClosing: boolean; onClosed: () => void }
+> = ({
   dateStr: propDateStr,
   dailyLogs = NO_LOGS,
   onClose,
   onDeleteEntry,
+  isClosing,
+  onClosed,
 }) => {
   const insets = useSafeAreaInsets();
   const reducedMotion = useMotionPreference();
@@ -82,28 +86,27 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
     positionY: 200,
   });
 
-  const toggleDateExpanded = useCallback(
-    (date: string) => {
-      if (!reducedMotion) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setExpandedDates(prev => ({
-        ...prev,
-        [date]: !prev[date],
-      }));
-    },
-    [reducedMotion]
-  );
-
-  const handleOpenPopover = useCallback((entry: StepLogEntry, date: string, event: GestureResponderEvent) => {
-    const pageY = event.nativeEvent.pageY || 200;
-    const pageX = event.nativeEvent.pageX || 300;
-    setPopoverState({
-      visible: true,
-      entry,
-      dateStr: date,
-      positionY: pageY,
-      positionX: pageX,
-    });
+  const toggleDateExpanded = useCallback((date: string) => {
+    setExpandedDates(prev => ({
+      ...prev,
+      [date]: !prev[date],
+    }));
   }, []);
+
+  const handleOpenPopover = useCallback(
+    (entry: StepLogEntry, date: string, event: GestureResponderEvent) => {
+      const pageY = event.nativeEvent.pageY || 200;
+      const pageX = event.nativeEvent.pageX || 300;
+      setPopoverState({
+        visible: true,
+        entry,
+        dateStr: date,
+        positionY: pageY,
+        positionX: pageX,
+      });
+    },
+    []
+  );
 
   const handleClosePopover = useCallback(() => {
     setPopoverState(prev => ({ ...prev, visible: false }));
@@ -147,108 +150,117 @@ const StepHistoryModalContent: React.FC<Omit<StepHistoryModalProps, 'visible'>> 
   );
 
   return (
-    <Modal
-      visible={true}
-      animationType={reducedMotion ? 'none' : 'slide'}
-      presentationStyle="fullScreen"
-      onRequestClose={onClose}
-      statusBarTranslucent={true}
-    >
-      <View style={[styles.screenContainer, { paddingTop: Math.max(insets.top, 14) }]}>
-        <View style={styles.mobileContainer}>
-          <View style={styles.topHeader}>
-            <View style={styles.headerSideWrapper}>
-              <Pressable
-                style={({ pressed }) => [styles.iconBtn, pressed && styles.btnPressed]}
-                onPress={onClose}
-                hitSlop={HIT_SLOP_10}
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-              >
-                <Ionicons name="chevron-back" size={20} color={Colors.iconNavy} />
-              </Pressable>
-            </View>
+    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      {/* Slides in sideways like the water and weight history, and slides out before it unmounts */}
+      <SlideInSubScreen
+        screenWidth={Math.min(screenWidth, 480)}
+        isClosing={isClosing}
+        onClosed={onClosed}
+        zIndex={1}
+      >
+        <View style={[styles.screenContainer, { paddingTop: Math.max(insets.top, 14) }]}>
+          <View style={styles.mobileContainer}>
+            <View style={styles.topHeader}>
+              <View style={styles.headerSideWrapper}>
+                <Pressable
+                  style={({ pressed }) => [styles.iconBtn, pressed && styles.btnPressed]}
+                  onPress={onClose}
+                  hitSlop={HIT_SLOP_10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back"
+                >
+                  <Ionicons name="chevron-back" size={20} color={Colors.iconNavy} />
+                </Pressable>
+              </View>
 
-            <View style={styles.headerTitleContainer}>
-              <Text style={styles.screenTitle} numberOfLines={1}>
-                Step history
-              </Text>
-            </View>
-
-            <View style={[styles.headerSideWrapper, styles.headerRightWrapper]}>
-              <Pressable
-                style={({ pressed }) => [styles.iconBtn, pressed && styles.btnPressed]}
-                onPress={handleOpenReport}
-                hitSlop={HIT_SLOP_10}
-                accessibilityRole="button"
-                accessibilityLabel="View Step Report"
-              >
-                <Ionicons name="stats-chart-outline" size={20} color={Colors.iconNavy} />
-              </Pressable>
-            </View>
-          </View>
-
-          <FlatList
-            style={styles.scrollArea}
-            contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 36 }]}
-            showsVerticalScrollIndicator={false}
-            data={activeDays}
-            keyExtractor={keyExtractor}
-            renderItem={renderDay}
-            extraData={expandedDates}
-            initialNumToRender={4}
-            maxToRenderPerBatch={4}
-            windowSize={7}
-            removeClippedSubviews={Platform.OS === 'android'}
-            ListEmptyComponent={
-              <View style={styles.emptyContainer}>
-                <EmptyShoesOutlineSvg size={90} color={Colors.textLight} />
-                <Text style={styles.emptyTitle}>No step records recorded</Text>
-                <Text style={styles.emptySub}>
-                  Walking sessions logged through Health Connect or manually will appear here.
+              <View style={styles.headerTitleContainer}>
+                <Text style={styles.screenTitle} numberOfLines={1}>
+                  Step history
                 </Text>
               </View>
-            }
-          />
 
-          <EntryActionPopover
-            look={ENTRY_POPOVER_LOOKS.step}
-            visible={popoverState.visible && !!popoverState.entry}
-            positionY={popoverState.positionY}
-            positionX={popoverState.positionX}
-            deleteDisabledNote={
-              popoverState.entry && !isDeletableStepEntry(popoverState.entry)
-                ? 'Synced from Health Connect'
-                : undefined
-            }
-            onDelete={() => {
-              if (popoverState.entry) handleDeleteEntry(popoverState.entry);
-            }}
-            onClose={handleClosePopover}
-          />
+              <View style={[styles.headerSideWrapper, styles.headerRightWrapper]}>
+                <Pressable
+                  style={({ pressed }) => [styles.iconBtn, pressed && styles.btnPressed]}
+                  onPress={handleOpenReport}
+                  hitSlop={HIT_SLOP_10}
+                  accessibilityRole="button"
+                  accessibilityLabel="View Step Report"
+                >
+                  <Ionicons name="stats-chart-outline" size={20} color={Colors.iconNavy} />
+                </Pressable>
+              </View>
+            </View>
 
-          {isReportVisible && (
-            <SlideInSubScreen
-              isClosing={isClosingReport}
-              onClosed={() => {
-                setIsReportVisible(false);
-                setIsClosingReport(false);
+            <Animated.FlatList
+              itemLayoutAnimation={reducedMotion ? undefined : Layout.reflow()}
+              style={styles.scrollArea}
+              contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 36 }]}
+              showsVerticalScrollIndicator={false}
+              data={activeDays}
+              keyExtractor={keyExtractor}
+              renderItem={renderDay}
+              extraData={expandedDates}
+              initialNumToRender={4}
+              maxToRenderPerBatch={4}
+              windowSize={7}
+              removeClippedSubviews={Platform.OS === 'android'}
+              ListEmptyComponent={
+                <View style={styles.emptyContainer}>
+                  <EmptyShoesOutlineSvg size={90} color={Colors.textLight} />
+                  <Text style={styles.emptyTitle}>No step records recorded</Text>
+                  <Text style={styles.emptySub}>
+                    Walking sessions logged through Health Connect or manually will appear here.
+                  </Text>
+                </View>
+              }
+            />
+
+            <EntryActionPopover
+              look={ENTRY_POPOVER_LOOKS.step}
+              visible={popoverState.visible && !!popoverState.entry}
+              positionY={popoverState.positionY}
+              positionX={popoverState.positionX}
+              deleteDisabledNote={
+                popoverState.entry && !isDeletableStepEntry(popoverState.entry)
+                  ? 'Synced from Health Connect'
+                  : undefined
+              }
+              onDelete={() => {
+                if (popoverState.entry) handleDeleteEntry(popoverState.entry);
               }}
-              screenWidth={Math.min(screenWidth, 480)}
-              zIndex={300}
-            >
-              <StepReportScreen onBack={() => setIsClosingReport(true)} />
-            </SlideInSubScreen>
-          )}
+              onClose={handleClosePopover}
+            />
+
+            {isReportVisible && (
+              <SlideInSubScreen
+                isClosing={isClosingReport}
+                onClosed={() => {
+                  setIsReportVisible(false);
+                  setIsClosingReport(false);
+                }}
+                screenWidth={Math.min(screenWidth, 480)}
+                zIndex={300}
+              >
+                <StepReportScreen onBack={() => setIsClosingReport(true)} />
+              </SlideInSubScreen>
+            )}
+          </View>
         </View>
-      </View>
+      </SlideInSubScreen>
     </Modal>
   );
 };
 
 export const StepHistoryModal: React.FC<StepHistoryModalProps> = props => {
-  if (!props.visible) return null;
-  return <StepHistoryModalContent {...props} />;
+  const { visible } = props;
+  // Stays mounted through the slide-out (it used to return null at once, so the screen popped away)
+  const [mounted, setMounted] = useState(visible);
+  if (visible && !mounted) setMounted(true);
+  if (!visible && !mounted) return null;
+  return (
+    <StepHistoryModalContent {...props} isClosing={!visible} onClosed={() => setMounted(false)} />
+  );
 };
 
 const styles = StyleSheet.create({

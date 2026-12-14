@@ -140,7 +140,7 @@ describe('SetRow', () => {
       const plain = baseProps();
       const first = await render(<SetRow {...plain} />);
       expect(first.queryByTestId('set-swipe-s1')).toBeNull();
-      first.unmount();
+      await first.unmount();
 
       const props = baseProps({ onDelete: jest.fn() });
       const { getByTestId } = await render(<SetRow {...props} />);

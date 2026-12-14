@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { resolveGoals } from '@/services/domain/goals';
-import { View, Text, StyleSheet, Pressable, Modal, Switch, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Switch, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth, useGoals } from '@/context';
 import {
@@ -11,7 +11,8 @@ import {
 } from '@/services/notifications';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomSheet } from '@/components/common/BottomSheet';
+import { MotionDurations } from '@/theme/motion';
 
 export interface HydrationSettingsModalProps {
   visible: boolean;
@@ -30,7 +31,6 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
   onClose,
   onOpenGoalModal,
 }) => {
-  const insets = useSafeAreaInsets();
   const { userGoals } = useGoals();
   const { currentUser } = useAuth();
   const uid = currentUser?.id;
@@ -78,182 +78,145 @@ export const HydrationSettingsModal: React.FC<HydrationSettingsModalProps> = ({
 
   const handleAdjustGoal = () => {
     onClose();
-    // Let this sheet finish closing before the goal sheet opens (two RN Modals at once glitch)
+    // Let this sheet finish its exit before the goal sheet opens (two RN Modals at once glitch).
+    // BottomSheet has no on-closed callback, so wait out its exit (emphasized) plus a frame or two.
     setTimeout(() => {
       onOpenGoalModal?.();
-    }, 200);
+    }, MotionDurations.emphasized + 50);
   };
 
   return (
-    <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.modalOverlay}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
-
-        <View style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-          <View style={styles.headerRow}>
-            <View style={styles.headerLeft}>
-              <View style={styles.headerIconBox}>
-                <Ionicons name="water-outline" size={20} color={Colors.water} />
-              </View>
-              <Text style={styles.modalTitle}>Hydration Settings</Text>
+    <BottomSheet visible={visible} onClose={onClose} scrollable={false}>
+      <View style={styles.sheetContent}>
+        <View style={styles.headerRow}>
+          <View style={styles.headerLeft}>
+            <View style={styles.headerIconBox}>
+              <Ionicons name="water-outline" size={20} color={Colors.water} />
             </View>
-
-            <Pressable
-              style={({ pressed }) => [styles.closeBtn, pressed && styles.btnPressed]}
-              onPress={onClose}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel="Close settings"
-            >
-              <Ionicons name="close" size={20} color={Colors.textSecondary} />
-            </Pressable>
+            <Text style={styles.modalTitle}>Hydration Settings</Text>
           </View>
 
-          <ScrollView
-            style={styles.scrollArea}
-            contentContainerStyle={styles.scrollContent}
-            showsVerticalScrollIndicator={false}
+          <Pressable
+            style={({ pressed }) => [styles.closeBtn, pressed && styles.btnPressed]}
+            onPress={onClose}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel="Close settings"
           >
-            <View style={styles.settingCard}>
-              <View style={styles.cardHeaderRow}>
-                <View style={styles.cardIconBox}>
-                  <Ionicons name="flag-outline" size={18} color={Colors.water} />
-                </View>
-                <View style={styles.cardTextCol}>
-                  <Text style={styles.cardTitle}>Daily Target Goal</Text>
-                  <Text style={styles.cardValue}>
-                    {resolveGoals(userGoals).waterGoalMl} mL / day
-                  </Text>
-                </View>
-                <Pressable
-                  style={({ pressed }) => [styles.editGoalBtn, pressed && styles.btnPressed]}
-                  onPress={handleAdjustGoal}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit daily water goal"
-                >
-                  <Text style={styles.editGoalBtnText}>Change</Text>
-                  <Ionicons name="pencil-outline" size={13} color={Colors.water} />
-                </Pressable>
+            <Ionicons name="close" size={20} color={Colors.textSecondary} />
+          </Pressable>
+        </View>
+
+        <ScrollView
+          style={styles.scrollArea}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.settingCard}>
+            <View style={styles.cardHeaderRow}>
+              <View style={styles.cardIconBox}>
+                <Ionicons name="flag-outline" size={18} color={Colors.water} />
               </View>
-            </View>
-
-            <View style={styles.settingCard}>
-              <View style={styles.cardHeaderRow}>
-                <View style={[styles.cardIconBox, { backgroundColor: Colors.waterLight }]}>
-                  <Ionicons name="notifications-outline" size={18} color={Colors.water} />
-                </View>
-                <View style={styles.cardTextCol}>
-                  <Text style={styles.cardTitle}>Drink Reminders</Text>
-                  <Text style={styles.cardDesc}>Gentle alerts to stay hydrated</Text>
-                </View>
-                <Switch
-                  value={isReminderOn}
-                  accessibilityLabel="Drink reminders"
-                  onValueChange={handleToggleReminder}
-                  trackColor={{ false: Colors.borderInset, true: Colors.waterBorder }}
-                  thumbColor={isReminderOn ? Colors.water : Colors.textMuted}
-                />
+              <View style={styles.cardTextCol}>
+                <Text style={styles.cardTitle}>Daily Target Goal</Text>
+                <Text style={styles.cardValue}>{resolveGoals(userGoals).waterGoalMl} mL / day</Text>
               </View>
-
-              {reminderError ? (
-                <Text
-                  accessibilityLiveRegion="polite"
-                  style={{ color: Colors.danger, marginTop: 8 }}
-                >
-                  {reminderError}
-                </Text>
-              ) : null}
-              {isReminderOn && (
-                <View style={styles.reminderIntervalSection}>
-                  <Text style={styles.subSectionTitle}>Reminder Interval</Text>
-                  <View style={styles.intervalPillRow}>
-                    {INTERVAL_OPTIONS.map(opt => {
-                      const isSelected = reminderInterval === opt.minutes;
-                      return (
-                        <Pressable
-                          key={opt.minutes}
-                          style={[styles.intervalPill, isSelected && styles.intervalPillActive]}
-                          onPress={() => handleSelectInterval(opt.minutes)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Remind every ${opt.label}`}
-                          accessibilityState={{ selected: isSelected }}
-                        >
-                          <Text
-                            style={[
-                              styles.intervalPillText,
-                              isSelected && styles.intervalPillTextActive,
-                            ]}
-                          >
-                            Every {opt.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              )}
+              <Pressable
+                style={({ pressed }) => [styles.editGoalBtn, pressed && styles.btnPressed]}
+                onPress={handleAdjustGoal}
+                accessibilityRole="button"
+                accessibilityLabel="Edit daily water goal"
+              >
+                <Text style={styles.editGoalBtnText}>Change</Text>
+                <Ionicons name="pencil-outline" size={13} color={Colors.water} />
+              </Pressable>
             </View>
-
-            <View style={styles.infoCard}>
-              <View style={styles.infoHeaderRow}>
-                <Ionicons name="information-circle-outline" size={18} color={Colors.water} />
-                <Text style={styles.infoCardTitle}>Hydration Insights</Text>
-              </View>
-              <Text style={styles.infoCardText}>
-                Pure water counts for 100% hydration. Other drinks such as herbal tea (~95%) and
-                juices (~85%) provide hydration alongside essential electrolytes, while caffeine has
-                a slight diuretic effect.
-              </Text>
-            </View>
-          </ScrollView>
-
-          <View style={styles.footerContainer}>
-            <Pressable
-              style={({ pressed }) => [styles.doneBtn, pressed && styles.btnPressed]}
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Save hydration settings"
-            >
-              <Text style={styles.doneBtnText}>Done</Text>
-            </Pressable>
           </View>
+
+          <View style={styles.settingCard}>
+            <View style={styles.cardHeaderRow}>
+              <View style={[styles.cardIconBox, { backgroundColor: Colors.waterLight }]}>
+                <Ionicons name="notifications-outline" size={18} color={Colors.water} />
+              </View>
+              <View style={styles.cardTextCol}>
+                <Text style={styles.cardTitle}>Drink Reminders</Text>
+                <Text style={styles.cardDesc}>Gentle alerts to stay hydrated</Text>
+              </View>
+              <Switch
+                value={isReminderOn}
+                accessibilityLabel="Drink reminders"
+                onValueChange={handleToggleReminder}
+                trackColor={{ false: Colors.borderInset, true: Colors.waterBorder }}
+                thumbColor={isReminderOn ? Colors.water : Colors.textMuted}
+              />
+            </View>
+
+            {reminderError ? (
+              <Text accessibilityLiveRegion="polite" style={{ color: Colors.danger, marginTop: 8 }}>
+                {reminderError}
+              </Text>
+            ) : null}
+            {isReminderOn && (
+              <View style={styles.reminderIntervalSection}>
+                <Text style={styles.subSectionTitle}>Reminder Interval</Text>
+                <View style={styles.intervalPillRow}>
+                  {INTERVAL_OPTIONS.map(opt => {
+                    const isSelected = reminderInterval === opt.minutes;
+                    return (
+                      <Pressable
+                        key={opt.minutes}
+                        style={[styles.intervalPill, isSelected && styles.intervalPillActive]}
+                        onPress={() => handleSelectInterval(opt.minutes)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remind every ${opt.label}`}
+                        accessibilityState={{ selected: isSelected }}
+                      >
+                        <Text
+                          style={[
+                            styles.intervalPillText,
+                            isSelected && styles.intervalPillTextActive,
+                          ]}
+                        >
+                          Every {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.infoCard}>
+            <View style={styles.infoHeaderRow}>
+              <Ionicons name="information-circle-outline" size={18} color={Colors.water} />
+              <Text style={styles.infoCardTitle}>Hydration Insights</Text>
+            </View>
+            <Text style={styles.infoCardText}>
+              Pure water counts for 100% hydration. Other drinks such as herbal tea (~95%) and
+              juices (~85%) provide hydration alongside essential electrolytes, while caffeine has a
+              slight diuretic effect.
+            </Text>
+          </View>
+        </ScrollView>
+
+        <View style={styles.footerContainer}>
+          <Pressable
+            style={({ pressed }) => [styles.doneBtn, pressed && styles.btnPressed]}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Save hydration settings"
+          >
+            <Text style={styles.doneBtnText}>Done</Text>
+          </Pressable>
         </View>
       </View>
-    </Modal>
+    </BottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: Colors.overlayScrim,
-  },
-  backdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  sheetContainer: {
-    backgroundColor: Colors.card,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderCurve: 'continuous',
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
-    maxHeight: '85%',
-    paddingTop: 16,
-    paddingBottom: 24,
-    paddingHorizontal: 20,
-    shadowColor: Colors.shadowColor,
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    elevation: 20,
-  },
+  sheetContent: { flexShrink: 1, minHeight: 0 },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -291,6 +254,7 @@ const styles = StyleSheet.create({
   },
   scrollArea: {
     marginTop: 12,
+    flexShrink: 1,
   },
   scrollContent: {
     gap: 12,

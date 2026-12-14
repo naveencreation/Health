@@ -7,7 +7,7 @@ import { render } from '@testing-library/react-native';
 import { InsightCategoryDetail } from '../InsightCategoryDetail';
 import { useDailyLog, useGoals } from '@/context';
 import { usePro } from '@/features/subscription/hooks/usePro';
-import { useOptionalOverlay } from '@/navigation/OverlayContext';
+import { useOptionalOverlayActions } from '@/navigation/OverlayContext';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 40, bottom: 20, left: 0, right: 0 }),
@@ -41,7 +41,7 @@ jest.mock('@/features/training/hooks/useTraining', () => ({
 
 jest.mock('@/navigation/OverlayContext', () => ({
   ...jest.requireActual('@/navigation/OverlayContext'),
-  useOptionalOverlay: jest.fn(),
+  useOptionalOverlayActions: jest.fn(),
   useBackHandler: jest.fn(),
 }));
 
@@ -96,7 +96,7 @@ describe('InsightCategoryDetail', () => {
     (useGoals as jest.Mock).mockReturnValue({ userGoals: mockUserGoals });
     setLogs(weekLogs);
     (usePro as jest.Mock).mockReturnValue({ isPro: true, activePlanId: 'pro_annual' });
-    (useOptionalOverlay as jest.Mock).mockReturnValue(null);
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue(null);
   });
 
   it.each([

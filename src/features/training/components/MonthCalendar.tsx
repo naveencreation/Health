@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PressableScale } from '@/components/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
+import { PressedOpacity } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
 import { dateKey, MONTH_NAMES } from '@/utils/dateUtils';
@@ -122,7 +123,7 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
             );
           }
           return (
-            <PressableScale
+            <Pressable
               key={cell.key}
               onPress={() => onSelectDate(cell.key)}
               accessibilityRole="button"
@@ -131,7 +132,7 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
                   ? `${cell.count} ${cell.count === 1 ? 'workout' : 'workouts'}`
                   : 'no workouts'
               }`}
-              style={styles.cell}
+              style={({ pressed }) => [styles.cell, pressed && { opacity: PressedOpacity }]}
               testID={`calendar-day-${cell.key}`}
             >
               <View
@@ -143,7 +144,7 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
               >
                 <Text style={[styles.dayNum, trained && styles.dayNumOn]}>{cell.day}</Text>
               </View>
-            </PressableScale>
+            </Pressable>
           );
         })}
       </View>

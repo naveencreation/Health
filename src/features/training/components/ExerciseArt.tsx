@@ -4,7 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import Animated, {
   cancelAnimation,
   Easing,
-  useAnimatedProps,
+  useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withTiming,
@@ -108,8 +108,6 @@ function useDetailFrames(slug: string | null | undefined, enabled: boolean) {
   return loaded && loaded.slug === slug ? loaded.frames : null;
 }
 
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-
 interface FramesProps {
   frames: readonly string[];
   viewBox: string;
@@ -137,43 +135,42 @@ const AnimatedFrames: React.FC<FramesProps> = ({ frames, viewBox, svgSize, strok
     };
   }, [animate, frameCount, progress]);
 
-  const p0 = useAnimatedProps(() => ({
+  // One static SVG per pose, cross-faded by the opacity of its wrapper view (compositor only).
+  // Animating the path props instead redraws the whole SVG every frame on the UI thread.
+  const s0 = useAnimatedStyle(() => ({
     opacity: computeFrameOpacity(progress.value, 0, frameCount),
   }));
-  const p1 = useAnimatedProps(() => ({
+  const s1 = useAnimatedStyle(() => ({
     opacity: computeFrameOpacity(progress.value, 1, frameCount),
   }));
-  const p2 = useAnimatedProps(() => ({
+  const s2 = useAnimatedStyle(() => ({
     opacity: computeFrameOpacity(progress.value, 2, frameCount),
   }));
-  const animatedProps = [p0, p1, p2];
+  const frameStyles = [s0, s1, s2];
+
+  const pathFor = (d: string) => (
+    <Svg width={svgSize} height={svgSize} viewBox={viewBox}>
+      <Path
+        d={d}
+        fill={Colors.textSlate800}
+        fillRule="evenodd"
+        stroke={Colors.textSlate800}
+        strokeWidth={strokeWidth}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+
+  if (!animate) return pathFor(frames[0]);
 
   return (
-    <Svg width={svgSize} height={svgSize} viewBox={viewBox}>
-      {animate ? (
-        frames.map((d, i) => (
-          <AnimatedPath
-            key={i}
-            d={d}
-            animatedProps={animatedProps[i]}
-            fill={Colors.textSlate800}
-            fillRule="evenodd"
-            stroke={Colors.textSlate800}
-            strokeWidth={strokeWidth}
-            strokeLinejoin="round"
-          />
-        ))
-      ) : (
-        <Path
-          d={frames[0]}
-          fill={Colors.textSlate800}
-          fillRule="evenodd"
-          stroke={Colors.textSlate800}
-          strokeWidth={strokeWidth}
-          strokeLinejoin="round"
-        />
-      )}
-    </Svg>
+    <View style={{ width: svgSize, height: svgSize }}>
+      {frames.map((d, i) => (
+        <Animated.View key={i} style={[StyleSheet.absoluteFill, frameStyles[i]]}>
+          {pathFor(d)}
+        </Animated.View>
+      ))}
+    </View>
   );
 };
 

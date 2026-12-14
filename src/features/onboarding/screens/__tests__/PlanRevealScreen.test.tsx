@@ -89,11 +89,11 @@ describe('PlanRevealScreen', () => {
     expect(b.queryByTestId('plan-goal-pill')).toBeNull();
   });
 
-  it('shows the hero values immediately', async () => {
-    const { getByText, getByTestId } = await render(
+  it('shows the hero calories at the plan value and the rest immediately', async () => {
+    const { getByText, getByTestId, findByText } = await render(
       <PlanRevealScreen plan={mockPlan} onContinue={jest.fn()} />
     );
-    expect(getByText('1,850')).toBeTruthy();
+    expect(await findByText('1,850', {}, { timeout: 2000 })).toBeTruthy();
     expect(getByText('140 g')).toBeTruthy();
     expect(getByText('180 g')).toBeTruthy();
     expect(getByText('60 g')).toBeTruthy();

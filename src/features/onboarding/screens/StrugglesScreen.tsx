@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlHeights, ControlRadii } from '@/theme/controls';
 import { haptics } from '@/utils/haptics';
+import { useShake } from '@/components/motion';
 import { OnboardingHeader } from '../components/OnboardingHeader';
 import { RiaReplyBubble } from '../components/RiaReplyBubble';
 import { Struggle } from '../services/onboarding.types';
@@ -92,10 +94,15 @@ export const StrugglesScreen: React.FC<StrugglesScreenProps> = ({
   // Only a bubble restored from a saved draft appears without its fade; any later pick animates
   const [restoredBubble, setRestoredBubble] = useState(initialStruggles.length > 0);
   const full = selected.length >= MAX_STRUGGLE_PICKS;
+  const { style: counterShake, shake } = useShake();
 
   const handleToggle = (id: Struggle) => {
     const next = toggleStruggleSelection(selected, id);
-    if (next === selected) return;
+    if (next === selected) {
+      // A locked chip at the pick limit nudges the counter instead of doing nothing
+      if (full && !selected.includes(id)) shake();
+      return;
+    }
     haptics.selection();
     setRestoredBubble(false);
     setSelected(next);
@@ -134,7 +141,7 @@ export const StrugglesScreen: React.FC<StrugglesScreenProps> = ({
           </Text>
           <Text style={styles.subtitle}>Pick up to 3. Nomzo will help with these first.</Text>
 
-          <View style={styles.counterRow}>
+          <Animated.View style={[styles.counterRow, counterShake]}>
             <View style={styles.segments}>
               {[0, 1, 2].map(i => (
                 <View
@@ -150,7 +157,7 @@ export const StrugglesScreen: React.FC<StrugglesScreenProps> = ({
             >
               {selected.length} of 3 picked
             </Text>
-          </View>
+          </Animated.View>
 
           <View style={styles.chips}>
             {STRUGGLE_OPTIONS.map(option => {
@@ -160,7 +167,6 @@ export const StrugglesScreen: React.FC<StrugglesScreenProps> = ({
                 <Pressable
                   key={option.id}
                   onPress={() => handleToggle(option.id)}
-                  disabled={locked}
                   style={({ pressed }) => [
                     styles.chip,
                     isSelected && styles.chipSelected,

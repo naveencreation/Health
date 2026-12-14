@@ -112,11 +112,11 @@ describe('ExerciseArt', () => {
     expect(view.getAllByTestId('svg-path')).toHaveLength(1);
   });
 
-  it('renders every kept frame as a Path in one SVG when animated, and one when reduced motion', async () => {
+  it('renders every kept frame as its own static SVG when animated, and one when reduced motion', async () => {
     const view = await render(<ExerciseArt slug="bicep-curl" size={128} animated />);
     const expected = EXERCISE_ART_FRAMES['bicep-curl'].length;
     await waitFor(() => expect(view.getAllByTestId('svg-path')).toHaveLength(expected));
-    expect(view.getAllByTestId('svg-root')).toHaveLength(1);
+    expect(view.getAllByTestId('svg-root')).toHaveLength(expected);
 
     mockReducedMotion = true;
     const reduced = await render(<ExerciseArt slug="bicep-curl" size={128} animated />);

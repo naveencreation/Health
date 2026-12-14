@@ -1,11 +1,11 @@
 import React from 'react';
-import { StyleSheet, View, Text, Pressable } from 'react-native';
+import { StyleSheet, View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { usePro } from '../hooks/usePro';
 import { formatExpiry, SUBSCRIPTION_PACKAGES } from '@/services/payments/paymentService';
-import { haptics } from '@/utils/haptics';
+import { PressableScale } from '@/components/motion';
 
 // Longest trial on offer, so the promo never advertises a trial no plan has
 const TRIAL_DAYS = Math.max(0, ...SUBSCRIPTION_PACKAGES.map(p => p.trialDays ?? 0));
@@ -21,13 +21,11 @@ export const ProMembershipCard: React.FC<ProMembershipCardProps> = ({
 }) => {
   const { isPro, isEarlyAccess, activePlanId, expiresAt } = usePro();
 
-  const handleUpgrade = async () => {
-    await haptics.impactMedium();
+  const handleUpgrade = () => {
     onUpgradePress();
   };
 
-  const handleManage = async () => {
-    await haptics.selection();
+  const handleManage = () => {
     if (onManagePress) {
       onManagePress();
     } else {
@@ -66,18 +64,18 @@ export const ProMembershipCard: React.FC<ProMembershipCardProps> = ({
         <View style={styles.dividerPro} />
 
         <View style={styles.bottomRow}>
-          <Text style={styles.expiryText}>
-            {formatExpiry(expiresAt)}
-          </Text>
-          <Pressable
-            style={({ pressed }) => [styles.manageBtn, pressed && styles.btnPressed]}
+          <Text style={styles.expiryText}>{formatExpiry(expiresAt)}</Text>
+          <PressableScale
+            size="small"
+            haptic="selection"
+            style={styles.manageBtn}
             onPress={handleManage}
             accessibilityRole="button"
             accessibilityLabel="Manage Pro Subscription"
           >
             <Text style={styles.manageBtnText}>Manage</Text>
             <Ionicons name="chevron-forward" size={14} color={Colors.textPrimary} />
-          </Pressable>
+          </PressableScale>
         </View>
       </View>
     );
@@ -104,15 +102,17 @@ export const ProMembershipCard: React.FC<ProMembershipCardProps> = ({
         </View>
       </View>
 
-      <Pressable
-        style={({ pressed }) => [styles.upgradeBtn, pressed && styles.btnPressed]}
+      <PressableScale
+        size="large"
+        haptic="medium"
+        style={styles.upgradeBtn}
         onPress={handleUpgrade}
         accessibilityRole="button"
         accessibilityLabel="Upgrade to Nomzo Pro"
       >
         <Text style={styles.upgradeBtnText}>Upgrade to Pro</Text>
         <Ionicons name="arrow-forward" size={16} color={Colors.textInverse} />
-      </Pressable>
+      </PressableScale>
     </View>
   );
 };
@@ -257,10 +257,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13,
     color: Colors.textPrimary,
-  },
-  btnPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.98 }],
   },
 });
 

@@ -7,8 +7,7 @@ import { render, fireEvent, act } from '@testing-library/react-native';
 import { MovementDetail } from '../MovementDetail';
 import { useDailyLog, useGoals } from '@/context';
 import { usePro } from '@/features/subscription/hooks/usePro';
-import { useOptionalOverlay } from '@/navigation/OverlayContext';
-import { CoachLauncherProvider } from '@/navigation/CoachLauncherContext';
+import { useOptionalOverlayActions } from '@/navigation/OverlayContext';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 40, bottom: 20, left: 0, right: 0 }),
@@ -29,7 +28,7 @@ jest.mock('@/context', () => ({ useDailyLog: jest.fn(), useGoals: jest.fn() }));
 jest.mock('@/features/subscription/hooks/usePro', () => ({ usePro: jest.fn() }));
 jest.mock('@/navigation/OverlayContext', () => ({
   ...jest.requireActual('@/navigation/OverlayContext'),
-  useOptionalOverlay: jest.fn(),
+  useOptionalOverlayActions: jest.fn(),
 }));
 
 const TODAY = '2026-11-18'; // Wednesday; the week is Mon 16 - Sun 22
@@ -73,7 +72,7 @@ describe('MovementDetail', () => {
     (useGoals as jest.Mock).mockReturnValue({ userGoals: mockUserGoals });
     setLogs(weekLogs);
     (usePro as jest.Mock).mockReturnValue({ isPro: true, activePlanId: 'pro_annual' });
-    (useOptionalOverlay as jest.Mock).mockReturnValue(null);
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue(null);
   });
 
   it('prints the header and the hero', async () => {
@@ -117,8 +116,6 @@ describe('MovementDetail', () => {
     expect(screen.getByText('Days with step records')).toBeTruthy();
     expect(screen.getByText('Compared with last week')).toBeTruthy();
     expect(screen.getByText('No comparison data available')).toBeTruthy();
-    expect(screen.getByText('Your movement reflection')).toBeTruthy();
-    expect(screen.getByText('Keep moving at your own pace.')).toBeTruthy();
   });
 
   it('is steps only: no workouts', async () => {
@@ -169,30 +166,15 @@ describe('MovementDetail', () => {
     expect(screen.getByText('Months with step records')).toBeTruthy();
   });
 
-  it('opens the coach through the callback prop or the app launcher, and hides the button without', async () => {
-    const onOpenCoach = jest.fn();
-    const withProp = await renderPage({ onOpenCoach });
-    await fireEvent.press(withProp.getByLabelText('Reflect with Nomzo'));
-    expect(onOpenCoach).toHaveBeenCalledTimes(1);
-    await withProp.unmount();
-
-    const launch = jest.fn();
-    const withLauncher = await render(
-      <CoachLauncherProvider onOpenCoach={launch}>
-        <MovementDetail initialPeriodOffset={0} onClose={jest.fn()} />
-      </CoachLauncherProvider>
-    );
-    await fireEvent.press(withLauncher.getByLabelText('Reflect with Nomzo'));
-    expect(launch).toHaveBeenCalledTimes(1);
-    await withLauncher.unmount();
-
-    const bare = await renderPage();
-    expect(bare.queryByLabelText('Reflect with Nomzo')).toBeNull();
+  it('has no Nomzo card', async () => {
+    const screen = await renderPage();
+    expect(screen.queryByText('A moment with Nomzo')).toBeNull();
+    expect(screen.queryByLabelText('Reflect with Nomzo')).toBeNull();
   });
 
   it('shows a calm empty page with an Add steps action on the current week only', async () => {
     const openModal = jest.fn();
-    (useOptionalOverlay as jest.Mock).mockReturnValue({ openModal });
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue({ openModal });
     setLogs({});
     const current = await renderPage();
     expect(current.getByText('Ready when you are.')).toBeTruthy();

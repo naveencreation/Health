@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { TodayBodyPalette } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { TrainingHeroArt } from '@/components/dashboard/TrainingHeroArt';
-import { useOverlay } from '@/navigation/OverlayContext';
+import { useOverlayActions } from '@/navigation/OverlayContext';
 import { toDateString } from '@/utils/dateUtils';
 import {
   StartWorkoutSheet,
@@ -36,7 +36,7 @@ export const TrainingTodayCard: React.FC<TrainingTodayCardProps> = ({
   flush = false,
   testID = 'training-today-card',
 }) => {
-  const { openModal } = useOverlay();
+  const { openModal } = useOverlayActions();
   const { sessions, programs, activeProgram, routines, settings } = useTraining();
   const { draft, expand } = useTrainingSession();
 
@@ -140,6 +140,14 @@ export const TrainingTodayCard: React.FC<TrainingTodayCardProps> = ({
             <View style={styles.eyebrowRow}>
               <Ionicons name="barbell-outline" size={15} color={TodayBodyPalette.heroEyebrow} />
               <Text style={styles.eyebrow}>GYM & TRAINING</Text>
+              <Ionicons
+                name="chevron-forward"
+                size={15}
+                color={TodayBodyPalette.heroEyebrow}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+                testID="today-training-open-chevron"
+              />
             </View>
             <Text
               style={styles.title}

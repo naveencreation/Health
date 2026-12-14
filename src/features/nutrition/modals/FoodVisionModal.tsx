@@ -1,15 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  Modal,
-  Pressable,
-  ScrollView,
-  Alert,
-  Switch,
-  Platform,
-} from 'react-native';
+import { StyleSheet, View, Text, Modal, ScrollView, Alert, Switch, Platform } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -24,7 +14,9 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { MotionCurves } from '@/theme/motion';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { fireHaptic } from '@/components/motion/haptic';
 import { MealType, FoodItem } from '@/types';
 import { useFoodData, useDailyLog, useAuth } from '@/context';
 import { AIService, FoodVisionResult, AIError, AIErrorMapper } from '@/services/ai';
@@ -48,7 +40,7 @@ import {
   portionNutrition,
 } from '../services';
 import { allowanceKcal } from '@/services/domain/nutritionMath';
-import { DEFAULT_MEAL, mealForHour, mealLabel, mealTarget } from '@/services/domain/meals';
+import { mealForHour, mealLabel, mealTarget } from '@/services/domain/meals';
 import { capitalize } from '@/utils/format';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
 import {
@@ -94,7 +86,11 @@ const ScanningPhoto: React.FC<{ uri: string; scanning: boolean; dimmed?: boolean
     if (!scanning) return;
     progress.value = reducedMotion
       ? 0.5
-      : withRepeat(withTiming(1, { duration: 1800, easing: MotionCurves.easeInOut }), -1, true);
+      : withRepeat(
+          withTiming(1, { duration: MotionDurations.scan, easing: MotionCurves.easeInOut }),
+          -1,
+          true
+        );
     return () => {
       cancelAnimation(progress);
     };
@@ -106,10 +102,38 @@ const ScanningPhoto: React.FC<{ uri: string; scanning: boolean; dimmed?: boolean
 
   return (
     <View style={styles.photoFrame} onLayout={e => setHeight(e.nativeEvent.layout.height)}>
-      <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" testID="analysis-photo" />
+      <Image
+        source={{ uri }}
+        style={StyleSheet.absoluteFill}
+        contentFit="contain"
+        testID="analysis-photo"
+      />
       {dimmed ? <View style={styles.photoDim} /> : null}
       {scanning ? <Animated.View style={[styles.scanLine, lineStyle]} /> : null}
     </View>
+  );
+};
+
+/** "Added" check: scales in (0.6 to 1) and fires one success haptic when the screen appears. */
+const AddedCheck: React.FC = () => {
+  const reducedMotion = useMotionPreference();
+  const scale = useSharedValue(reducedMotion ? 1 : 0.6);
+  useEffect(() => {
+    fireHaptic('success');
+    if (!reducedMotion) {
+      scale.value = withTiming(1, {
+        duration: MotionDurations.ring,
+        easing: MotionCurves.decelerate,
+      });
+    }
+    // Once per mount: the check only exists while the "Added" screen is up
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <Animated.View style={[styles.checkCircle, style]} testID="food-vision-added-check">
+      <Ionicons name="checkmark" size={34} color={Colors.onPrimary} />
+    </Animated.View>
   );
 };
 
@@ -136,7 +160,9 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
   const [analysisResult, setAnalysisResult] = useState<FoodVisionResult | null>(null);
   const [analysisError, setAnalysisError] = useState<AIError | null>(null);
 
-  const [mealSlot, setMealSlot] = useState<MealType>(initialMealType || DEFAULT_MEAL);
+  const [mealSlot, setMealSlot] = useState<MealType>(
+    () => initialMealType || mealForHour(new Date().getHours())
+  );
   const [portionMultiplier, setPortionMultiplier] = useState(1);
   const [saveToCustom, setSaveToCustom] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -259,12 +285,31 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
     }
   }, [processImage]);
 
+  // A fresh opening starts clean. Worked out while rendering (not in an effect after paint), so the
+  // first frame never shows the last "Added" screen, and its check never fires a second haptic.
+  const [prevVisible, setPrevVisible] = useState(visible);
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (visible) {
+      setSelectedImageUri(null);
+      setSelectedAsset(null);
+      setIsAnalyzing(false);
+      setAnalysisResult(null);
+      setAnalysisError(null);
+      setPortionMultiplier(1);
+      setSaveToCustom(true);
+      setIsSaving(false);
+      setIsLoggedSuccess(false);
+      setMealSlot(initialMealType || mealForHour(new Date().getHours()));
+    }
+  }
+
   useEffect(() => {
     if (!visible) return;
-    resetFlow();
-    setMealSlot(initialMealType || mealForHour(new Date().getHours()));
+    // Drops any reply still in flight from the last session
+    requestIdRef.current += 1;
     AIService.isKeyConfigured().then(setHasKey);
-  }, [visible, initialMealType, resetFlow]);
+  }, [visible]);
 
   const handleConfirmAndLog = async () => {
     if (!analysisResult || isSaving) return;
@@ -400,12 +445,9 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
           <MealSwitcher value={mealSlot} onChange={setMealSlot} showIcons={false} />
         </View>
         <View style={styles.pickRow}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.pickCard,
-              styles.pickCardPrimary,
-              pressed && ui.pressed,
-            ]}
+          <PressableScale
+            size="large"
+            style={[styles.pickCard, styles.pickCardPrimary]}
             onPress={handleLaunchCamera}
             accessibilityRole="button"
             accessibilityLabel="Take a photo with camera"
@@ -413,9 +455,10 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
             <Ionicons name="camera" size={26} color={Colors.onPrimary} />
             <Text style={[styles.pickTitle, styles.onPrimary]}>Take photo</Text>
             <Text style={[styles.pickSub, styles.onPrimarySoft]}>Use the camera</Text>
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.pickCard, pressed && ui.pressed]}
+          </PressableScale>
+          <PressableScale
+            size="large"
+            style={styles.pickCard}
             onPress={handleLaunchGallery}
             accessibilityRole="button"
             accessibilityLabel="Choose photo already taken from library"
@@ -423,7 +466,7 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
             <Ionicons name="images-outline" size={26} color={Colors.textPrimary} />
             <Text style={styles.pickTitle}>From gallery</Text>
             <Text style={styles.pickSub}>A photo you took</Text>
-          </Pressable>
+          </PressableScale>
         </View>
 
         {analysisError ? (
@@ -592,9 +635,7 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
       <>
         <ScrollView style={styles.flex1} contentContainerStyle={[styles.body, styles.loggedBody]}>
           <View style={styles.centerBlock} accessibilityLiveRegion="polite">
-            <View style={styles.checkCircle}>
-              <Ionicons name="checkmark" size={34} color={Colors.onPrimary} />
-            </View>
+            <AddedCheck />
             <Text style={styles.stateTitle} accessibilityRole="header">
               Added to {mealTitle}
             </Text>
@@ -627,6 +668,8 @@ const FoodVisionModalComponent: React.FC<FoodVisionModalProps> = ({
   };
 
   const renderStep = () => {
+    // Until the key check lands, a neutral view: no picker flash before the no-key screen
+    if (hasKey === null) return <View style={styles.flex1} />;
     if (hasKey === false) return renderNoKey();
     if (isLoggedSuccess && analysisResult) return renderLogged(analysisResult);
     if (!selectedImageUri) return renderPicker();

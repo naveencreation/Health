@@ -19,7 +19,7 @@ export interface HeadlineRevealProps {
 }
 
 const LINE_MS = MotionDurations.reveal;
-const STAGGER_MS = 60;
+const STAGGER_MS = MotionDurations.staggerLine;
 const RISE = 8;
 
 const Line = React.memo(function Line({
@@ -47,7 +47,9 @@ const Line = React.memo(function Line({
   }));
   return (
     <Animated.View style={style}>
-      <Text accessibilityRole="header" style={[styles.line, textStyle]}>{text}</Text>
+      <Text accessibilityRole="header" style={[styles.line, textStyle]}>
+        {text}
+      </Text>
     </Animated.View>
   );
 });

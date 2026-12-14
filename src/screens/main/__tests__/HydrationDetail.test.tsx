@@ -7,8 +7,7 @@ import { render, fireEvent, act } from '@testing-library/react-native';
 import { HydrationDetail } from '../HydrationDetail';
 import { useDailyLog, useGoals } from '@/context';
 import { usePro } from '@/features/subscription/hooks/usePro';
-import { useOptionalOverlay } from '@/navigation/OverlayContext';
-import { CoachLauncherProvider } from '@/navigation/CoachLauncherContext';
+import { useOptionalOverlayActions } from '@/navigation/OverlayContext';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 40, bottom: 20, left: 0, right: 0 }),
@@ -29,7 +28,7 @@ jest.mock('@/context', () => ({ useDailyLog: jest.fn(), useGoals: jest.fn() }));
 jest.mock('@/features/subscription/hooks/usePro', () => ({ usePro: jest.fn() }));
 jest.mock('@/navigation/OverlayContext', () => ({
   ...jest.requireActual('@/navigation/OverlayContext'),
-  useOptionalOverlay: jest.fn(),
+  useOptionalOverlayActions: jest.fn(),
 }));
 
 const TODAY = '2026-11-18'; // Wednesday; the week is Mon 16 - Sun 22
@@ -83,7 +82,7 @@ describe('HydrationDetail', () => {
     (useGoals as jest.Mock).mockReturnValue({ userGoals: mockUserGoals });
     setLogs(weekLogs);
     (usePro as jest.Mock).mockReturnValue({ isPro: true, activePlanId: 'pro_annual' });
-    (useOptionalOverlay as jest.Mock).mockReturnValue(null);
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue(null);
   });
 
   it('prints the header, the hero and its wording', async () => {
@@ -189,35 +188,15 @@ describe('HydrationDetail', () => {
     expect(screen.getByText('This month')).toBeTruthy();
   });
 
-  it('opens the coach through the callback prop', async () => {
-    const onOpenCoach = jest.fn();
-    const screen = await renderPage({ onOpenCoach });
-    expect(screen.getByText('Your hydration reflection')).toBeTruthy();
-    expect(screen.getByText('Build a habit, one sip at a time.')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Reflect with Nomzo'));
-    expect(onOpenCoach).toHaveBeenCalledTimes(1);
-  });
-
-  it('opens the coach through the app launcher', async () => {
-    const launch = jest.fn();
-    const screen = await render(
-      <CoachLauncherProvider onOpenCoach={launch}>
-        <HydrationDetail initialPeriodOffset={0} onClose={jest.fn()} />
-      </CoachLauncherProvider>
-    );
-    await fireEvent.press(screen.getByLabelText('Reflect with Nomzo'));
-    expect(launch).toHaveBeenCalledTimes(1);
-  });
-
-  it('hides the coach button when nothing can open the coach', async () => {
+  it('has no Nomzo card', async () => {
     const screen = await renderPage();
-    expect(screen.getByText('A moment with Nomzo')).toBeTruthy();
+    expect(screen.queryByText('A moment with Nomzo')).toBeNull();
     expect(screen.queryByLabelText('Reflect with Nomzo')).toBeNull();
   });
 
   it('shows a calm empty page with a log action on the current week', async () => {
     const openModal = jest.fn();
-    (useOptionalOverlay as jest.Mock).mockReturnValue({ openModal });
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue({ openModal });
     setLogs({});
     const screen = await renderPage();
     expect(screen.getByText('Nothing recorded yet.')).toBeTruthy();
@@ -227,7 +206,7 @@ describe('HydrationDetail', () => {
   });
 
   it('offers no log action on an empty past week', async () => {
-    (useOptionalOverlay as jest.Mock).mockReturnValue({ openModal: jest.fn() });
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue({ openModal: jest.fn() });
     setLogs({});
     const screen = await renderPage({ initialPeriodOffset: -1 });
     expect(screen.queryByLabelText('Log water')).toBeNull();

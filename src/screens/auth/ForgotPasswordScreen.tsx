@@ -6,21 +6,28 @@ import {
   TextInput,
   Pressable,
   ScrollView,
-  KeyboardAvoidingView,
+  KeyboardAvoidingView as NativeKeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { KeyboardAvoidingView as ControlledKeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { useAuth } from '@/context';
 import { BouncingDotsLoader } from '@/components/common/BouncingDotsLoader';
+import { fireHaptic } from '@/components/motion';
 import { OnboardingHeader } from '@/features/onboarding/components/OnboardingHeader';
 import {
   AuthErrorBanner,
   EMAIL_INPUT_PROPS,
   authCatchMessage,
 } from '@/features/onboarding/components/AuthUI';
+
+// Keyboard-controller moves the content with the keyboard on Android (RN's height mode resizes
+// after the keyboard has finished); RN's padding mode elsewhere
+const KeyboardAvoidingView =
+  Platform.OS === 'android' ? ControlledKeyboardAvoidingView : NativeKeyboardAvoidingView;
 
 interface ForgotPasswordScreenProps {
   onBack: () => void;
@@ -56,6 +63,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
       const res = await sendPasswordReset(trimmedEmail);
       if (res.success) {
         setIsSent(true);
+        fireHaptic('success');
       } else {
         setErrorMessage(res.error || authCatchMessage(undefined, 'reset'));
       }
@@ -77,7 +85,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
 
         <KeyboardAvoidingView
           style={styles.flexOne}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
         >
           <ScrollView

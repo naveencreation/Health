@@ -1,7 +1,15 @@
-import React from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, Modal, Pressable } from 'react-native';
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
+import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 import { ProfileButton, dialogCard, sheetStyles } from '@/components/profile/ProfileUI';
 
 export interface ConfirmationModalProps {
@@ -21,29 +29,79 @@ export interface ConfirmationModalProps {
   children?: React.ReactNode;
 }
 
-export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
-  visible,
-  title,
-  message,
-  confirmText = 'Confirm',
-  cancelText = 'Cancel',
-  confirmStyle = 'primary',
-  iconName = 'help-circle-outline',
-  iconColor,
-  iconBgColor,
-  isLoading = false,
-  onConfirm,
-  onCancel,
-  children,
-}) => {
+export const ConfirmationModal: React.FC<ConfirmationModalProps> = props => {
+  const { visible } = props;
+  const reduced = useReducedMotionPref();
+  // The dialog keeps the props it last had while open until its exit finishes
+  const lastPropsRef = useRef(props);
+  useLayoutEffect(() => {
+    if (visible) lastPropsRef.current = props;
+  });
+  const shown = visible ? props : lastPropsRef.current;
+
+  const [mounted, setMounted] = useState(visible);
+  // Adjusted while rendering so the open's first frame already has the Modal mounted
+  if (visible && !mounted) setMounted(true);
+  const progress = useSharedValue(0);
+  const visibleRef = useRef(visible);
+  useEffect(() => {
+    visibleRef.current = visible;
+  }, [visible]);
+  const finishExit = useCallback(() => {
+    if (!visibleRef.current) setMounted(false);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (visible) {
+      progress.value = withTiming(1, {
+        duration: MotionDurations.emphasized,
+        easing: MotionCurves.decelerate,
+      });
+      return;
+    }
+    progress.value = withTiming(
+      0,
+      { duration: MotionDurations.micro, easing: MotionCurves.easeIn },
+      finished => {
+        if (finished) runOnJS(finishExit)();
+      }
+    );
+  }, [visible, progress, finishExit]);
+
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const cardStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ scale: reduced ? 1 : 0.98 + 0.02 * progress.value }],
+  }));
+
+  if (!mounted) return null;
+
+  const {
+    title,
+    message,
+    confirmText = 'Confirm',
+    cancelText = 'Cancel',
+    confirmStyle = 'primary',
+    iconName = 'help-circle-outline',
+    iconColor,
+    iconBgColor,
+    isLoading = false,
+    onConfirm,
+    onCancel,
+    children,
+  } = shown;
   const isDestructive = confirmStyle === 'destructive';
   const dismiss = () => {
-    if (!isLoading) onCancel();
+    if (visible && !isLoading) onCancel();
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={dismiss}>
-      <View style={sheetStyles.centeredScrim}>
+    <Modal visible transparent animationType="none" onRequestClose={dismiss}>
+      <View
+        style={[sheetStyles.centeredScrim, styles.transparent]}
+        pointerEvents={visible ? 'auto' : 'none'}
+      >
+        <Animated.View style={[styles.scrim, scrimStyle]} pointerEvents="none" />
         <Pressable
           style={sheetStyles.backdrop}
           onPress={dismiss}
@@ -51,11 +109,14 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           accessibilityLabel="Dismiss confirmation"
         />
 
-        <View style={[dialogCard, styles.card]} accessibilityViewIsModal>
+        <Animated.View style={[dialogCard, styles.card, cardStyle]} accessibilityViewIsModal>
           <View
             style={[
               styles.iconCircle,
-              { backgroundColor: iconBgColor || (isDestructive ? Colors.errorLight : Colors.primaryLight) },
+              {
+                backgroundColor:
+                  iconBgColor || (isDestructive ? Colors.errorLight : Colors.primaryLight),
+              },
             ]}
           >
             <Ionicons
@@ -80,13 +141,15 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             />
             <ProfileButton label={cancelText} onPress={onCancel} disabled={isLoading} />
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
+  transparent: { backgroundColor: 'transparent' },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: Colors.overlayScrim },
   card: { alignItems: 'center' },
   iconCircle: {
     width: 56,

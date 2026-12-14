@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useDailyLog, useGoals } from '@/context';
 import { useProGate } from '@/features/subscription';
-import { haptics } from '@/utils/haptics';
+import { fireHaptic } from '@/components/motion';
 import {
   buildPeriodRange,
   type PeriodRange,
@@ -44,7 +44,9 @@ export function useDetailPeriod(
   const { userGoals } = useGoals();
   const gate = useProGate();
   const [timeframe, setTimeframe] = useState<ReportTimeframe>(initialTimeframe);
-  const [periodOffset, setPeriodOffset] = useState(() => Math.min(0, Math.trunc(initialOffset) || 0));
+  const [periodOffset, setPeriodOffset] = useState(() =>
+    Math.min(0, Math.trunc(initialOffset) || 0)
+  );
   const [selected, setSelected] = useState<number | null>(null);
 
   const range = useMemo(
@@ -61,7 +63,7 @@ export function useDetailPeriod(
     async (tf: ReportTimeframe) => {
       if (!(await guardTimeframe(tf))) return;
       if (tf === timeframe) return;
-      await haptics.selection();
+      fireHaptic('selection');
       setTimeframe(tf);
       setPeriodOffset(0);
       setSelected(null);
@@ -73,7 +75,7 @@ export function useDetailPeriod(
     (delta: number) => {
       const target = Math.min(0, periodOffset + delta);
       if (target === periodOffset) return;
-      haptics.selection();
+      fireHaptic('selection');
       setPeriodOffset(target);
       setSelected(null);
     },
@@ -81,7 +83,7 @@ export function useDetailPeriod(
   );
   const goToCurrent = useCallback(() => {
     if (periodOffset === 0) return;
-    haptics.selection();
+    fireHaptic('selection');
     setPeriodOffset(0);
     setSelected(null);
   }, [periodOffset]);

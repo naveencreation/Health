@@ -1,5 +1,6 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
+import { emulateTimingCallbacks } from '@/components/motion/testing/timingTestUtils';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { RoutineEditorScreen } from '../RoutineEditorScreen';
 
@@ -113,8 +114,19 @@ describe('RoutineEditorScreen', () => {
     expect(getByText('Discard changes?')).toBeTruthy();
     expect(onBack).toHaveBeenCalledTimes(1);
 
-    await fireEvent.press(getByText('Keep editing'));
-    expect(queryByText('Discard changes?')).toBeNull();
+    // The dialog unmounts when its exit animation finishes
+    jest.useFakeTimers();
+    const restoreTiming = emulateTimingCallbacks();
+    try {
+      await fireEvent.press(getByText('Keep editing'));
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      expect(queryByText('Discard changes?')).toBeNull();
+    } finally {
+      restoreTiming();
+      jest.useRealTimers();
+    }
 
     await fireEvent.press(getByLabelText('Back'));
     await fireEvent.press(getByText('Discard'));

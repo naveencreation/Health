@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { sumMeals } from '@/services/domain/nutritionMath';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -11,13 +11,17 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
-import { MotionDurations, MotionCurves } from '@/theme/motion';
+import { MotionDurations, MotionCurves, Enter, Exit, Layout } from '@/theme/motion';
 import { LoggedMealItem, MealType } from '@/types';
 import { fmtInt } from '@/utils/format';
 import { useNutrition } from '../hooks/useNutrition';
-import { AnimatedProgressBar } from '@/components/common/AnimatedProgressBar';
+import { NumberRoll } from '@/components/motion/NumberRoll';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { ProgressFill } from '@/components/motion/ProgressRing';
+import { fireHaptic } from '@/components/motion/haptic';
+import { useShake } from '@/components/motion/useShake';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
-import { useMotionPreference } from '@/hooks/useMotionPreference';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 import { formatLoggedServing } from '../services/portion';
 
 interface MealCardProps {
@@ -27,6 +31,8 @@ interface MealCardProps {
   imageSource?: any;
   iconFallback: string;
   items: LoggedMealItem[];
+  /** Selected day; the open/closed state goes back to open when it changes. */
+  date?: string;
   onAddPress: (mealType: MealType) => void;
   onOpenFood?: (itemId: string) => void;
 }
@@ -35,6 +41,60 @@ const HIT_SLOP_8 = { top: 8, bottom: 8, left: 8, right: 8 };
 // 36 px visual circle + 4 px each side = 44 px target
 const HIT_SLOP_4 = { top: 4, bottom: 4, left: 4, right: 4 };
 
+/** Servings ladder: 0.5 is the floor, 0.5 -> 1 -> 2 up, down by 1 back to 0.5. */
+const nextQuantity = (q: number) => (q === 0.5 ? 1 : Math.round((q + 1) * 10) / 10);
+const prevQuantity = (q: number) => (q > 1 ? Math.round((q - 1) * 10) / 10 : 0.5);
+
+interface QuantityStepperProps {
+  name: string;
+  quantity: number;
+  onChange: (next: number) => void;
+}
+
+/** Servings -/+ inside the food row: press scale, rolling value, light haptic, shake at the floor. */
+const QuantityStepper: React.FC<QuantityStepperProps> = ({ name, quantity, onChange }) => {
+  const { style: shakeStyle, shake } = useShake();
+  const atFloor = quantity <= 0.5;
+  return (
+    <Animated.View style={[styles.stepperCapsule, shakeStyle]}>
+      <View style={styles.stepperPill} pointerEvents="none" />
+      {/* 0.5 is the floor; removing an item is only done through the X */}
+      <PressableScale
+        size="small"
+        style={[styles.stepperBtn, atFloor ? styles.stepperBtnDisabled : null]}
+        onPress={() => {
+          if (atFloor) {
+            shake();
+            return;
+          }
+          fireHaptic('light');
+          onChange(prevQuantity(quantity));
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`Decrease ${name} quantity`}
+        accessibilityState={{ disabled: atFloor }}
+      >
+        <Ionicons name="remove" size={18} color={Colors.textSlate600} />
+      </PressableScale>
+
+      <NumberRoll value={quantity} style={styles.stepperQty} />
+
+      <PressableScale
+        size="small"
+        style={styles.stepperBtn}
+        onPress={() => {
+          fireHaptic('light');
+          onChange(nextQuantity(quantity));
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`Increase ${name} quantity`}
+      >
+        <Ionicons name="add" size={18} color={Colors.textSlate600} />
+      </PressableScale>
+    </Animated.View>
+  );
+};
+
 const MealCardComponent: React.FC<MealCardProps> = ({
   mealType,
   title,
@@ -42,6 +102,7 @@ const MealCardComponent: React.FC<MealCardProps> = ({
   imageSource,
   iconFallback,
   items,
+  date,
   onAddPress,
   onOpenFood,
 }) => {
@@ -49,9 +110,19 @@ const MealCardComponent: React.FC<MealCardProps> = ({
   const [pendingDelete, setPendingDelete] = useState<LoggedMealItem | null>(null);
   const [isExpanded, setIsExpanded] = useState(true);
   const [imgError, setImgError] = useState(false);
-  const [contentHeight, setContentHeight] = useState<number>(0);
+  // The item list is not animated on the first render (tab return, first paint)
+  const [ready, setReady] = useState(false);
+  const [prevDate, setPrevDate] = useState(date);
   const expandAnim = useSharedValue(1);
-  const reducedMotion = useMotionPreference();
+  const reducedMotion = useReducedMotionPref();
+
+  useEffect(() => setReady(true), []);
+
+  // A different day starts open again (the card is no longer remounted per day)
+  if (prevDate !== date) {
+    setPrevDate(date);
+    if (!isExpanded) setIsExpanded(true);
+  }
 
   const resolvedImageSource = imageSource ?? null;
 
@@ -70,9 +141,10 @@ const MealCardComponent: React.FC<MealCardProps> = ({
   }, [isExpanded, reducedMotion, expandAnim]);
 
   useEffect(() => {
+    if (items.length > 0) return;
     expandAnim.value = 1;
     setIsExpanded(true);
-    if (items.length === 0) setContentHeight(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items.length === 0]);
 
   const chevronAnimatedStyle = useAnimatedStyle(() => {
@@ -81,21 +153,6 @@ const MealCardComponent: React.FC<MealCardProps> = ({
       transform: [{ rotate: `${rotation}deg` }],
     };
   });
-
-  const collapseContainerStyle = useAnimatedStyle(() => ({
-    overflow: 'hidden',
-    height: interpolate(expandAnim.value, [0, 1], [0, contentHeight]),
-    opacity: interpolate(expandAnim.value, [0, 0.2, 1], [0, 0.5, 1]),
-  }));
-
-  const contentInnerStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(expandAnim.value, [0, 0.35, 1], [0, 0.6, 1]),
-    transform: [
-      {
-        translateY: interpolate(expandAnim.value, [0, 1], [-8, 0]),
-      },
-    ],
-  }));
 
   const mealTotals = sumMeals(items, 1);
   const totalMealCals = mealTotals.calories;
@@ -108,9 +165,13 @@ const MealCardComponent: React.FC<MealCardProps> = ({
   const isOverBudget = totalMealCals > targetCals;
 
   return (
-    <View style={[styles.card, hasItems ? styles.cardActive : null]}>
+    <Animated.View
+      style={[styles.card, hasItems ? styles.cardActive : null]}
+      layout={reducedMotion ? undefined : Layout.reflow()}
+    >
       <View style={styles.headerRow}>
-        <Pressable
+        <PressableScale
+          size="large"
           style={styles.headerLeft}
           onPress={() => {
             if (hasItems) {
@@ -154,19 +215,24 @@ const MealCardComponent: React.FC<MealCardProps> = ({
                 : `Target: ${fmtInt(targetCals)} kcal • Tap to log`}
             </Text>
 
-            <AnimatedProgressBar
+            <ProgressFill
               progress={mealProgress}
-              fillColor={isOverBudget ? Colors.warning : Colors.primary}
+              color={isOverBudget ? Colors.warning : Colors.primary}
               height={4}
               trackColor={Colors.primaryLight}
-              style={{ marginTop: 4 }}
+              pulse={false}
+              style={styles.mealProgress}
             />
             {isOverBudget ? (
-              <View style={styles.overChip}>
+              <Animated.View
+                style={styles.overChip}
+                entering={reducedMotion ? undefined : Enter.fade()}
+                exiting={reducedMotion ? undefined : Exit.fade()}
+              >
                 <Text style={styles.overChipText}>
                   +{fmtInt(totalMealCals - targetCals)} kcal over
                 </Text>
-              </View>
+              </Animated.View>
             ) : null}
           </View>
 
@@ -176,144 +242,97 @@ const MealCardComponent: React.FC<MealCardProps> = ({
               <Text style={styles.calorieUnit}>kcal</Text>
             </View>
           ) : null}
-        </Pressable>
+        </PressableScale>
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.addButtonCircle,
-            pressed ? styles.pressedAddButton : null,
-          ]}
+        <PressableScale
+          size="small"
+          haptic="selection"
+          style={styles.addButtonCircle}
           onPress={() => onAddPress(mealType)}
           hitSlop={HIT_SLOP_8}
           accessibilityRole="button"
           accessibilityLabel={`Add food to ${title}`}
         >
           <Ionicons name="add" size={20} color={Colors.primaryDark} />
-        </Pressable>
+        </PressableScale>
       </View>
 
-      {hasItems ? (
+      {hasItems && isExpanded ? (
+        // Collapsing fades the list out and the cards below glide up (card `layout`), so no
+        // height is measured or animated per frame and the first frame has the right height
         <Animated.View
-          style={[styles.itemsContainer, collapseContainerStyle]}
-          pointerEvents={isExpanded ? 'auto' : 'none'}
-          accessibilityElementsHidden={!isExpanded}
-          importantForAccessibility={isExpanded ? 'auto' : 'no-hide-descendants'}
-          aria-hidden={!isExpanded}
+          style={styles.itemsInner}
+          entering={ready && !reducedMotion ? Enter.fade(MotionDurations.emphasized) : undefined}
+          exiting={reducedMotion ? undefined : Exit.fade(MotionDurations.emphasized)}
         >
-          <Animated.View
-            style={[styles.itemsInner, contentInnerStyle]}
-            onLayout={e => {
-              const h = e.nativeEvent.layout.height;
-              if (h > 0 && Math.abs(h - contentHeight) > 1) {
-                setContentHeight(h);
-              }
-            }}
-          >
-            {items.map((item, index) => {
-              const isLast = index === items.length - 1;
-              return (
-                <View key={item.id} style={[styles.foodRow, !isLast ? styles.foodRowBorder : null]}>
-                  <Pressable style={styles.foodTopLine} onPress={() => onOpenFood?.(item.id)} disabled={!onOpenFood} accessibilityRole="button" accessibilityLabel={`View ${item.name} details`}>
-                    <Text style={styles.foodName} numberOfLines={2}>
-                      {item.name}
-                    </Text>
-                    <Text style={styles.foodCalories}>
-                      {fmtInt(item.calories)} <Text style={styles.foodCaloriesUnit}>kcal</Text>
-                    </Text>
-                  </Pressable>
+          {items.map((item, index) => {
+            const isLast = index === items.length - 1;
+            return (
+              <View key={item.id} style={[styles.foodRow, !isLast ? styles.foodRowBorder : null]}>
+                <PressableScale
+                  size="large"
+                  style={styles.foodTopLine}
+                  onPress={() => onOpenFood?.(item.id)}
+                  disabled={!onOpenFood}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View ${item.name} details`}
+                >
+                  <Text style={styles.foodName} numberOfLines={2}>
+                    {item.name}
+                  </Text>
+                  <Text style={styles.foodCalories}>
+                    {fmtInt(item.calories)} <Text style={styles.foodCaloriesUnit}>kcal</Text>
+                  </Text>
+                </PressableScale>
 
-                  <View style={styles.foodBottomLine}>
-                    <Text style={styles.foodServing} numberOfLines={1}>
-                      {formatLoggedServing(item.quantity, item.servingUnit)}
-                    </Text>
+                <View style={styles.foodBottomLine}>
+                  <Text style={styles.foodServing} numberOfLines={1}>
+                    {formatLoggedServing(item.quantity, item.servingUnit)}
+                  </Text>
 
-                    <View style={styles.foodActions}>
-                      <View style={styles.stepperCapsule}>
-                        <View style={styles.stepperPill} pointerEvents="none" />
-                        {/* 0.5 is the floor; removing an item is only done through the X */}
-                        <Pressable
-                          style={({ pressed }) => [
-                            styles.stepperBtn,
-                            item.quantity <= 0.5 ? styles.stepperBtnDisabled : null,
-                            pressed ? styles.pressedSubtle : null,
-                          ]}
-                          disabled={item.quantity <= 0.5}
-                          onPress={() => {
-                            updateMealQuantity(
-                              item.id,
-                              item.quantity > 1 ? Math.round((item.quantity - 1) * 10) / 10 : 0.5
-                            );
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Decrease ${item.name} quantity`}
-                          accessibilityState={{ disabled: item.quantity <= 0.5 }}
-                        >
-                          <Ionicons name="remove" size={18} color={Colors.textSlate600} />
-                        </Pressable>
+                  <View style={styles.foodActions}>
+                    <QuantityStepper
+                      name={item.name}
+                      quantity={item.quantity}
+                      onChange={next => updateMealQuantity(item.id, next)}
+                    />
 
-                        <Text style={styles.stepperQty}>{item.quantity}</Text>
-
-                        <Pressable
-                          style={({ pressed }) => [
-                            styles.stepperBtn,
-                            pressed ? styles.pressedSubtle : null,
-                          ]}
-                          onPress={() => {
-                            if (item.quantity === 0.5) {
-                              updateMealQuantity(item.id, 1);
-                            } else {
-                              updateMealQuantity(
-                                item.id,
-                                Math.round((item.quantity + 1) * 10) / 10
-                              );
-                            }
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Increase ${item.name} quantity`}
-                        >
-                          <Ionicons name="add" size={18} color={Colors.textSlate600} />
-                        </Pressable>
-                      </View>
-
-                      <Pressable
-                        style={({ pressed }) => [
-                          styles.deleteBtn,
-                          pressed ? styles.pressedSubtle : null,
-                        ]}
-                        hitSlop={HIT_SLOP_4}
-                        onPress={() => setPendingDelete(item)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Remove ${item.name}`}
-                      >
-                        <Ionicons name="close" size={16} color={Colors.textMuted} />
-                      </Pressable>
-                    </View>
+                    <PressableScale
+                      size="small"
+                      style={styles.deleteBtn}
+                      hitSlop={HIT_SLOP_4}
+                      onPress={() => setPendingDelete(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${item.name}`}
+                    >
+                      <Ionicons name="close" size={16} color={Colors.textMuted} />
+                    </PressableScale>
                   </View>
                 </View>
-              );
-            })}
-
-            <View style={styles.macroSummaryBar}>
-              <View style={styles.macroSummaryPill}>
-                <View style={[styles.macroDot, styles.macroDotCarbs]} />
-                <Text style={styles.macroSummaryText}>{totalCarbs}g Carbs</Text>
               </View>
+            );
+          })}
 
-              <Text style={styles.macroSummaryDivider}>•</Text>
-
-              <View style={styles.macroSummaryPill}>
-                <View style={[styles.macroDot, styles.macroDotProtein]} />
-                <Text style={styles.macroSummaryText}>{totalProtein}g Protein</Text>
-              </View>
-
-              <Text style={styles.macroSummaryDivider}>•</Text>
-
-              <View style={styles.macroSummaryPill}>
-                <View style={[styles.macroDot, styles.macroDotFat]} />
-                <Text style={styles.macroSummaryText}>{totalFat}g Fat</Text>
-              </View>
+          <View style={styles.macroSummaryBar}>
+            <View style={styles.macroSummaryPill}>
+              <View style={[styles.macroDot, styles.macroDotCarbs]} />
+              <Text style={styles.macroSummaryText}>{totalCarbs}g Carbs</Text>
             </View>
-          </Animated.View>
+
+            <Text style={styles.macroSummaryDivider}>•</Text>
+
+            <View style={styles.macroSummaryPill}>
+              <View style={[styles.macroDot, styles.macroDotProtein]} />
+              <Text style={styles.macroSummaryText}>{totalProtein}g Protein</Text>
+            </View>
+
+            <Text style={styles.macroSummaryDivider}>•</Text>
+
+            <View style={styles.macroSummaryPill}>
+              <View style={[styles.macroDot, styles.macroDotFat]} />
+              <Text style={styles.macroSummaryText}>{totalFat}g Fat</Text>
+            </View>
+          </View>
         </Animated.View>
       ) : null}
 
@@ -335,7 +354,7 @@ const MealCardComponent: React.FC<MealCardProps> = ({
         }}
         onCancel={() => setPendingDelete(null)}
       />
-    </View>
+    </Animated.View>
   );
 };
 
@@ -439,13 +458,8 @@ const styles = StyleSheet.create({
   progressBarFillOver: {
     backgroundColor: Colors.primaryDark,
   },
-  pressedSubtle: {
-    opacity: 0.88,
-    transform: [{ scale: 0.985 }],
-  },
-  pressedAddButton: {
-    opacity: 0.88,
-    transform: [{ scale: 0.985 }],
+  mealProgress: {
+    marginTop: 4,
   },
   headerRight: {
     flexDirection: 'row',
@@ -497,15 +511,7 @@ const styles = StyleSheet.create({
   stepperBtnDisabled: {
     opacity: 0.35,
   },
-  itemsContainer: {
-    position: 'relative',
-  },
-  // Measure at natural height, independently of the animated clipping container.
   itemsInner: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
     paddingTop: 16,
     paddingBottom: 4,
   },

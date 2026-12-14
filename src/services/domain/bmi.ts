@@ -114,3 +114,25 @@ export function computeBmi(
 export function getBmiCategory(bmi: number): BmiCategory {
   return BMI_CATEGORIES.find(c => bmi < c.maxBMI) ?? BMI_CATEGORIES[BMI_CATEGORIES.length - 1];
 }
+
+/** Text ink the BMI tag shade is mixed toward (the app's darkest text colour). */
+const TAG_INK = '#0F172A';
+
+const mixHex = (hex: string, target: string, weight: number): string => {
+  const ch = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2]
+    .map(i =>
+      Math.round(ch(hex, i) * (1 - weight) + ch(target, i) * weight)
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')}`;
+};
+
+/**
+ * Tag colours for a BMI category colour: a pale tint of it behind a deep shade of it, so the
+ * category name stays at 5.8:1 or more even for the yellow "Overweight".
+ */
+export function bmiTagColors(color: string): { bg: string; text: string } {
+  return { bg: mixHex(color, '#FFFFFF', 0.86), text: mixHex(color, TAG_INK, 0.55) };
+}

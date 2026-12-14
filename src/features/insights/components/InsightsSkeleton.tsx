@@ -51,7 +51,7 @@ const usePulseValue = (): SharedValue<number> => {
       return;
     }
     opacity.value = withRepeat(
-      withTiming(PULSE_LOW, { duration: MotionDurations.count, easing: MotionCurves.easeInOut }),
+      withTiming(PULSE_LOW, { duration: MotionDurations.pulse, easing: MotionCurves.easeInOut }),
       -1,
       true
     );
@@ -235,29 +235,6 @@ const ConsistencySkeleton: React.FC = () => (
   </View>
 );
 
-const CoachSkeleton: React.FC = () => (
-  <View style={styles.coach}>
-    <View style={styles.coachRow}>
-      <View style={styles.avatar}>
-        <Ionicons name="sparkles-outline" size={19} color={P.riaText} />
-      </View>
-      <View style={styles.coachTitles}>
-        <Text style={styles.coachTitle}>A moment with Nomzo</Text>
-        <Text style={styles.coachSub}>Your personal wellness coach</Text>
-      </View>
-    </View>
-    <Stack style={styles.coachBlocks}>
-      <Sk w="91%" h={20} tone="ria" />
-      <Sk w="66%" h={20} tone="ria" />
-      <Sk w="94%" h={10} tone="ria" />
-      <Sk w="71%" h={10} tone="ria" />
-    </Stack>
-    <View style={styles.coachAction}>
-      <Sk w="50%" h={11} tone="ria" />
-    </View>
-  </View>
-);
-
 const SECTIONS: Record<
   ReportTimeframe,
   {
@@ -295,8 +272,6 @@ export interface InsightsSkeletonProps {
   eyebrow: string;
   /** The Training card exists only when the training module is available */
   showTraining: boolean;
-  /** The coach card exists only when the screen can open the coach */
-  showCoach: boolean;
 }
 
 /** What Insights shows while its data is not ready: real titles and icons over placeholder bars. */
@@ -304,7 +279,6 @@ export const InsightsSkeleton: React.FC<InsightsSkeletonProps> = ({
   timeframe,
   eyebrow,
   showTraining,
-  showCoach,
 }) => {
   const pulse = usePulseValue();
   const copy = SECTIONS[timeframe];
@@ -354,8 +328,6 @@ export const InsightsSkeleton: React.FC<InsightsSkeletonProps> = ({
 
         <SectionTitle title="Your journey" subtitle={copy.journey} />
         <BodySkeleton />
-
-        {showCoach ? <CoachSkeleton /> : null}
       </View>
     </PulseContext.Provider>
   );
@@ -453,36 +425,4 @@ const styles = StyleSheet.create({
   plot: { marginTop: 14, justifyContent: 'center', overflow: 'hidden' },
   plotSvg: { width: '100%', height: 55 },
   plotLabels: { marginTop: 12 },
-  coach: {
-    marginTop: 16,
-    padding: 18,
-    backgroundColor: P.ria,
-    borderRadius: ControlRadii.card,
-    borderCurve: 'continuous',
-    elevation: 0,
-  },
-  coachRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  avatar: {
-    width: 43,
-    height: 43,
-    borderRadius: 22,
-    backgroundColor: P.riaAvatar,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 0,
-  },
-  coachTitles: { flexShrink: 1 },
-  coachTitle: { fontFamily: Fonts.urbanist.semiBold, fontSize: 14, color: P.riaText },
-  coachSub: { fontFamily: Fonts.urbanist.regular, fontSize: 11, color: P.riaSubtle, marginTop: 3 },
-  coachBlocks: { marginTop: 17 },
-  coachAction: {
-    marginTop: 15,
-    height: 42,
-    paddingHorizontal: 12,
-    backgroundColor: P.riaAction,
-    borderRadius: ControlRadii.button,
-    borderCurve: 'continuous',
-    justifyContent: 'center',
-    elevation: 0,
-  },
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   InsightsPalette as P,
@@ -8,6 +8,7 @@ import {
 } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { ControlRadii } from '@/theme/controls';
+import { PressableScale } from '@/components/motion';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -44,7 +45,8 @@ export const OverviewCard: React.FC<OverviewCardProps> = ({
   style,
   children,
 }) => (
-  <Pressable
+  <PressableScale
+    size="large"
     onPress={onPress}
     accessibilityRole="button"
     accessibilityLabel={label}
@@ -57,7 +59,7 @@ export const OverviewCard: React.FC<OverviewCardProps> = ({
     ]}
   >
     {children}
-  </Pressable>
+  </PressableScale>
 );
 
 interface CardHeadProps {

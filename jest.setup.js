@@ -9,6 +9,7 @@ jest.mock('react-native-reanimated', () => {
       View: ReactNative.View,
       Text: ReactNative.Text,
       ScrollView: ReactNative.ScrollView,
+      FlatList: ReactNative.FlatList,
       createAnimatedComponent: component => component,
     },
     // Stable across renders (like the real hook) so effects that list a shared value as a

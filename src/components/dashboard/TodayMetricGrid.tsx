@@ -1,5 +1,6 @@
-import React, { useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, InsightsCategoryColors } from '@/theme/colors';
 import { Fonts, ArchitecturalSurfaces } from '@/theme/typography';
@@ -8,11 +9,14 @@ import { useHydration } from '@/features/hydration/hooks/useHydration';
 import { useWeight } from '@/features/weight/hooks/useWeight';
 import { useMovement } from '@/features/movement/hooks/useMovement';
 import { useUndoToast } from '@/hooks/useUndoToast';
-import { haptics } from '@/utils/haptics';
 import { isFutureDate, toDateString } from '@/utils/dateUtils';
 import { fmtSignedDelta } from '@/utils/format';
 import { kgToDisplay } from '@/utils/units';
-import { AnimatedProgressBar } from '../common/AnimatedProgressBar';
+import { Enter, Exit, MotionCurves, MotionDurations } from '@/theme/motion';
+import { NumberRoll } from '@/components/motion/NumberRoll';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { ProgressFill } from '@/components/motion/ProgressRing';
+import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 import { SneakerIcon, DropIcon, ScaleIcon } from './MetricIcons';
 import { buildHourlySteps } from './hourlySteps';
 import {
@@ -23,6 +27,7 @@ import {
   WaterGlass,
   WeightTrend,
 } from './TodayBodyTiles';
+import { bmiTagColors } from '@/services/domain/bmi';
 
 interface TodayMetricGridProps {
   trainingCard?: React.ReactNode;
@@ -35,9 +40,34 @@ interface TodayMetricGridProps {
 
 const ICON = 18;
 const QUICK_ADD_ML = 250;
+/** Undo ignores taps this soon after it appears (a double tap on +). */
+const UNDO_GUARD_MS = 300;
 const MOVEMENT = InsightsCategoryColors.movement;
 const WATER = InsightsCategoryColors.hydration;
 const BODY = InsightsCategoryColors.body;
+
+const formatMl = (n: number) => n.toLocaleString();
+const formatPercent = (n: number) => `${n}%`;
+
+/** "+250" that rises 12 px and fades over one standard step; it plays once per mount. */
+const AddedChip: React.FC<{ amount: number }> = ({ amount }) => {
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withTiming(1, {
+      duration: MotionDurations.standard,
+      easing: MotionCurves.decelerate,
+    });
+  }, [progress]);
+  const style = useAnimatedStyle(() => ({
+    opacity: 1 - progress.value,
+    transform: [{ translateY: -12 * progress.value }],
+  }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.addedChip, style]} testID="today-water-chip">
+      <Text style={styles.addedChipText}>{`+${amount}`}</Text>
+    </Animated.View>
+  );
+};
 
 export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
   trainingCard,
@@ -64,9 +94,14 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
   const { steps, stepGoal, actualStepPercent } = useMovement();
   const { dailyLogs, currentLog, selectedDate, todayStr } = useDailyLog();
   const undo = useUndoToast<{ amount: number }>();
+  const reducedMotion = useReducedMotionPref();
+  // Counts quick-adds so the "+250" chip remounts (and replays) on each one
+  const [chipKey, setChipKey] = useState(0);
+  const undoShownAt = useRef(0);
 
   // bmi is null until a height is on file
   const hasHeight = bmi !== null && bmiCategory !== null;
+  const bmiTag = bmiTagColors(bmiCategory?.color ?? Colors.textSecondary);
   const unitWord = unit === 'kg' ? 'kilograms' : 'pounds';
   const goalText = `Goal ${displayTargetWeight} ${unit}`;
   const deltaText = hasDelta
@@ -86,12 +121,15 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
   const quickAdd = useCallback(() => {
     if (isFuture) return;
     addWater(QUICK_ADD_ML);
+    undoShownAt.current = Date.now();
     undo.show({ amount: QUICK_ADD_ML });
-    void haptics.impactLight();
+    setChipKey(k => k + 1);
   }, [addWater, isFuture, undo]);
   // addWater with a negative amount takes the newest entries back off
   const undoQuickAdd = useCallback(() => {
     if (!undo.toast) return;
+    // A fast second tap on the + button must not land on Undo and take the water back
+    if (Date.now() - undoShownAt.current < UNDO_GUARD_MS) return;
     addWater(-undo.toast.amount);
     undo.dismiss();
   }, [addWater, undo]);
@@ -117,14 +155,18 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
           />
           <View style={styles.reading}>
             <View style={styles.readingText}>
-              <Text style={styles.value} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-                {steps.toLocaleString()}
-              </Text>
+              <NumberRoll
+                value={steps}
+                format={formatMl}
+                style={styles.value}
+                numberOfLines={1}
+                testID="today-steps-value"
+              />
               <Text style={styles.context} numberOfLines={1}>
                 {`of ${stepGoal.toLocaleString()} steps`}
               </Text>
             </View>
-            <StepsRing percent={actualStepPercent} />
+            <StepsRing percent={actualStepPercent} resetKey={selectedDate} />
           </View>
           {hourly ? <StepsHourlyBars data={hourly} /> : null}
         </View>
@@ -140,10 +182,12 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
           />
           <View style={styles.reading}>
             <View style={styles.readingText}>
-              <Text style={styles.value} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-                {currentWaterMl.toLocaleString()}
-                <Text style={styles.unit}> mL</Text>
-              </Text>
+              <View style={styles.valueRow}>
+                <NumberRoll value={currentWaterMl} format={formatMl} style={styles.rollValue} />
+                <Text style={styles.unit} numberOfLines={1}>
+                  {' mL'}
+                </Text>
+              </View>
               <Text style={[styles.context, styles.waterContext]} numberOfLines={1}>
                 {`of ${targetWaterMl.toLocaleString()} mL`}
               </Text>
@@ -152,50 +196,64 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
           </View>
           <View style={styles.waterLine}>
             <View style={styles.track}>
-              <AnimatedProgressBar
+              <ProgressFill
                 progress={Math.min(100, Math.max(0, percentage)) / 100}
                 height={6}
                 trackColor={WATER.line}
-                fillColor={WATER.accent}
+                color={WATER.accent}
+                resetKey={selectedDate}
               />
             </View>
-            <Text style={styles.percent} testID="today-water-percent">{`${percentage}%`}</Text>
+            <NumberRoll
+              value={percentage}
+              format={formatPercent}
+              style={styles.percent}
+              testID="today-water-percent"
+            />
           </View>
-          {undo.toast ? (
-            <View style={styles.quick} accessibilityLiveRegion="polite" testID="today-water-added">
-              <Text style={styles.quickText} numberOfLines={1}>
-                {`Added ${undo.toast.amount} mL`}
-              </Text>
-              <Pressable
-                onPress={undoQuickAdd}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityRole="button"
-                accessibilityLabel={`Undo adding ${undo.toast.amount} millilitres`}
-                testID="today-water-undo"
-                style={styles.undoBtn}
-              >
-                <Text style={styles.undoText}>Undo</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <Pressable
+          {/* The + button stays mounted (its press-out finishes); the Undo row fades in over it */}
+          <View>
+            <PressableScale
+              size="small"
+              haptic="light"
               onPress={quickAdd}
-              disabled={isFuture}
+              disabled={isFuture || undo.visible}
               hitSlop={{ top: 2, bottom: 2 }}
               accessibilityRole="button"
               accessibilityLabel={`Add ${QUICK_ADD_ML} millilitres of water`}
               accessibilityState={{ disabled: isFuture }}
               testID="today-water-quick-add"
-              style={({ pressed }) => [
-                styles.quick,
-                isFuture && styles.quickDisabled,
-                pressed && styles.quickPressed,
-              ]}
+              style={[styles.quick, isFuture && styles.quickDisabled]}
             >
               <Ionicons name="add" size={14} color={WATER.strong} />
               <Text style={styles.quickText}>{`${QUICK_ADD_ML} mL`}</Text>
-            </Pressable>
-          )}
+            </PressableScale>
+            {undo.visible && undo.toast ? (
+              <Animated.View
+                style={[styles.quick, styles.quickUndo]}
+                entering={reducedMotion ? undefined : Enter.fade(MotionDurations.micro)}
+                exiting={reducedMotion ? undefined : Exit.fade(MotionDurations.micro)}
+                accessibilityLiveRegion="polite"
+                testID="today-water-added"
+              >
+                <Text style={styles.quickText} numberOfLines={1}>
+                  {`Added ${undo.toast.amount} mL`}
+                </Text>
+                <PressableScale
+                  size="small"
+                  onPress={undoQuickAdd}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Undo adding ${undo.toast.amount} millilitres`}
+                  testID="today-water-undo"
+                  style={styles.undoBtn}
+                >
+                  <Text style={styles.undoText}>Undo</Text>
+                </PressableScale>
+              </Animated.View>
+            ) : null}
+          </View>
+          {chipKey > 0 && !reducedMotion ? <AddedChip key={chipKey} amount={QUICK_ADD_ML} /> : null}
         </View>
       </View>
 
@@ -206,8 +264,7 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
           subtitle="Your latest personal check-in."
           icon={<ScaleIcon size={ICON} color={BODY.accent} />}
           badge={BODY.tint}
-          a11yLabel="Body measurements. Opens weight tracker"
-          onPress={onOpenWeight}
+          a11yLabel="Body measurements, your latest personal check-in"
         />
         <View style={styles.measure}>
           <View style={[styles.measureCol, styles.measureLeft]}>
@@ -244,8 +301,11 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
             <Text style={styles.colValue} numberOfLines={1} maxFontSizeMultiplier={1.2}>
               {hasHeight ? bmi.toFixed(1) : '—'}
             </Text>
-            <View style={styles.bmiTag}>
-              <Text style={styles.bmiTagText} numberOfLines={1}>
+            <View style={[styles.bmiTag, hasHeight && { backgroundColor: bmiTag.bg }]}>
+              <Text
+                style={[styles.bmiTagText, hasHeight && { color: bmiTag.text }]}
+                numberOfLines={1}
+              >
                 {hasHeight ? bmiCategory.name : 'Add your height'}
               </Text>
             </View>
@@ -259,17 +319,18 @@ export const TodayMetricGrid: React.FC<TodayMetricGridProps> = ({
               {lastWeighInLabel ? `Latest recorded · ${lastWeighInLabel}` : 'No weigh-ins yet'}
             </Text>
           </View>
-          <Pressable
+          <PressableScale
+            size="small"
             onPress={onOpenWeight}
             hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
             accessibilityRole="button"
             accessibilityLabel="Log weight. Opens weight tracker"
             testID="today-log-weight"
-            style={({ pressed }) => [styles.logBtn, pressed && styles.quickPressed]}
+            style={styles.logBtn}
           >
             <Text style={styles.logText}>Log weight</Text>
             <Ionicons name="arrow-forward" size={14} color={BODY.strong} />
-          </Pressable>
+          </PressableScale>
         </View>
       </View>
     </View>
@@ -324,6 +385,14 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
     color: Colors.textPrimary,
   },
+  valueRow: { flexDirection: 'row', alignItems: 'baseline' },
+  rollValue: {
+    fontFamily: Fonts.urbanist.bold,
+    fontSize: 26,
+    lineHeight: 32,
+    letterSpacing: -0.5,
+    color: Colors.textPrimary,
+  },
   unit: {
     fontFamily: Fonts.urbanist.semiBold,
     fontSize: 13,
@@ -364,7 +433,19 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   quickDisabled: { opacity: 0.5 },
-  quickPressed: { opacity: 0.7 },
+  quickUndo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  addedChip: {
+    position: 'absolute',
+    right: 12,
+    bottom: 56,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    borderCurve: 'continuous',
+    backgroundColor: WATER.accent,
+    elevation: 0,
+  },
+  addedChipText: { fontFamily: Fonts.urbanist.bold, fontSize: 12, color: Colors.onPrimary },
   quickText: {
     fontFamily: Fonts.urbanist.bold,
     fontSize: 13,

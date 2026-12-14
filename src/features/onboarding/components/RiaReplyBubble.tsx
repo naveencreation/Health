@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, {
@@ -15,6 +15,8 @@ const RIA_AVATAR = require('../../../../assets/ria_avatar.webp');
 
 const DEFAULT_TOP_GAP = 18;
 const REVEAL_RISE = 8;
+/** A replay dips to at most this, so quick successive taps never flash to empty. */
+const REPLAY_DIP = 0.35;
 
 interface RiaReplyBubbleProps {
   children: React.ReactNode;
@@ -41,14 +43,16 @@ export const RiaReplyBubble: React.FC<RiaReplyBubbleProps> = ({
   const reveal = useSharedValue(animated && !startVisible && !reduceMotion ? 0 : 1);
   const isFirstRun = useRef(true);
 
-  useEffect(() => {
+  // Layout effect: the replay starts before the new text paints, and a replay mid-fade continues
+  // from the current value instead of resetting to 0
+  useLayoutEffect(() => {
     const first = isFirstRun.current;
     isFirstRun.current = false;
     if (!animated || reduceMotion || (first && startVisible)) {
       reveal.value = 1;
       return;
     }
-    reveal.value = 0;
+    reveal.value = Math.min(reveal.value, REPLAY_DIP);
     reveal.value = withTiming(1, {
       duration: MotionDurations.sheet,
       easing: MotionCurves.decelerate,

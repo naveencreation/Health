@@ -17,6 +17,8 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: any) => children,
 }));
 
+import { haptics } from '@/utils/haptics';
+
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',
 }));
@@ -60,11 +62,11 @@ jest.mock('@/features/insights/components/HydrationCard', () => {
   };
 });
 
-import { useOptionalOverlay } from '@/navigation/OverlayContext';
+import { useOptionalOverlayActions } from '@/navigation/OverlayContext';
 
 jest.mock('@/navigation/OverlayContext', () => ({
   ...jest.requireActual('@/navigation/OverlayContext'),
-  useOptionalOverlay: jest.fn().mockReturnValue(null),
+  useOptionalOverlayActions: jest.fn().mockReturnValue(null),
   useBackHandler: jest.fn(),
 }));
 
@@ -199,13 +201,15 @@ describe('AnalyticsScreen (Insights overview)', () => {
     });
     const screen = await render(<AnalyticsScreen />);
     await fireEvent.press(screen.getByTestId(`insights-card-${id}`));
-    expect(screen.getByLabelText('Back')).toBeTruthy();
+    expect(await screen.findByLabelText('Back')).toBeTruthy();
     expect(screen.getAllByText(title).length).toBeGreaterThan(0);
   });
 
   it('opens the training progress screen from the training card', async () => {
     const openModal = jest.fn();
-    (useOptionalOverlay as jest.Mock).mockReturnValueOnce({ openModal }).mockReturnValue({ openModal });
+    (useOptionalOverlayActions as jest.Mock)
+      .mockReturnValueOnce({ openModal })
+      .mockReturnValue({ openModal });
     (useOptionalTraining as jest.Mock).mockReturnValue({
       settings: { weeklyWorkoutGoal: 5, muscleSetTarget: 10 },
       customExercises: [],
@@ -214,7 +218,7 @@ describe('AnalyticsScreen (Insights overview)', () => {
     const screen = await render(<AnalyticsScreen />);
     await fireEvent.press(screen.getByTestId('insights-card-training'));
     expect(openModal).toHaveBeenCalledWith({ type: 'trainingHub', initialScreen: 'progress' });
-    (useOptionalOverlay as jest.Mock).mockReturnValue(null);
+    (useOptionalOverlayActions as jest.Mock).mockReturnValue(null);
   });
 
   it('shows training progress against the weekly target', async () => {
@@ -265,16 +269,6 @@ describe('AnalyticsScreen (Insights overview)', () => {
     ).toBeTruthy();
   });
 
-  it('shows the coach card only with a handler and calls it', async () => {
-    const onOpenCoach = jest.fn();
-    const screen = await render(<AnalyticsScreen onOpenCoach={onOpenCoach} />);
-    const card = screen.getByTestId('insights-card-coach');
-    expect(within(card).getByText('A moment with Nomzo')).toBeTruthy();
-    expect(within(card).getByText("Let's make next week a little better.")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('insights-coach-action'));
-    expect(onOpenCoach).toHaveBeenCalled();
-  });
-
   it('shows the journey with start, goal and latest', async () => {
     (useDailyLog as jest.Mock).mockReturnValue({
       todayStr: TODAY,
@@ -314,12 +308,12 @@ describe('AnalyticsScreen Month and Year views', () => {
   });
 
   describe('Month', () => {
-    it('shows the month name, the monthly hero and the monthly coach copy', async () => {
+    it('shows the month name and the monthly hero', async () => {
       (useDailyLog as jest.Mock).mockReturnValue({
         todayStr: TODAY,
         dailyLogs: fillDays('2026-11-01', '2026-11-17'),
       });
-      const screen = await render(<AnalyticsScreen onOpenCoach={jest.fn()} />);
+      const screen = await render(<AnalyticsScreen />);
       await openTab(screen, 'Month');
       expect(screen.getByTestId('insights-period-label')).toHaveTextContent('November 2026');
       const hero = screen.getByTestId('insights-hero');
@@ -330,14 +324,7 @@ describe('AnalyticsScreen Month and Year views', () => {
           /^Hydration has been your most consistent recorded habit this month\./
         )
       ).toBeTruthy();
-      const coach = screen.getByTestId('insights-card-coach');
-      expect(within(coach).getByText('Your monthly reflection')).toBeTruthy();
-      expect(within(coach).getByText('A new month. A fresh chapter.')).toBeTruthy();
-      expect(
-        within(coach).getByText(
-          'Understand your patterns and discover what to focus on next month.'
-        )
-      ).toBeTruthy();
+      expect(screen.queryByTestId('insights-card-coach')).toBeNull();
     });
 
     it('renders the consistency calendar with habit counts per day', async () => {
@@ -364,7 +351,10 @@ describe('AnalyticsScreen Month and Year views', () => {
     it('switches the calendar filter and explains a tapped day', async () => {
       const screen = await render(<AnalyticsScreen />);
       await openTab(screen, 'Month');
+      const before = (haptics.selection as jest.Mock).mock.calls.length;
       await fireEvent.press(screen.getByTestId('insights-cal-day-16'));
+      // One selection haptic for the day tap
+      expect((haptics.selection as jest.Mock).mock.calls.length).toBe(before + 1);
       expect(screen.getByTestId('insights-cal-note')).toHaveTextContent(
         '16 Nov · Food, Water, Steps recorded'
       );
@@ -443,17 +433,17 @@ describe('AnalyticsScreen Month and Year views', () => {
       const screen = await render(<AnalyticsScreen />);
       await openTab(screen, 'Month');
       await fireEvent.press(screen.getByTestId('insights-card-movement'));
-      expect(screen.getByLabelText('Back')).toBeTruthy();
+      expect(await screen.findByLabelText('Back')).toBeTruthy();
     });
   });
 
   describe('Year', () => {
-    it('shows the year, the year to date line, the mountain hero and the yearly coach copy', async () => {
+    it('shows the year, the year to date line and the mountain hero', async () => {
       (useDailyLog as jest.Mock).mockReturnValue({
         todayStr: TODAY,
         dailyLogs: fillDays('2026-01-01', '2026-11-17'),
       });
-      const screen = await render(<AnalyticsScreen onOpenCoach={jest.fn()} />);
+      const screen = await render(<AnalyticsScreen />);
       await openTab(screen, 'Year');
       expect(screen.getByTestId('insights-period-label')).toHaveTextContent('2026');
       expect(screen.getByTestId('insights-period-sub-label')).toHaveTextContent(
@@ -463,9 +453,7 @@ describe('AnalyticsScreen Month and Year views', () => {
       expect(within(hero).getByText('Your year in review')).toBeTruthy();
       expect(within(hero).getByText("Look how far you've come.")).toBeTruthy();
       expect(within(hero).getByLabelText('Mountain journey illustration')).toBeTruthy();
-      const coach = screen.getByTestId('insights-card-coach');
-      expect(within(coach).getByText('Your yearly reflection')).toBeTruthy();
-      expect(within(coach).getByText('A year of little steps.')).toBeTruthy();
+      expect(screen.queryByTestId('insights-card-coach')).toBeNull();
     });
 
     it('renders the month grid with coverage and the partial month', async () => {
@@ -564,7 +552,7 @@ describe('AnalyticsScreen Month and Year views', () => {
       expect(within(row).getByText('2 personal records')).toBeTruthy();
       expect(within(row).getByText('Recorded milestones this year')).toBeTruthy();
       await fireEvent.press(row);
-      expect(screen.getByLabelText('Back')).toBeTruthy();
+      expect(await screen.findByLabelText('Back')).toBeTruthy();
     });
 
     it('hides the personal-records row without records', async () => {
@@ -608,8 +596,8 @@ describe('AnalyticsScreen states', () => {
   describe('first-time', () => {
     beforeEach(() => setLogs(TODAY, { [TODAY]: { date: TODAY, meals: [], activities: [] } }));
 
-    it('shows the invitation, the previews and the coach note, with no live cards', async () => {
-      const screen = await render(<AnalyticsScreen onOpenCoach={jest.fn()} />);
+    it('shows the invitation and the previews, with no live cards', async () => {
+      const screen = await render(<AnalyticsScreen />);
       const hero = screen.getByTestId('insights-hero');
       expect(within(hero).getByText('A fresh start')).toBeTruthy();
       expect(within(hero).getByText('Your story starts here.')).toBeTruthy();
@@ -627,18 +615,11 @@ describe('AnalyticsScreen states', () => {
       }
       expect(screen.getByText('Your body journey')).toBeTruthy();
       expect(screen.getByText('Your first weigh-in starts your trend.')).toBeTruthy();
-      const info = screen.getByTestId('insights-coach-info');
-      expect(within(info).getByText('Nomzo is here for your journey.')).toBeTruthy();
-      expect(
-        within(info).getByText(
-          'Personal reflections will appear here once you have enough recorded data.'
-        )
-      ).toBeTruthy();
+      expect(screen.queryByTestId('insights-coach-info')).toBeNull();
       expect(screen.getByText('Progress, not perfection.')).toBeTruthy();
-      // The tabs and the navigator stay; the live cards and the coach button do not
+      // The tabs and the navigator stay; the live cards do not
       expect(screen.getByTestId('insights-period-label')).toHaveTextContent('This week');
       expect(screen.queryByTestId('insights-card-nutrition')).toBeNull();
-      expect(screen.queryByTestId('insights-coach-action')).toBeNull();
     });
 
     it('calls onLogFirstEntry from the button', async () => {
@@ -681,7 +662,7 @@ describe('AnalyticsScreen states', () => {
 
     it('shows the quiet chapter for a week with no records', async () => {
       setLogs(TODAY, logs);
-      const screen = await render(<AnalyticsScreen onOpenCoach={jest.fn()} />);
+      const screen = await render(<AnalyticsScreen />);
       await goBack(screen, 1);
       expect(screen.getByTestId('insights-period-label')).toHaveTextContent('9 – 15 Nov 2026');
       const hero = screen.getByTestId('insights-hero');
@@ -707,9 +688,7 @@ describe('AnalyticsScreen states', () => {
       expect(screen.queryByText('No workouts logged')).toBeNull();
       expect(screen.getAllByText('No data')).toHaveLength(4);
       expect(screen.getByText('Explore your recorded habits day by day.')).toBeTruthy();
-      const info = screen.getByTestId('insights-coach-info');
-      expect(within(info).getByText('A moment with Nomzo')).toBeTruthy();
-      expect(screen.queryByTestId('insights-coach-action')).toBeNull();
+      expect(screen.queryByTestId('insights-coach-info')).toBeNull();
     });
 
     it('lists the Training row only with the training module', async () => {
@@ -825,12 +804,12 @@ describe('AnalyticsScreen states', () => {
         userGoals: { ...mockUserGoals, stepGoal: 6000, waterGoalMl: 3300, targetWeightKg: 90 },
       });
       (useOptionalTraining as jest.Mock).mockReturnValue(trainingMock(5));
-      const screen = await render(<AnalyticsScreen onOpenCoach={jest.fn()} />);
+      const screen = await render(<AnalyticsScreen />);
       await fireEvent.press(screen.getByLabelText('Previous week'));
       return screen;
     };
 
-    it('shows the range label, the partial hero, the notice and the coach copy', async () => {
+    it('shows the range label, the partial hero and the notice', async () => {
       const screen = await renderLastWeek();
       expect(screen.getByTestId('insights-period-label')).toHaveTextContent('7 – 13 December 2026');
       const hero = screen.getByTestId('insights-hero');
@@ -845,13 +824,7 @@ describe('AnalyticsScreen states', () => {
       const notice = screen.getByTestId('insights-partial-notice');
       expect(within(notice).getByText('Your week is still taking shape')).toBeTruthy();
       expect(within(notice).getByText('Missing entries are not counted as zero.')).toBeTruthy();
-      const coach = screen.getByTestId('insights-card-coach');
-      expect(within(coach).getByText('Start with what you know.')).toBeTruthy();
-      expect(
-        within(coach).getByText(
-          'Explore your recorded movement and find a small way to make logging easier.'
-        )
-      ).toBeTruthy();
+      expect(screen.queryByTestId('insights-card-coach')).toBeNull();
     });
 
     it('averages over logged days and says the data is limited', async () => {
@@ -935,7 +908,7 @@ describe('AnalyticsScreen states', () => {
       (useOptionalTraining as jest.Mock).mockReturnValue(
         trainingMock(0, [session, { ...session, id: 's2' }])
       );
-      return render(<AnalyticsScreen onOpenCoach={jest.fn()} {...props} />);
+      return render(<AnalyticsScreen {...props} />);
     };
 
     beforeEach(() => {
@@ -971,13 +944,7 @@ describe('AnalyticsScreen states', () => {
       expect(within(body).getByText('No weight goal')).toBeTruthy();
       expect(within(body).getByText('Weight goal is optional')).toBeTruthy();
       expect(within(body).getByText('Last recorded · 18 Nov')).toBeTruthy();
-      const coach = screen.getByTestId('insights-card-coach');
-      expect(within(coach).getByText('Your goals, your pace.')).toBeTruthy();
-      expect(
-        within(coach).getByText(
-          'Explore your recorded patterns and decide which habits you want to focus on.'
-        )
-      ).toBeTruthy();
+      expect(screen.queryByTestId('insights-card-coach')).toBeNull();
       // The step goal is set: the movement card keeps its target
       expect(
         within(screen.getByTestId('insights-card-movement')).getByText('6,000 steps')
@@ -1029,14 +996,13 @@ describe('AnalyticsScreen states', () => {
         },
       });
       (useGoals as jest.Mock).mockReturnValue({ userGoals: missing() });
-      const screen = await render(<AnalyticsScreen onOpenCoach={jest.fn()} />);
+      const screen = await render(<AnalyticsScreen />);
       await fireEvent.press(screen.getByLabelText('Previous week'));
       expect(screen.getByText('Every entry adds a little clarity.')).toBeTruthy();
       expect(screen.queryByText('Find your own rhythm.')).toBeNull();
       expect(screen.getByTestId('insights-partial-notice')).toBeTruthy();
       expect(screen.getByTestId('insights-goal-banner')).toBeTruthy();
-      const coach = screen.getByTestId('insights-card-coach');
-      expect(within(coach).getByText('Start with what you know.')).toBeTruthy();
+      expect(screen.queryByTestId('insights-card-coach')).toBeNull();
       expect(
         within(screen.getByTestId('insights-card-nutrition')).getByText('Limited data')
       ).toBeTruthy();
@@ -1053,7 +1019,7 @@ describe('AnalyticsScreen states', () => {
         dailyLogs: {},
         isDailyLogHydrated: false,
       });
-      const screen = await render(<AnalyticsScreen onOpenCoach={jest.fn()} />);
+      const screen = await render(<AnalyticsScreen />);
       expect(screen.getByText('Insights')).toBeTruthy();
       expect(screen.getByTestId('insights-period-label')).toHaveTextContent('This week');
       expect(screen.getByTestId('insights-skeleton')).toBeTruthy();
@@ -1062,7 +1028,7 @@ describe('AnalyticsScreen states', () => {
       expect(screen.getByText('Everyday balance')).toBeTruthy();
       expect(screen.getByText('Nutrition')).toBeTruthy();
       expect(screen.getByText('Hydration')).toBeTruthy();
-      expect(screen.getByText('A moment with Nomzo')).toBeTruthy();
+      expect(screen.queryByText('A moment with Nomzo')).toBeNull();
       expect(screen.queryByTestId('insights-hero')).toBeNull();
       expect(screen.queryByTestId('insights-card-nutrition')).toBeNull();
     });
@@ -1109,10 +1075,10 @@ describe('AnalyticsScreen states', () => {
       },
     };
 
-    it('shows the banner, the saved reflection, the last-saved row and the coach variant', async () => {
+    it('shows the banner, the saved reflection and the last-saved row', async () => {
       (useIsOffline as jest.Mock).mockReturnValue(true);
       (useDailyLog as jest.Mock).mockReturnValue({ todayStr: TODAY, dailyLogs: stamped });
-      const screen = await render(<AnalyticsScreen onOpenCoach={jest.fn()} />);
+      const screen = await render(<AnalyticsScreen />);
       const banner = screen.getByTestId('insights-offline-banner');
       expect(within(banner).getByText("You're offline")).toBeTruthy();
       expect(
@@ -1129,15 +1095,7 @@ describe('AnalyticsScreen states', () => {
       expect(screen.getByTestId('insights-last-saved')).toHaveTextContent(
         'Last saved · 17 Nov, 8:40 PM'
       );
-      const coach = screen.getByTestId('insights-card-coach');
-      expect(within(coach).getByText('A little space to reflect.')).toBeTruthy();
-      expect(
-        within(coach).getByText(
-          'Nomzo needs a connection to create a new reflection. Your saved insights are still here.'
-        )
-      ).toBeTruthy();
-      expect(within(coach).getByText('Available when you reconnect')).toBeTruthy();
-      expect(screen.queryByTestId('insights-coach-action')).toBeNull();
+      expect(screen.queryByTestId('insights-card-coach')).toBeNull();
     });
 
     it('hides the last-saved row when no entry has a time', async () => {
@@ -1155,9 +1113,8 @@ describe('AnalyticsScreen states', () => {
     });
 
     it('is not shown while online', async () => {
-      const screen = await render(<AnalyticsScreen onOpenCoach={jest.fn()} />);
+      const screen = await render(<AnalyticsScreen />);
       expect(screen.queryByTestId('insights-offline-banner')).toBeNull();
-      expect(screen.getByTestId('insights-coach-action')).toBeTruthy();
     });
   });
 

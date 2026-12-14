@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useGoals } from '@/context';
 import { resolveGoals } from '@/services/domain/goals';
 import { Colors } from '@/theme/colors';
+import { Layout } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { EmptyState } from '@/components/common/EmptyState';
 import { useUndoToast } from '@/hooks/useUndoToast';
@@ -36,7 +38,7 @@ import { SetActionsSheet } from '../components/sheets/SetActionsSheet';
 import { SetRestSheet } from '../components/sheets/SetRestSheet';
 import { WorkoutNoteSheet } from '../components/sheets/WorkoutNoteSheet';
 import { MAX_SESSION_EXERCISES } from '../context/TrainingSessionContext';
-import { ExerciseDefinition, SetKind, WorkoutSet } from '../types/training.types';
+import { ExerciseDefinition, SessionExercise, SetKind, WorkoutSet } from '../types/training.types';
 import { LiveActionBar } from './live/LiveActionBar';
 import { RecoveryBanner, VolumeDeltaBar } from './live/LiveSessionBanners';
 import { LiveSessionHeader } from './live/LiveSessionHeader';
@@ -122,6 +124,10 @@ export const LiveSessionScreen: React.FC = () => {
   const [dropConfirmVisible, setDropConfirmVisible] = useState(false);
   const [noteSheetVisible, setNoteSheetVisible] = useState(false);
   const [keypadTarget, setKeypadTarget] = useState<KeypadTarget | null>(null);
+  const [keypadHeld, setKeypadHeld] = useState<{
+    target: KeypadTarget;
+    exercise: SessionExercise;
+  } | null>(null);
   const [finishConfirmVisible, setFinishConfirmVisible] = useState(false);
   const [emptyFinishVisible, setEmptyFinishVisible] = useState(false);
   const [finishing, setFinishing] = useState(false);
@@ -176,12 +182,18 @@ export const LiveSessionScreen: React.FC = () => {
   );
 
   const scrollToSet = useCallback((setId: string) => {
-    const y = setRowYRef.current[setId];
-    if (y == null) return;
-    scrollRef.current?.scrollTo({
-      y: Math.max(0, cardYRef.current + y - SCROLL_LEAD),
-      animated: true,
-    });
+    // The tick that calls this also mounts the rest dock above the list, which moves every row.
+    // Wait two frames so the rows have re-reported their y, then scroll to where they really are.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const y = setRowYRef.current[setId];
+        if (y == null) return;
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, cardYRef.current + y - SCROLL_LEAD),
+          animated: true,
+        });
+      })
+    );
   }, []);
 
   /** Shared by the row ✓ and the bar's Complete set: toggle, haptic, bring the next set into view. */
@@ -446,6 +458,15 @@ export const LiveSessionScreen: React.FC = () => {
     ? draft.exercises.find(e => e.uid === keypadTarget.exUid)
     : undefined;
 
+  // Keep the keypad mounted and hold its last target while it slides out
+  if (
+    keypadTarget &&
+    keypadEx &&
+    (keypadHeld?.target !== keypadTarget || keypadHeld.exercise !== keypadEx)
+  ) {
+    setKeypadHeld({ target: keypadTarget, exercise: keypadEx });
+  }
+
   const pickKind = (kind: SetKind) => {
     if (!setMenuTarget) return;
     updateSet(setMenuTarget.exUid, setMenuTarget.setId, { kind });
@@ -530,6 +551,7 @@ export const LiveSessionScreen: React.FC = () => {
               >
                 <ExercisePager
                   index={draft.activeExerciseIndex}
+                  pageKey={activeEx.uid}
                   onSwipePrev={swipePrev}
                   onSwipeNext={swipeNext}
                 >
@@ -594,20 +616,22 @@ export const LiveSessionScreen: React.FC = () => {
                 </ExercisePager>
               </View>
 
-              <Pressable
-                onPress={openAddPicker}
-                style={styles.addExerciseBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Add exercise"
-                testID="strip-add-exercise"
-              >
-                <Ionicons name="add" size={18} color={Colors.textPrimary} />
-                <Text style={styles.addExerciseText}>Add exercise</Text>
-              </Pressable>
+              <Animated.View layout={Layout.reflow()}>
+                <Pressable
+                  onPress={openAddPicker}
+                  style={styles.addExerciseBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add exercise"
+                  testID="strip-add-exercise"
+                >
+                  <Ionicons name="add" size={18} color={Colors.textPrimary} />
+                  <Text style={styles.addExerciseText}>Add exercise</Text>
+                </Pressable>
+              </Animated.View>
             </>
           )}
 
-          <View style={styles.sessionFooterActions}>
+          <Animated.View style={styles.sessionFooterActions} layout={Layout.reflow()}>
             {draft.exercises.length > 1 && activeEx ? (
               <Pressable
                 onPress={() => setDropConfirmVisible(true)}
@@ -628,7 +652,7 @@ export const LiveSessionScreen: React.FC = () => {
             >
               <Text style={styles.discardBtnText}>Discard workout</Text>
             </Pressable>
-          </View>
+          </Animated.View>
         </ScrollView>
 
         {capNotice.toast ? (
@@ -683,10 +707,11 @@ export const LiveSessionScreen: React.FC = () => {
         />
       ) : null}
 
-      {keypadTarget && keypadEx ? (
+      {keypadHeld ? (
         <LiveKeypad
-          target={keypadTarget}
-          exercise={keypadEx}
+          visible={Boolean(keypadTarget && keypadEx)}
+          target={keypadHeld.target}
+          exercise={keypadHeld.exercise}
           history={sessions}
           weightUnit={weightUnit}
           weightStepKg={settings.weightStepKg}

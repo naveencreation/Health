@@ -1,6 +1,8 @@
 import React from 'react';
 import { StyleSheet, View, Text, GestureResponderEvent } from 'react-native';
 import Svg, { Path, Rect, G } from 'react-native-svg';
+import Animated from 'react-native-reanimated';
+import { Exit, Layout } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { Colors } from '@/theme/colors';
 import { WaterLogEntry } from '@/types';
@@ -84,13 +86,18 @@ const WaterHistoryDaySectionBase: React.FC<WaterHistoryDaySectionProps> = ({
         <EmptyClipboardIllustration />
       ) : (
         entries.map((entry, index) => (
-          <WaterTimelineRow
+          <Animated.View
             key={entry.id || `entry_${dateStr}_${index}`}
-            entry={entry}
-            position={timelinePosition(index, entries.length)}
-            onPressEdit={() => onEdit(entry, dateStr)}
-            onPressDelete={e => onOpenMenu(entry, dateStr, e)}
-          />
+            layout={Layout.reflow()}
+            exiting={Exit.fade()}
+          >
+            <WaterTimelineRow
+              entry={entry}
+              position={timelinePosition(index, entries.length)}
+              onPressEdit={() => onEdit(entry, dateStr)}
+              onPressDelete={e => onOpenMenu(entry, dateStr, e)}
+            />
+          </Animated.View>
         ))
       )}
     </View>

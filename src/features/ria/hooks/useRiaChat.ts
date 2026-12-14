@@ -8,6 +8,7 @@ import { AIErrorMapper } from '@/services/ai/errors/AIErrorMapper';
 import { stripActionBlock } from '@/services/ai/cards/cardRegistry';
 import { mealForHour, toMealType } from '@/services/domain/meals';
 import { validatePlanChange } from '@/services/domain/goalsForm';
+import { fireHaptic } from '@/components/motion/haptic';
 import type { RiaActionCardProps } from '../cards/RiaActionCard';
 import { applyCardEvent, type CardEvent } from '../services/cardTransitions';
 import { mealCardItemToFoodItem, suggestionToFoodItem } from '../services/cardFoodItems';
@@ -114,6 +115,9 @@ export function useRiaChat() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingText, setStreamingText] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // False until the saved chat has been read, so the screen never flashes the new-chat view first
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const streamFlushRef = useRef<number | null>(null);
   // The newest list, for handlers that outlive the render they were created in
   const messagesRef = useRef<ChatMessage[]>([]);
   const [conversations, setConversations] = useState<ConversationRecord[]>([]);
@@ -135,8 +139,10 @@ export function useRiaChat() {
   );
 
   const loadHistory = useCallback(async () => {
-    const saved = await AIService.loadChatHistory(userId);
+    // A failed read must not leave the screen blank
+    const saved = await AIService.loadChatHistory(userId).catch(() => null);
     showMessages(saved && saved.length > 0 ? saved : []);
+    setHistoryLoaded(true);
   }, [showMessages, userId]);
 
   const loadConversations = useCallback(async () => {
@@ -277,7 +283,13 @@ export function useRiaChat() {
         chunk => {
           if (controller.signal.aborted) return;
           streamingTextRef.current = chunk;
-          setStreamingText(chunk);
+          // One commit per frame: a burst of chunks re-renders the chat once, not once per chunk
+          if (streamFlushRef.current === null) {
+            streamFlushRef.current = requestAnimationFrame(() => {
+              streamFlushRef.current = null;
+              setStreamingText(streamingTextRef.current);
+            });
+          }
         },
         controller.signal,
         userId
@@ -315,6 +327,10 @@ export function useRiaChat() {
       ]);
     } finally {
       if (abortControllerRef.current === controller) {
+        if (streamFlushRef.current !== null) {
+          cancelAnimationFrame(streamFlushRef.current);
+          streamFlushRef.current = null;
+        }
         abortControllerRef.current = null;
         streamingTextRef.current = '';
         setIsStreaming(false);
@@ -467,6 +483,7 @@ export function useRiaChat() {
         if (logged?.id) entryIds.push(logged.id);
       }
       updateCard(messageId, { type: 'mealLogged', entryIds, entryDate: todayStr, at: Date.now() });
+      fireHaptic('success');
     },
     onUndoMeal: (messageId, data) => {
       for (const id of data.entryIds ?? []) removeMealItem(id, data.entryDate || todayStr);
@@ -477,6 +494,7 @@ export function useRiaChat() {
       const entryId = `water_ria_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
       addWater(amountMl, 'water', todayStr, entryId);
       updateCard(messageId, { type: 'waterLogged', at: Date.now(), entryId, entryDate: todayStr });
+      fireHaptic('success');
     },
     onUndoWater: (messageId, data) => {
       if (!data.entryId || !data.entryDate) return;
@@ -487,6 +505,7 @@ export function useRiaChat() {
       // logWeight moves currentWeightKg only when this is the newest weigh-in
       logWeight(data.weightKg, todayStr);
       updateCard(messageId, { type: 'weightLogged', at: Date.now() });
+      fireHaptic('success');
     },
     onDismissWeight: messageId => updateCard(messageId, { type: 'dismissed' }),
     onLogSuggestionOption: (messageId, option) => {
@@ -499,6 +518,7 @@ export function useRiaChat() {
         todayStr
       );
       updateCard(messageId, { type: 'optionLogged', name: option.name });
+      fireHaptic('success');
     },
     onApplyPlanChange: (messageId, data) => {
       const checked = validatePlanChange(data, { gender: userGoals.gender, age: userGoals.age });
@@ -518,6 +538,7 @@ export function useRiaChat() {
       }
       updateGoals(checked.goals);
       updateCard(messageId, { type: 'planApplied' });
+      fireHaptic('success');
     },
     onDismissPlanChange: messageId => updateCard(messageId, { type: 'dismissed' }),
   };
@@ -566,6 +587,7 @@ export function useRiaChat() {
     keyCheckError,
     refreshKeyStatus,
     messages,
+    historyLoaded,
     isStreaming,
     streamingText,
     sendMessage,

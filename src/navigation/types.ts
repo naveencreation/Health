@@ -29,10 +29,16 @@ export const SLIDE_IN_MODALS: readonly ActiveModalType[] = [
   'foodDetail',
 ];
 
-export interface OverlayContextValue {
+/** What changes when an overlay opens or closes; read by the few components that render it. */
+export interface OverlayStateValue {
   activeModal: ActiveModal | null;
   /** The slide-in overlay currently animating out (still mounted until it finishes). */
   closingModal: ActiveModalType | null;
+  isOpen: (type: ActiveModalType) => boolean;
+}
+
+/** Stable for the life of the provider: components that only open or close overlays use these. */
+export interface OverlayActionsValue {
   openModal: (modal: ActiveModal) => void;
   /** Closes the open overlay immediately. */
   closeModal: () => void;
@@ -40,8 +46,9 @@ export interface OverlayContextValue {
   dismissModal: () => void;
   /** SlideInSubScreen's onClosed: the slide-out finished, so drop the overlay. */
   finishDismiss: () => void;
-  isOpen: (type: ActiveModalType) => boolean;
 }
+
+export type OverlayContextValue = OverlayStateValue & OverlayActionsValue;
 
 /** Return false to let the next handler down the stack try; anything else means handled. */
 export type BackHandlerFn = () => boolean | void;

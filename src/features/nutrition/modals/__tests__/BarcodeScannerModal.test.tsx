@@ -153,11 +153,12 @@ describe('BarcodeScannerModal', () => {
   });
 
   it('renders live camera viewfinder when permission is granted and no item is scanned', async () => {
-    const { getByTestId, getByText, getByRole } = await render(
+    const { findByTestId, getByText, getByRole } = await render(
       <BarcodeScannerModal visible={true} onClose={mockOnClose} />
     );
 
-    expect(getByTestId('mock-camera-view')).toBeTruthy();
+    // The camera mounts once the modal has finished showing
+    expect(await findByTestId('mock-camera-view')).toBeTruthy();
     expect(getByText('Scan barcode')).toBeTruthy();
     expect(getByText('Hold steady. It scans on its own.')).toBeTruthy();
 

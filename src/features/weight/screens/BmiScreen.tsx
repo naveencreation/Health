@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { IconSizes, ActionIcons } from '@/theme/icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
+import { DeferUntilOpened } from '@/components/common/SlideInSubScreen';
 import { BmiSection } from '../components/BmiSection';
 
 const HIT_SLOP_10 = { top: 10, bottom: 10, left: 10, right: 10 };
@@ -48,7 +49,9 @@ export const BmiScreen: React.FC<BmiScreenProps> = ({ onBack }) => {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 32 }]}
         showsVerticalScrollIndicator={false}
       >
-        <BmiSection embedded />
+        <DeferUntilOpened>
+          <BmiSection embedded />
+        </DeferUntilOpened>
       </ScrollView>
     </View>
   );

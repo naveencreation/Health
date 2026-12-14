@@ -1,4 +1,11 @@
-import { Easing } from 'react-native-reanimated';
+import {
+  Easing,
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 
 /**
  * Motion tokens: durations (ms) and easing curves.
@@ -58,6 +65,30 @@ export const MotionDurations = {
 
   /** Hold-to-confirm fill */
   hold: 650,
+
+  /** Delay between items of a staggered entrance (StaggerIn) */
+  stagger: 40,
+
+  /** Delay between headline lines (HeadlineReveal) */
+  staggerLine: 60,
+
+  /** One leg of the 4-leg error shake (useShake) */
+  shakeLeg: 35,
+
+  /** One leg of a looping shimmer or breathing pulse (Skeleton) */
+  pulse: 900,
+
+  /** One leg of the bouncing-dots loader */
+  loader: 320,
+
+  /** Countdown number pop (Countdown) */
+  countdownPop: 300,
+
+  /** One sweep of a scanning line */
+  scan: 1800,
+
+  /** Popover appearance (alias of micro) */
+  popover: 140,
 } as const;
 
 /** Press feedback scale: small controls (steppers, ticks, chips, icon buttons) vs cards / large buttons */
@@ -104,3 +135,79 @@ export const MotionCurves = {
     ? (rawEasing.bezier(0.16, 1, 0.3, 1) as (t: number) => number)
     : linearFallback,
 } as const;
+
+type Duration = number;
+
+/** Applies `duration` and `easing` when the builder supports them (Jest's Reanimated mock does not). */
+function tune<T>(base: T, duration: Duration, easing: (t: number) => number, delay?: number): T {
+  let b: any = base;
+  if (b && typeof b.duration === 'function') b = b.duration(duration);
+  if (b && typeof b.easing === 'function') b = b.easing(easing);
+  if (delay && b && typeof b.delay === 'function') b = b.delay(delay);
+  return b as T;
+}
+
+const RISE_PX = 12;
+
+/**
+ * Reanimated layout-animation presets. Every preset carries a token duration and easing, so call
+ * sites never pick their own. The custom ones are worklets applied before the first painted frame.
+ */
+export const Enter = {
+  /** Opacity 0 to 1 */
+  fade: (duration: Duration = MotionDurations.standard, delay = 0) =>
+    tune(FadeIn, duration, MotionCurves.easeOut, delay),
+  /** Fade in while rising 12 px */
+  rise: (duration: Duration = MotionDurations.standard, delay = 0) => {
+    const easing = MotionCurves.decelerate;
+    return () => {
+      'worklet';
+      return {
+        initialValues: { opacity: 0, transform: [{ translateY: RISE_PX }] },
+        animations: {
+          opacity: withDelay(delay, withTiming(1, { duration, easing })),
+          transform: [{ translateY: withDelay(delay, withTiming(0, { duration, easing })) }],
+        },
+      };
+    };
+  },
+  /** Fade in while scaling down from 1.2 (number pops) */
+  pop: (duration: Duration = MotionDurations.countdownPop) => {
+    const easing = MotionCurves.decelerate;
+    return () => {
+      'worklet';
+      return {
+        initialValues: { opacity: 0, transform: [{ scale: 1.2 }] },
+        animations: {
+          opacity: withTiming(1, { duration, easing }),
+          transform: [{ scale: withTiming(1, { duration, easing }) }],
+        },
+      };
+    };
+  },
+};
+
+export const Exit = {
+  /** Opacity 1 to 0 */
+  fade: (duration: Duration = MotionDurations.micro) =>
+    tune(FadeOut, duration, MotionCurves.easeIn),
+  /** Fade out while sinking 12 px */
+  sink: (duration: Duration = MotionDurations.standard) => {
+    const easing = MotionCurves.easeIn;
+    return () => {
+      'worklet';
+      return {
+        initialValues: { opacity: 1, transform: [{ translateY: 0 }] },
+        animations: {
+          opacity: withTiming(0, { duration, easing }),
+          transform: [{ translateY: withTiming(RISE_PX, { duration, easing }) }],
+        },
+      };
+    };
+  },
+};
+
+export const Layout = {
+  /** Siblings glide to their new place when something is added or removed */
+  reflow: () => tune(LinearTransition, MotionDurations.standard, MotionCurves.easeInOut),
+};

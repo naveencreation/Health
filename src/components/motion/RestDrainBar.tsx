@@ -40,28 +40,48 @@ export const RestDrainBar = React.memo(function RestDrainBar({
 }: RestDrainBarProps) {
   const reduced = useReducedMotionPref();
   const fraction = totalMs > 0 ? Math.min(1, Math.max(0, remainingMs / totalMs)) : 0;
-  // The bar drains toward where the clock will be one update from now, so it lands on each
-  // value when the clock shows it instead of trailing by a tick.
-  const target =
-    totalMs > 0 ? Math.min(1, Math.max(0, (remainingMs - updateIntervalMs) / totalMs)) : 0;
   const level = useSharedValue(fraction);
   const pulse = useSharedValue(1);
   const flash = useSharedValue(0);
   const prevSecond = useRef(Math.ceil(remainingMs / 1000));
+  /** Where the running drain started: used to tell a normal tick from a resize or a resume. */
+  const anchor = useRef<{ at: number; remainingMs: number } | null>(null);
 
   useEffect(() => {
     if (reduced) {
       level.value = fraction;
+      anchor.current = null;
       return;
     }
-    // A normal tick drains linearly over the update interval; a bigger jump (+/-15 s resize,
-    // restart) eases over 180 ms
-    const expectedStep = totalMs > 0 ? (updateIntervalMs * 2) / totalMs : 1;
-    const resized = Math.abs(fraction - level.value) > expectedStep;
-    level.value = resized
-      ? withTiming(target, { duration: MotionDurations.standard, easing: MotionCurves.easeInOut })
-      : withTiming(target, { duration: updateIntervalMs, easing: Easing.linear });
-  }, [fraction, target, totalMs, updateIntervalMs, reduced, level]);
+    const now = Date.now();
+    const running = anchor.current;
+    if (running) {
+      // A normal parent tick lands where the running drain says the clock should be; leave the
+      // animation alone so a late JS tick can never stall or restart it
+      const predicted = running.remainingMs - (now - running.at);
+      if (Math.abs(remainingMs - predicted) <= updateIntervalMs * 1.5) return;
+    }
+    anchor.current = { at: now, remainingMs };
+    if (remainingMs <= 0 || totalMs <= 0) {
+      level.value = withTiming(0, {
+        duration: MotionDurations.standard,
+        easing: MotionCurves.easeOut,
+      });
+      return;
+    }
+    const jumped = running !== null && Math.abs(fraction - level.value) > 0.001;
+    if (jumped) {
+      // Resize (+/-15 s) or resume: ease to the new level, then drain the rest of the time
+      const settle = Math.min(MotionDurations.standard, remainingMs);
+      level.value = withSequence(
+        withTiming(fraction, { duration: settle, easing: MotionCurves.easeInOut }),
+        withTiming(0, { duration: Math.max(1, remainingMs - settle), easing: Easing.linear })
+      );
+    } else {
+      // Start: one linear drain to empty over everything that is left
+      level.value = withTiming(0, { duration: remainingMs, easing: Easing.linear });
+    }
+  }, [fraction, remainingMs, totalMs, updateIntervalMs, reduced, level]);
 
   useEffect(() => {
     const second = Math.ceil(remainingMs / 1000);
@@ -114,11 +134,7 @@ export const RestDrainBar = React.memo(function RestDrainBar({
       style={[styles.track, { height, borderRadius: height / 2 }, style, wrapStyle]}
     >
       <Animated.View
-        style={[
-          styles.fill,
-          { backgroundColor: color, borderRadius: height / 2, transformOrigin: 'left center' },
-          fillStyle,
-        ]}
+        style={[styles.fill, { backgroundColor: color, transformOrigin: 'left center' }, fillStyle]}
       />
       {ticks}
       <Animated.View

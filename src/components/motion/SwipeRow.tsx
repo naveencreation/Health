@@ -82,12 +82,19 @@ export const SwipeRow = React.memo(function SwipeRow({
     if (!mounted.current) return;
     committing.current = false;
     fired.current = false;
-    fade.value = 1;
-    translateX.value = withTiming(0, {
-      duration: MotionDurations.standard,
-      easing: MotionCurves.easeOut,
-    });
-    height.value = -1;
+    const back = { duration: MotionDurations.standard, easing: MotionCurves.easeOut };
+    fade.value = withTiming(1, back);
+    translateX.value = withTiming(0, back);
+    if (height.value >= 0) {
+      // Grow back to the measured height, then hand sizing back to layout
+      height.value = withTiming(
+        measuredHeight.current,
+        { duration: MotionDurations.standard, easing: MotionCurves.easeInOut },
+        finished => {
+          if (finished) height.value = -1;
+        }
+      );
+    }
   }, [fade, height, translateX]);
 
   const fire = useCallback(() => {
@@ -174,9 +181,12 @@ export const SwipeRow = React.memo(function SwipeRow({
   );
 
   const onLayout = (e: LayoutChangeEvent) => {
-    widthRef.current = e.nativeEvent.layout.width;
-    setWidth(e.nativeEvent.layout.width);
-    if (!committing.current) measuredHeight.current = e.nativeEvent.layout.height;
+    // While a commit or restore drives the height, layout events are our own animation
+    if (committing.current || height.value >= 0) return;
+    const w = e.nativeEvent.layout.width;
+    widthRef.current = w;
+    setWidth(prev => (prev === w ? prev : w));
+    measuredHeight.current = e.nativeEvent.layout.height;
   };
 
   const rowStyle = useAnimatedStyle(() => ({

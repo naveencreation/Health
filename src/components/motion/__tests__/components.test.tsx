@@ -17,6 +17,7 @@ const mockReduced = jest.fn(() => false);
 jest.mock('../useReducedMotionPref', () => ({ useReducedMotionPref: () => mockReduced() }));
 
 import { haptics } from '@/utils/haptics';
+import { emulateTimingCallbacks } from '../testing/timingTestUtils';
 import {
   Confetti,
   Countdown,
@@ -82,6 +83,15 @@ describe('NumberRoll / CountUp', () => {
       jest.advanceTimersByTime(500);
     });
     expect(view.getByText('60')).toBeTruthy();
+  });
+  it('passes fit props to the resting Text', async () => {
+    const view = await render(
+      <NumberRoll value="1,200" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} />
+    );
+    const text = view.getByText('1,200');
+    expect(text.props.numberOfLines).toBe(1);
+    expect(text.props.adjustsFontSizeToFit).toBe(true);
+    expect(text.props.minimumFontScale).toBe(0.6);
   });
   it('swaps instantly under reduced motion', async () => {
     mockReduced.mockReturnValue(true);
@@ -188,22 +198,34 @@ describe('RestDrainBar', () => {
     await view.rerender(<RestDrainBar remainingMs={0} totalMs={90000} haptics testID="bar" />);
     expect(h.impactHeavy).toHaveBeenCalledTimes(1);
   });
-  it('drains toward the next tick value over the update interval so it does not trail the clock', async () => {
+  it('drains once to empty over the whole remaining time, not per tick', async () => {
     const spy = jest.spyOn(require('react-native-reanimated'), 'withTiming');
     try {
       const view = await render(<RestDrainBar remainingMs={60000} totalMs={60000} />);
-      expect(spy).toHaveBeenLastCalledWith(
-        59000 / 60000,
-        expect.objectContaining({ duration: 1000 })
-      );
+      expect(spy).toHaveBeenLastCalledWith(0, expect.objectContaining({ duration: 60000 }));
+      const calls = spy.mock.calls.length;
+      // Normal parent ticks leave the running drain alone
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
       await view.rerender(<RestDrainBar remainingMs={59000} totalMs={60000} />);
-      expect(spy).toHaveBeenLastCalledWith(
-        58000 / 60000,
-        expect.objectContaining({ duration: 1000 })
-      );
-      // never below empty on the last second
-      await view.rerender(<RestDrainBar remainingMs={500} totalMs={60000} />);
-      expect(spy).toHaveBeenCalledWith(0, expect.objectContaining({ duration: 180 }));
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      await view.rerender(<RestDrainBar remainingMs={58000} totalMs={60000} />);
+      expect(spy.mock.calls.length).toBe(calls);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it('retargets when the rest is resized, then drains the new remainder', async () => {
+    const spy = jest.spyOn(require('react-native-reanimated'), 'withTiming');
+    try {
+      const view = await render(<RestDrainBar remainingMs={40000} totalMs={60000} />);
+      spy.mockClear();
+      await view.rerender(<RestDrainBar remainingMs={55000} totalMs={60000} />);
+      expect(spy).toHaveBeenCalledWith(55000 / 60000, expect.objectContaining({ duration: 180 }));
+      expect(spy).toHaveBeenCalledWith(0, expect.objectContaining({ duration: 55000 - 180 }));
     } finally {
       spy.mockRestore();
     }
@@ -224,6 +246,24 @@ describe('ProgressRing / ProgressFill', () => {
     expect(h.success).toHaveBeenCalledTimes(1);
     expect(view.getByTestId('ring').props.accessibilityValue.now).toBe(100);
   });
+  it('does not pulse or fire success when pulse is false', async () => {
+    const view = await render(<ProgressRing progress={0.5} pulse={false} testID="ring" />);
+    await view.rerender(<ProgressRing progress={1} pulse={false} testID="ring" />);
+    expect(h.success).not.toHaveBeenCalled();
+  });
+  it('never pulses when resetKey changes to an already complete value', async () => {
+    const view = await render(<ProgressRing progress={0.4} resetKey="a" testID="ring" />);
+    await view.rerender(<ProgressRing progress={1} resetKey="b" testID="ring" />);
+    expect(h.success).not.toHaveBeenCalled();
+    await view.rerender(<ProgressRing progress={0.3} resetKey="b" testID="ring" />);
+    await view.rerender(<ProgressRing progress={1} resetKey="b" testID="ring" />);
+    expect(h.success).toHaveBeenCalledTimes(1);
+  });
+  it('ProgressFill honours pulse and resetKey', async () => {
+    const view = await render(<ProgressFill progress={0.2} resetKey={1} testID="fill" />);
+    await view.rerender(<ProgressFill progress={1} resetKey={2} testID="fill" />);
+    expect(h.success).not.toHaveBeenCalled();
+  });
   it('ProgressFill behaves the same', async () => {
     const view = await render(<ProgressFill progress={0.2} testID="fill" />);
     await view.rerender(<ProgressFill progress={1} testID="fill" />);
@@ -232,7 +272,14 @@ describe('ProgressRing / ProgressFill', () => {
 });
 
 describe('HoldToConfirm', () => {
-  it('confirms after the hold time', async () => {
+  // Confirmation comes from the fill animation finishing; emulate that callback under fake timers
+  let restoreTiming: () => void;
+  beforeEach(() => {
+    restoreTiming = emulateTimingCallbacks();
+  });
+  afterEach(() => restoreTiming());
+
+  it('confirms when the fill completes', async () => {
     const onConfirm = jest.fn();
     const view = await render(<HoldToConfirm label="Delete" onConfirm={onConfirm} />);
     const btn = view.getByRole('button');
@@ -437,13 +484,11 @@ describe('small helpers', () => {
     expect(view.getByText('Workout')).toBeTruthy();
     expect(view.getByText('complete')).toBeTruthy();
   });
-  it('LabelMorph shows the new label and drops the old one after the morph', async () => {
+  it('LabelMorph shows the new label straight away and keeps a single visible layer', async () => {
     const view = await render(<LabelMorph label="Start 3" />);
-    await view.rerender(<LabelMorph label="Start 4" />);
     expect(view.getAllByText('Start 3').length).toBeGreaterThan(0);
-    await act(async () => {
-      jest.advanceTimersByTime(300);
-    });
+    await view.rerender(<LabelMorph label="Start 4" />);
+    // The old layer leaves through its `exiting` animation, which Reanimated owns
     expect(view.queryAllByText('Start 3')).toHaveLength(0);
     expect(view.getAllByText('Start 4').length).toBeGreaterThan(0);
   });

@@ -6,7 +6,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 import React from 'react';
-import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
+import { render, fireEvent, act } from '@testing-library/react-native';
 
 import { ProfileScreen } from '../ProfileScreen';
 import { OverlayProvider } from '@/navigation/OverlayContext';
@@ -76,15 +76,18 @@ jest.mock('react-native-reanimated', () => {
   const ReactNative = require('react-native');
   return {
     __esModule: true,
+    useReducedMotion: () => false,
     default: {
       View: ReactNative.View,
       ScrollView: ReactNative.ScrollView,
+      Text: ReactNative.Text,
       createAnimatedComponent: (Comp: any) => Comp,
     },
     useSharedValue: (value: number) => ({ value }),
     useAnimatedStyle: (factory: () => unknown) => factory(),
     useAnimatedScrollHandler: () => () => {},
     withTiming: (value: number) => value,
+    withSequence: (...values: number[]) => values[values.length - 1],
     interpolate: (_value: number, _input: number[], output: number[]) => output[1],
     Easing: {
       out: (f: any) => f,

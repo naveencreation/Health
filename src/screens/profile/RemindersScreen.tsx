@@ -13,6 +13,7 @@ import {
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { useAuth, useGoals } from '@/context';
+import { fireHaptic } from '@/components/motion';
 import { TimePickerModal } from '@/components/modals/TimePickerModal';
 import {
   NotificationService,
@@ -77,7 +78,10 @@ const ReminderSwitch = ({
 }) => (
   <Switch
     value={value}
-    onValueChange={onValueChange}
+    onValueChange={v => {
+      fireHaptic('selection');
+      onValueChange(v);
+    }}
     trackColor={SWITCH_TRACK}
     thumbColor={Colors.card}
     ios_backgroundColor={Colors.borderMedium}
@@ -279,6 +283,7 @@ export const RemindersScreen: React.FC<{ onBack: () => void }> = ({ onBack }) =>
         data: { route: REMINDERS.meal_lunch.route, reminderType: 'meal_lunch' },
       });
       setTestState(id ? 'sent' : 'failed');
+      if (id) fireHaptic('success');
       if (id) timers.current.push(setTimeout(() => setTestState('idle'), 10000));
     } catch {
       setTestState('failed');

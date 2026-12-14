@@ -1,26 +1,24 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  TextInput,
-  StyleProp,
-  ViewStyle,
-} from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import React, { useState, useCallback } from 'react';
+import { View, Text, StyleSheet, Pressable, TextInput, StyleProp, ViewStyle } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { haptics } from '@/utils/haptics';
+import { NumberRoll } from '@/components/motion/NumberRoll';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { fireHaptic } from '@/components/motion/haptic';
+import { useShake } from '@/components/motion/useShake';
+import { UndoToast } from '@/features/training/components/UndoToast';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { useMotionPreference } from '@/hooks/useMotionPreference';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
+import { Enter, Exit, Layout } from '@/theme/motion';
 import { Fonts } from '@/theme/typography';
 import { IconSizes, ActionIcons } from '@/theme/icons';
 import { useMovement } from '../hooks/useMovement';
-import { useOptionalOverlay } from '@/navigation/OverlayContext';
+import { useOptionalOverlayActions } from '@/navigation/OverlayContext';
 import { WorkoutActivity } from '@/types';
 import { fmtInt, formatTime12h } from '@/utils/format';
 import { BottomSheet } from '@/components/common/BottomSheet';
+import { AnimatedProgressBar } from '@/components/common/AnimatedProgressBar';
 import { useUndoToast } from '@/hooks/useUndoToast';
 
 const QUICK_WORKOUTS = [
@@ -33,6 +31,11 @@ const QUICK_WORKOUTS = [
   { name: 'HIIT & Cardio', mins: 20, cals: 180, cpm: 9.0, icon: 'flash-outline' as const },
   { name: 'Badminton', mins: 40, cals: 220, cpm: 5.5, icon: 'tennisball-outline' as const },
 ];
+
+type WorkoutToast =
+  { kind: 'removed'; activity: WorkoutActivity } | { kind: 'logged'; name: string };
+
+const percentFormat = (n: number) => `${n}%`;
 
 const HIT_SLOP_8 = { top: 8, bottom: 8, left: 8, right: 8 };
 const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
@@ -84,7 +87,8 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
     updateWorkout,
     removeWorkout,
   } = useMovement();
-  const overlay = useOptionalOverlay();
+  // Actions only: opening an overlay must not re-render this card
+  const overlay = useOptionalOverlayActions();
 
   const [workoutModalVisible, setWorkoutModalVisible] = useState(false);
   const [editingActivityId, setEditingActivityId] = useState<string | null>(null);
@@ -96,24 +100,11 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
 
   const reducedMotion = useMotionPreference();
   const undoRemoval = useUndoToast<{ steps: number }>();
-  const progressSV = useSharedValue(0);
-
-  useEffect(() => {
-    progressSV.value = reducedMotion
-      ? barPercent
-      : withTiming(barPercent, {
-          duration: MotionDurations.standard,
-          easing: MotionCurves.easeOut,
-        });
-  }, [barPercent, progressSV, reducedMotion]);
-
-  const animatedBarStyle = useAnimatedStyle(() => ({
-    width: `${progressSV.value}%`,
-  }));
+  const workoutToast = useUndoToast<WorkoutToast>();
+  const { style: shakeStyle, shake } = useShake();
 
   const handleMinusSteps = useCallback(() => {
     if (manualSteps > 0) {
-      haptics.impactLight();
       const deduct = Math.min(1000, manualSteps);
       addSteps(-deduct);
       // Taps while the toast is still up add to it, so one Undo restores them all
@@ -130,7 +121,6 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
   }, [addSteps, undoRemoval]);
 
   const handlePlusSteps = useCallback(() => {
-    haptics.impactLight();
     addSteps(1000);
     undoRemoval.dismiss();
   }, [addSteps, undoRemoval]);
@@ -176,10 +166,11 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
         setWorkoutError('');
       } else {
         addWorkout(item.name, item.mins, item.cals);
+        workoutToast.show({ kind: 'logged', name: item.name });
         setWorkoutModalVisible(false);
       }
     },
-    [addWorkout, editingActivityId, overlay]
+    [addWorkout, editingActivityId, overlay, workoutToast]
   );
 
   // Proportional calorie calculation when duration changes
@@ -209,10 +200,11 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
       setWorkoutError(
         'Enter a workout name, a positive whole-number duration, and calories of 0 or more.'
       );
+      shake();
       return;
     }
     setWorkoutError('');
-    haptics.impactMedium();
+    fireHaptic('success');
 
     if (editingActivityId) {
       updateWorkout(editingActivityId, {
@@ -227,20 +219,56 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
     setEditingActivityId(null);
     setCustomName('');
     setWorkoutModalVisible(false);
-  }, [customName, customDuration, customCalories, editingActivityId, updateWorkout, addWorkout]);
+  }, [
+    customName,
+    customDuration,
+    customCalories,
+    editingActivityId,
+    updateWorkout,
+    addWorkout,
+    shake,
+  ]);
 
   const handleRemoveWorkout = useCallback(
-    (id: string) => {
+    (act: WorkoutActivity) => {
       haptics.impactLight();
-      removeWorkout(id);
+      removeWorkout(act.id);
+      workoutToast.show({ kind: 'removed', activity: act });
     },
-    [removeWorkout]
+    [removeWorkout, workoutToast]
   );
+
+  const handleUndoWorkout = useCallback(() => {
+    const entry = workoutToast.toast;
+    if (!entry) return;
+    if (entry.kind === 'removed') {
+      addWorkout(
+        entry.activity.name,
+        entry.activity.durationMinutes,
+        entry.activity.caloriesBurned
+      );
+    } else {
+      // The new workout is the newest one with this name (activities are appended)
+      const logged = [...activities].reverse().find(a => a.name === entry.name);
+      if (logged) removeWorkout(logged.id);
+    }
+    workoutToast.dismiss();
+  }, [activities, addWorkout, removeWorkout, workoutToast]);
+
+  const workoutToastMessage = workoutToast.toast
+    ? workoutToast.toast.kind === 'removed'
+      ? `Removed ${workoutToast.toast.activity.name}`
+      : `Logged ${workoutToast.toast.name}`
+    : '';
 
   const hasActivities = activities.length > 0;
 
   return (
-    <View style={[styles.card, style]} testID={testID}>
+    <Animated.View
+      style={[styles.card, style]}
+      testID={testID}
+      layout={reducedMotion ? undefined : Layout.reflow()}
+    >
       <View style={styles.topRow}>
         <Pressable
           style={({ pressed }) => [styles.titleRow, pressed && styles.leftColumnPressed]}
@@ -279,7 +307,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
           accessible
           accessibilityLabel={`${fmtInt(steps)} of ${fmtInt(stepGoal)} steps, ${actualStepPercent}% of daily goal`}
         >
-          <Text style={styles.mainStatText}>{fmtInt(steps)}</Text>
+          <NumberRoll value={steps} format={fmtInt} style={styles.mainStatText} />
           <Text style={styles.goalText}>/ {fmtInt(stepGoal)} steps</Text>
         </View>
         {isGoalReached ? (
@@ -288,19 +316,17 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
             <Text style={styles.goalReachedText}>Goal Smashed! ({actualStepPercent}%)</Text>
           </View>
         ) : (
-          <Text style={styles.percentText}>{actualStepPercent}%</Text>
+          <NumberRoll value={actualStepPercent} format={percentFormat} style={styles.percentText} />
         )}
       </View>
 
-      <View style={styles.progressTrack}>
-        <Animated.View
-          style={[
-            styles.progressFill,
-            isGoalReached ? styles.progressFillCelebration : null,
-            animatedBarStyle,
-          ]}
-        />
-      </View>
+      <AnimatedProgressBar
+        progress={barPercent / 100}
+        height={8}
+        trackColor={Colors.stepsTrack}
+        fillColor={Colors.steps}
+        style={styles.progressTrack}
+      />
 
       <View style={styles.footerRow}>
         <View style={styles.statsRow}>
@@ -315,12 +341,10 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
         </View>
 
         <View style={styles.stepper}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.stepMinusBtn,
-              pressed && styles.stepperPressed,
-              manualSteps <= 0 && styles.stepperDisabled,
-            ]}
+          <PressableScale
+            size="small"
+            haptic="light"
+            style={[styles.stepMinusBtn, manualSteps <= 0 && styles.stepperDisabled]}
             onPress={handleMinusSteps}
             disabled={manualSteps <= 0}
             accessibilityRole="button"
@@ -332,10 +356,12 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
               size={16}
               color={manualSteps <= 0 ? Colors.textMuted : Colors.steps}
             />
-          </Pressable>
+          </PressableScale>
           <View style={styles.stepperDivider} />
-          <Pressable
-            style={({ pressed }) => [styles.stepAddBtn, pressed && styles.stepperPressed]}
+          <PressableScale
+            size="small"
+            haptic="light"
+            style={styles.stepAddBtn}
             onPress={handlePlusSteps}
             accessibilityRole="button"
             accessibilityLabel="Add 1,000 steps"
@@ -343,12 +369,16 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
           >
             <Ionicons name={ActionIcons.plus} size={14} color={Colors.steps} />
             <Text style={styles.stepAddBtnText}>1k</Text>
-          </Pressable>
+          </PressableScale>
         </View>
       </View>
 
       {undoRemoval.toast ? (
-        <View style={styles.undoRow}>
+        <Animated.View
+          style={styles.undoRow}
+          entering={reducedMotion ? undefined : Enter.fade()}
+          exiting={reducedMotion ? undefined : Exit.fade()}
+        >
           <Text style={styles.undoText}>Removed {fmtInt(undoRemoval.toast.steps)} steps</Text>
           <Pressable
             onPress={handleUndoMinus}
@@ -358,11 +388,14 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
           >
             <Text style={styles.undoBtnText}>Undo</Text>
           </Pressable>
-        </View>
+        </Animated.View>
       ) : null}
 
       {hasActivities && (
-        <View style={styles.activitiesSection}>
+        <Animated.View
+          style={styles.activitiesSection}
+          layout={reducedMotion ? undefined : Layout.reflow()}
+        >
           <View style={styles.activitiesHeaderRow}>
             <Text style={styles.activitiesSectionTitle}>Workouts ({activities.length})</Text>
             {workoutBurnKcal > 0 ? (
@@ -429,7 +462,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
                 </Pressable>
 
                 <Pressable
-                  onPress={() => handleRemoveWorkout(act.id)}
+                  onPress={() => handleRemoveWorkout(act)}
                   hitSlop={HIT_SLOP_8}
                   accessibilityRole="button"
                   accessibilityLabel={`Remove workout ${act.name}`}
@@ -443,7 +476,7 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
               </View>
             );
           })}
-        </View>
+        </Animated.View>
       )}
 
       <BottomSheet
@@ -485,50 +518,52 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
           <View style={styles.dividerLine} />
         </View>
 
-        <Text style={styles.fieldLabel}>Activity</Text>
-        <View style={styles.inputWrap}>
-          <TextInput
-            style={styles.inputText}
-            placeholder="e.g. Badminton, Swimming, HIIT"
-            value={customName}
-            onChangeText={setCustomName}
-            placeholderTextColor={Colors.textMuted}
-            accessibilityLabel="Workout name"
-          />
-        </View>
+        <Animated.View style={shakeStyle}>
+          <Text style={styles.fieldLabel}>Activity</Text>
+          <View style={styles.inputWrap}>
+            <TextInput
+              style={styles.inputText}
+              placeholder="e.g. Badminton, Swimming, HIIT"
+              value={customName}
+              onChangeText={setCustomName}
+              placeholderTextColor={Colors.textMuted}
+              accessibilityLabel="Workout name"
+            />
+          </View>
 
-        <View style={styles.rowInputs}>
-          <View style={styles.flex1}>
-            <Text style={styles.fieldLabel}>Duration</Text>
-            <View style={styles.inputWrap}>
-              <TextInput
-                style={styles.inputText}
-                keyboardType="numeric"
-                value={customDuration}
-                onChangeText={handleDurationChange}
-                placeholder="30"
-                placeholderTextColor={Colors.textMuted}
-                accessibilityLabel="Duration in minutes"
-              />
-              <Text style={styles.inputSuffix}>min</Text>
+          <View style={styles.rowInputs}>
+            <View style={styles.flex1}>
+              <Text style={styles.fieldLabel}>Duration</Text>
+              <View style={styles.inputWrap}>
+                <TextInput
+                  style={styles.inputText}
+                  keyboardType="numeric"
+                  value={customDuration}
+                  onChangeText={handleDurationChange}
+                  placeholder="30"
+                  placeholderTextColor={Colors.textMuted}
+                  accessibilityLabel="Duration in minutes"
+                />
+                <Text style={styles.inputSuffix}>min</Text>
+              </View>
+            </View>
+            <View style={styles.flex1}>
+              <Text style={styles.fieldLabel}>Calories</Text>
+              <View style={styles.inputWrap}>
+                <TextInput
+                  style={styles.inputText}
+                  keyboardType="numeric"
+                  value={customCalories}
+                  onChangeText={setCustomCalories}
+                  placeholder="150"
+                  placeholderTextColor={Colors.textMuted}
+                  accessibilityLabel="Calories burned"
+                />
+                <Text style={styles.inputSuffix}>kcal</Text>
+              </View>
             </View>
           </View>
-          <View style={styles.flex1}>
-            <Text style={styles.fieldLabel}>Calories</Text>
-            <View style={styles.inputWrap}>
-              <TextInput
-                style={styles.inputText}
-                keyboardType="numeric"
-                value={customCalories}
-                onChangeText={setCustomCalories}
-                placeholder="150"
-                placeholderTextColor={Colors.textMuted}
-                accessibilityLabel="Calories burned"
-              />
-              <Text style={styles.inputSuffix}>kcal</Text>
-            </View>
-          </View>
-        </View>
+        </Animated.View>
 
         {workoutError ? (
           <Text accessibilityLiveRegion="polite" style={styles.errorText}>
@@ -546,7 +581,11 @@ const MovementTrackerCardComponent: React.FC<MovementTrackerCardProps> = ({
           </Text>
         </Pressable>
       </BottomSheet>
-    </View>
+
+      {workoutToast.toast ? (
+        <UndoToast message={workoutToastMessage} onUndo={handleUndoWorkout} bottomOffset={8} />
+      ) : null}
+    </Animated.View>
   );
 };
 

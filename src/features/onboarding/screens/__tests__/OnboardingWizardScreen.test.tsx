@@ -9,6 +9,7 @@ jest.mock('react-native-reanimated', () => {
   const ReactNative = require('react-native');
   return {
     __esModule: true,
+    useReducedMotion: () => false,
     default: {
       View: ReactNative.View,
       ScrollView: ReactNative.ScrollView,
