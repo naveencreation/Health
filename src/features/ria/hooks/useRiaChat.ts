@@ -87,7 +87,14 @@ export function useRiaChat() {
         };
   const todayTotals =
     selectedDate === todayStr || !todayStr
-      ? { totalConsumed, remainingCalories, totalProtein, totalCarbs, totalFat }
+      ? {
+          totalConsumed,
+          remainingCalories,
+          totalProtein,
+          totalCarbs,
+          totalFat,
+          mealsLoggedToday: todayLog.meals.length,
+        }
       : (() => {
           const totals = sumMeals(todayLog.meals);
           return {
@@ -100,6 +107,7 @@ export function useRiaChat() {
             totalProtein: totals.protein,
             totalCarbs: totals.carbs,
             totalFat: totals.fat,
+            mealsLoggedToday: todayLog.meals.length,
           };
         })();
   const { currentUser } = useAuth();

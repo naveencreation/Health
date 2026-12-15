@@ -1,6 +1,6 @@
 import React from 'react';
 import { BackHandler } from 'react-native';
-import { render, fireEvent, act } from '@testing-library/react-native';
+import { render, fireEvent, act, within } from '@testing-library/react-native';
 import { RiaChatModal } from '../RiaChatModal';
 import type { ChatMessage, ConversationRecord } from '@/services/ai/types/ai.types';
 
@@ -190,7 +190,10 @@ describe('RiaChatModal (Nomzo tab)', () => {
     await fireEvent.press(screen.getByLabelText('Learn how to get a Gemini API key'));
     expect(mockOpenOverlay).toHaveBeenCalledTimes(2);
     expect(mockOpenOverlay).toHaveBeenNthCalledWith(1, { type: 'byokSetup' });
-    expect(mockOpenOverlay).toHaveBeenNthCalledWith(2, { type: 'byokSetup', initialView: 'instructions' });
+    expect(mockOpenOverlay).toHaveBeenNthCalledWith(2, {
+      type: 'byokSetup',
+      initialView: 'instructions',
+    });
   });
 
   it('reports composer focus so navigation can make room for the keyboard', async () => {
@@ -203,32 +206,45 @@ describe('RiaChatModal (Nomzo tab)', () => {
     expect(onComposerFocusChange).toHaveBeenLastCalledWith(false);
   });
 
-  it('gives the conversation more room while typing and reading earlier messages', async () => {
+  it('keeps follow-ups in the conversation, not in a fixed row above the composer', async () => {
     const screen = await render(<RiaChatModal />);
     const input = await screen.findByLabelText('Message Nomzo');
     await screen.findByTestId('log-meal');
-    expect(screen.getAllByLabelText(/^Ask Nomzo:/).length).toBeGreaterThan(0);
+    const timeline = screen.getByTestId('nomzo-timeline');
+    const chips = screen.getAllByLabelText(/^Ask Nomzo:/);
+    expect(chips.length).toBeGreaterThan(0);
+    // They scroll with the messages under the newest reply
+    expect(within(timeline).getAllByLabelText(/^Ask Nomzo:/)).toHaveLength(chips.length);
     await fireEvent(input, 'focus');
-    expect(screen.queryAllByLabelText(/^Ask Nomzo:/)).toHaveLength(0);
+    expect(screen.getAllByLabelText(/^Ask Nomzo:/)).toHaveLength(chips.length);
     await fireEvent(input, 'blur');
-    expect(screen.getAllByLabelText(/^Ask Nomzo:/).length).toBeGreaterThan(0);
     await fireEvent.scroll(screen.getByTestId('nomzo-timeline'), {
-      nativeEvent: { contentOffset: { x: 0, y: 0 }, contentSize: { width: 300, height: 2000 }, layoutMeasurement: { width: 300, height: 500 } },
+      nativeEvent: {
+        contentOffset: { x: 0, y: 0 },
+        contentSize: { width: 300, height: 2000 },
+        layoutMeasurement: { width: 300, height: 500 },
+      },
     });
     expect(screen.getByLabelText('Scroll to latest message')).toBeTruthy();
-    expect(screen.queryAllByLabelText(/^Ask Nomzo:/)).toHaveLength(0);
   });
 
   it('keeps older and newer messages accessible in a long conversation', async () => {
     const longChat: ChatMessage[] = Array.from({ length: 200 }, (_, index) => ({
-      id: `long-${index}`, sender: index % 2 ? 'ria' : 'user', text: `Message ${index}`, timestamp: TS,
+      id: `long-${index}`,
+      sender: index % 2 ? 'ria' : 'user',
+      text: `Message ${index}`,
+      timestamp: TS,
     }));
     mockAI.loadChatHistory.mockResolvedValue(longChat);
     const screen = await render(<RiaChatModal />);
     expect(await screen.findByText('Message 0')).toBeTruthy();
     expect(screen.getByText('Message 199')).toBeTruthy();
     await fireEvent.scroll(screen.getByTestId('nomzo-timeline'), {
-      nativeEvent: { contentOffset: { x: 0, y: 0 }, contentSize: { width: 300, height: 10000 }, layoutMeasurement: { width: 300, height: 500 } },
+      nativeEvent: {
+        contentOffset: { x: 0, y: 0 },
+        contentSize: { width: 300, height: 10000 },
+        layoutMeasurement: { width: 300, height: 500 },
+      },
     });
     expect(screen.getByLabelText('Scroll to latest message')).toBeTruthy();
   });

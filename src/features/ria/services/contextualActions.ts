@@ -47,89 +47,148 @@ type Chip = [label: string, prompt: string, icon: IconName];
 const chips = (prefix: string, list: Chip[]): ContextualAction[] =>
   list.map(([label, prompt, icon], i) => ({ id: `${prefix}_${i}`, label, prompt, icon }));
 
-/** Chips that follow the topic of Nomzo's latest reply, most relevant first. */
-const TOPIC_CHIPS: { id: string; test: RegExp; list: Chip[] }[] = [
-  {
-    id: 'workout',
-    test: /\b(workout|exercise|training|gym|session|lift|cardio|reps?)\b/,
-    list: [
-      [
-        'Fuel this workout',
-        'What should I eat before and after this workout?',
-        'nutrition-outline',
-      ],
-      ['Make it shorter', 'Can you make this workout shorter?', 'timer-outline'],
-      [
-        'Swap an exercise',
-        'Swap one exercise in this workout for an alternative',
-        'swap-horizontal-outline',
-      ],
+/** Follow-ups for each topic a reply can be about, most useful first. */
+const TOPIC_CHIPS: Record<string, Chip[]> = {
+  workout: [
+    ['Fuel this workout', 'What should I eat before and after this workout?', 'nutrition-outline'],
+    ['Make it shorter', 'Can you make this workout shorter?', 'timer-outline'],
+    [
+      'Swap an exercise',
+      'Swap one exercise in this workout for an alternative',
+      'swap-horizontal-outline',
     ],
-  },
-  {
-    id: 'biryani',
-    test: /biryani/,
-    list: [
-      ['How much should I eat?', 'How much biryani should I eat?', 'restaurant-outline'],
-      ['Make this meal lighter', 'How can I make this biryani meal lighter?', 'options-outline'],
-      ['Log this meal', 'Help me estimate and log this biryani meal', 'add-circle-outline'],
+    ['Make it easier', 'Make this workout easier for a beginner', 'trending-down-outline'],
+    ['Add a warm-up', 'Add a short warm-up to this workout', 'flame-outline'],
+  ],
+  meal_logged: [
+    [
+      'What should I eat next?',
+      'Based on what I have eaten so far, what should my next meal be?',
+      'restaurant-outline',
     ],
-  },
-  {
-    id: 'snack',
-    test: /\b(snack|hunger|hungry|craving)/,
-    list: [
-      ['Show a protein snack', 'Show me a filling high-protein snack', 'nutrition-outline'],
-      ['Something sweet', 'Suggest a healthy sweet snack under 150 calories', 'ice-cream-outline'],
-      ['Log a snack', 'Help me estimate and log my snack', 'add-circle-outline'],
+    ['Add a side', 'Suggest a side dish that goes with this meal', 'add-circle-outline'],
+    ['How did this meal fit?', 'How does this meal fit my goals today?', 'analytics-outline'],
+    [
+      'Make it lighter next time',
+      'How could I make this meal lighter next time?',
+      'options-outline',
     ],
-  },
-  {
-    id: 'water',
-    test: /\b(water|hydrat\w*)\b/,
-    list: [
-      ['How much should I drink?', 'How much water should I drink right now?', 'water-outline'],
-      ['Check my water goal', 'How am I doing against my water goal today?', 'analytics-outline'],
-      ['Log a glass', 'Help me log a glass of water', 'add-circle-outline'],
+  ],
+  meal_proposed: [
+    ['Smaller portion', 'Make this a smaller portion', 'remove-circle-outline'],
+    ['Higher protein version', 'Make this meal higher in protein', 'nutrition-outline'],
+    ['Something else', 'Suggest a different option instead', 'swap-horizontal-outline'],
+  ],
+  meal_ideas: [
+    ['More like these', 'Give me a few more options like these', 'refresh-outline'],
+    ['Higher protein options', 'Show me higher-protein options instead', 'nutrition-outline'],
+    ['Something quick', 'Suggest something I can make in 10 minutes', 'timer-outline'],
+    ['Vegetarian options', 'Show me vegetarian options', 'leaf-outline'],
+  ],
+  snack: [
+    ['Show a protein snack', 'Show me a filling high-protein snack', 'nutrition-outline'],
+    ['Something sweet', 'Suggest a healthy sweet snack under 150 calories', 'ice-cream-outline'],
+    ['Something savoury', 'Suggest a savoury snack under 150 calories', 'pizza-outline'],
+    ['Log a snack', 'Help me estimate and log my snack', 'add-circle-outline'],
+  ],
+  biryani: [
+    ['How much should I eat?', 'How much biryani should I eat?', 'restaurant-outline'],
+    ['Make this meal lighter', 'How can I make this biryani meal lighter?', 'options-outline'],
+    ['Log this meal', 'Help me estimate and log this biryani meal', 'add-circle-outline'],
+  ],
+  water: [
+    ['How much should I drink?', 'How much water should I drink right now?', 'water-outline'],
+    ['Check my water goal', 'How am I doing against my water goal today?', 'analytics-outline'],
+    ['Log a glass', 'Help me log a glass of water', 'add-circle-outline'],
+  ],
+  weight: [
+    ['Am I on track?', 'Am I on track with my weight goal?', 'analytics-outline'],
+    ['Adjust my plan', 'Should I adjust my calorie plan?', 'options-outline'],
+    ['Log my weight', 'Help me log my weight', 'add-circle-outline'],
+  ],
+  protein: [
+    ['Add protein to dinner', 'How can I add more protein to dinner?', 'restaurant-outline'],
+    ['Find a protein snack', 'Find me a high-protein snack', 'nutrition-outline'],
+    ['Check my protein target', 'How much protein do I still need today?', 'analytics-outline'],
+  ],
+  review: [
+    ['Plan tomorrow', 'Help me plan tomorrow based on today', 'calendar-outline'],
+    ['What went well?', 'What went well today?', 'thumbs-up-outline'],
+    [
+      'Fix my weakest macro',
+      'Which macro was furthest off today and how do I fix it?',
+      'construct-outline',
     ],
-  },
-  {
-    id: 'weight',
-    test: /\b(weigh[- ]?in|weight|kg|lbs?)\b/,
-    list: [
-      ['Am I on track?', 'Am I on track with my weight goal?', 'analytics-outline'],
-      ['Adjust my plan', 'Should I adjust my calorie plan?', 'options-outline'],
-      ['Log my weight', 'Help me log my weight', 'add-circle-outline'],
-    ],
-  },
-  {
-    id: 'protein',
-    test: /\bprotein\b/,
-    list: [
-      ['Add protein to dinner', 'How can I add more protein to dinner?', 'restaurant-outline'],
-      ['Find a protein snack', 'Find me a high-protein snack', 'nutrition-outline'],
-      ['Check my protein target', 'How much protein do I still need today?', 'analytics-outline'],
-    ],
-  },
+  ],
+  plan: [
+    ['Why this target?', 'Why did you suggest this calorie target?', 'help-circle-outline'],
+    ['Show a sample day', 'Show me a sample day of meals for this plan', 'restaurant-outline'],
+    ['Keep my current plan', 'I would rather keep my current plan', 'close-circle-outline'],
+  ],
+  macros: [
+    ['Turn this into a meal', 'Turn this split into a meal I can cook', 'restaurant-outline'],
+    ['Show a plate example', 'Show me an example plate for this split', 'pie-chart-outline'],
+    ['Hit my protein', 'How do I hit my protein with this split?', 'nutrition-outline'],
+  ],
+};
+
+/** Words that point at a topic when the reply has no card. Counted, not first-match. */
+const TOPIC_WORDS: [topic: string, words: RegExp][] = [
+  ['workout', /\b(workouts?|exercises?|training|gym|squats?|cardio|reps?|sets? of)\b/g],
+  ['meal_ideas', /\b(breakfast|lunch|dinner|recipes?|meal ideas?|ideas)\b/g],
+  ['snack', /\b(snacks?|snacking|craving|hungry|hunger)\b/g],
+  ['biryani', /\bbiryani\b/g],
+  ['water', /\b(water|hydrat\w*)\b/g],
+  ['weight', /\b(weigh[- ]?ins?|weight goal|my weight|kg|lbs?)\b/g],
+  ['protein', /\bprotein\b/g],
 ];
 
-/** The card type decides the topic before the words do. */
-const CARD_TOPIC: Record<string, string> = {
-  workout: 'workout',
-  water: 'water',
-  weight: 'weight',
+const countMatches = (text: string, words: RegExp) => (text.match(words) ?? []).length;
+
+const topicFromCard = (message: ChatMessage | undefined): string | null => {
+  const card = message?.card as { type?: string; data?: { state?: string } } | undefined;
+  switch (card?.type) {
+    case 'meal':
+      return card.data?.state === 'logged' ? 'meal_logged' : 'meal_proposed';
+    case 'suggestion':
+      return 'meal_ideas';
+    case 'day_review':
+      return 'review';
+    case 'plan_change':
+      return 'plan';
+    case 'visual_macro_split':
+    case 'plate_distribution':
+      return 'macros';
+    case 'workout':
+    case 'water':
+    case 'weight':
+      return card.type;
+    default:
+      return null;
+  }
 };
 
-const topicOf = (message: ChatMessage | undefined): string | null => {
-  if (!message) return null;
-  const cardType = (message.card as { type?: string } | undefined)?.type;
-  if (cardType && CARD_TOPIC[cardType]) return CARD_TOPIC[cardType];
-  const text = (message.text || '').toLowerCase();
-  return TOPIC_CHIPS.find(topic => topic.test.test(text))?.id ?? null;
+/**
+ * The topic the words are most about. The user's question counts double (it is their intent;
+ * a reply mentions many things in passing). Ties go to the earlier, more specific topic.
+ */
+const topicFromWords = (userText: string, replyText: string): string | null => {
+  const user = userText.toLowerCase();
+  const reply = replyText.toLowerCase();
+  let best: string | null = null;
+  let bestScore = 0;
+  for (const [topic, words] of TOPIC_WORDS) {
+    const score = countMatches(user, words) * 2 + countMatches(reply, words);
+    if (score > bestScore) {
+      best = topic;
+      bestScore = score;
+    }
+  }
+  return best;
 };
 
-/** Day-state chips that apply right now, in priority order. */
-const contextChips = (context: SuggestionContext): ContextualAction[] => {
+/** Day-state chips that apply right now, most relevant first. */
+const dayChips = (context: SuggestionContext): ContextualAction[] => {
   const { currentHour: hour, remainingCalories: left } = context;
   const proteinGap = (context.targetProtein ?? 0) - context.totalProtein;
   const list: ContextualAction[] = [];
@@ -191,46 +250,70 @@ const contextChips = (context: SuggestionContext): ContextualAction[] => {
     ]);
   add('workout', ['Suggest a workout', 'Suggest a workout for me today', 'barbell-outline']);
   add('week', ['How did my week go?', 'How did my week go?', 'bar-chart-outline']);
-  add('biryani', [
-    'Fit biryani into today',
-    'Can I fit biryani into today’s calories?',
-    'pie-chart-outline',
-  ]);
-  add('water', [
-    'Check my water goal',
-    'How am I doing against my water goal today?',
-    'water-outline',
-  ]);
   return list;
 };
 
+const normalise = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Puts the chips the previous reply showed last, keeping the order otherwise. */
+const freshFirst = (list: ContextualAction[], shownBefore: Set<string>) => [
+  ...list.filter(c => !shownBefore.has(c.label)),
+  ...list.filter(c => shownBefore.has(c.label)),
+];
+
+const isReply = (m: ChatMessage) => m.sender === 'ria' && !m.isError;
+
+const pick = (
+  messages: ChatMessage[],
+  context: SuggestionContext,
+  shownBefore: Set<string>
+): ContextualAction[] => {
+  const latestUser = [...messages].reverse().find(m => m.sender === 'user');
+  if (!latestUser) return FALLBACK_ACTIONS;
+  const latestReply = [...messages].reverse().find(isReply);
+
+  const topic =
+    topicFromCard(latestReply) ?? topicFromWords(latestUser.text ?? '', latestReply?.text ?? '');
+
+  // Never offer what the user already asked in this conversation
+  const asked = new Set(
+    messages.filter(m => m.sender === 'user').map(m => normalise(m.text ?? ''))
+  );
+  const notAsked = (c: ContextualAction) => !asked.has(normalise(c.prompt));
+
+  const topicPool = topic ? chips(topic, TOPIC_CHIPS[topic] ?? []).filter(notAsked) : [];
+  const fromTopic = freshFirst(topicPool, shownBefore).slice(0, 2);
+
+  const taken = new Set(fromTopic.map(c => c.label));
+  const dayPool = dayChips(context).filter(c => notAsked(c) && !taken.has(c.label));
+  const fromDay = freshFirst(dayPool, shownBefore).slice(0, 3 - fromTopic.length);
+
+  return [...fromTopic, ...fromDay];
+};
+
 /**
- * Three follow-up chips for the latest reply: the first two follow what that reply was about
- * (its card, then its words, then the user's question), the rest come from the state of the day.
- * The day-state window moves with each reply, so consecutive replies don't repeat a set, and the
- * protein gap is one candidate among several rather than the default.
+ * Up to three follow-up chips for the latest reply. The first two follow what the reply was
+ * about: its card, else the words of the exchange. The rest come from the state of the day, most
+ * relevant first. Chips the user already asked are never offered again, and chips the previous
+ * reply showed move to the back, so consecutive replies don't repeat the same set.
  */
 export const getContextualActions = (
   messages: ChatMessage[],
   context: SuggestionContext
 ): ContextualAction[] => {
-  const latestUser = [...messages].reverse().find(message => message.sender === 'user');
-  const latestRia = [...messages].reverse().find(message => message.sender === 'ria');
-  if (!latestUser) return FALLBACK_ACTIONS;
-
-  const riaCount = messages.filter(m => m.sender === 'ria' && !m.isError).length;
-  const topic = topicOf(latestRia) ?? topicOf(latestUser);
-  const topicChips = topic ? chips(topic, TOPIC_CHIPS.find(t => t.id === topic)?.list ?? []) : [];
-
-  const day = contextChips(context);
-  const wantFromDay = 3 - Math.min(topicChips.length, 2);
-  const picked: ContextualAction[] = [];
-  const pickedLabels = new Set(topicChips.slice(0, 2).map(c => c.label));
-  // Skip chips the topic set already shows, then take a window that moves with each reply
-  const dayPool = day.filter(c => !pickedLabels.has(c.label) && !c.id.startsWith(`${topic}_`));
-  const start = dayPool.length > 0 ? (Math.max(riaCount - 1, 0) * 2) % dayPool.length : 0;
-  for (let i = 0; i < dayPool.length && picked.length < wantFromDay; i++) {
-    picked.push(dayPool[(start + i) % dayPool.length]);
+  // Replay the conversation reply by reply from the start, so each step knows exactly what the
+  // one before it offered (a cheap pass: a few string checks per reply)
+  const replyIndexes = messages.flatMap((m, i) => (isReply(m) ? [i] : []));
+  let shownBefore = new Set<string>();
+  for (const index of replyIndexes.slice(0, -1)) {
+    shownBefore = new Set(
+      pick(messages.slice(0, index + 1), context, shownBefore).map(c => c.label)
+    );
   }
-  return [...topicChips.slice(0, 2), ...picked];
+  return pick(messages, context, shownBefore);
 };

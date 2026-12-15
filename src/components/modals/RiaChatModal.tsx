@@ -70,25 +70,6 @@ const RIA_FEATURES: {
 
 const RIA_AVATAR = require('../../../assets/ria_avatar.webp');
 
-const formatMessageTime = (timestamp: string): string => {
-  const createdAt = new Date(timestamp);
-
-  // Messages saved by earlier versions only contain the literal "Just now".
-  // Do not pretend that a restored message was just sent.
-  if (Number.isNaN(createdAt.getTime())) return 'Earlier today';
-
-  const elapsedMinutes = Math.floor((Date.now() - createdAt.getTime()) / 60_000);
-  if (elapsedMinutes < 1) return 'Now';
-  if (elapsedMinutes < 60) return `${elapsedMinutes}m ago`;
-
-  if (createdAt.toDateString() === new Date().toDateString()) {
-    return createdAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  }
-
-  // The date divider above the messages carries the day; each bubble shows only the time
-  return createdAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-};
-
 const formatConversationDate = (timestamp: string): string => {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return 'Earlier';
@@ -101,8 +82,26 @@ const formatConversationDate = (timestamp: string): string => {
   return date.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
 };
 
+/** A gap this long between two messages earns its own time label. */
+const TIME_LABEL_GAP_MS = 60 * 60 * 1000;
+
+/**
+ * The centred label shown above a message, or null. Messages carry no time of their own: a label
+ * appears above the first message, where a new day starts, and after a gap of an hour or more.
+ */
+const timeLabelBefore = (msg: { timestamp: string }, prev?: { timestamp: string }) => {
+  const at = new Date(msg.timestamp);
+  if (Number.isNaN(at.getTime())) return prev ? null : 'Earlier';
+  const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const before = prev ? new Date(prev.timestamp) : null;
+  const validBefore = before && !Number.isNaN(before.getTime()) ? before : null;
+  if (!validBefore || validBefore.toDateString() !== at.toDateString()) {
+    return `${formatConversationDate(msg.timestamp)}, ${time}`;
+  }
+  return at.getTime() - validBefore.getTime() >= TIME_LABEL_GAP_MS ? time : null;
+};
+
 // Memoized so a streamed token re-renders only the live bubble, not every past message.
-// `minute` refreshes the relative timestamps.
 const MessageRow = React.memo(function MessageRow({
   msg,
   handlers,
@@ -112,7 +111,6 @@ const MessageRow = React.memo(function MessageRow({
 }: {
   msg: ChatMessage;
   handlers: CardHandlers;
-  minute: number;
   /** Recovery (retry / add key) only applies to the newest message. */
   isLast: boolean;
   onRetry: () => void;
@@ -123,7 +121,6 @@ const MessageRow = React.memo(function MessageRow({
   if (isRia || msg.isError) {
     return (
       <View style={styles.riaRow}>
-        <Image source={RIA_AVATAR} style={styles.riaAvatar} contentFit="contain" />
         <View style={styles.riaColumn}>
           {msg.isError ? (
             <View style={[styles.riaBubble, styles.errorBubble]}>
@@ -171,9 +168,6 @@ const MessageRow = React.memo(function MessageRow({
               ) : null}
             </View>
           ) : null}
-          <Text style={[styles.timestamp, styles.timestampRia]}>
-            {formatMessageTime(msg.timestamp)}
-          </Text>
         </View>
       </View>
     );
@@ -181,14 +175,9 @@ const MessageRow = React.memo(function MessageRow({
   return (
     <View style={styles.userBubble}>
       <Text style={[styles.messageText, styles.messageTextUser]}>{msg.text}</Text>
-      <Text style={[styles.timestamp, styles.timestampUser]}>
-        {formatMessageTime(msg.timestamp)}
-      </Text>
     </View>
   );
 });
-
-const currentMinute = () => Math.floor(Date.now() / 60_000);
 
 const ChatKeyboardAvoidingView =
   Platform.OS === 'android' ? ControlledKeyboardAvoidingView : NativeKeyboardAvoidingView;
@@ -270,15 +259,26 @@ const RiaChatModalComponent: React.FC<{
   const [historyTab, setHistoryTab] = useState<'recent' | 'archived'>('recent');
   const [historySearch, setHistorySearch] = useState('');
 
+  const mealsLoggedToday = chat.todayTotals?.mealsLoggedToday;
+  // Read on every render, so an open chat moves from breakfast to lunch chips
+  const currentHour = new Date().getHours();
   const contextualActions = useMemo(
     () =>
       getContextualActions(messages, {
         remainingCalories,
         totalProtein,
         targetProtein: userGoals.targetProtein,
-        currentHour: new Date().getHours(),
+        currentHour,
+        mealsLoggedToday,
       }),
-    [messages, remainingCalories, totalProtein, userGoals.targetProtein]
+    [
+      messages,
+      remainingCalories,
+      totalProtein,
+      userGoals.targetProtein,
+      currentHour,
+      mealsLoggedToday,
+    ]
   );
   const visibleConversations = useMemo(() => {
     const search = historySearch.trim().toLowerCase();
@@ -419,8 +419,6 @@ const RiaChatModalComponent: React.FC<{
     setShowDeleteConversationConfirm(true);
   };
 
-  const minute = currentMinute();
-
   const visibleStreamingText = stripActionBlock(streamingText);
   // Stable identity so the memoised message rows are not re-rendered by every streamed chunk
   const retryRef = useRef(chat.retryLastReply);
@@ -435,6 +433,7 @@ const RiaChatModalComponent: React.FC<{
   const isNewChat = !hasUserMessages && !isStreaming;
   // Chats saved before the Ria tab start with a canned welcome bubble; the new-chat view replaces it
   const timeline = messages.filter(message => message.id !== 'welcome_msg');
+  const timeLabels = timeline.map((msg, i) => timeLabelBefore(msg, timeline[i - 1]));
   const recentConversations = conversations.filter(c => !c.archived).slice(0, 2);
   const proteinTarget = userGoals.targetProtein || BIOMETRIC_DEFAULTS.targetProtein;
   const isOver = remainingCalories < 0;
@@ -582,9 +581,33 @@ const RiaChatModalComponent: React.FC<{
             <Text style={styles.headerName} accessibilityRole="header">
               Nomzo
             </Text>
-            <Text style={styles.headerSub} numberOfLines={1}>
-              Your food and training coach
-            </Text>
+            {hasUserMessages ? (
+              <View
+                style={styles.headerStats}
+                accessible
+                accessibilityLabel={`Today: ${caloriesLeft} kcal ${isOver ? 'over' : 'left'}, protein ${Math.round(totalProtein)} of ${proteinTarget} grams`}
+              >
+                <NumberRoll
+                  value={Math.round(Math.abs(remainingCalories))}
+                  format={n => n.toLocaleString()}
+                  style={[styles.headerSub, styles.headerStatValue]}
+                />
+                <Text style={styles.headerSub}>{isOver ? 'kcal over' : 'kcal left'}</Text>
+                <Text style={styles.headerSub}>·</Text>
+                <Text style={styles.headerSub}>Protein</Text>
+                <View style={styles.headerStatPair}>
+                  <NumberRoll
+                    value={Math.round(totalProtein)}
+                    style={[styles.headerSub, styles.headerStatValue]}
+                  />
+                  <Text style={styles.headerSub}>/{proteinTarget} g</Text>
+                </View>
+              </View>
+            ) : (
+              <Text style={styles.headerSub} numberOfLines={1}>
+                Your food and training coach
+              </Text>
+            )}
           </View>
           <Pressable
             onPress={() => setShowConversationHistory(true)}
@@ -594,6 +617,7 @@ const RiaChatModalComponent: React.FC<{
             ]}
             accessibilityRole="button"
             accessibilityLabel="Chat history"
+            hitSlop={4}
           >
             <Ionicons name="chatbubbles-outline" size={20} color={Colors.textPrimary} />
           </Pressable>
@@ -605,38 +629,11 @@ const RiaChatModalComponent: React.FC<{
             ]}
             accessibilityRole="button"
             accessibilityLabel="New chat"
+            hitSlop={4}
           >
             <Ionicons name="create-outline" size={20} color={Colors.textPrimary} />
           </Pressable>
         </View>
-
-        {hasUserMessages ? (
-          <View
-            style={styles.todayStrip}
-            accessible
-            accessibilityLabel={`Today: ${caloriesLeft} kcal ${isOver ? 'over' : 'left'}, protein ${Math.round(totalProtein)} of ${proteinTarget} grams`}
-          >
-            <Ionicons name="today-outline" size={16} color={Colors.textSecondary} />
-            <Text style={styles.todayStripLabel}>Today</Text>
-            <View style={styles.todayStripItem}>
-              <NumberRoll
-                value={Math.round(Math.abs(remainingCalories))}
-                format={n => n.toLocaleString()}
-                style={[styles.todayStripText, styles.todayStripValue]}
-              />
-              <Text style={styles.todayStripText}> kcal {isOver ? 'over' : 'left'}</Text>
-            </View>
-            <View style={styles.todayStripDivider} />
-            <View style={styles.todayStripItem}>
-              <Text style={styles.todayStripText}>Protein </Text>
-              <NumberRoll
-                value={Math.round(totalProtein)}
-                style={[styles.todayStripText, styles.todayStripValue]}
-              />
-              <Text style={styles.todayStripText}>/{proteinTarget} g</Text>
-            </View>
-          </View>
-        ) : null}
 
         <View style={styles.timelineShell}>
           <ScrollView
@@ -755,27 +752,24 @@ const RiaChatModalComponent: React.FC<{
               </>
             ) : (
               <>
-                {timeline.length > 0 && !Number.isNaN(new Date(timeline[0].timestamp).getTime()) ? (
-                  <Text style={styles.dateLabel}>
-                    {formatConversationDate(timeline[0].timestamp)}
-                  </Text>
-                ) : null}
-
-                {timeline.map((msg, index) => (
-                  <MessageRow
-                    key={msg.id}
-                    msg={msg}
-                    isLast={index === timeline.length - 1}
-                    handlers={cardHandlers}
-                    minute={minute}
-                    onRetry={handleRetry}
-                    onAddKey={onOpenBYOKSetup}
-                  />
-                ))}
+                {timeline.map((msg, index) => {
+                  const label = timeLabels[index];
+                  return (
+                    <React.Fragment key={msg.id}>
+                      {label ? <Text style={styles.dateLabel}>{label}</Text> : null}
+                      <MessageRow
+                        msg={msg}
+                        isLast={index === timeline.length - 1}
+                        handlers={cardHandlers}
+                        onRetry={handleRetry}
+                        onAddKey={onOpenBYOKSetup}
+                      />
+                    </React.Fragment>
+                  );
+                })}
 
                 {isStreaming ? (
                   <View style={styles.riaRow}>
-                    <Image source={RIA_AVATAR} style={styles.riaAvatar} contentFit="contain" />
                     <View style={styles.riaColumn}>
                       {visibleStreamingText ? (
                         <View style={styles.riaBubble}>
@@ -794,6 +788,37 @@ const RiaChatModalComponent: React.FC<{
                       </View>
                     </View>
                   </View>
+                ) : null}
+
+                {/* Follow-ups for the newest reply: part of the conversation, so they scroll
+                    away with it (the new-chat view has its own starters) */}
+                {!isStreaming && timeline[timeline.length - 1]?.sender === 'ria' ? (
+                  <Animated.View
+                    key={timeline[timeline.length - 1].id}
+                    style={styles.followUps}
+                    entering={Enter.fade(MotionDurations.micro)}
+                  >
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.quickChipsScroll}
+                      keyboardShouldPersistTaps="handled"
+                    >
+                      {contextualActions.map(chip => (
+                        <PressableScale
+                          key={chip.id}
+                          size="small"
+                          style={styles.quickChip}
+                          hitSlop={{ top: 6, bottom: 6 }}
+                          onPress={() => handleSendMessage(chip.prompt)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Ask Nomzo: ${chip.label}`}
+                        >
+                          <Text style={styles.quickChipText}>{chip.label}</Text>
+                        </PressableScale>
+                      ))}
+                    </ScrollView>
+                  </Animated.View>
                 ) : null}
               </>
             )}
@@ -838,39 +863,6 @@ const RiaChatModalComponent: React.FC<{
           </Animated.View>
         ) : null}
 
-        {/* Follow-up suggestions (the new-chat view has its own starters) */}
-        {!isNewChat &&
-        !isStreaming &&
-        inputQuery.length === 0 &&
-        !isInputFocused &&
-        !showScrollToLatest ? (
-          <Animated.View
-            entering={Enter.fade(MotionDurations.micro)}
-            exiting={Exit.fade(MotionDurations.micro)}
-          >
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.quickChipsWrapper}
-              contentContainerStyle={styles.quickChipsScroll}
-              keyboardShouldPersistTaps="handled"
-            >
-              {contextualActions.map(chip => (
-                <PressableScale
-                  key={chip.id}
-                  size="small"
-                  style={styles.quickChip}
-                  onPress={() => handleSendMessage(chip.prompt)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Ask Nomzo: ${chip.label}`}
-                >
-                  <Text style={styles.quickChipText}>{chip.label}</Text>
-                </PressableScale>
-              ))}
-            </ScrollView>
-          </Animated.View>
-        ) : null}
-
         <Animated.View style={[styles.inputBar, inputBarStyle]}>
           <View
             style={[styles.composerSurface, isInputFocused ? styles.composerSurfaceFocused : null]}
@@ -885,6 +877,8 @@ const RiaChatModalComponent: React.FC<{
               submitBehavior="submit"
               returnKeyType="send"
               multiline
+              // react-native-web draws a multiline input as a two-row textarea; start at one row
+              {...(Platform.OS === 'web' ? ({ rows: 1 } as object) : null)}
               maxFontSizeMultiplier={0}
               selectionColor={Colors.primary}
               cursorColor={Colors.primaryDeep}
@@ -909,6 +903,7 @@ const RiaChatModalComponent: React.FC<{
               accessibilityRole="button"
               accessibilityState={{ disabled: !canSend }}
               accessibilityLabel="Send message to Nomzo"
+              hitSlop={4}
             >
               <Ionicons
                 name="arrow-up"
@@ -1341,14 +1336,14 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingTop: 6,
+    paddingBottom: 6,
   },
   headerAvatar: {
-    width: 44,
-    height: 44,
+    width: 36,
+    height: 36,
   },
   headerTextGroup: {
     flex: 1,
@@ -1356,8 +1351,8 @@ const styles = StyleSheet.create({
   },
   headerName: {
     fontFamily: Fonts.urbanist.bold,
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 20,
+    lineHeight: 24,
     letterSpacing: -0.3,
     color: Colors.textPrimary,
   },
@@ -1368,9 +1363,9 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   headerActionBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderCurve: 'continuous',
     backgroundColor: Colors.card,
     borderWidth: 1,
@@ -1383,42 +1378,20 @@ const styles = StyleSheet.create({
     opacity: 0.88,
     transform: [{ scale: 0.97 }],
   },
-  todayStripLabel: {
-    fontFamily: Fonts.urbanist.semiBold,
-    fontSize: 13,
-    color: Colors.textSlate600,
-  },
-  todayStrip: {
+  // Separate words in a row: spaces at the edges of a Text are dropped on web, so gap spaces them
+  headerStats: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 10,
-    marginHorizontal: 16,
-    marginBottom: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    backgroundColor: Colors.card,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.borderWhisper,
+    flexWrap: 'wrap',
+    columnGap: 4,
   },
-  todayStripText: {
-    flexShrink: 1,
-    fontFamily: Fonts.urbanist.medium,
-    fontSize: 13,
-    lineHeight: 18,
-    color: Colors.textSlate600,
+  headerStatPair: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  todayStripItem: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
-  todayStripValue: {
+  headerStatValue: {
     fontFamily: Fonts.urbanist.bold,
     color: Colors.textPrimary,
-  },
-  todayStripDivider: {
-    width: 1,
-    height: 14,
-    backgroundColor: Colors.borderSubtle,
   },
   timelineShell: {
     flex: 1,
@@ -1432,8 +1405,8 @@ const styles = StyleSheet.create({
   },
   chatContent: {
     paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
     gap: 16,
   },
   greetingBlock: {
@@ -1565,13 +1538,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     alignSelf: 'stretch',
-    gap: 8,
-    paddingRight: 8,
-  },
-  riaAvatar: {
-    width: 28,
-    height: 28,
-    marginTop: 2,
   },
   riaColumn: {
     flex: 1,
@@ -1663,20 +1629,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.borderSubtle,
   },
-  timestamp: {
-    fontFamily: Fonts.urbanist.regular,
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 4,
-    color: Colors.textSlate600,
-  },
-  timestampRia: {
-    marginLeft: 4,
-  },
-  timestampUser: {
-    textAlign: 'right',
-    color: Colors.textSlate600,
-  },
   streamingIndicatorRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1728,18 +1680,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  quickChipsWrapper: {
-    flexGrow: 0,
-    flexShrink: 0,
+  // Runs edge to edge (out of the timeline's side padding) so the row scrolls under the edges
+  followUps: {
+    marginHorizontal: -16,
+    marginTop: -6,
   },
   quickChipsScroll: {
     paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 10,
     gap: 8,
   },
   quickChip: {
-    minHeight: 48,
+    minHeight: 36,
     paddingHorizontal: 14,
     justifyContent: 'center',
     backgroundColor: Colors.card,
@@ -1755,14 +1706,14 @@ const styles = StyleSheet.create({
   },
   inputBar: {
     paddingHorizontal: 16,
-    paddingTop: 2,
-    paddingBottom: 12,
+    paddingTop: 0,
+    paddingBottom: 8,
   },
   composerSurface: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 8,
-    minHeight: 52,
+    minHeight: 48,
     paddingLeft: 16,
     paddingRight: 4,
     paddingVertical: 4,
@@ -1777,9 +1728,9 @@ const styles = StyleSheet.create({
   },
   textInput: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 40,
     paddingHorizontal: 0,
-    paddingVertical: Platform.OS === 'ios' ? 12 : 10,
+    paddingVertical: Platform.OS === 'ios' ? 10 : 8,
     fontFamily: Fonts.urbanist.medium,
     fontSize: 15,
     lineHeight: 20,
@@ -1793,9 +1744,9 @@ const styles = StyleSheet.create({
       : {}),
   },
   sendBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderCurve: 'continuous',
     backgroundColor: Colors.surfaceContainer,
     alignItems: 'center',
