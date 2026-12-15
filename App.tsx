@@ -721,8 +721,10 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     backgroundColor: Colors.overlayScrim,
   },
+  // Not clipped: the camera button rises above the bar's top edge. While the bar slides away
+  // with the keyboard, the part below the shrinking shell runs off the bottom of the screen.
   tabBarShell: {
-    overflow: 'hidden',
+    justifyContent: 'flex-start',
   },
   rootContainer: {
     flex: 1,
