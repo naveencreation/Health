@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Rect, Path, Text as SvgText } from 'react-native-svg';
+import { svgPressProps } from '@/components/common/svgPress';
 import { InsightsPalette as P, InsightsCategoryColors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { layoutBars, BAR_VIEW } from '@/services/insights/overviewChart';
@@ -141,7 +142,7 @@ export const NutritionCard: React.FC<NutritionCardProps> = ({
               width={BAR_VIEW.width / values.length}
               height={BAR_VIEW.height}
               fill="transparent"
-              onPress={() => select(b.index)}
+              {...svgPressProps(() => select(b.index))}
             />
           ) : null
         )}

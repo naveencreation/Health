@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import { svgPressProps } from '@/components/common/svgPress';
 import { Ionicons } from '@expo/vector-icons';
 import { InsightsPalette as P, InsightsCategoryColors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -227,9 +228,9 @@ export const WeightLineChart: React.FC<WeightLineChartProps> = ({
           cy={xy[i].y}
           r={hit}
           fill="transparent"
-          accessible
-          accessibilityLabel={selected === i ? `${p.label}, selected` : p.label}
-          onPress={() => onSelect(i)}
+          {...svgPressProps(() => onSelect(i), {
+            label: selected === i ? `${p.label}, selected` : p.label,
+          })}
         />
       ))}
     </Svg>

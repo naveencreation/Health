@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import Svg, { Path, Rect, Text as SvgText } from 'react-native-svg';
+import { svgPressProps } from '@/components/common/svgPress';
 import { InsightsPalette as P } from '@/theme/colors';
 import { useDetailTheme } from './DetailTheme';
 import { Fonts } from '@/theme/typography';
@@ -225,14 +226,12 @@ export const DetailBarChart: React.FC<DetailBarChartProps> = ({
           <Rect
             key={`hit-${i}`}
             testID={`${testID}-bar-${i}`}
-            accessible
-            accessibilityLabel={bar.label}
             x={slots[i].cx - slotWidth / 2}
             y={view.plotTop - 6}
             width={slotWidth}
             height={view.baseline - view.plotTop + 6}
             fill="transparent"
-            onPress={() => onSelect(i)}
+            {...svgPressProps(() => onSelect(i), { label: bar.label })}
           />
         ) : null
       )}

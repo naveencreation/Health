@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { svgPressProps } from '@/components/common/svgPress';
 import { Colors } from '@/theme/colors';
 import { BODY_MAP_PATHS } from '../data/bodyMapPaths';
 import { HeatmapIntensityTier, MUSCLE_METADATA } from '../services/muscleAnalytics';
@@ -118,14 +119,11 @@ const BodyMapComponent: React.FC<BodyMapProps> = ({
 
           const muscleLabel = MUSCLE_LABELS.get(part.slug) ?? part.slug;
           const checked = isSelected(part.slug as MuscleId);
-          const a11y = handlePress
-            ? ({
-                accessible: true,
-                accessibilityRole: 'checkbox',
-                accessibilityLabel: muscleLabel,
-                accessibilityState: { checked },
-              } as object)
-            : {};
+          const press = svgPressProps(handlePress, {
+            label: muscleLabel,
+            role: 'checkbox',
+            checked,
+          });
 
           return allPaths.map((d, idx) => (
             <React.Fragment key={`${part.slug}_${idx}`}>
@@ -134,19 +132,11 @@ const BodyMapComponent: React.FC<BodyMapProps> = ({
                 fill={fill}
                 stroke={isMuscle ? Colors.card : Colors.borderMedium}
                 strokeWidth={isMuscle ? 2.5 : 1.5}
-                onPress={handlePress}
-                {...a11y}
+                {...press}
               />
               {handlePress ? (
                 // Transparent margin so thin muscles (forearms, calves) are easy to hit
-                <Path
-                  d={d}
-                  fill="none"
-                  stroke="transparent"
-                  strokeWidth={hitStroke}
-                  onPress={handlePress}
-                  {...a11y}
-                />
+                <Path d={d} fill="none" stroke="transparent" strokeWidth={hitStroke} {...press} />
               ) : null}
             </React.Fragment>
           ));

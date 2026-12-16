@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Text, StyleSheet } from 'react-native';
 import Svg, { Rect, Path, Text as SvgText } from 'react-native-svg';
+import { svgPressProps } from '@/components/common/svgPress';
 import { InsightsCategoryColors as K, type InsightsCategory } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
 import { layoutBars, type BarStyle, type BarView } from '@/services/insights/overviewChart';
@@ -145,7 +146,7 @@ export const GroupedBarChart: React.FC<GroupedBarChartProps> = ({
               width={slot}
               height={view.height}
               fill="transparent"
-              onPress={() => select(i)}
+              {...svgPressProps(() => select(i))}
             />
           )
         )}
