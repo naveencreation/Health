@@ -3,6 +3,7 @@ import {
   AppState,
   Modal,
   PanResponder,
+  Platform,
   Pressable,
   StyleSheet,
   useWindowDimensions,
@@ -317,7 +318,7 @@ export const MealCaptureSheet: React.FC<MealCaptureSheetProps> = ({
           />
         </Pressable>
         <Animated.View
-          style={[styles.sheet, { top: insets.top + TOP_GAP }, sheetStyle]}
+          style={[styles.sheet, WEB_FRAME, { top: insets.top + TOP_GAP }, sheetStyle]}
           testID="meal-capture-sheet"
         >
           <View style={[styles.cameraBox, { height: compactHeight }]} testID="capture-camera-box">
@@ -362,6 +363,10 @@ export const MealCaptureSheet: React.FC<MealCaptureSheetProps> = ({
     </Modal>
   );
 };
+
+// On web the Modal portals to <body>, so keep the sheet inside the 480 px phone frame (App.tsx).
+const WEB_FRAME =
+  Platform.OS === 'web' ? ({ maxWidth: 480, marginHorizontal: 'auto' } as const) : null;
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
