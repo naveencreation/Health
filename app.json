@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.calorify.app",
-      "versionCode": 1,
+      "versionCode": 24,
       "googleServicesFile": "./google-services.json",
       "backgroundColor": "#FAF9F6",
       "adaptiveIcon": {
@@ -101,10 +101,10 @@
         }
       ]
     ],
-    "owner": "naveen0004",
+    "owner": "naveencreation0004",
     "extra": {
       "eas": {
-        "projectId": "b9a9bbaf-deb3-4e7b-bd12-3a8425fd7083"
+        "projectId": "8b64a76c-b243-4b76-ae15-8f37a7856a4c"
       }
     }
   }
