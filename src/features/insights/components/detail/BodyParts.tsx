@@ -23,45 +23,49 @@ const HIDDEN = {
 
 /** The hero illustration: a bathroom scale on a soft hill, with a sprig. Decorative. */
 export const ScaleArt: React.FC<{ size?: number }> = ({ size = 106 }) => (
-  <Svg viewBox="0 0 120 120" width={size} height={size} testID="body-scale-art" {...HIDDEN}>
-    <Circle cx={60} cy={59} r={53} fill={P.bodyArtDisc} />
-    <Circle cx={87} cy={23} r={11} fill={P.bodyArtSun} />
-    <Path d="M6 91Q35 62 66 88T114 78V107Q60 125 6 107Z" fill={P.bodyArtHill} />
-    <G rotation={-7} origin="59, 66">
-      <Rect
-        x={25}
-        y={39}
-        width={70}
-        height={65}
-        rx={16}
-        fill={P.bodyArtScale}
-        stroke={P.bodyArtScaleEdge}
-        strokeWidth={1.5}
-      />
-      <Path d="M44 60a16 16 0 0 1 32 0v7H44Z" fill={P.bodyArtDial} stroke={P.bodyArtDialEdge} />
+  // Hidden through a View: on web the <svg> element does not know the screen-reader props
+  <View {...HIDDEN}>
+    <Svg viewBox="0 0 120 120" width={size} height={size} testID="body-scale-art">
+      <Circle cx={60} cy={59} r={53} fill={P.bodyArtDisc} />
+      <Circle cx={87} cy={23} r={11} fill={P.bodyArtSun} />
+      <Path d="M6 91Q35 62 66 88T114 78V107Q60 125 6 107Z" fill={P.bodyArtHill} />
+      {/* An SVG transform string: `origin` becomes an invalid DOM attribute on web */}
+      <G transform="rotate(-7 59 66)">
+        <Rect
+          x={25}
+          y={39}
+          width={70}
+          height={65}
+          rx={16}
+          fill={P.bodyArtScale}
+          stroke={P.bodyArtScaleEdge}
+          strokeWidth={1.5}
+        />
+        <Path d="M44 60a16 16 0 0 1 32 0v7H44Z" fill={P.bodyArtDial} stroke={P.bodyArtDialEdge} />
+        <Path
+          d="M60 64l9-12"
+          stroke={P.bodyArtNeedle}
+          strokeWidth={2.5}
+          strokeLinecap="round"
+          fill="none"
+        />
+        <Circle cx={60} cy={64} r={2.5} fill={P.bodyArtNeedle} />
+        <Path
+          d="M37 87h46"
+          stroke={P.bodyArtFoot}
+          strokeWidth={3}
+          strokeLinecap="round"
+          fill="none"
+        />
+      </G>
       <Path
-        d="M60 64l9-12"
-        stroke={P.bodyArtNeedle}
-        strokeWidth={2.5}
-        strokeLinecap="round"
-        fill="none"
+        d="M103 101Q101 81 109 66M104 90q-13-1-16-12 13 1 16 12Z M105 84q10-5 11-14-10 2-11 14Z"
+        fill={P.bodyArtPlant}
+        stroke={P.bodyArtPlant}
+        strokeWidth={1}
       />
-      <Circle cx={60} cy={64} r={2.5} fill={P.bodyArtNeedle} />
-      <Path
-        d="M37 87h46"
-        stroke={P.bodyArtFoot}
-        strokeWidth={3}
-        strokeLinecap="round"
-        fill="none"
-      />
-    </G>
-    <Path
-      d="M103 101Q101 81 109 66M104 90q-13-1-16-12 13 1 16 12Z M105 84q10-5 11-14-10 2-11 14Z"
-      fill={P.bodyArtPlant}
-      stroke={P.bodyArtPlant}
-      strokeWidth={1}
-    />
-  </Svg>
+    </Svg>
+  </View>
 );
 
 /** The clock line under the hero weight: '1 Oct · 11:39 PM'. */
