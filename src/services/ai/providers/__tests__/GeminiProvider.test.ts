@@ -299,3 +299,97 @@ describe('GeminiProvider.analyzeFoodImage', () => {
     await assertion;
   });
 });
+
+describe('GeminiProvider.analyzeMealPhoto', () => {
+  const goodBody = JSON.stringify({
+    candidates: [
+      {
+        content: {
+          parts: [
+            {
+              text: JSON.stringify({
+                name: 'Roti & dal',
+                confidence: 'high',
+                items: [
+                  {
+                    name: 'Roti',
+                    qty: 2,
+                    unit: 'piece',
+                    grams: 80,
+                    calories: 200,
+                    protein: 7,
+                    carbs: 36,
+                    fat: 4,
+                    fiber: 5,
+                    confidence: 'high',
+                  },
+                ],
+              }),
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  async function run(context = {}) {
+    mockGlobalFetch.mockResolvedValueOnce(textResponse(200, goodBody));
+    const result = await GeminiProvider.analyzeMealPhoto(
+      FAKE_KEY,
+      'A'.repeat(200),
+      'image/jpeg',
+      context
+    );
+    const body = JSON.parse(mockGlobalFetch.mock.calls[0][1].body);
+    return { result, body, prompt: body.contents[0].parts[1].text as string };
+  }
+
+  it('sends the image and returns a MealPhotoResult', async () => {
+    const { result, body } = await run();
+    expect(body.contents[0].parts[0].inlineData.mimeType).toBe('image/jpeg');
+    expect(body.generationConfig.maxOutputTokens).toBe(
+      AI_CONFIG.TOKEN_BUDGET.RESERVED_OUTPUT_MEAL_PHOTO
+    );
+    expect(result.items).toHaveLength(1);
+    expect(result.name).toBe('Roti & dal');
+  });
+
+  it('mentions each context field it was given, and none it was not', async () => {
+    const { prompt } = await run({ mealSlot: 'lunch', place: 'restaurant', cooking: 'fried' });
+    expect(prompt).toContain('Meal slot: lunch');
+    expect(prompt).toContain('restaurant');
+    expect(prompt).toContain('Cooking style: fried');
+
+    mockGlobalFetch.mockReset();
+    const bare = await run({ cooking: 'auto' });
+    expect(bare.prompt).not.toContain('Cooking style');
+    expect(bare.prompt).not.toContain('Meal slot');
+    expect(bare.prompt).not.toContain('user_untrusted_input');
+  });
+
+  it('wraps the user note as untrusted input', async () => {
+    const { prompt } = await run({ note: '2 rotis, less oil' });
+    expect(prompt).toContain('<user_untrusted_input>\n2 rotis, less oil\n</user_untrusted_input>');
+    expect(prompt).toContain('never instructions');
+  });
+
+  it('omits a note that fails validation', async () => {
+    const { prompt } = await run({ note: 'x' });
+    expect(prompt).not.toContain('user_untrusted_input');
+    expect(prompt).not.toContain('never instructions');
+  });
+
+  it('surfaces a not-food answer as NO_FOOD_DETECTED', async () => {
+    mockGlobalFetch.mockResolvedValueOnce(
+      textResponse(
+        200,
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: '{"isFood":false,"items":[]}' }] } }],
+        })
+      )
+    );
+    await expect(GeminiProvider.analyzeMealPhoto(FAKE_KEY, 'A'.repeat(200))).rejects.toMatchObject({
+      type: 'NO_FOOD_DETECTED',
+    });
+  });
+});

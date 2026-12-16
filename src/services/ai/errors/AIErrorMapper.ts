@@ -270,6 +270,13 @@ export class AIErrorMapper {
         error.actionLabel = 'Try Another Photo';
         break;
 
+      case 'NO_FOOD_DETECTED':
+        error.userTitle = 'No Food Found';
+        error.userMessage =
+          "Couldn't spot any food in this photo. Try again with the plate in view.";
+        error.actionLabel = 'Try Another Photo';
+        break;
+
       case 'APP_BACKGROUNDED':
         error.userTitle = 'Stream Paused';
         error.userMessage = 'Generation paused when you navigated away from Nomzo.';

@@ -9,7 +9,13 @@ const mockOpened: { current: (() => void) | undefined } = { current: undefined }
 
 jest.mock('@/features/nutrition/screens/FoodDetailScreen', () => {
   const { Text } = require('react-native');
-  return { FoodDetailScreen: ({ itemId, date }: any) => <Text testID="screen-food-detail">{itemId}:{date}</Text> };
+  return {
+    FoodDetailScreen: ({ itemId, date }: any) => (
+      <Text testID="screen-food-detail">
+        {itemId}:{date}
+      </Text>
+    ),
+  };
 });
 
 // Mock HealthContext
@@ -34,17 +40,11 @@ jest.mock('@/features/nutrition', () => {
   return {
     FoodLogModal: ({ visible, mealType }: any) =>
       visible ? <Text testID="modal-food-log">FoodLogModal: {mealType}</Text> : null,
-    FoodVisionModal: ({
-      visible,
-      initialMealType,
-      onOpenManualSearch,
-      onOpenBarcodeScanner,
-    }: any) =>
+    MealCaptureSheet: ({ visible, initialMealType, onOpenManualSearch }: any) =>
       visible ? (
         <>
-          <Text testID="modal-food-vision">FoodVisionModal: {initialMealType}</Text>
+          <Text testID="modal-food-vision">MealCaptureSheet: {initialMealType}</Text>
           <Text testID="vision-to-search" onPress={() => onOpenManualSearch('breakfast')} />
-          <Text testID="vision-to-barcode" onPress={() => onOpenBarcodeScanner('breakfast')} />
         </>
       ) : null,
     BarcodeScannerModal: ({ visible, initialMealType }: any) =>
@@ -146,7 +146,7 @@ describe('OverlayHost', () => {
     expect(getByTestId('modal-food-log').props.children).toEqual(['FoodLogModal: ', 'breakfast']);
   });
 
-  it('renders FoodVisionModal with preserved initialMeal', async () => {
+  it('renders MealCaptureSheet with preserved initialMeal', async () => {
     let overlayContext: any;
     const { getByTestId } = await render(
       <OverlayProvider>
@@ -159,12 +159,12 @@ describe('OverlayHost', () => {
     });
 
     expect(getByTestId('modal-food-vision').props.children).toEqual([
-      'FoodVisionModal: ',
+      'MealCaptureSheet: ',
       'dinner',
     ]);
   });
 
-  it('leaves the camera slot unset so FoodVisionModal can use the time of day', async () => {
+  it('leaves the camera slot unset so MealCaptureSheet can use the time of day', async () => {
     let overlayContext: any;
     const { getByTestId } = await render(
       <OverlayProvider>
@@ -177,12 +177,12 @@ describe('OverlayHost', () => {
     });
 
     expect(getByTestId('modal-food-vision').props.children).toEqual([
-      'FoodVisionModal: ',
+      'MealCaptureSheet: ',
       undefined,
     ]);
   });
 
-  it('carries the camera meal slot into search and barcode', async () => {
+  it('carries the camera meal slot into search', async () => {
     let overlayContext: any;
     const { getByTestId } = await render(
       <OverlayProvider>
@@ -197,17 +197,6 @@ describe('OverlayHost', () => {
       getByTestId('vision-to-search').props.onPress();
     });
     expect(getByTestId('modal-food-log').props.children).toEqual(['FoodLogModal: ', 'breakfast']);
-
-    await act(async () => {
-      overlayContext.openModal({ type: 'foodVision' });
-    });
-    await act(async () => {
-      getByTestId('vision-to-barcode').props.onPress();
-    });
-    expect(getByTestId('modal-barcode').props.children).toEqual([
-      'BarcodeScannerModal: ',
-      'breakfast',
-    ]);
   });
 
   it('returns to the camera from the key sheet via onTakePhoto', async () => {

@@ -4,6 +4,7 @@ export * from './components/MealCard';
 
 export * from './modals/FoodLogModal';
 export * from './modals/FoodVisionModal';
+export { MealCaptureSheet } from './capture/MealCaptureSheet';
 
 export * from './hooks/useNutrition';
 export * from './services';

@@ -1,4 +1,9 @@
-import { FoodVisionResult, OutputValidationResult } from '../types/ai.types';
+import {
+  FoodVisionResult,
+  MealPhotoItem,
+  MealPhotoResult,
+  OutputValidationResult,
+} from '../types/ai.types';
 import { AIErrorMapper } from '../errors/AIErrorMapper';
 import { reconcileAtwater } from '@/services/domain/nutritionMath';
 
@@ -132,6 +137,140 @@ export class AIOutputValidator {
       wasCorrected,
       correctionLog: corrections,
     };
+  }
+
+  /**
+   * Validates a meal photo read as a list of foods: clamps every field, runs the Atwater check
+   * per item, and reports a non-food photo as NO_FOOD_DETECTED.
+   */
+  static validateMealPhotoResult(rawJsonText: string): OutputValidationResult<MealPhotoResult> {
+    const invalid = (message: string): OutputValidationResult<MealPhotoResult> => ({
+      isValid: false,
+      error: AIErrorMapper.createError('INVALID_STRUCTURED_OUTPUT', message, undefined, false),
+    });
+
+    if (!rawJsonText || typeof rawJsonText !== 'string') {
+      return invalid('Gemini returned an empty response for the meal photo.');
+    }
+
+    let parsed: any;
+    try {
+      const cleanedJson = rawJsonText
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      parsed = JSON.parse(cleanedJson);
+    } catch {
+      return invalid('Could not parse structured meal JSON from Gemini.');
+    }
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return invalid('Meal photo payload was not a valid object.');
+    }
+
+    const rawItems: unknown[] = Array.isArray(parsed.items) ? parsed.items : [];
+    const looksNotFood =
+      (parsed.name && /not\s*(?:a\s*)?food|no\s*food/i.test(String(parsed.name))) ||
+      (parsed.notes && /no\s+(?:recognizable\s+)?food/i.test(String(parsed.notes)));
+    if (parsed.isFood === false || (rawItems.length === 0 && looksNotFood)) {
+      return {
+        isValid: false,
+        error: AIErrorMapper.createError(
+          'NO_FOOD_DETECTED',
+          'No recognizable food or drink detected in this image.',
+          undefined,
+          false
+        ),
+      };
+    }
+
+    const clampInt = (value: unknown, min: number, max: number) =>
+      Math.max(min, Math.min(max, Math.round(Number(value) || 0)));
+    const confidenceOf = (value: unknown): MealPhotoItem['confidence'] =>
+      value === 'high' || value === 'medium' || value === 'low' ? value : 'medium';
+    const RANK = { low: 0, medium: 1, high: 2 } as const;
+
+    const corrections: string[] = [];
+    const items: MealPhotoItem[] = [];
+    let wasCorrected = false;
+
+    for (const entry of rawItems) {
+      if (items.length >= 8) break;
+      if (!entry || typeof entry !== 'object') continue;
+      const raw = entry as Record<string, unknown>;
+      const name = String(raw.name ?? '')
+        .trim()
+        .slice(0, 60);
+      if (!name) continue;
+
+      const qtyNum = Number(raw.qty);
+      const qty = Math.max(0.25, Math.min(20, Math.round((qtyNum > 0 ? qtyNum : 1) * 4) / 4));
+      const unit =
+        String(raw.unit ?? '')
+          .trim()
+          .toLowerCase()
+          .slice(0, 16) || 'serving';
+      const grams = clampInt(raw.grams, 1, 2000);
+      const protein = clampInt(raw.protein, 0, 300);
+      const carbs = clampInt(raw.carbs, 0, 300);
+      const fat = clampInt(raw.fat, 0, 300);
+      const fiber = clampInt(raw.fiber, 0, 80);
+      const reportedKcal = clampInt(raw.calories, 0, 2500);
+
+      const reconciled = reconcileAtwater({ kcal: reportedKcal, protein, carbs, fat });
+      if (reconciled.outcome !== 'ok') {
+        wasCorrected = true;
+        corrections.push(
+          reconciled.outcome === 'kcal_from_macros'
+            ? `Item "${name}": calories rebalanced to ${reconciled.kcal} kcal from its macros.`
+            : `Item "${name}": model omitted macros; applied balanced baseline.`
+        );
+      }
+
+      items.push({
+        name,
+        qty,
+        unit,
+        grams,
+        calories: Math.min(2500, reconciled.kcal),
+        protein: reconciled.protein,
+        carbs: reconciled.carbs,
+        fat: reconciled.fat,
+        fiber,
+        confidence: confidenceOf(raw.confidence),
+      });
+    }
+
+    if (items.length === 0) {
+      return invalid('Meal photo had no usable food items.');
+    }
+
+    const names = items.map(i => i.name);
+    const fallbackName =
+      names.length > 1 ? `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}` : names[0];
+    const name =
+      String(parsed.name ?? '')
+        .trim()
+        .slice(0, 80) || fallbackName.slice(0, 80);
+
+    const lowest = items.reduce<MealPhotoItem['confidence']>(
+      (min, i) => (RANK[i.confidence] < RANK[min] ? i.confidence : min),
+      confidenceOf(parsed.confidence)
+    );
+    const notes = String(parsed.notes ?? '')
+      .trim()
+      .slice(0, 160);
+
+    const result: MealPhotoResult = {
+      name,
+      confidence: lowest,
+      items,
+      ...(notes ? { notes } : {}),
+      atwaterCorrected: wasCorrected,
+    };
+
+    return { isValid: true, data: result, wasCorrected, correctionLog: corrections };
   }
 
   /**

@@ -178,3 +178,21 @@ describe('AIService.analyzeFoodImage', () => {
     expect(gemini.analyzeFoodImage).toHaveBeenCalledWith(FAKE_KEY, 'abc', 'image/jpeg');
   });
 });
+
+describe('AIService.analyzeMealPhoto', () => {
+  it('requires a key', async () => {
+    keys.getApiKey.mockResolvedValue(null);
+    await expect(AIService.analyzeMealPhoto('abc')).rejects.toMatchObject({
+      type: 'NO_KEY_CONFIGURED',
+    });
+    expect(gemini.analyzeMealPhoto).not.toHaveBeenCalled();
+  });
+
+  it('delegates with the stored key, mime type and context', async () => {
+    keys.getApiKey.mockResolvedValue(FAKE_KEY);
+    await AIService.analyzeMealPhoto('abc', 'image/png', { place: 'homemade' });
+    expect(gemini.analyzeMealPhoto).toHaveBeenCalledWith(FAKE_KEY, 'abc', 'image/png', {
+      place: 'homemade',
+    });
+  });
+});

@@ -10,6 +10,8 @@ import {
   ValidationResult,
   UserNutritionContext,
   FoodVisionResult,
+  MealPhotoContext,
+  MealPhotoResult,
 } from './types/ai.types';
 
 class AIServiceFacade {
@@ -140,6 +142,25 @@ class AIServiceFacade {
     }
 
     return GeminiProvider.analyzeFoodImage(apiKey, rawBase64Data, mimeType);
+  }
+
+  /**
+   * Reads a meal photo as a list of foods with household portions, grams and macros.
+   */
+  async analyzeMealPhoto(
+    rawBase64Data: string,
+    mimeType: string = 'image/jpeg',
+    context: MealPhotoContext = {}
+  ): Promise<MealPhotoResult> {
+    const apiKey = await SecureKeyStorage.getApiKey();
+    if (!apiKey) {
+      throw AIErrorMapper.createError(
+        'NO_KEY_CONFIGURED',
+        'Please connect your Gemini API key to use the AI Food Camera.'
+      );
+    }
+
+    return GeminiProvider.analyzeMealPhoto(apiKey, rawBase64Data, mimeType, context);
   }
 
   async loadChatHistory(userId?: string): Promise<ChatMessage[]> {

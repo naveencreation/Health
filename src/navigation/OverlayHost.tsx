@@ -10,7 +10,7 @@ import { DEFAULT_AVATAR_URL } from '@/data/avatars';
 import { MealType } from '@/types';
 
 // Modals
-import { FoodLogModal, FoodVisionModal, BarcodeScannerModal } from '@/features/nutrition';
+import { FoodLogModal, MealCaptureSheet, BarcodeScannerModal } from '@/features/nutrition';
 import {
   BYOKSetupModal,
   NotificationModal,
@@ -117,7 +117,7 @@ export const OverlayHost: React.FC<OverlayHostProps> = ({ screenWidth }) => {
     []
   );
 
-  // Raw slot (undefined when unset) so FoodVisionModal can fall back to the time of day
+  // Raw slot (undefined when unset) so MealCaptureSheet can fall back to the time of day
   const rawMealType =
     activeModal && 'initialMeal' in activeModal ? activeModal.initialMeal : undefined;
   // The slot survives switching between the food modals
@@ -183,7 +183,7 @@ export const OverlayHost: React.FC<OverlayHostProps> = ({ screenWidth }) => {
         resumeSession={resumeFoodLog}
       />
 
-      <FoodVisionModal
+      <MealCaptureSheet
         visible={isOpen('foodVision') || foodUnderlay === 'foodVision'}
         onClose={closeModal}
         initialMealType={rawMealType}
@@ -192,7 +192,6 @@ export const OverlayHost: React.FC<OverlayHostProps> = ({ screenWidth }) => {
         onOpenManualSearch={meal =>
           openModal({ type: 'foodLog', initialMeal: meal ?? activeMealType })
         }
-        onOpenBarcodeScanner={meal => openModal({ type: 'barcodeScanner', initialMeal: meal })}
       />
 
       <BarcodeScannerModal

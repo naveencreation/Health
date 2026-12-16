@@ -48,6 +48,7 @@ export type AIErrorType =
   | 'SAFETY_BLOCK'
   | 'MALFORMED_RESPONSE'
   | 'INVALID_STRUCTURED_OUTPUT'
+  | 'NO_FOOD_DETECTED'
   | 'CLINICAL_SAFETY_INTERCEPT'
   | 'UNKNOWN';
 
@@ -181,6 +182,53 @@ export interface FoodVisionResult {
   fiber: number;
   confidence?: 'high' | 'medium' | 'low';
   notes?: string;
+  atwaterCorrected?: boolean;
+}
+
+/** Where the meal came from; sent with a meal photo because it changes oil and portion sizes. */
+export type MealPhotoPlace = 'homemade' | 'restaurant' | 'packaged';
+
+/** How the meal was cooked; sent with a meal photo. 'auto' lets the model judge from the photo. */
+export type MealPhotoCooking = 'auto' | 'tadka' | 'fried' | 'steamed' | 'grilled' | 'raw';
+
+/** What the user told us before or after the shutter. Every field is optional. */
+export interface MealPhotoContext {
+  /** Meal slot, for typical portion sizes ('breakfast', 'lunch', …). */
+  mealSlot?: string;
+  place?: MealPhotoPlace;
+  cooking?: MealPhotoCooking;
+  /** Free text the user typed ("2 rotis, less oil"). Untrusted: validated and wrapped before use. */
+  note?: string;
+}
+
+/** One food the model found on the plate, with the nutrition of the whole amount shown. */
+export interface MealPhotoItem {
+  name: string;
+  /** How many units are on the plate (2 rotis → 2). Always > 0. */
+  qty: number;
+  /** Household unit, singular: 'piece', 'katori', 'bowl', 'glass', 'cup', 'slice', 'plate', 'tbsp'. */
+  unit: string;
+  /** Estimated grams for the whole amount (qty units). */
+  grams: number;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  /** The model's confidence in this one item. */
+  confidence: 'high' | 'medium' | 'low';
+}
+
+/** A meal photo read as separate foods. Totals are not stored: add up `items`. */
+export interface MealPhotoResult {
+  /** Short dish title for the whole plate ("Roti, dal & sabzi"). */
+  name: string;
+  /** Overall confidence: the lowest of the items, or lower when the photo is unclear. */
+  confidence: 'high' | 'medium' | 'low';
+  items: MealPhotoItem[];
+  /** One short sentence about the meal, for the user (optional). */
+  notes?: string;
+  /** True when one or more item values were corrected by the Atwater check. */
   atwaterCorrected?: boolean;
 }
 
