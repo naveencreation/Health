@@ -132,6 +132,98 @@ describe('BarcodeService', () => {
       expect(productOf(result)?.caloriesPer100g).toBe(100);
     });
 
+    const lookup = async (product: Record<string, unknown>) => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: 1, product }),
+      });
+      return productOf(await BarcodeService.fetchProductByBarcode('1234567890'));
+    };
+
+    it('scales bare per-serving values using nutrition_data_per and serving_size', async () => {
+      const p = await lookup({
+        product_name: 'Cookie',
+        serving_size: '30 g',
+        nutrition_data_per: 'serving',
+        nutriments: { 'energy-kcal': 150, proteins: 3 },
+      });
+      expect(p?.caloriesPer100g).toBe(500);
+      expect(p?.proteinGrams).toBe(10);
+      expect(p?.servingSizeGrams).toBe(30);
+    });
+
+    it('uses _serving keys with serving_quantity when serving_size is absent', async () => {
+      const p = await lookup({
+        product_name: 'Bar',
+        serving_quantity: 40,
+        nutriments: { 'energy-kcal_serving': 120, fat_serving: 6 },
+      });
+      expect(p?.caloriesPer100g).toBe(300);
+      expect(p?.fatGrams).toBe(15);
+      expect(p?.servingSizeGrams).toBe(40);
+      expect(p?.servingSize).toBeUndefined();
+    });
+
+    it('prefers _100g over _serving and bare values', async () => {
+      const p = await lookup({
+        product_name: 'Thing',
+        serving_size: '50 g',
+        nutrition_data_per: 'serving',
+        nutriments: {
+          'energy-kcal_100g': 200,
+          'energy-kcal_serving': 999,
+          'energy-kcal': 888,
+          proteins_100g: 5,
+          proteins_serving: 99,
+          proteins: 77,
+        },
+      });
+      expect(p?.caloriesPer100g).toBe(200);
+      expect(p?.proteinGrams).toBe(5);
+    });
+
+    it('keeps a genuine 0 kcal product without estimating', async () => {
+      const p = await lookup({
+        product_name: 'Diet Cola',
+        nutriments: {
+          'energy-kcal_100g': 0,
+          proteins_100g: 0,
+          carbohydrates_100g: 0,
+          fat_100g: 0,
+        },
+      });
+      expect(p?.caloriesPer100g).toBe(0);
+      expect(p?.isEstimated).toBe(false);
+    });
+
+    it('uses the kJ value when kcal is 0 but kJ is not', async () => {
+      const p = await lookup({
+        product_name: 'Digestive Biscuits',
+        nutriments: { 'energy-kcal_100g': 0, energy_100g: 2008.32, fat_100g: 20 },
+      });
+      expect(p?.caloriesPer100g).toBe(480);
+    });
+
+    it('treats bare per-serving values as absent when serving weight is unknown', async () => {
+      const p = await lookup({
+        product_name: 'Unknown Raw Mineral',
+        nutrition_data_per: 'serving',
+        nutriments: { 'energy-kcal': 150, proteins: 3, carbohydrates: 20, fat: 5 },
+      });
+      expect(p?.isEstimated).toBe(true);
+      expect(p?.caloriesPer100g).toBe(0);
+    });
+
+    it('converts energy-kj_100g to kcal', async () => {
+      const p = await lookup({
+        product_name: 'Sparkling',
+        nutriments: { 'energy-kj_100g': 418.4, carbohydrates_100g: 25 },
+      });
+      expect(p?.caloriesPer100g).toBe(100);
+      expect(p?.isEstimated).toBe(false);
+    });
+
     it('handles status 0 (product not found)', async () => {
       const mockApiResponse = {
         status: 0,

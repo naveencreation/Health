@@ -89,34 +89,50 @@ export class BarcodeService {
     const imageUrl =
       typeof rawImage === 'string' && rawImage.startsWith('http') ? rawImage : undefined;
 
-    const rawServing = product.serving_size || product.serving_quantity || undefined;
-    const servingSize = typeof rawServing === 'string' ? rawServing.trim() : undefined;
-    const servingSizeGrams = this.parseServingGrams(servingSize);
+    const servingSize =
+      typeof product.serving_size === 'string' && product.serving_size.trim()
+        ? product.serving_size.trim()
+        : undefined;
+    const servingSizeGrams =
+      this.parseServingGrams(servingSize) ?? this.toPositive(product.serving_quantity);
 
     const nutriments = product.nutriments || {};
+    const per: string | undefined = product.nutrition_data_per;
+    const resolve = (key: string) => this.resolvePer100g(nutriments, key, servingSizeGrams, per);
+    const round = (v: number | null, decimals: number = 1) =>
+      v === null ? 0 : Math.round(v * Math.pow(10, decimals)) / Math.pow(10, decimals);
 
-    let calories = this.parseNumeric(nutriments['energy-kcal_100g']);
-    if (calories === 0) {
-      calories = this.parseNumeric(nutriments['energy-kcal']);
+    const kcal = resolve('energy-kcal');
+    let caloriesRaw: number | null = kcal;
+    let caloriesFromKj = false;
+    // A 0 kcal entry next to a non-zero kJ value is a data-entry slip, so let the kJ value win.
+    if (kcal === null || kcal === 0) {
+      const kj = resolve('energy-kj') ?? resolve('energy');
+      if (kj !== null && (kcal === null || kj > 0)) {
+        caloriesRaw = kj / 4.184;
+        caloriesFromKj = true;
+      }
     }
-    if (calories === 0 && nutriments['energy_100g']) {
-      // Convert kJ to kcal (1 kcal = 4.184 kJ)
-      calories = Math.round(this.parseNumeric(nutriments['energy_100g']) / 4.184);
-    }
 
-    let protein = this.parseNumeric(nutriments['proteins_100g'] ?? nutriments['proteins']);
-    let carbs = this.parseNumeric(nutriments['carbohydrates_100g'] ?? nutriments['carbohydrates']);
-    let fat = this.parseNumeric(nutriments['fat_100g'] ?? nutriments['fat']);
-    let fiber = this.parseNumeric(nutriments['fiber_100g'] ?? nutriments['fiber']);
-    let sodium = this.parseNumeric(nutriments['sodium_100g'] ?? nutriments['sodium'], 3);
-    let sugar = this.parseNumeric(nutriments['sugars_100g'] ?? nutriments['sugars']);
+    const proteinRaw = resolve('proteins');
+    const carbsRaw = resolve('carbohydrates');
+    const fatRaw = resolve('fat');
 
-    // 6. Smart Fallback Estimation if nutrition facts are missing upstream in Open Food Facts
+    let calories = caloriesFromKj ? Math.round(caloriesRaw ?? 0) : round(caloriesRaw);
+    let protein = round(proteinRaw);
+    let carbs = round(carbsRaw);
+    let fat = round(fatRaw);
+    let fiber = round(resolve('fiber'));
+    const sodium = round(resolve('sodium'), 3);
+    let sugar = round(resolve('sugars'));
+
+    // Smart fallback estimation only when Open Food Facts has no core nutrition data at all
     let isEstimated = false;
     let estimatedCategory: string | undefined;
 
-    const isAllZero = calories === 0 && protein === 0 && carbs === 0 && fat === 0;
-    if (isAllZero) {
+    const noData =
+      caloriesRaw === null && proteinRaw === null && carbsRaw === null && fatRaw === null;
+    if (noData) {
       const estimate = this.estimateNutrition(
         name,
         product.categories,
@@ -159,12 +175,42 @@ export class BarcodeService {
     };
   }
 
-  private static parseNumeric(val: any, decimals: number = 1): number {
-    if (val === null || val === undefined) return 0;
+  /** Finite number >= 0 (numeric strings ok), else null. */
+  private static toNonNegative(val: unknown): number | null {
+    if (val === null || val === undefined || val === '') return null;
     const num = typeof val === 'number' ? val : parseFloat(String(val));
-    if (isNaN(num) || num < 0) return 0;
-    const factor = Math.pow(10, decimals);
-    return Math.round(num * factor) / factor;
+    if (!Number.isFinite(num) || num < 0) return null;
+    return num;
+  }
+
+  private static toPositive(val: unknown): number | null {
+    const num = this.toNonNegative(val);
+    return num !== null && num > 0 ? num : null;
+  }
+
+  /**
+   * Resolves an Open Food Facts nutrient to a per-100 g value (unrounded), or null if absent.
+   * Order: `<key>_100g`, `<key>_serving` scaled by serving weight, bare `<key>` per
+   * `nutrition_data_per` (default 100g).
+   */
+  private static resolvePer100g(
+    nutriments: Record<string, unknown>,
+    key: string,
+    servingGrams: number | null,
+    per?: string
+  ): number | null {
+    const per100 = this.toNonNegative(nutriments[`${key}_100g`]);
+    if (per100 !== null) return per100;
+
+    const perServing = this.toNonNegative(nutriments[`${key}_serving`]);
+    if (perServing !== null && servingGrams !== null && servingGrams > 0) {
+      return (perServing * 100) / servingGrams;
+    }
+
+    const bare = this.toNonNegative(nutriments[key]);
+    if (bare === null) return null;
+    if (per !== 'serving') return bare;
+    return servingGrams !== null && servingGrams > 0 ? (bare * 100) / servingGrams : null;
   }
 
   private static parseServingGrams(servingStr?: string): number | null {
