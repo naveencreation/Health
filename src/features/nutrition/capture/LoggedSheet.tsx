@@ -1,21 +1,17 @@
 import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PressableScale, useReducedMotionPref } from '@/components/motion';
+import { PressableScale } from '@/components/motion';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
-import { MotionCurves, MotionDurations } from '@/theme/motion';
 import { mealLabel } from '@/services/domain/meals';
 import { success as hapticSuccess } from '@/utils/haptics';
-import { ImmersiveBackdrop } from './ImmersiveBackdrop';
 import { Immersive } from './immersiveStyles';
 import type { LoggedSheetProps } from './types';
 
-const RISE = 420;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -37,34 +33,27 @@ export function LoggedSheet({
   caloriesLeftAfter,
   onDone,
   onUndo,
+  onMeasure,
 }: LoggedSheetProps) {
   const insets = useSafeAreaInsets();
-  const reduced = useReducedMotionPref();
-  const p = useSharedValue(reduced ? 1 : 0);
 
   useEffect(() => {
     hapticSuccess();
-    if (!reduced) {
-      p.value = withTiming(1, { duration: MotionDurations.sheet, easing: MotionCurves.decelerate });
-    }
-    // Plays once, on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const sheet = useAnimatedStyle(() => ({
-    opacity: p.value,
-    transform: [{ translateY: (1 - p.value) * RISE }],
-  }));
   const now = new Date();
   const slot = mealLabel(mealSlot);
   const date = `${now.getDate()} ${MONTHS[now.getMonth()]}`;
   const foods = `${itemCount} ${itemCount === 1 ? 'food' : 'foods'}`;
+  const left = Math.round(caloriesLeftAfter);
+  const over = left < 0;
+  const kcal = Math.abs(left).toLocaleString('en-US');
 
   return (
-    <View style={styles.root}>
-      <ImmersiveBackdrop photoUri={photoUri} dim="logged" />
-      <Animated.View
-        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 12 }, sheet]}
+    <View style={styles.root} pointerEvents="box-none">
+      <View
+        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 12 }]}
+        onLayout={e => onMeasure?.(e.nativeEvent.layout.height)}
       >
         <View style={styles.ok} accessibilityRole="header">
           <View style={styles.okIcon}>
@@ -72,9 +61,11 @@ export function LoggedSheet({
           </View>
           <Text style={styles.okText}>{`Logged to ${slot}`}</Text>
         </View>
-        <Text
-          style={styles.sub}
-        >{`${foods} · ${Math.round(caloriesLeftAfter).toLocaleString('en-US')} kcal left today`}</Text>
+        <Text style={styles.sub}>
+          {`${foods} · `}
+          <Text style={over ? styles.subOver : undefined}>{`${kcal} kcal`}</Text>
+          {over ? ' over today' : ' left today'}
+        </Text>
         <View style={styles.card}>
           <Image
             source={{ uri: photoUri }}
@@ -104,7 +95,7 @@ export function LoggedSheet({
               {title}
             </Text>
             <View style={styles.stats}>
-              <Stat label="Calories" value={String(totals.calories)} />
+              <Stat label="Calories" value={totals.calories.toLocaleString('en-US')} />
               <Stat label="Protein" value={`${totals.protein} g`} />
               <Stat label="Carbs" value={`${totals.carbs} g`} />
               <Stat label="Fat" value={`${totals.fat} g`} />
@@ -129,18 +120,15 @@ export function LoggedSheet({
         >
           <Text style={styles.undoText}>Undo</Text>
         </PressableScale>
-      </Animated.View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Immersive.base, justifyContent: 'flex-end' },
+  // Top-aligned: the sheet slides down so only its top (this card) stays on screen
+  root: { flex: 1, justifyContent: 'flex-start' },
   sheet: {
-    backgroundColor: Colors.background,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderCurve: 'continuous',
     paddingTop: 22,
     paddingHorizontal: 22,
     elevation: 0,
@@ -160,6 +148,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
     color: Immersive.ink,
   },
+  subOver: { fontFamily: Fonts.urbanist.semiBold, color: Colors.warningDark },
   sub: { fontFamily: Fonts.urbanist.regular, fontSize: 14, color: Immersive.grey, marginTop: 4 },
   card: {
     marginTop: 16,

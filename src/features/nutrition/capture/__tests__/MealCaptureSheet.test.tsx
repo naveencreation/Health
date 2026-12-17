@@ -27,6 +27,7 @@ jest.mock('@/utils/haptics', () => {
 jest.mock('@/navigation/OverlayContext', () => ({ useBackHandler: jest.fn() }));
 jest.mock('@/context', () => ({
   useAuth: () => ({ currentUser: { id: 'u1', isGuest: false } }),
+  useDailyLog: () => ({ dailyLogs: {} }),
 }));
 
 jest.mock('expo-camera', () => {
@@ -232,12 +233,23 @@ describe('MealCaptureSheet', () => {
     expect(food1.imageUrl).toBeUndefined();
     expect(mockSaveLocal).toHaveBeenCalledTimes(1);
 
+    // Only the card is shown: no dark underlay behind it
+    expect(screen.queryByTestId('capture-underlay')).toBeNull();
+
     await act(async () => {
       mockViewProps.logged.onUndo();
     });
     expect(mockRemoveMealItem).toHaveBeenCalledWith(id0);
     expect(mockRemoveMealItem).toHaveBeenCalledWith(id1);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('shows the camera without Gallery or Search labels', async () => {
+    await renderSheet();
+    expect(screen.queryByText('Gallery')).toBeNull();
+    expect(screen.queryByText('Search')).toBeNull();
+    expect(screen.getByLabelText('Choose a photo from your gallery')).toBeTruthy();
+    expect(screen.getByLabelText('Search foods instead')).toBeTruthy();
   });
 
   it('re-runs the analysis on the same photo when the place changes, but not the meal slot', async () => {

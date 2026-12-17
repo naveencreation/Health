@@ -105,6 +105,8 @@ export interface LoggedSheetProps {
   caloriesLeftAfter: number;
   onDone: () => void;
   onUndo: () => void;
+  /** Height of the card, so the sheet can show only that much. */
+  onMeasure?: (height: number) => void;
 }
 
 export interface CaptureErrorViewProps {

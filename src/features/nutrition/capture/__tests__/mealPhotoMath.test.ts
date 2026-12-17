@@ -99,3 +99,30 @@ describe('formatPortion labels', () => {
     expect(formatPortion(2, 'piece')).toBe('2 pieces');
   });
 });
+
+describe('latestMealPhotoUri', () => {
+  const meal = (loggedAt: string, imageUrl?: string) => ({ loggedAt, imageUrl }) as any;
+  it('picks the newest local photo across dates and skips http(s)', () => {
+    const { latestMealPhotoUri } = require('../mealPhotoMath');
+    expect(
+      latestMealPhotoUri({
+        '2026-12-15': { meals: [meal('2026-12-15T08:00:00Z', 'file://old.jpg')] },
+        '2026-12-16': {
+          meals: [
+            meal('2026-12-16T09:00:00Z', 'file://new.jpg'),
+            meal('2026-12-16T10:00:00Z', 'https://img/x.jpg'),
+            meal('2026-12-16T11:00:00Z'),
+          ],
+        },
+      })
+    ).toBe('file://new.jpg');
+  });
+  it('handles empty and undefined', () => {
+    const { latestMealPhotoUri } = require('../mealPhotoMath');
+    expect(latestMealPhotoUri(undefined)).toBeUndefined();
+    expect(latestMealPhotoUri({})).toBeUndefined();
+    expect(
+      latestMealPhotoUri({ a: { meals: [meal('2026-01-01T00:00:00Z', 'http://x')] } })
+    ).toBeUndefined();
+  });
+});

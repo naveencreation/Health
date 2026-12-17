@@ -10,8 +10,10 @@ import {
   View,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useDailyLog } from '@/context';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Colors } from '@/theme/colors';
 import { Enter, Exit, MotionCurves, MotionDurations } from '@/theme/motion';
 import { useReducedMotionPref } from '@/components/motion/useReducedMotionPref';
 import { usePresence } from '@/components/motion/usePresence';
@@ -25,6 +27,7 @@ import { ImmersiveBackdrop } from './ImmersiveBackdrop';
 import { LoggedSheet } from './LoggedSheet';
 import { MealResultView } from './MealResultView';
 import { PortionPicker } from './PortionPicker';
+import { latestMealPhotoUri } from './mealPhotoMath';
 import { useMealCapture } from './useMealCapture';
 
 export interface MealCaptureSheetProps {
@@ -40,6 +43,7 @@ const CAM = '#0B0F17';
 const SCRIM = 'rgba(15,23,42,0.4)';
 const GRABBER_DARK = 'rgba(255,255,255,0.45)';
 const GRABBER_LIGHT = '#CBD5E1';
+const LOGGED_BG = Colors.background;
 const TOP_GAP = 12;
 const COMPACT_RATIO = 0.7;
 const DRAG_ZONE = 120;
@@ -59,6 +63,9 @@ export const MealCaptureSheet: React.FC<MealCaptureSheetProps> = ({
   const reduced = useReducedMotionPref();
   const { mounted } = usePresence(visible, MotionDurations.emphasized);
   const cap = useMealCapture({ visible, initialMealType, onClose });
+  const { dailyLogs } = useDailyLog();
+  const galleryThumbUri = useMemo(() => latestMealPhotoUri(dailyLogs), [dailyLogs]);
+  const [loggedHeight, setLoggedHeight] = useState(0);
   const { permission, requestPermission } = cap.scanner;
   const [appActive, setAppActive] = useState(AppState.currentState !== 'background');
 
@@ -71,7 +78,8 @@ export const MealCaptureSheet: React.FC<MealCaptureSheetProps> = ({
   const showPermission =
     cap.phase === 'camera' && !!permission && !granted && !cap.permissionDismissed;
   const cameraLive = visible && cap.phase === 'camera' && !showPermission && appActive;
-  const light = showPermission || cap.phase === 'logged';
+  const isLogged = cap.phase === 'logged';
+  const light = showPermission || isLogged;
   const expanded = cap.phase !== 'camera';
   const compactHeight = Math.round(screenHeight * COMPACT_RATIO);
   const fullHeight = screenHeight - (insets.top + TOP_GAP);
@@ -100,9 +108,25 @@ export const MealCaptureSheet: React.FC<MealCaptureSheetProps> = ({
       lastExpanded.current = null;
       return;
     }
-    const target = expanded ? 0 : offset;
+    // Logged: only the card shows, so the sheet sits lower by the height it does not need
+    if (isLogged && loggedHeight <= 0) {
+      lastExpanded.current = expanded;
+      return;
+    }
+    const target = isLogged ? Math.max(0, fullHeight - loggedHeight) : expanded ? 0 : offset;
     const changed = lastExpanded.current !== null && lastExpanded.current !== expanded;
     lastExpanded.current = expanded;
+    if (isLogged) {
+      expandY.set(
+        reduced
+          ? target
+          : withTiming(target, {
+              duration: MotionDurations.sheet,
+              easing: MotionCurves.decelerate,
+            })
+      );
+      return;
+    }
     if (!changed || reduced) {
       expandY.set(target);
       return;
@@ -112,7 +136,7 @@ export const MealCaptureSheet: React.FC<MealCaptureSheetProps> = ({
         ? withTiming(target, { duration: MotionDurations.sheet, easing: MotionCurves.decelerate })
         : withTiming(target, { duration: MotionDurations.screen, easing: MotionCurves.easeInOut })
     );
-  }, [visible, expanded, offset, reduced, expandY]);
+  }, [visible, expanded, isLogged, loggedHeight, fullHeight, offset, reduced, expandY]);
 
   const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
   const sheetStyle = useAnimatedStyle(() => ({
@@ -283,6 +307,7 @@ export const MealCaptureSheet: React.FC<MealCaptureSheetProps> = ({
               caloriesLeftAfter={cap.logged.caloriesLeftAfter}
               onDone={onClose}
               onUndo={cap.undo}
+              onMeasure={setLoggedHeight}
             />
           </Animated.View>
         );
@@ -301,15 +326,15 @@ export const MealCaptureSheet: React.FC<MealCaptureSheetProps> = ({
       animationType="none"
       onRequestClose={handleBack}
     >
-      <StatusBar style={expanded ? 'light' : 'dark'} />
+      <StatusBar style={expanded && !isLogged ? 'light' : 'dark'} />
       <View style={styles.root} {...dragPan.panHandlers}>
         <Pressable
           style={StyleSheet.absoluteFill}
-          onPress={expanded ? undefined : onClose}
+          onPress={expanded && !isLogged ? undefined : onClose}
           accessibilityRole="button"
           accessibilityLabel="Close camera"
-          accessibilityElementsHidden={expanded}
-          importantForAccessibility={expanded ? 'no-hide-descendants' : 'yes'}
+          accessibilityElementsHidden={expanded && !isLogged}
+          importantForAccessibility={expanded && !isLogged ? 'no-hide-descendants' : 'yes'}
           testID="capture-scrim"
         >
           <Animated.View
@@ -318,7 +343,13 @@ export const MealCaptureSheet: React.FC<MealCaptureSheetProps> = ({
           />
         </Pressable>
         <Animated.View
-          style={[styles.sheet, WEB_FRAME, { top: insets.top + TOP_GAP }, sheetStyle]}
+          style={[
+            styles.sheet,
+            WEB_FRAME,
+            { top: insets.top + TOP_GAP },
+            isLogged && { backgroundColor: LOGGED_BG },
+            sheetStyle,
+          ]}
           testID="meal-capture-sheet"
         >
           <View style={[styles.cameraBox, { height: compactHeight }]} testID="capture-camera-box">
@@ -338,19 +369,15 @@ export const MealCaptureSheet: React.FC<MealCaptureSheetProps> = ({
               onCaptured={cap.handleCaptured}
               onCaptureFailed={() => cap.fail('failed')}
               onGallery={() => void cap.handleGallery()}
+              galleryThumbUri={galleryThumbUri}
               onSearch={() => (openSearch ? openSearch() : onClose())}
               onClose={onClose}
             />
             {permissionView}
           </View>
-          {cap.phase !== 'camera' ? (
+          {cap.phase !== 'camera' && !isLogged ? (
             <View style={[StyleSheet.absoluteFill, styles.underlay]} testID="capture-underlay">
-              {cap.photoUri ? (
-                <ImmersiveBackdrop
-                  photoUri={cap.photoUri}
-                  dim={cap.phase === 'logged' ? 'logged' : 'content'}
-                />
-              ) : null}
+              {cap.photoUri ? <ImmersiveBackdrop photoUri={cap.photoUri} dim="content" /> : null}
             </View>
           ) : null}
           {renderPhase()}
@@ -379,8 +406,8 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: CAM,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     borderCurve: 'continuous',
     overflow: 'hidden',
     elevation: 0,

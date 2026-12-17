@@ -161,7 +161,7 @@ export function MealResultView(props: MealResultViewProps) {
           size="large"
           style={[immersiveLayout.primaryPill, isSaving && styles.disabled]}
           accessibilityRole="button"
-          accessibilityLabel={`Log to ${slot}, ${totals.calories} kilocalories`}
+          accessibilityLabel={`Log to ${slot}, ${totals.calories.toLocaleString('en-US')} kilocalories`}
           accessibilityState={{ disabled: isSaving, busy: isSaving }}
         >
           {isSaving ? (
@@ -171,7 +171,7 @@ export function MealResultView(props: MealResultViewProps) {
               <Text style={immersiveText.pillText}>{`Log to ${slot}`}</Text>
               <Text
                 style={[immersiveText.pillText, styles.kcal]}
-              >{`· ${totals.calories} kcal`}</Text>
+              >{`· ${totals.calories.toLocaleString('en-US')} kcal`}</Text>
             </>
           )}
         </PressableScale>

@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/colors';
 import { Fonts } from '@/theme/typography';
@@ -50,6 +51,8 @@ interface CaptureCameraProps {
   onCaptured: (photo: CapturedPhoto) => void;
   onCaptureFailed: () => void;
   onGallery: () => void;
+  /** The user's latest meal photo (a local uri), shown inside the round gallery button. */
+  galleryThumbUri?: string;
   onSearch: () => void;
   onClose: () => void;
 }
@@ -57,7 +60,12 @@ interface CaptureCameraProps {
 // Colours that only exist on the dark camera
 const CAM = '#0B0F17';
 const WHITE = '#FFFFFF';
-const WHITE_55 = 'rgba(255,255,255,0.55)';
+const WHITE_14 = 'rgba(255,255,255,0.14)';
+const WHITE_28 = 'rgba(255,255,255,0.28)';
+const WHITE_90 = 'rgba(255,255,255,0.9)';
+const GLASS = 52;
+const TOP_SOLID = 28;
+const TOP_FADE = 44;
 const WHITE_75 = 'rgba(255,255,255,0.75)';
 const WHITE_12 = 'rgba(255,255,255,0.12)';
 const SCRIM_50 = 'rgba(15,23,42,0.5)';
@@ -81,6 +89,7 @@ export const CaptureCamera: React.FC<CaptureCameraProps> = ({
   onCaptured,
   onCaptureFailed,
   onGallery,
+  galleryThumbUri,
   onSearch,
   onClose,
 }) => {
@@ -90,6 +99,12 @@ export const CaptureCamera: React.FC<CaptureCameraProps> = ({
   const [ready, setReady] = useState(false);
   const [mountFailed, setMountFailed] = useState(false);
   const [frozen, setFrozen] = useState(false);
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const [prevThumb, setPrevThumb] = useState(galleryThumbUri);
+  if (prevThumb !== galleryThumbUri) {
+    setPrevThumb(galleryThumbUri);
+    setThumbFailed(false);
+  }
   const isBarcode = mode === 'barcode';
   const showCamera = cameraAllowed && !mountFailed;
 
@@ -265,6 +280,28 @@ export const CaptureCamera: React.FC<CaptureCameraProps> = ({
         </Animated.View>
       ) : null}
 
+      {/* Solid strip + fade in the sheet colour: the rounded corner is then drawn by the sheet's
+          own background, not by the camera surface, whose clip is not anti-aliased on Android. */}
+      <View style={styles.topCover} pointerEvents="none" testID="camera-top-cover">
+        <View style={styles.topSolid} />
+        <View style={styles.topFade}>
+          <Svg
+            style={StyleSheet.absoluteFill}
+            width="100%"
+            height="100%"
+            preserveAspectRatio="none"
+          >
+            <Defs>
+              <LinearGradient id="camTop" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={CAM} stopOpacity={1} />
+                <Stop offset="1" stopColor={CAM} stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#camTop)" />
+          </Svg>
+        </View>
+      </View>
+
       <View style={styles.topBar} pointerEvents="box-none">
         <PressableScale
           style={styles.roundBtn}
@@ -381,16 +418,24 @@ export const CaptureCamera: React.FC<CaptureCameraProps> = ({
           entering={reduced ? undefined : Enter.rise(MotionDurations.reveal, 160)}
         >
           <PressableScale
-            style={[styles.side, isBarcode && showCamera && styles.dim]}
+            style={[styles.glassCircle, isBarcode && showCamera && styles.dim]}
             onPress={onGallery}
             disabled={isBarcode && showCamera}
             accessibilityRole="button"
             accessibilityLabel="Choose a photo from your gallery"
           >
-            <View style={styles.galleryThumb}>
+            {galleryThumbUri && !thumbFailed ? (
+              <Image
+                source={{ uri: galleryThumbUri }}
+                style={styles.thumbImage}
+                contentFit="cover"
+                onError={() => setThumbFailed(true)}
+                accessible={false}
+                testID="gallery-thumb"
+              />
+            ) : (
               <Ionicons name="images-outline" size={22} color={WHITE} />
-            </View>
-            <Text style={styles.sideLabel}>Gallery</Text>
+            )}
           </PressableScale>
 
           {showCamera ? (
@@ -427,15 +472,12 @@ export const CaptureCamera: React.FC<CaptureCameraProps> = ({
           )}
 
           <PressableScale
-            style={styles.side}
+            style={styles.glassCircle}
             onPress={handleSearch}
             accessibilityRole="button"
             accessibilityLabel="Search foods instead"
           >
-            <View style={styles.roundBtn}>
-              <Ionicons name="search" size={20} color={WHITE} />
-            </View>
-            <Text style={styles.sideLabel}>Search</Text>
+            <Ionicons name="search" size={22} color={WHITE} />
           </PressableScale>
         </Animated.View>
       </Animated.View>
@@ -485,6 +527,9 @@ const styles = StyleSheet.create({
     height: 2,
     backgroundColor: Colors.accentLime,
   },
+  topCover: { position: 'absolute', top: 0, left: 0, right: 0, height: TOP_SOLID + TOP_FADE },
+  topSolid: { height: TOP_SOLID, backgroundColor: CAM },
+  topFade: { height: TOP_FADE },
   topBar: {
     position: 'absolute',
     top: 22,
@@ -565,19 +610,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  side: { width: 64, minHeight: 64, alignItems: 'center', justifyContent: 'center' },
-  dim: { opacity: 0.35 },
-  galleryThumb: {
-    width: 46,
-    height: 46,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: WHITE_55,
+  glassCircle: {
+    width: GLASS,
+    height: GLASS,
+    borderRadius: GLASS / 2,
+    backgroundColor: WHITE_14,
+    borderWidth: 1,
+    borderColor: WHITE_28,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: WHITE_12,
+    overflow: 'hidden',
+    elevation: 0,
   },
-  sideLabel: { marginTop: 4, fontFamily: Fonts.urbanist.semiBold, fontSize: 11, color: WHITE },
+  dim: { opacity: 0.35 },
+  thumbImage: {
+    width: GLASS,
+    height: GLASS,
+    borderRadius: GLASS / 2,
+    borderWidth: 2,
+    borderColor: WHITE_90,
+  },
   shutter: {
     width: 76,
     height: 76,

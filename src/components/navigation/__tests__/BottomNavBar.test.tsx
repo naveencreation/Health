@@ -160,7 +160,7 @@ describe('BottomNavBar Component', () => {
     expect(innerStyle.height).toBe(64);
   });
 
-  it('configures center Scan FAB with 52x52 dimensions, 26 radius, 3px white halo, and no shadow', async () => {
+  it('configures center Scan FAB with 64x64 dimensions, 32 radius, 4px white halo, and no shadow', async () => {
     const { findByTestId } = await render(
       <BottomNavBar activeTab="today" onTabChange={jest.fn()} />
     );
@@ -170,11 +170,11 @@ describe('BottomNavBar Component', () => {
       ? Object.assign({}, ...fabPressable.props.style)
       : fabPressable.props.style;
 
-    expect(fabStyle.width).toBe(52);
-    expect(fabStyle.height).toBe(52);
-    expect(fabStyle.borderRadius).toBe(26);
+    expect(fabStyle.width).toBe(64);
+    expect(fabStyle.height).toBe(64);
+    expect(fabStyle.borderRadius).toBe(32);
     expect(fabStyle.backgroundColor).toBe(Colors.accentLime);
-    expect(fabStyle.borderWidth).toBe(3);
+    expect(fabStyle.borderWidth).toBe(4);
     expect(fabStyle.borderColor).toBe('#FFFFFF');
     // No shadow or elevation: a scaled circle would redraw it every frame
     expect(fabStyle.elevation).toBe(0);

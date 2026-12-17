@@ -155,11 +155,34 @@ describe('LoggedSheet', () => {
       />
     );
     expect(screen.getByText('Logged to Lunch')).toBeTruthy();
-    expect(screen.getByText('2 foods · 1,180 kcal left today')).toBeTruthy();
+    expect(screen.getByText(/2 foods/)).toBeTruthy();
+    expect(screen.getByText('1,180 kcal')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Done'));
     await fireEvent.press(screen.getByLabelText('Undo logging this meal'));
     expect(onDone).toHaveBeenCalled();
     expect(onUndo).toHaveBeenCalled();
+  });
+});
+
+describe('LoggedSheet copy', () => {
+  const base = {
+    photoUri: 'file://p.jpg',
+    title: 'Feast',
+    mealSlot: 'lunch' as const,
+    totals: { calories: 3280, protein: 15, carbs: 54, fat: 7, fiber: 9 },
+    itemCount: 1,
+    onDone: jest.fn(),
+    onUndo: jest.fn(),
+  };
+  it('says over today and formats calories when over budget', async () => {
+    const screen = await render(<LoggedSheet {...base} caloriesLeftAfter={-1234} />);
+    expect(screen.getByText('1,234 kcal')).toBeTruthy();
+    expect(screen.getByText(/over today/)).toBeTruthy();
+    expect(screen.getByText('3,280')).toBeTruthy();
+  });
+  it('says left today otherwise', async () => {
+    const screen = await render(<LoggedSheet {...base} caloriesLeftAfter={900} />);
+    expect(screen.getByText(/left today/)).toBeTruthy();
   });
 });
 

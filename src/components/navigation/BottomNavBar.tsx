@@ -11,6 +11,8 @@ import { PressableScale } from '@/components/motion/PressableScale';
 export type TabType = 'today' | 'ria' | 'analytics' | 'profile';
 
 export const BASE_BAR_HEIGHT = 64;
+/** The raised camera button's icon: larger than the tab icons so the main action reads first. */
+const CAMERA_ICON_SIZE = 30;
 
 interface BottomNavBarProps {
   activeTab: TabType;
@@ -93,7 +95,7 @@ const BottomNavBarComponent: React.FC<BottomNavBarProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Snap and analyze meal with Nomzo AI"
           >
-            <Ionicons name={ActionIcons.navScan} size={IconSizes.prominent} color="#FFFFFF" />
+            <Ionicons name={ActionIcons.navScan} size={CAMERA_ICON_SIZE} color="#FFFFFF" />
           </PressableScale>
         </View>
 
@@ -175,21 +177,21 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
   },
   centerFabAnchor: {
-    width: 64,
+    width: 76,
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 501,
   },
   centerFab: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: Colors.accentLime,
     alignItems: 'center',
     justifyContent: 'center',
-    bottom: 16,
-    borderWidth: 3,
+    bottom: 20,
+    borderWidth: 4,
     borderColor: '#FFFFFF',
     // No elevation or shadow: a scaled circle redraws its shadow every frame and squares off on Android
     elevation: 0,

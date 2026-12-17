@@ -2,7 +2,7 @@
  * Pure maths for the photo result: scaling an AI item to a chosen amount, totals, the picker's
  * choices and the FoodItem a result row becomes when logged. No React.
  */
-import type { FoodItem } from '@/types';
+import type { FoodItem, LoggedMealItem } from '@/types';
 import type { MealPhotoItem, MealPhotoResult } from '@/services/ai/types/ai.types';
 import { CUSTOM_FOOD_ICON } from '../services';
 import type { MealTotals, ResultItem } from './types';
@@ -117,4 +117,26 @@ export function resultItemToFoodItem(
     fiber: per(base.fiber),
   };
   return { food, quantity: item.qty };
+}
+
+/**
+ * The user's most recent logged meal photo, for the camera's gallery button. Only local files
+ * count: remote images (barcode products) are not the user's own photos.
+ */
+export function latestMealPhotoUri(
+  dailyLogs: Record<string, { meals?: LoggedMealItem[] } | undefined> | undefined
+): string | undefined {
+  if (!dailyLogs) return undefined;
+  let best: string | undefined;
+  let bestAt = '';
+  for (const log of Object.values(dailyLogs)) {
+    for (const m of log?.meals ?? []) {
+      if (!m.imageUrl || /^https?:\/\//i.test(m.imageUrl)) continue;
+      if (m.loggedAt > bestAt) {
+        bestAt = m.loggedAt;
+        best = m.imageUrl;
+      }
+    }
+  }
+  return best;
 }
